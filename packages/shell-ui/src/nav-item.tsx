@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { useRouter, useRouterState } from '@tanstack/react-router'
 import { cn } from '@adhar/utils'
 import type { NavBadge, NavItem as TNavItem } from './nav-tree.tsx'
 import { claimedSections, ownsDestination } from './nav-ownership.ts'
@@ -58,16 +58,9 @@ export function NavItem({
       ),
     [item, pathname, search],
   )
-  // A parent row highlights as active only when it *is* the current route and
-  // none of its children are — otherwise the specific child owns the solid
-  // highlight and the parent shows the subtle "has active descendant" style.
-  // This keeps parents that share a route+section with their first child (e.g.
-  // "Adhar Resources" and its "Catalog" child, both `/platform?catalog`) from
-  // lighting up at the same time — the exact behaviour every other group has.
-  const isActive = useMemo(
-    () => isItemActive(item, pathname, search) && !hasActiveDescendant,
-    [item, pathname, search, hasActiveDescendant],
-  )
+  // A group never matches the URL itself (see isItemActive): it is lit only
+  // through the child that does, so one URL lights one row.
+  const isActive = useMemo(() => isItemActive(item, pathname, search), [item, pathname, search])
 
   // Accordion-mode: a single `expandedId` at the sidebar level gates all
   // top-level items. Sub-items (depth > 0) never have their own children in
@@ -205,6 +198,7 @@ export function NavItem({
 
         <ItemLink
           item={item}
+          userRoles={userRoles}
           isActive={isActive}
           onRowClick={hasChildren ? toggleExpanded : undefined}
           expanded={hasChildren ? expanded : undefined}
@@ -351,11 +345,13 @@ function ChildRail({ active }: { active: boolean }) {
 
 function ItemLink({
   item,
+  userRoles,
   isActive,
   onRowClick,
   expanded,
 }: {
   item: TNavItem
+  userRoles?: string[]
   isActive: boolean
   /** Called in addition to navigation — used to expand/collapse parents. */
   onRowClick?: () => void
@@ -392,14 +388,9 @@ function ItemLink({
   // Has `to` → navigate on click, AND expand when the parent has children.
   // cmd/ctrl-click keeps default browser behavior (new tab) without expanding.
   return (
-    <Link
-      to={item.to!}
-      search={{ section: item.search } as never}
-      // The router marks a link current on its own, and by default ignores an
-      // undefined search value — so a parent with no section ("Kubernetes",
-      // /platform) announced itself current on every /platform?section=… page.
-      activeOptions={{ explicitUndefined: true }}
-      aria-current={isActive ? 'page' : undefined}
+    <NavLink
+      {...destinationOf(item, userRoles)}
+      current={isActive}
       aria-expanded={expanded}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -411,7 +402,7 @@ function ItemLink({
       className="flex min-w-0 flex-1 items-center self-stretch rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
     >
       {label}
-    </Link>
+    </NavLink>
   )
 }
 
@@ -498,17 +489,17 @@ function CollapsedItem({
   )
 
   const trigger = item.to ? (
-    <Link
-      to={item.to}
-      search={{ section: item.search } as never}
+    <NavLink
+      {...destinationOf(item, userRoles)}
       className="block"
       aria-label={item.label}
-      activeOptions={{ explicitUndefined: true }}
-      aria-current={isActive ? 'page' : undefined}
+      // The rail's icon stands for the whole group; the page itself is a row
+      // in the flyout, which is what says "current".
+      current={isActive && !hasChildren}
       onClick={() => setOpen(false)}
     >
       {icon}
-    </Link>
+    </NavLink>
   ) : (
     icon
   )
@@ -594,13 +585,16 @@ function FlyoutPanel({
           if (child.roles && userRoles && !child.roles.some((r) => userRoles.includes(r))) {
             return null
           }
+          // The same rule as the expanded rail. This used to be a second,
+          // older check that knew nothing of alsoActiveFor, sectionDefault or
+          // cross-links, so a collapsed rail lit a different row (or none).
           const childActive =
-            isChildActive(child, pathname, search) || descendantsActive(child, pathname, search)
+            isItemActive(child, pathname, search) || descendantsActive(child, pathname, search)
           return (
             <li key={child.id}>
-              <Link
-                to={child.to ?? item.to ?? '/'}
-                search={{ section: child.search } as never}
+              <NavLink
+                {...destinationOf(child.to ? child : { ...child, to: item.to }, userRoles)}
+                current={childActive}
                 onClick={onNavigate}
                 className={cn(
                   'flex items-center gap-2 px-3 py-1.5 text-[13px] transition-colors',
@@ -611,25 +605,13 @@ function FlyoutPanel({
               >
                 <span className="flex-1 truncate">{child.label}</span>
                 {child.badge !== undefined ? <Badge value={child.badge} active={childActive} /> : null}
-              </Link>
+              </NavLink>
             </li>
           )
         })}
       </ul>
     </div>
   )
-}
-
-function isChildActive(
-  item: TNavItem,
-  pathname: string,
-  search: Record<string, unknown>,
-): boolean {
-  if (!item.to) return false
-  if (item.to === '/') return pathname === '/'
-  if (pathname !== item.to && !pathname.startsWith(item.to + '/')) return false
-  if (item.search) return (search as { section?: string }).section === item.search
-  return true
 }
 
 function Badge({ value, active }: { value: NavBadge; active: boolean }) {
@@ -696,6 +678,13 @@ export function isItemActive(
   search: Record<string, unknown>,
 ): boolean {
   if (!item.to) return false
+  // A GROUP never matches the URL itself: its `to` is only where clicking it
+  // goes. Kubernetes and Batch & Workflows are both groups at `/platform` with
+  // no section, so the old "no section in the URL" match lit both at once on
+  // bare /platform — which is exactly where clicking either header went. The
+  // page a group lands on is one of its rows (`sectionDefault` marks the one
+  // for the bare URL), and that row lights the group through its descendants.
+  if (item.children?.length) return false
   // A cross-link borrows another group's page and never owns the highlight, so a
   // single URL always resolves to exactly one active row (nav-ownership.ts).
   if (!ownsDestination(item)) return false
@@ -754,4 +743,69 @@ export function hasActiveDescendant(
   search: Record<string, unknown>,
 ): boolean {
   return descendantsActive(item, pathname, search)
+}
+
+/**
+ * Where a row's link goes.
+ *
+ * A group with a section of its own goes there; a group without one goes to
+ * its first child the viewer may see — "Batch & Workflows" opens Workflows,
+ * not bare /platform (which is the Kubernetes dashboard), and "Kubernetes"
+ * opens its Dashboard row, so the row that lights is the row the click meant.
+ */
+export function destinationOf(item: TNavItem, userRoles?: string[]): { to: string; search?: string } {
+  if (!item.search && item.children?.length) {
+    const first = item.children.find((c) => c.to && (!c.roles || !userRoles || c.roles.some((r) => userRoles.includes(r))))
+    if (first) return destinationOf(first, userRoles)
+  }
+  return { to: item.to ?? '/', search: item.search }
+}
+
+/**
+ * A sidebar link whose "current" state is the nav's rule and nothing else.
+ *
+ * TanStack's `<Link>` stamps `aria-current="page"` and `data-status="active"`
+ * on any link whose destination matches the URL, after every prop it was given
+ * — it cannot be overridden. A group header that opens its first child, and a
+ * category row whose pages share one URL, therefore announced "current" beside
+ * the row that actually is, so a screen reader heard two (or three) current
+ * pages. This builds the same href and navigates through the same router, but
+ * says current only when `current` is true. Modified clicks fall through to the
+ * browser (new tab, new window), as a link should.
+ */
+export function NavLink({
+  to,
+  search,
+  current,
+  onClick,
+  children,
+  ...rest
+}: {
+  to: string
+  search?: string
+  current: boolean
+  onClick?(e: React.MouseEvent<HTMLAnchorElement>): void
+  children: React.ReactNode
+  className?: string
+  'aria-label'?: string
+  'aria-expanded'?: boolean
+}) {
+  const router = useRouter()
+  const target = { to, search: (search ? { section: search } : {}) as never }
+  const href = router.buildLocation(target as never).href
+  return (
+    <a
+      {...rest}
+      href={href}
+      aria-current={current ? 'page' : undefined}
+      onClick={(e) => {
+        onClick?.(e)
+        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        e.preventDefault()
+        void router.navigate(target as never)
+      }}
+    >
+      {children}
+    </a>
+  )
 }

@@ -217,7 +217,7 @@ export const DEFAULT_NAV: NavSection[] = [
         description: 'Plane.so projects & planning',
         roles: LIFECYCLE_ROLES,
         children: [
-          { id: 'define.dashboard', label: 'Dashboard', to: '/define', search: 'dashboard' },
+          { id: 'define.dashboard', label: 'Dashboard', to: '/define', search: 'dashboard', sectionDefault: true },
           { id: 'define.my-work', label: 'My Work', to: '/define', search: 'my-work' },
           { id: 'define.projects', label: 'Projects', to: '/define', search: 'projects' },
           { id: 'define.issues', label: 'Issues', to: '/define', search: 'issues' },
@@ -243,7 +243,7 @@ export const DEFAULT_NAV: NavSection[] = [
         description: 'Architecture & UI/UX design',
         roles: LIFECYCLE_ROLES,
         children: [
-          { id: 'design.dashboard', label: 'Dashboard', to: '/design', search: 'dashboard' },
+          { id: 'design.dashboard', label: 'Dashboard', to: '/design', search: 'dashboard', sectionDefault: true },
           {
             id: 'design.adrs',
             label: 'ADRs',
@@ -268,7 +268,7 @@ export const DEFAULT_NAV: NavSection[] = [
         description: 'Code, environments, CI',
         roles: BUILDER_ROLES,
         children: [
-          { id: 'develop.dashboard', label: 'Dashboard', to: '/develop', search: 'dashboard' },
+          { id: 'develop.dashboard', label: 'Dashboard', to: '/develop', search: 'dashboard', sectionDefault: true },
           { id: 'develop.repos', label: 'Repositories', to: '/develop', search: 'repos' },
           { id: 'develop.branches', label: 'Branches', to: '/develop', search: 'branches' },
           { id: 'develop.commits', label: 'Commits', to: '/develop', search: 'commits' },
@@ -291,7 +291,7 @@ export const DEFAULT_NAV: NavSection[] = [
         description: 'GitOps & rollouts',
         roles: LIFECYCLE_ROLES,
         children: [
-          { id: 'deliver.dashboard', label: 'Dashboard', to: '/deliver', search: 'dashboard' },
+          { id: 'deliver.dashboard', label: 'Dashboard', to: '/deliver', search: 'dashboard', sectionDefault: true },
           {
             id: 'deliver.flow',
             label: 'Delivery Flow',
@@ -349,7 +349,7 @@ export const DEFAULT_NAV: NavSection[] = [
         icon: <IconActivity />,
         description: 'Observability + analytics',
         children: [
-          { id: 'discover.dashboard', label: 'Dashboard', to: '/discover', search: 'dashboard' },
+          { id: 'discover.dashboard', label: 'Dashboard', to: '/discover', search: 'dashboard', sectionDefault: true },
           { id: 'discover.metrics', label: 'Metrics', to: '/discover', search: 'metrics' },
           { id: 'discover.logs', label: 'Logs', to: '/discover', search: 'logs' },
           { id: 'discover.traces', label: 'Traces', to: '/discover', search: 'traces' },
@@ -376,7 +376,7 @@ export const DEFAULT_NAV: NavSection[] = [
         icon: <IconBarChart />,
         description: 'BI, KPIs, DORA, spend',
         children: [
-          { id: 'decide.dashboard', label: 'Overview', to: '/decide', search: 'dashboard' },
+          { id: 'decide.dashboard', label: 'Overview', to: '/decide', search: 'dashboard', sectionDefault: true },
           { id: 'decide.dashboards', label: 'BI Dashboards', to: '/decide', search: 'dashboards' },
           { id: 'decide.questions', label: 'Questions', to: '/decide', search: 'questions' },
           { id: 'decide.sql', label: 'SQL Editor', to: '/decide', search: 'sql' },
@@ -406,7 +406,7 @@ export const DEFAULT_NAV: NavSection[] = [
         roles: PLATFORM_READ_ROLES,
         children: [
           // The landing page stands on its own, ahead of the categories.
-          { id: 'platform.dashboard', label: 'Dashboard', to: '/platform', search: 'dashboard' },
+          { id: 'platform.dashboard', label: 'Dashboard', to: '/platform', search: 'dashboard', sectionDefault: true },
           // One row per category; the page shows that category's pages as
           // tabs (k8s-sections.ts is shared with the platform module). Old
           // `?section=` links still light the category that now holds them.
@@ -451,7 +451,7 @@ export const DEFAULT_NAV: NavSection[] = [
           label: g.label,
           to: '/platform',
           search: g.pages[0].id,
-          alsoActiveFor: g.pages.slice(1).map((p) => p.id),
+          alsoActiveFor: [...g.pages.slice(1).map((p) => p.id), ...g.aliases],
           pages: g.pages,
           // Batch was a builders' row in Develop and stays one.
           roles: g.id === 'batch' ? BUILDER_ROLES : undefined,

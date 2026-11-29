@@ -24,7 +24,7 @@ Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resourc
   assert(/icon: <IconWorkflow \/>/.test(row))
   assert(/roles: LIFECYCLE_ROLES/.test(row))
   assert(/children: BATCH_WORKFLOWS_GROUPS\.map/.test(row), 'one row per group')
-  assert(/alsoActiveFor: g\.pages\.slice\(1\)/.test(row), 'a row stays lit on every tab of its page')
+  assert(/alsoActiveFor: \[\.\.\.g\.pages\.slice\(1\)/.test(row), 'a row stays lit on every tab of its page')
   assertEquals(BATCH_WORKFLOWS_GROUPS.map((g) => g.label), ['Workflows', 'Batch'])
   for (const g of BATCH_WORKFLOWS_GROUPS) assert(g.pages.every((p) => p.owner === g.id), g.id)
 })

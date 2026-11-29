@@ -39,10 +39,17 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   { id: 'batch-queues', label: 'Queues', owner: 'batch', description: 'Volcano queues: capacity, what is running and what is waiting.' },
 ]
 
-/** The group's two rows, in sidebar order; each one's page shows its pages as tabs. */
-export const BATCH_WORKFLOWS_GROUPS: ReadonlyArray<{ id: BatchWorkflowsOwner; label: string; pages: readonly BatchWorkflowsPage[] }> = [
-  { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows') },
-  { id: 'batch', label: 'Batch', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'batch') },
+/**
+ * The group's two rows, in sidebar order; each one's page shows its pages as tabs.
+ *
+ * `aliases` are sections the row's page also serves without a tab: the
+ * Workflows area answers the designed-but-unbuilt `workflow-schedules` and
+ * `workflow-triggers` (its LATER_SECTIONS) under the Overview, so the Workflows
+ * row holds the highlight there rather than the page's default row.
+ */
+export const BATCH_WORKFLOWS_GROUPS: ReadonlyArray<{ id: BatchWorkflowsOwner; label: string; pages: readonly BatchWorkflowsPage[]; aliases: readonly string[] }> = [
+  { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows'), aliases: ['workflow-schedules', 'workflow-triggers'] },
+  { id: 'batch', label: 'Batch', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'batch'), aliases: [] },
 ]
 
 const BY_ID = new Map(BATCH_WORKFLOWS_PAGES.map((p) => [p.id, p]))

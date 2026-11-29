@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { useRouterState } from '@tanstack/react-router'
 import { cn } from '@adhar/utils'
 import { NavShuttle } from './nav-shuttle.tsx'
 import type { Tenant } from '@adhar/tenancy'
 import type { User } from '@adhar/auth'
 import { TenantSwitcher } from './tenant-switcher.tsx'
-import { hasActiveDescendant, isItemActive, NavItem } from './nav-item.tsx'
+import { hasActiveDescendant, isItemActive, NavItem, NavLink } from './nav-item.tsx'
 import { DEFAULT_NAV, type NavSection } from './nav-tree.tsx'
 import { AdharSymbol, AdharWordmarkStack } from './brand.tsx'
 import { useNavByAccess } from './can.tsx'
@@ -103,12 +103,14 @@ export function Sidebar({
     for (const section of visibleSections) {
       for (const item of section.items) {
         if (!item.children?.length) continue
+        // A group is open when the page is one of its rows — groups never
+        // match the URL themselves (isItemActive), so two groups sharing a
+        // destination can no longer both claim it.
         const hasActiveChild = item.children.some((c) =>
           isItemActive(c, pathname, routeSearch) ||
           hasActiveDescendant(c, pathname, routeSearch),
         )
-        const isParentActive = isItemActive(item, pathname, routeSearch)
-        if (hasActiveChild || isParentActive) return item.id
+        if (hasActiveChild) return item.id
       }
     }
     return null
@@ -238,8 +240,10 @@ function Header({
           : 'flex h-14 items-center justify-between pl-4 pr-2',
       )}
     >
-      <Link
+      {/* The logo is a way home, not a nav row: the Overview row says "current". */}
+      <NavLink
         to="/"
+        current={false}
         aria-label="Adhar Console — home"
         className="group flex min-w-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
       >
@@ -257,7 +261,7 @@ function Header({
         >
           <AdharWordmarkStack fontSize={23} tracking={0.09} subtitle="Console" />
         </div>
-      </Link>
+      </NavLink>
       {collapsed ? null : (
         <button
           type="button"

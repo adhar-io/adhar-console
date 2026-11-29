@@ -342,6 +342,7 @@ export {
 } from './primitives.tsx'
 export { XR_FAMILIES, XR_SECTION_BY_ID, XR_SECTIONS, xrSectionsOf, type XrFamily, type XrSection } from './xr-sections.ts'
 export {
+  BATCH_WORKFLOWS_GROUPS,
   BATCH_WORKFLOWS_PAGES,
   batchSectionOfView,
   batchViewOf,

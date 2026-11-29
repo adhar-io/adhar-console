@@ -1,12 +1,12 @@
 import { assert, assertEquals } from 'jsr:@std/assert@^1.0.0'
-import { BATCH_WORKFLOWS_PAGES, isBatchWorkflowsSection } from './batch-workflows-sections.ts'
+import { BATCH_WORKFLOWS_GROUPS, BATCH_WORKFLOWS_PAGES, isBatchWorkflowsSection } from './batch-workflows-sections.ts'
 
 /**
  * Platform → Batch & Workflows (designs 0026 §6.1 and 0025 §7). The tree is
  * JSX and this runner imports no React for it, so the row is read from the
- * source: a level-1 row between Kubernetes and Adhar Resources, for everyone
- * who builds software, with no submenu — its tabs are the page's, from the
- * registry the page frame also reads.
+ * source: a level-1 group between Kubernetes and Adhar Resources, for everyone
+ * who builds software, with one row for Workflows and one for Batch — no row
+ * per tab; the tabs are each page's, from the registry the frame also reads.
  */
 
 const nav = await Deno.readTextFile(new URL('./nav-tree.tsx', import.meta.url))
@@ -15,7 +15,7 @@ const home = await Deno.readTextFile(new URL('../../../modules/platform/src/home
 
 const row = nav.slice(nav.indexOf("id: 'platform-workflows'"), nav.indexOf("id: 'platform-resources'"))
 
-Deno.test('the Batch & Workflows row sits between Kubernetes and Adhar Resources, for builders, with no submenu', () => {
+Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resources, with a Workflows and a Batch row', () => {
   const level1 = [...nav.matchAll(/\n {6}\{\n(?: {8}\/\/.*\n)* {8}id: '([a-z-]+)'/g)].map((m) => m[1])
   const at = level1.indexOf('platform-workflows')
   assert(at > 0, 'no platform-workflows row')
@@ -23,8 +23,10 @@ Deno.test('the Batch & Workflows row sits between Kubernetes and Adhar Resources
   assert(/label: 'Batch & Workflows'/.test(row))
   assert(/icon: <IconWorkflow \/>/.test(row))
   assert(/roles: LIFECYCLE_ROLES/.test(row))
-  assert(/alsoActiveFor: BATCH_WORKFLOWS_PAGES/.test(row), 'the row stays lit on every tab')
-  assert(!/children:/.test(row), 'no submenu')
+  assert(/children: BATCH_WORKFLOWS_GROUPS\.map/.test(row), 'one row per group')
+  assert(/alsoActiveFor: g\.pages\.slice\(1\)/.test(row), 'a row stays lit on every tab of its page')
+  assertEquals(BATCH_WORKFLOWS_GROUPS.map((g) => g.label), ['Workflows', 'Batch'])
+  for (const g of BATCH_WORKFLOWS_GROUPS) assert(g.pages.every((p) => p.owner === g.id), g.id)
 })
 
 Deno.test('every workflow section the Workflows area serves is a tab, and the frame routes them all', () => {

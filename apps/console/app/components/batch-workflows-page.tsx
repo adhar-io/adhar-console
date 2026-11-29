@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { RemoteModule } from '@adhar/mf-utils'
 import {
-  BATCH_WORKFLOWS_PAGES,
+  BATCH_WORKFLOWS_GROUPS,
   batchWorkflowsPageOf,
   CONSOLE_PERMISSIONS,
   consoleCheck,
@@ -14,14 +14,13 @@ import {
 } from '@adhar/shell-ui'
 
 /**
- * Platform → Batch & Workflows: the frame.
+ * Platform → Batch & Workflows → Workflows / Batch: the frame.
  *
- * The page's tabs come from two modules — the workflow tabs from Platform, the
- * batch tabs from Develop — so the header and the one tab row are drawn here,
- * by the host, and only the body under the active tab is a remote. Switching
- * between a workflow tab and a batch tab swaps that body and nothing else: the
- * title and the row stay where they are instead of blinking out while the
- * other module mounts.
+ * Each row of the group is one page with its pages as tabs. The workflow tabs
+ * are the Platform module's and the batch tabs the Develop module's, so the
+ * header and the tab row are drawn here, by the host, from the registry the
+ * sidebar reads, and only the body under the active tab is a remote. A tab
+ * change swaps that body and nothing else.
  *
  * A tab's own header actions ("New batch job") are portalled by the remote
  * into the slot left in the header (PAGE_ACTIONS_SLOT_ID).
@@ -36,19 +35,20 @@ export function BatchWorkflowsPage({ section }: { section: string }) {
   const staff = admin || (role !== null && PLATFORM_STAFF.has(role))
   const page = batchWorkflowsPageOf(section)
   // A workflow section without a tab of its own (one not built yet) sits under the Overview.
-  const active = page?.id ?? BATCH_WORKFLOWS_PAGES[0].id
-  const tabs = BATCH_WORKFLOWS_PAGES
+  const group = BATCH_WORKFLOWS_GROUPS.find((g) => g.id === (page?.owner ?? 'workflows'))!
+  const active = page?.id ?? group.pages[0].id
+  const tabs = group.pages
     .filter((p) => !p.ops || staff || p.id === active)
     .map((p) => ({ id: p.id, label: p.label, description: p.description }))
 
   return (
     <div className='space-y-6'>
-      <PageHeader title='Batch & Workflows' actions={<div id={PAGE_ACTIONS_SLOT_ID} className='flex items-center gap-2' />} />
+      <PageHeader title={group.label} actions={<div id={PAGE_ACTIONS_SLOT_ID} className='flex items-center gap-2' />} />
       <Tabs
         tabs={tabs}
         value={active}
         onChange={(id) => void navigate({ to: '/platform', search: { section: id } as never })}
-        ariaLabel='Batch & Workflows'
+        ariaLabel={group.label}
       >
         {() => (
           <div className='pt-4'>

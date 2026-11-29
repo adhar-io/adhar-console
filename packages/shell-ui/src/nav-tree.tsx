@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { XR_FAMILIES, xrSectionsOf } from './xr-sections.ts'
 import { K8S_CATEGORIES } from './k8s-sections.ts'
-import { BATCH_WORKFLOWS_PAGES } from './batch-workflows-sections.ts'
+import { BATCH_WORKFLOWS_GROUPS } from './batch-workflows-sections.ts'
 import { SETTINGS_CATEGORIES } from './settings-sections.ts'
 import type { StatusKind } from './status-badge.tsx'
 import type { NavAccess } from './nav-access.ts'
@@ -434,20 +434,28 @@ export const DEFAULT_NAV: NavSection[] = [
       },
       {
         // Batch & Workflows: Argo Workflows (design 0026 §6.1) and Spring
-        // Batch (design 0025 §7) on one page with one tab row, so the row has
-        // no submenu: it lands on the Overview and stays lit on every tab
-        // (batch-workflows-sections.ts is shared with the page frame). Visible
-        // to everyone who builds software, because teams own their workflows
-        // and jobs; whether either engine is installed is the page's probe.
+        // Batch (design 0025 §7). A group with one row each; a row's page
+        // shows its pages as tabs, so there is no row per tab, and the row
+        // stays lit on every one of them (batch-workflows-sections.ts is
+        // shared with the page frame). Visible to everyone who builds
+        // software, because teams own their workflows and jobs; whether
+        // either engine is installed is the page's probe.
         id: 'platform-workflows',
         label: 'Batch & Workflows',
         to: '/platform',
-        search: BATCH_WORKFLOWS_PAGES[0].id,
-        alsoActiveFor: BATCH_WORKFLOWS_PAGES.slice(1).map((p) => p.id),
-        pages: BATCH_WORKFLOWS_PAGES,
         icon: <IconWorkflow />,
         description: 'Automate, schedule and orchestrate',
         roles: LIFECYCLE_ROLES,
+        children: BATCH_WORKFLOWS_GROUPS.map((g): NavItem => ({
+          id: `platform.${g.id}`,
+          label: g.label,
+          to: '/platform',
+          search: g.pages[0].id,
+          alsoActiveFor: g.pages.slice(1).map((p) => p.id),
+          pages: g.pages,
+          // Batch was a builders' row in Develop and stays one.
+          roles: g.id === 'batch' ? BUILDER_ROLES : undefined,
+        })),
       },
       {
         id: 'platform-resources',

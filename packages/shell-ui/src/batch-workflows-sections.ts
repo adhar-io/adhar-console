@@ -1,12 +1,13 @@
 /**
- * Platform → Batch & Workflows: one page, one tab row.
+ * Platform → Batch & Workflows: a sidebar group with two rows, Workflows and
+ * Batch, each opening one page whose tabs are that row's pages.
  *
  * Argo Workflows and Spring Batch are both "run this, on a schedule or on
- * demand, and show me how it went", so they share one sidebar row and one
- * page. The tabs come from two modules — the workflow tabs are the Platform
- * module's, the batch tabs the Develop module's (its BatchJob data layer and
- * drawers stay there) — and this registry is what both the sidebar and the
- * page frame read, so a tab and the row that owns it can never disagree.
+ * demand, and show me how it went", so they share a group. Their pages come
+ * from two modules — the workflow tabs are the Platform module's, the batch
+ * tabs the Develop module's (its BatchJob data layer and drawers stay there)
+ * — and this registry is what both the sidebar and the page frame read, so a
+ * tab and the row that owns it can never disagree.
  *
  * A page's `id` is its `?section=` value. The workflow ids are the ones the
  * Workflows area has always served; the batch ids replace the old
@@ -28,14 +29,20 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   { id: 'workflows', label: 'Overview', owner: 'workflows', description: 'What is running, what needs you, and what just happened.' },
   { id: 'workflow-catalog', label: 'Catalog', owner: 'workflows', description: 'Workflow templates you can run, with how they have been doing.' },
   { id: 'workflow-designer', label: 'Designer', owner: 'workflows', description: 'Build a workflow on a canvas, and test-run it in dev.' },
-  { id: 'workflow-runs', label: 'Workflow runs', owner: 'workflows', description: 'Every workflow run in your namespaces, live.' },
-  { id: 'workflow-history', label: 'Workflow history', owner: 'workflows', description: 'Finished workflow runs from the archive (60 days).' },
-  { id: 'batch', label: 'Batch jobs', owner: 'batch', description: 'Every Spring Batch job across environments, with its schedule and last run.' },
-  { id: 'batch-runs', label: 'Batch runs', owner: 'batch', description: 'Every run of a batch job, live.' },
-  { id: 'batch-tonight', label: 'Tonight', owner: 'batch', description: 'The batch runs due in the next 24 hours, calendars applied.' },
-  { id: 'batch-history', label: 'Batch history', owner: 'batch', description: 'Batch runs past their retention, from the event history.' },
-  { id: 'batch-queues', label: 'Queues', owner: 'batch', description: 'Volcano queues: capacity, what is running and what is waiting.' },
+  { id: 'workflow-runs', label: 'Runs', owner: 'workflows', description: 'Every workflow run in your namespaces, live.' },
+  { id: 'workflow-history', label: 'History', owner: 'workflows', description: 'Finished workflow runs from the archive (60 days).' },
   { id: 'workflow-engine', label: 'Engine', owner: 'workflows', ops: true, description: 'The workflow controller, archive and limits.' },
+  { id: 'batch', label: 'Jobs', owner: 'batch', description: 'Every Spring Batch job across environments, with its schedule and last run.' },
+  { id: 'batch-runs', label: 'Runs', owner: 'batch', description: 'Every run of a batch job, live.' },
+  { id: 'batch-tonight', label: 'Tonight', owner: 'batch', description: 'The batch runs due in the next 24 hours, calendars applied.' },
+  { id: 'batch-history', label: 'History', owner: 'batch', description: 'Batch runs past their retention, from the event history.' },
+  { id: 'batch-queues', label: 'Queues', owner: 'batch', description: 'Volcano queues: capacity, what is running and what is waiting.' },
+]
+
+/** The group's two rows, in sidebar order; each one's page shows its pages as tabs. */
+export const BATCH_WORKFLOWS_GROUPS: ReadonlyArray<{ id: BatchWorkflowsOwner; label: string; pages: readonly BatchWorkflowsPage[] }> = [
+  { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows') },
+  { id: 'batch', label: 'Batch', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'batch') },
 ]
 
 const BY_ID = new Map(BATCH_WORKFLOWS_PAGES.map((p) => [p.id, p]))

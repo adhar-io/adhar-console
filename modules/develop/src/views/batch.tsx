@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   type Column,
   CONSOLE_PERMISSIONS,
@@ -10,10 +11,9 @@ import {
   matchesFacets,
   matchesQuery,
   optionsFromItems,
+  PAGE_ACTIONS_SLOT_ID,
   PageHeader,
   StatusBadge,
-  type TabDef,
-  Tabs,
   useAccessReview,
   useActiveNamespace,
 } from '@adhar/shell-ui'
@@ -71,8 +71,11 @@ import { BatchHistory } from './batch-history.tsx'
 import { BatchTonight } from './batch-tonight.tsx'
 
 /**
- * Develop → Batch (design 0025 §7): every BatchJob the signed-in user can see,
- * and every run of them.
+ * Batch (design 0025 §7): every BatchJob the signed-in user can see, and every
+ * run of them. Shown as the batch tabs of Platform → Batch & Workflows: the
+ * console's page frame draws the title and the one tab row, and this renders
+ * the active tab's body (`view`) and portals "New batch job" into the frame's
+ * header. Rendered on its own (`framed` false) it draws its own title.
  *
  * Read as the user through the Kubernetes gateway and kept live by apiserver
  * watches. There is no BFF endpoint and no console permission: every action is a
@@ -95,16 +98,12 @@ import { BatchTonight } from './batch-tonight.tsx'
  * namespaces the caller may list BatchJobs in.
  */
 
-type View = 'jobs' | 'runs' | 'tonight' | 'history' | 'queues'
-
-const VIEWS: TabDef<View>[] = [{ id: 'jobs', label: 'Jobs' }, { id: 'runs', label: 'Runs' }, { id: 'tonight', label: 'Tonight' }, { id: 'history', label: 'History' }]
-/** Volcano's queues (Phase 2): a tab only where discovery says Volcano is installed. */
-const VIEWS_WITH_QUEUES: TabDef<View>[] = [...VIEWS, { id: 'queues', label: 'Queues' }]
+export type BatchView = 'jobs' | 'runs' | 'tonight' | 'history' | 'queues'
 
 const BUTTON_PRIMARY =
   'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 hover:text-white visited:text-white'
 
-export function Batch() {
+export function Batch({ view = 'jobs', framed = false }: { view?: BatchView; framed?: boolean } = {}) {
   const params = useDevelopParams()
   const setParams = useSetDevelopParams()
   const { namespace: shellNamespace } = useActiveNamespace()
@@ -141,7 +140,6 @@ export function Batch() {
   const state = listed === 'empty' && schedules.loading ? 'loading' : listed
   const volcanoQ = useVolcanoInstalled()
   const queuesServed = Boolean(volcanoQ.data?.queues)
-  const view: View = params.view === 'runs' || params.view === 'tonight' || params.view === 'history' ? params.view : params.view === 'queues' && queuesServed ? 'queues' : 'jobs'
 
   const createAccess = useAccessReview(CONSOLE_PERMISSIONS.applicationsCreate)
   const newJob = createAccess.allowed ? <a href={NEW_JOB_HREF} className={BUTTON_PRIMARY}>New batch job</a> : null
@@ -165,7 +163,7 @@ export function Batch() {
 
   return (
     <div className='space-y-4'>
-      <PageHeader title='Batch' actions={empty || state === 'not-installed' || state === 'forbidden' ? undefined : newJob} />
+      <HeaderActions framed={framed}>{empty || state === 'not-installed' || state === 'forbidden' ? null : newJob}</HeaderActions>
       {list?.scope === 'namespaces' ? <LiveWatches list={list} volcano={Boolean(runsQ.data?.volcano)} /> : null}
       <ScheduleWatches namespaces={scheduleNamespaces} />
 
@@ -198,47 +196,50 @@ export function Batch() {
                 </p>
               )
               : null}
-            <Tabs<View> ariaLabel='Batch' value={view} onChange={(v) => setParams({ view: v })} tabs={queuesServed ? VIEWS_WITH_QUEUES : VIEWS}>
-              {(t) => (
-                <div className='space-y-4 pt-4'>
-                  {t === 'jobs'
-                    ? (
-                      <JobsView
-                        rows={rows}
-                        pending={pending.map((a) => a.metadata.labels?.['adhar.io/application'] || a.metadata.name)}
-                        loading={state === 'loading'}
-                        refreshing={listQ.isFetching && state !== 'loading'}
-                        runsLoading={runsQ.isLoading}
-                        now={now}
-                        initialQuery={params.app}
-                        scheduleNamespaces={scheduleNamespaces}
-                        envByNamespace={projects.envByNamespace}
-                        inService={schedules.services.length}
-                        onOpen={(r) => setParams({ job: r.key, tab: '' })}
-                      />
-                    )
-                    : t === 'queues'
-                    ? <BatchQueues list={list} projects={projects.items} onOpenRun={openRunIn} />
-                    : t === 'tonight'
-                    ? <BatchTonight jobs={list?.items ?? []} runs={runs} envByNamespace={projects.envByNamespace} now={now} onOpenJob={openJobIn} onOpenRun={openRunIn} />
-                    : t === 'history'
-                    ? <BatchHistory envByNamespace={projects.envByNamespace} heldRuns={heldRuns} jobKeys={jobKeys} onOpenJob={openJobIn} onOpenRun={openRunIn} />
-                    : (
-                      <RunsView
-                        rows={runs}
-                        loading={runsQ.isLoading || state === 'loading'}
-                        refreshing={runsQ.isFetching && !runsQ.isLoading}
-                        error={runsQ.error}
-                        forbidden={Boolean(runsQ.data?.forbidden)}
-                        partial={Boolean(runsQ.data?.partial)}
-                        podsUnknown={Boolean(runsQ.data?.podsUnknown)}
-                        onRetry={() => runsQ.refetch()}
-                        onOpen={(r) => openRunIn(r.namespace, r.name)}
-                      />
-                    )}
-                </div>
+            {view === 'jobs'
+              ? (
+                <JobsView
+                  rows={rows}
+                  pending={pending.map((a) => a.metadata.labels?.['adhar.io/application'] || a.metadata.name)}
+                  loading={state === 'loading'}
+                  refreshing={listQ.isFetching && state !== 'loading'}
+                  runsLoading={runsQ.isLoading}
+                  now={now}
+                  initialQuery={params.app}
+                  scheduleNamespaces={scheduleNamespaces}
+                  envByNamespace={projects.envByNamespace}
+                  inService={schedules.services.length}
+                  onOpen={(r) => setParams({ job: r.key, tab: '' })}
+                />
+              )
+              : view === 'queues'
+              ? (queuesServed
+                ? <BatchQueues list={list} projects={projects.items} onOpenRun={openRunIn} />
+                : volcanoQ.isLoading
+                ? null
+                : (
+                  <EmptyState
+                    title='Queues need Volcano'
+                    description='Queues come from the Volcano batch scheduler, which is not installed on this cluster. Jobs still run on the default scheduler.'
+                  />
+                ))
+              : view === 'tonight'
+              ? <BatchTonight jobs={list?.items ?? []} runs={runs} envByNamespace={projects.envByNamespace} now={now} onOpenJob={openJobIn} onOpenRun={openRunIn} />
+              : view === 'history'
+              ? <BatchHistory envByNamespace={projects.envByNamespace} heldRuns={heldRuns} jobKeys={jobKeys} onOpenJob={openJobIn} onOpenRun={openRunIn} />
+              : (
+                <RunsView
+                  rows={runs}
+                  loading={runsQ.isLoading || state === 'loading'}
+                  refreshing={runsQ.isFetching && !runsQ.isLoading}
+                  error={runsQ.error}
+                  forbidden={Boolean(runsQ.data?.forbidden)}
+                  partial={Boolean(runsQ.data?.partial)}
+                  podsUnknown={Boolean(runsQ.data?.podsUnknown)}
+                  onRetry={() => runsQ.refetch()}
+                  onOpen={(r) => openRunIn(r.namespace, r.name)}
+                />
               )}
-            </Tabs>
           </>
         )}
 
@@ -274,6 +275,19 @@ export function Batch() {
         : null}
     </div>
   )
+}
+
+/**
+ * "New batch job" in the page header: the frame's slot when framed (the frame
+ * is the host's, so this portals into it), its own title row otherwise.
+ */
+function HeaderActions({ framed, children }: { framed: boolean; children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (framed) setSlot(document.getElementById(PAGE_ACTIONS_SLOT_ID))
+  }, [framed])
+  if (!framed) return <PageHeader title='Batch' actions={children ?? undefined} />
+  return slot && children ? createPortal(children, slot) : null
 }
 
 /** The change signal for a caller who cannot watch cluster-wide. Renders nothing. */

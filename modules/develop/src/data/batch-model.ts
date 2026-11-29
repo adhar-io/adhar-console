@@ -6,7 +6,7 @@ import { hasLoneSurrogate, MAX_RESTARTS, NAMING_VERSION, nextRestartName, runNam
 export { canonicalParams, nextRestartName, NAMING_VERSION, paramsHash, restartName, runName } from './batch-naming.ts'
 
 /**
- * Develop → Batch, the pure half: what a BatchJob XR and the runs it produces
+ * Platform → Batch & Workflows, the pure half: what a BatchJob XR and the runs it produces
  * MEAN, with no fetching and no React, so every rule is unit-tested
  * (`batch-model_test.ts`). The contract it reads is design 0025:
  *

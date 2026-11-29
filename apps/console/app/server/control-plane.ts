@@ -157,7 +157,7 @@ export type Workload = 'function' | 'batch'
 
 /**
  * Says what an Application deploys (`function`, `batch`), so lists — Develop →
- * Functions and Develop → Batch among them — can tell it apart from a service.
+ * Functions and Platform → Batch & Workflows among them — can tell it apart from a service.
  * A label, like the dashboard type, so it survives a control plane whose XRD
  * still refuses that `type` (applyApplication drops `type` there).
  */

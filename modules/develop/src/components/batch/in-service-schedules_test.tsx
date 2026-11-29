@@ -9,7 +9,7 @@ import { Batch } from '../../views/batch.tsx'
 import { InServiceSchedulesView } from './in-service-schedules.tsx'
 
 /**
- * The in-service group on Develop → Batch → Jobs (CON-Q.3), rendered from the
+ * The in-service group on Batch & Workflows → Batch jobs (CON-Q.3), rendered from the
  * schedule reports: what a row says, that it is grouped by application, that it
  * links to the service's logs and dashboard, and that it offers no action at
  * all. The page half is AQ.8's offline half: a caller who may list the

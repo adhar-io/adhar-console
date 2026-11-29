@@ -4,7 +4,7 @@ import { descriptorOf, type PodGroup, podGroupOfRun, SCHEDULER_DESCRIPTOR, type 
 import { statusOf } from './batch-api.ts'
 
 /**
- * Develop → Batch → Queues, the requests. Like the rest of the Batch area they
+ * Batch & Workflows → Queues, the requests. Like the rest of the Batch area they
  * go through the console's Kubernetes gateway AS THE SIGNED-IN USER (§7.3): a
  * platform admin lists every queue, a team member `get`s its own three leaves
  * by name (the Team composition grants exactly that, §10.2), and nobody is

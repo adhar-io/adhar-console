@@ -18,7 +18,7 @@ import { ExitCode, When } from '../components/batch/bits.tsx'
 import { Note } from './function-bits.tsx'
 
 /**
- * Develop → Batch → History (design 0025 §7.2, D12): what happened to the jobs
+ * Platform → Batch & Workflows → History (design 0025 §7.2, D12): what happened to the jobs
  * beyond the runs the cluster still holds.
  *
  * A run Job is deleted by its TTL (seven days by default); the batch observer

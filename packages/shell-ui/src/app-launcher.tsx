@@ -266,7 +266,7 @@ export const DEFAULT_APP_LINKS: AppLink[] = [
   {
     // The Volcano Dashboard (core/volcano, dashboard.yaml): queues, Volcano
     // jobs and PodGroups. Read-only and platform-admin only; teams see their own
-    // queues in the console's Develop → Batch → Queues under their own RBAC.
+    // queues in the console's Batch & Workflows → Queues under their own RBAC.
     id: 'volcano',
     name: 'Volcano',
     description: 'Batch scheduler queues and jobs',

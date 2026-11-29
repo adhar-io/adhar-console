@@ -43,7 +43,7 @@ import {
 } from './batch-api.ts'
 
 /**
- * Develop → Batch, the hooks: `batch-api.ts` kept live by apiserver watches over
+ * Platform → Batch & Workflows, the hooks: `batch-api.ts` kept live by apiserver watches over
  * the shared socket (a timer runs only while a watch is refused or the socket is
  * down), the same arrangement as Develop → Functions.
  */

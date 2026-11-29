@@ -13,8 +13,11 @@ const KARGO_PROMOTIONS = { group: 'kargo.akuity.io', resource: 'promotions', nam
 const KARGO_STAGES = { group: 'kargo.akuity.io', resource: 'stages', namespaced: true } as const
 const KARGO_FREIGHT = { group: 'kargo.akuity.io', resource: 'freights', namespaced: true } as const
 const KARGO_WAREHOUSES = { group: 'kargo.akuity.io', resource: 'warehouses', namespaced: true } as const
-const KYVERNO_CLUSTER = { group: 'kyverno.io', resource: 'clusterpolicies', namespaced: false } as const
-const KYVERNO_NS = { group: 'kyverno.io', resource: 'policies', namespaced: true } as const
+/** The validating policy types Audit ⇄ Enforce patches (policies.kyverno.io, Kyverno 1.20). */
+const KYVERNO_VALIDATING = { group: 'policies.kyverno.io', resource: 'validatingpolicies', namespaced: false } as const
+const KYVERNO_NS_VALIDATING = { group: 'policies.kyverno.io', resource: 'namespacedvalidatingpolicies', namespaced: true } as const
+const KYVERNO_IMAGE = { group: 'policies.kyverno.io', resource: 'imagevalidatingpolicies', namespaced: false } as const
+const KYVERNO_NS_IMAGE = { group: 'policies.kyverno.io', resource: 'namespacedimagevalidatingpolicies', namespaced: true } as const
 
 /**
  * Argo CD Application writes. Sync, refresh, rollback and terminate all
@@ -58,9 +61,18 @@ export const kargoRefreshStageCheck = (project: string | undefined, stage?: stri
 export const kargoRefreshWarehouseCheck = (project: string | undefined, warehouse?: string): AccessCheck =>
   canResource(KARGO_WAREHOUSES, 'patch', { namespace: project, name: warehouse })
 
-/** Kyverno Audit ⇄ Enforce — a strategic-merge patch on the (Cluster)Policy. */
-export const kyvernoModeCheck = (name: string, namespace?: string): AccessCheck =>
-  namespace ? canResource(KYVERNO_NS, 'patch', { namespace, name }) : canResource(KYVERNO_CLUSTER, 'patch', { name })
+/**
+ * Kyverno Audit ⇄ Enforce — an update of the policy's validationActions
+ * (setEnforcementMode replaces the object, so `update` is the verb asked). The
+ * resource follows the kind: an ImageValidatingPolicy is asked as one, anything
+ * else as the validating type of its scope.
+ */
+export const kyvernoModeCheck = (name: string, namespace?: string, kind?: string): AccessCheck => {
+  const image = /ImageValidatingPolicy$/.test(kind ?? '')
+  return namespace
+    ? canResource(image ? KYVERNO_NS_IMAGE : KYVERNO_NS_VALIDATING, 'update', { namespace, name })
+    : canResource(image ? KYVERNO_IMAGE : KYVERNO_VALIDATING, 'update', { name })
+}
 
 /**
  * Promote / abort answers for several Kargo project namespaces at once (a

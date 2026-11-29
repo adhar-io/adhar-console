@@ -1704,7 +1704,7 @@ function ScaffoldWizard({
               ? `/develop?section=functions&app=${encodeURIComponent(registered.metadata.name)}`
               : undefined}
             batchHref={template.family === 'batch'
-              ? `/develop?section=batch&app=${encodeURIComponent(registered.metadata.name)}`
+              ? `/platform?section=batch&app=${encodeURIComponent(registered.metadata.name)}`
               : undefined}
           />
         )}

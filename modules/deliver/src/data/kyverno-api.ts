@@ -14,27 +14,27 @@
  *
  * "Not installed" (the CRD is absent → apiserver 404) is treated as an honest
  * empty result, not an error; any other failure propagates to react-query.
+ *
+ * The policies read are the CEL types Kyverno ENFORCES (policies.kyverno.io:
+ * ValidatingPolicy, ImageValidatingPolicy, MutatingPolicy, GeneratingPolicy,
+ * DeletingPolicy and their Namespaced variants). Kyverno 1.20 deleted the
+ * legacy engine, so a kyverno.io ClusterPolicy enforces nothing and is not
+ * part of the library (see @adhar/api-clients kyverno/cel.ts).
  */
 
-import type { kyverno } from '@adhar/api-clients'
+import { kyverno } from '@adhar/api-clients'
 import type { k8s } from '@adhar/api-clients'
 import { client } from './k8s.ts'
 
 type Generic = k8s.Generic
 type GVR = k8s.GVR
 
-const CLUSTER_POLICIES: GVR = {
-  group: 'kyverno.io',
-  version: 'v1',
-  resource: 'clusterpolicies',
-  namespaced: false,
-}
-const POLICIES: GVR = {
-  group: 'kyverno.io',
-  version: 'v1',
-  resource: 'policies',
-  namespaced: true,
-}
+const gvrOf = (g: kyverno.KyvernoPolicyGVR): GVR => ({
+  group: g.group,
+  version: g.version,
+  resource: g.resource,
+  namespaced: g.namespaced,
+})
 const CLUSTER_POLICY_REPORTS: GVR = {
   group: 'wgpolicyk8s.io',
   version: 'v1alpha2',
@@ -53,6 +53,8 @@ const POLICY_EXCEPTIONS: GVR = {
   resource: 'policyexceptions',
   namespaced: true,
 }
+/** CEL PolicyExceptions: the ones that exempt the policies Kyverno enforces. */
+const CEL_POLICY_EXCEPTIONS: GVR = { ...kyverno.KYVERNO_CEL_EXCEPTION_GVR }
 
 /* ─────────── safe accessors ─────────── */
 
@@ -88,13 +90,6 @@ async function listOrEmpty(gvr: GVR): Promise<Generic[]> {
 
 const ANN = 'policies.kyverno.io'
 
-function ruleAction(rule: Record<string, unknown>): kyverno.PolicyAction {
-  if ('mutate' in rule) return 'mutate'
-  if ('generate' in rule) return 'generate'
-  if ('verifyImages' in rule) return 'verifyImages'
-  return 'validate'
-}
-
 /** Gather kinds/namespaces from a Kyverno match block (legacy + any/all). */
 function matchScope(match: unknown): { kinds: string[]; namespaces: string[] } {
   const kinds = new Set<string>()
@@ -116,63 +111,14 @@ function normalizeSeverity(v: unknown): kyverno.PolicySeverity | undefined {
   return s === 'critical' || s === 'high' || s === 'medium' || s === 'low' ? s : undefined
 }
 
-function enforcementMode(spec: Record<string, unknown>): 'Audit' | 'Enforce' {
-  // spec.validationFailureAction (v1) or, in newer policies, per-rule
-  // validate.failureAction. Kyverno accepts both cased + lower-cased values.
-  const top = str(spec.validationFailureAction)
-  const perRule = arr(spec.rules)
-    .map((r) => str(rec(rec(r).validate).failureAction))
-    .find(Boolean)
-  const raw = (top ?? perRule ?? 'Audit').toLowerCase()
-  return raw === 'enforce' ? 'Enforce' : 'Audit'
-}
-
-function isReady(status: Record<string, unknown>): boolean | undefined {
-  if (typeof status.ready === 'boolean') return status.ready
-  const conds = arr(status.conditions)
-  const ready = conds.map(rec).find((c) => str(c.type) === 'Ready')
-  if (ready) return str(ready.status) === 'True'
-  return undefined
-}
-
 function mapPolicy(
   obj: Generic,
+  kind: string,
   counts: Map<string, { pass: number; fail: number; warn: number }>,
 ): kyverno.Policy {
-  const spec = rec(obj.spec)
-  const status = rec(obj.status)
-  const ann = rec(obj.metadata.annotations)
-  const rules: kyverno.PolicyRule[] = arr(spec.rules).map((r) => {
-    const rule = rec(r)
-    const scope = matchScope(rule.match)
-    return {
-      name: str(rule.name) ?? 'rule',
-      action: ruleAction(rule),
-      severity: normalizeSeverity(ann[`${ANN}/severity`]),
-      match: {
-        kinds: scope.kinds.length ? scope.kinds : undefined,
-        namespaces: scope.namespaces.length ? scope.namespaces : undefined,
-      },
-      description: str(rec(rule.validate).message),
-    }
-  })
+  const p = kyverno.toPolicy(obj, kind)
   const agg = counts.get(obj.metadata.name)
-  return {
-    name: obj.metadata.name,
-    namespace: obj.metadata.namespace,
-    kind: obj.kind === 'Policy' ? 'Policy' : 'ClusterPolicy',
-    validationFailureAction: enforcementMode(spec),
-    background: typeof spec.background === 'boolean' ? spec.background : undefined,
-    category: str(ann[`${ANN}/category`]),
-    severity: normalizeSeverity(ann[`${ANN}/severity`]),
-    description: str(ann[`${ANN}/description`]),
-    ready: isReady(status),
-    pass: agg?.pass,
-    fail: agg?.fail,
-    warn: agg?.warn,
-    rules,
-    created_at: obj.metadata.creationTimestamp,
-  }
+  return { ...p, severity: p.severity ?? normalizeSeverity(rec(obj.metadata.annotations)[`${ANN}/severity`]), pass: agg?.pass, fail: agg?.fail, warn: agg?.warn }
 }
 
 /* ─────────── report mapping ─────────── */
@@ -257,7 +203,9 @@ function mapException(obj: Generic): kyverno.PolicyException {
   const spec = rec(obj.spec)
   const ann = rec(obj.metadata.annotations)
   const exceptions = arr(spec.exceptions).map(rec)
-  const policyRef = str(exceptions[0]?.policyName) ?? str(spec.policyRef) ?? '—'
+  // A CEL exception names its policies in spec.policyRefs; a legacy one in spec.exceptions.
+  const celRef = str(arr(spec.policyRefs).map(rec)[0]?.name)
+  const policyRef = celRef ?? str(exceptions[0]?.policyName) ?? str(spec.policyRef) ?? '—'
   const rules = exceptions.flatMap((e) => arr(e.ruleNames).map((n) => str(n) ?? '').filter(Boolean))
   const scope = matchScope(spec.match)
   const names = new Set<string>()
@@ -295,32 +243,37 @@ export async function listPolicyReports(): Promise<kyverno.PolicyReport[]> {
 }
 
 export async function listPolicies(): Promise<kyverno.Policy[]> {
-  const [cluster, namespaced, reports] = await Promise.all([
-    listOrEmpty(CLUSTER_POLICIES),
-    listOrEmpty(POLICIES),
+  const [lists, reports] = await Promise.all([
+    Promise.all(
+      kyverno.KYVERNO_POLICY_GVRS.map(async (g) => (await listOrEmpty(gvrOf(g))).map((o) => ({ o, kind: g.kind }))),
+    ),
     listPolicyReports(),
   ])
   const counts = aggregateCounts(reports)
-  return [...cluster, ...namespaced].map((o) => mapPolicy(o, counts))
+  return lists.flat().map(({ o, kind }) => mapPolicy(o, kind, counts))
 }
 
 export async function listExceptions(): Promise<kyverno.PolicyException[]> {
-  const items = await listOrEmpty(POLICY_EXCEPTIONS)
-  return items.map(mapException)
+  const [cel, legacy] = await Promise.all([listOrEmpty(CEL_POLICY_EXCEPTIONS), listOrEmpty(POLICY_EXCEPTIONS)])
+  return [...cel, ...legacy].map(mapException)
 }
 
+/**
+ * Audit ⇄ Enforce on a validating policy: validationActions [Audit] ⇄ [Deny]
+ * (kyverno.kyvernoModeSpec). `kind` names the policy type; without it the
+ * validating type of the policy's scope is assumed.
+ */
 export async function setEnforcementMode(
   name: string,
   mode: 'Audit' | 'Enforce',
   namespace?: string,
+  kind?: string,
 ): Promise<void> {
-  const gvr = namespace ? POLICIES : CLUSTER_POLICIES
+  const g = kyverno.kyvernoPolicyGVR(kind) ??
+    kyverno.KYVERNO_POLICY_GVRS.find((x) => x.kind === (namespace ? 'NamespacedValidatingPolicy' : 'ValidatingPolicy'))!
+  const gvr = gvrOf(g)
   const current = await client.getGeneric(undefined, gvr, namespace, name)
-  const spec = rec(current.spec)
-  const next: Generic = {
-    ...current,
-    spec: { ...spec, validationFailureAction: mode },
-  }
+  const next: Generic = { ...current, spec: kyverno.kyvernoModeSpec(current, mode) }
   await client.replaceGeneric(undefined, gvr, namespace, name, next)
 }
 

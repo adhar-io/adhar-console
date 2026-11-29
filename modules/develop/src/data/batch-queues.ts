@@ -7,7 +7,7 @@ import { ROOT_QUEUE } from './batch-queues-model.ts'
 import { readNamespaceGangs, readPodGroups, readQueue, readQueues, readRunGang, readSchedulerDescriptor, volcanoServed } from './batch-queues-api.ts'
 
 /**
- * Develop → Batch → Queues, the hooks: `batch-queues-api.ts` kept live by
+ * Batch & Workflows → Queues, the hooks: `batch-queues-api.ts` kept live by
  * apiserver watches where the caller may watch, and by a slow poll where it may
  * only `get` (a team member reads its three leaves by name and cannot watch
  * them). Every query is off until discovery says Volcano is installed, so a

@@ -1,11 +1,27 @@
 import { z } from 'zod'
 import { defineClient, HttpClient } from '../base/index.ts'
+import {
+  KYVERNO_CEL_EXCEPTION_GVR,
+  KYVERNO_POLICY_GVRS,
+  kyvernoModeSpec,
+  kyvernoPolicyBackground,
+  kyvernoPolicyGVR,
+  type KyvernoPolicyGVR,
+  kyvernoPolicyMode,
+  kyvernoPolicyReady,
+  kyvernoPolicyRules,
+} from './cel.ts'
+
+export * from './cel.ts'
 
 /**
  * Kyverno policy engine client.
  *
- * Surfaces the full library: ClusterPolicies + Policies, PolicyReports +
- * ClusterPolicyReports, PolicyExceptions, and per-policy rule breakdowns.
+ * Surfaces the full library: the CEL policy types Kyverno enforces
+ * (policies.kyverno.io — ValidatingPolicy, MutatingPolicy, … and their
+ * Namespaced variants; see ./cel.ts for why not kyverno.io ClusterPolicies),
+ * PolicyReports + ClusterPolicyReports, PolicyExceptions, and per-policy rule
+ * breakdowns.
  * The dashboard at `modules/deliver/src/views/policy.tsx` reads this.
  */
 
@@ -15,7 +31,7 @@ export type PolicyResult = z.infer<typeof PolicyResultSchema>
 export const PolicySeveritySchema = z.enum(['low', 'medium', 'high', 'critical'])
 export type PolicySeverity = z.infer<typeof PolicySeveritySchema>
 
-export const PolicyActionSchema = z.enum(['validate', 'mutate', 'generate', 'verifyImages'])
+export const PolicyActionSchema = z.enum(['validate', 'mutate', 'generate', 'verifyImages', 'delete'])
 export type PolicyAction = z.infer<typeof PolicyActionSchema>
 
 export const PolicyRuleSchema = z.object({
@@ -36,7 +52,9 @@ export const PolicySchema = z.object({
   name: z.string(),
   /** Cluster-scoped if undefined. */
   namespace: z.string().optional(),
-  kind: z.enum(['Policy', 'ClusterPolicy']),
+  /** The policy's kind: a CEL type (ValidatingPolicy, NamespacedMutatingPolicy, …) or a legacy one. */
+  kind: z.string(),
+  /** Enforce = the policy blocks (validationActions Deny); Audit = it only reports. */
   validationFailureAction: z.enum(['Audit', 'Enforce']),
   background: z.boolean().optional(),
   category: z.string().optional(),
@@ -105,23 +123,88 @@ export interface KyvernoClient {
   getPolicy(name: string, namespace?: string): Promise<Policy>
   listPolicyReports(namespace?: string): Promise<PolicyReport[]>
   listExceptions(): Promise<PolicyException[]>
-  /** Toggle a Policy's enforcement mode (Audit ↔ Enforce). */
-  setEnforcementMode(name: string, mode: 'Audit' | 'Enforce', namespace?: string): Promise<void>
+  /** Toggle a validating policy's mode (Audit ↔ Enforce = validationActions Audit ↔ Deny). */
+  setEnforcementMode(name: string, mode: 'Audit' | 'Enforce', namespace?: string, kind?: string): Promise<void>
+}
+
+type RawPolicy = {
+  apiVersion?: string
+  kind?: string
+  metadata: { name: string; namespace?: string; annotations?: Record<string, string>; creationTimestamp?: string }
+  spec?: unknown
+  status?: unknown
+}
+
+const ANN = 'policies.kyverno.io'
+
+function severityOf(v: string | undefined): PolicySeverity | undefined {
+  const s = v?.toLowerCase()
+  return s === 'critical' || s === 'high' || s === 'medium' || s === 'low' ? s : undefined
+}
+
+/** Maps a raw Kyverno policy object (CEL or legacy) to the flattened Policy. */
+export function toPolicy(raw: RawPolicy, kind: string): Policy {
+  const ann = raw.metadata.annotations ?? {}
+  const severity = severityOf(ann[`${ANN}/severity`])
+  return {
+    name: raw.metadata.name,
+    namespace: raw.metadata.namespace,
+    kind,
+    validationFailureAction: kyvernoPolicyMode(raw),
+    background: kyvernoPolicyBackground(raw),
+    category: ann[`${ANN}/category`],
+    severity,
+    description: ann[`${ANN}/description`],
+    ready: kyvernoPolicyReady(raw),
+    rules: kyvernoPolicyRules({ ...raw, kind }).map((r) => ({
+      name: r.name,
+      action: r.action,
+      severity,
+      match: {
+        kinds: r.kinds.length ? r.kinds : undefined,
+        namespaces: r.namespaces.length ? r.namespaces : undefined,
+      },
+      description: r.message,
+    })),
+    created_at: raw.metadata.creationTimestamp,
+  }
+}
+
+const policyPath = (g: KyvernoPolicyGVR, name?: string, namespace?: string) =>
+  `/apis/${g.group}/${g.version}${g.namespaced && namespace ? `/namespaces/${namespace}` : ''}/${g.resource}${name ? `/${name}` : ''}`
+
+/** The GVR of the policy named `name`: by kind when given, else the validating type of its scope. */
+function gvrFor(kind: string | undefined, namespace: string | undefined): KyvernoPolicyGVR {
+  return kyvernoPolicyGVR(kind) ?? KYVERNO_POLICY_GVRS.find((g) => g.kind === (namespace ? 'NamespacedValidatingPolicy' : 'ValidatingPolicy'))!
 }
 
 function build(http: HttpClient): KyvernoClient {
   return {
     listPolicies: async () => {
-      const cluster = await http.get<{ items: Policy[] }>(`/apis/kyverno.io/v1/clusterpolicies`)
-      const ns = await http.get<{ items: Policy[] }>(`/apis/kyverno.io/v1/policies`)
-      return [...cluster.items, ...ns.items]
+      const lists = await Promise.all(
+        KYVERNO_POLICY_GVRS.map(async (g) => {
+          try {
+            const res = await http.get<{ items: RawPolicy[] }>(policyPath(g))
+            return res.items.map((i) => toPolicy(i, g.kind))
+          } catch (err) {
+            // A CRD this Kyverno does not ship (404) is an empty list, not a failure.
+            if ((err as { status?: number })?.status === 404) return []
+            throw err
+          }
+        }),
+      )
+      return lists.flat()
     },
-    getPolicy: (name, namespace) =>
-      http.get<Policy>(
-        namespace
-          ? `/apis/kyverno.io/v1/namespaces/${namespace}/policies/${name}`
-          : `/apis/kyverno.io/v1/clusterpolicies/${name}`,
-      ),
+    getPolicy: async (name, namespace) => {
+      for (const g of KYVERNO_POLICY_GVRS.filter((x) => x.namespaced === Boolean(namespace))) {
+        try {
+          return toPolicy(await http.get<RawPolicy>(policyPath(g, name, namespace)), g.kind)
+        } catch (err) {
+          if ((err as { status?: number })?.status !== 404) throw err
+        }
+      }
+      throw Object.assign(new Error(`no Kyverno policy ${namespace ? `${namespace}/` : ''}${name}`), { status: 404 })
+    },
     /**
      * Policy results.
      *
@@ -149,16 +232,31 @@ function build(http: HttpClient): KyvernoClient {
       return [...cluster.items, ...namespaced.items]
     },
     listExceptions: async () => {
-      const res = await http.get<{ items: PolicyException[] }>(`/apis/kyverno.io/v2/policyexceptions`)
-      return res.items
+      // CEL exceptions (policies.kyverno.io) exempt the policies Kyverno enforces;
+      // kyverno.io/v2 ones exempt legacy rules only and are kept for visibility.
+      const read = async (path: string) => {
+        try {
+          return (await http.get<{ items: PolicyException[] }>(path)).items
+        } catch (err) {
+          if ((err as { status?: number })?.status === 404) return []
+          throw err
+        }
+      }
+      const g = KYVERNO_CEL_EXCEPTION_GVR
+      const [celExceptions, legacy] = await Promise.all([
+        read(`/apis/${g.group}/${g.version}/${g.resource}`),
+        read(`/apis/kyverno.io/v2/policyexceptions`),
+      ])
+      return [...celExceptions, ...legacy]
     },
-    setEnforcementMode: async (name, mode, namespace) => {
+    setEnforcementMode: async (name, mode, namespace, kind) => {
+      const g = gvrFor(kind, namespace)
+      const current = await http.get<RawPolicy>(policyPath(g, name, namespace))
+      // A merge patch REPLACES the validationActions list, which is the point.
       await http.patch<void>(
-        namespace
-          ? `/apis/kyverno.io/v1/namespaces/${namespace}/policies/${name}`
-          : `/apis/kyverno.io/v1/clusterpolicies/${name}`,
-        { spec: { validationFailureAction: mode } },
-        { headers: { 'Content-Type': 'application/strategic-merge-patch+json' } },
+        policyPath(g, name, namespace),
+        { spec: kyvernoModeSpec(current, mode) },
+        { headers: { 'Content-Type': 'application/merge-patch+json' } },
       )
     },
   }
@@ -171,7 +269,7 @@ const ts = '2026-04-23T18:14:00Z'
 const STUB_POLICIES: Policy[] = [
   {
     name: 'require-pod-resources',
-    kind: 'ClusterPolicy',
+    kind: 'ValidatingPolicy',
     validationFailureAction: 'Enforce',
     background: true,
     category: 'Best Practices',
@@ -194,7 +292,7 @@ const STUB_POLICIES: Policy[] = [
   },
   {
     name: 'disallow-host-network',
-    kind: 'ClusterPolicy',
+    kind: 'ValidatingPolicy',
     validationFailureAction: 'Enforce',
     background: true,
     category: 'Pod Security',
@@ -216,7 +314,7 @@ const STUB_POLICIES: Policy[] = [
   },
   {
     name: 'require-tenant-label',
-    kind: 'ClusterPolicy',
+    kind: 'ValidatingPolicy',
     validationFailureAction: 'Audit',
     category: 'Multi-tenancy',
     severity: 'high',
@@ -237,7 +335,7 @@ const STUB_POLICIES: Policy[] = [
   },
   {
     name: 'verify-image-signatures',
-    kind: 'ClusterPolicy',
+    kind: 'ValidatingPolicy',
     validationFailureAction: 'Enforce',
     category: 'Supply Chain',
     severity: 'critical',
@@ -258,7 +356,7 @@ const STUB_POLICIES: Policy[] = [
   },
   {
     name: 'mutate-add-default-labels',
-    kind: 'ClusterPolicy',
+    kind: 'ValidatingPolicy',
     validationFailureAction: 'Audit',
     background: false,
     category: 'Best Practices',
@@ -280,7 +378,7 @@ const STUB_POLICIES: Policy[] = [
   },
   {
     name: 'generate-default-network-policy',
-    kind: 'ClusterPolicy',
+    kind: 'ValidatingPolicy',
     validationFailureAction: 'Audit',
     category: 'Networking',
     severity: 'medium',
@@ -298,7 +396,7 @@ const STUB_POLICIES: Policy[] = [
   },
   {
     name: 'disallow-latest-tag',
-    kind: 'Policy',
+    kind: 'NamespacedValidatingPolicy',
     namespace: 'demo-portal',
     validationFailureAction: 'Audit',
     category: 'Best Practices',

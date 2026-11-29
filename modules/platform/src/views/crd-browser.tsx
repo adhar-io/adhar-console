@@ -35,7 +35,7 @@ const KINDS: KindDef[] = [
   { id: 'kargo-stages', label: 'Kargo stages', description: 'Promotion stages and the freight they run.', gvr: { group: 'kargo.akuity.io', version: 'v1alpha1', resource: 'stages', namespaced: true } },
   { id: 'pipelineruns', label: 'Tekton runs', description: 'CI PipelineRuns and their outcome.', gvr: { group: 'tekton.dev', version: 'v1', resource: 'pipelineruns', namespaced: true } },
   { id: 'compositions', label: 'Compositions', description: 'Crossplane compositions behind every Adhar resource.', gvr: { group: 'apiextensions.crossplane.io', version: 'v1', resource: 'compositions', namespaced: false } },
-  { id: 'kyverno', label: 'Kyverno policies', description: 'Cluster-wide admission and background policies.', gvr: { group: 'kyverno.io', version: 'v1', resource: 'clusterpolicies', namespaced: false } },
+  { id: 'kyverno', label: 'Kyverno policies', description: 'Cluster-wide admission and background policies (CEL ValidatingPolicies).', gvr: { group: 'policies.kyverno.io', version: 'v1', resource: 'validatingpolicies', namespaced: false } },
   { id: 'cilium', label: 'Cilium policies', description: 'CiliumNetworkPolicies — L3–L7 network rules.', gvr: { group: 'cilium.io', version: 'v2', resource: 'ciliumnetworkpolicies', namespaced: true } },
   { id: 'cnpg', label: 'Postgres clusters', description: 'CloudNativePG database clusters.', gvr: { group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', namespaced: true } },
   { id: 'certs', label: 'Certificates', description: 'cert-manager certificates and their readiness.', gvr: { group: 'cert-manager.io', version: 'v1', resource: 'certificates', namespaced: true } },

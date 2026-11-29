@@ -3,7 +3,7 @@ import type { BatchJobXR } from './batch-model.ts'
 import { DEFAULT_WORKERS, LABEL } from './batch-model.ts'
 
 /**
- * Develop → Batch → Queues, the pure half (design 0025 §4.3, §7.2 Phase 2):
+ * Batch & Workflows → Queues, the pure half (design 0025 §4.3, §7.2 Phase 2):
  * what Volcano's `Queue` and `PodGroup` objects MEAN for a team, with no
  * fetching and no React (`batch-queues-model_test.ts`).
  *

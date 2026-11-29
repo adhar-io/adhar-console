@@ -2,6 +2,8 @@ import { createFileRoute, redirect, useSearch } from '@tanstack/react-router'
 import { RemoteModule } from '@adhar/mf-utils'
 import type { Phase } from '@adhar/shell-ui'
 import { legacyRedirect } from '~/data/legacy-redirects.ts'
+import { BatchWorkflowsPage } from '~/components/batch-workflows-page.tsx'
+import { isBatchWorkflowsSection } from '@adhar/shell-ui'
 
 export const Route = createFileRoute('/$phase/')({
   // Moved pages are redirected before render — see legacy-redirects.ts for
@@ -33,6 +35,11 @@ function PhaseLanding() {
   // Owned by the Platform module (Litmus CRDs, cluster picker), shown under Deliver.
   if (phase === 'deliver' && search.section === 'chaos') {
     return <RemoteModule key="chaos" loader={loadChaos} label="Chaos Engineering" />
+  }
+  // Batch & Workflows: one page whose tabs come from two modules (the frame
+  // draws the header and tab row; each tab's body is the owning module's).
+  if (phase === 'platform' && isBatchWorkflowsSection(search.section)) {
+    return <BatchWorkflowsPage section={search.section!} />
   }
   // The Builds page is owned by the Platform module (it is built on its
   // cluster data layer) but lives in the Develop sidebar.

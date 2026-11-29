@@ -8,7 +8,7 @@ import { statusOf } from './batch-api.ts'
 import { type ReportConfigMap, SCHEDULES_SELECTOR, type ScheduleServiceRow, scheduleServices } from './batch-schedules-model.ts'
 
 /**
- * Develop → Batch → Jobs, the in-service group's reads and hooks (design 0025
+ * Batch & Workflows → Batch jobs, the in-service group's reads and hooks (design 0025
  * §5.20.8, CON-Q.2).
  *
  * The schedule reports are ConfigMaps in the services' own namespaces, read AS

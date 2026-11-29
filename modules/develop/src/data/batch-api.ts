@@ -26,7 +26,7 @@ import {
 import { runName } from './batch-naming.ts'
 
 /**
- * Develop → Batch, the requests. No React here, so each one is tested against a
+ * Platform → Batch & Workflows, the requests. No React here, so each one is tested against a
  * fake gateway (`batch-api_test.ts`). Everything goes through the console's
  * Kubernetes gateway AS THE SIGNED-IN USER: there is no BFF endpoint (§7.4), and
  * every operation is an API call under the caller's own RBAC (INV-6), with

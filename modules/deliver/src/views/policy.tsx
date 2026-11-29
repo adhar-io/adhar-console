@@ -54,12 +54,17 @@ const ACTION_COLOR: Record<kyverno.PolicyAction, string> = {
   mutate: 'bg-amber-50 text-amber-700 dark:text-amber-300 dark:bg-amber-500/10',
   generate: 'bg-emerald-50 text-emerald-700 dark:text-emerald-300 dark:bg-emerald-500/10',
   verifyImages: 'bg-violet-50 text-violet-700 dark:text-violet-300 dark:bg-violet-500/10',
+  delete: 'bg-rose-50 text-rose-700 dark:text-rose-300 dark:bg-rose-500/10',
 }
+
+/** Audit ⇄ Enforce applies to the validating types only (validationActions). */
+const hasMode = (p: kyverno.Policy) => /ValidatingPolicy$/.test(p.kind)
 
 /**
  * Full-fledged Kyverno dashboard. Four tabs:
  *
- *   1. **Library** — every Policy / ClusterPolicy with action chips,
+ *   1. **Library** — every Kyverno policy (the CEL types: ValidatingPolicy,
+ *      MutatingPolicy, … and their Namespaced variants) with action chips,
  *      enforcement mode toggle (Audit ↔ Enforce), and a detail drawer.
  *   2. **Findings** — flat list of policy-report results with severity,
  *      result, resource, and message; filter by severity / result.
@@ -267,8 +272,8 @@ function Library({ policies, loading }: { policies: kyverno.Policy[]; loading: b
   const qc = useQueryClient()
   const toast = useToast()
   const setMode = useMutation({
-    mutationFn: ({ name, mode, namespace }: { name: string; mode: 'Audit' | 'Enforce'; namespace?: string }) =>
-      client.setEnforcementMode(name, mode, namespace),
+    mutationFn: ({ name, mode, namespace, kind }: { name: string; mode: 'Audit' | 'Enforce'; namespace?: string; kind?: string }) =>
+      client.setEnforcementMode(name, mode, namespace, kind),
     onSuccess: (_r, v) => {
       toast.success(`${v.name} is now in ${v.mode} mode`)
       return qc.invalidateQueries({ queryKey: ['kyverno', 'policies'] })
@@ -312,7 +317,7 @@ function Library({ policies, loading }: { policies: kyverno.Policy[]; loading: b
               onOpen={() => setOpenName(p.name)}
               onToggleMode={() =>
                 p.validationFailureAction === 'Enforce'
-                  ? setMode.mutate({ name: p.name, namespace: p.namespace, mode: 'Audit' })
+                  ? setMode.mutate({ name: p.name, namespace: p.namespace, kind: p.kind, mode: 'Audit' })
                   : setConfirmEnforce(p)
               }
               busy={setMode.isPending && setMode.variables?.name === p.name}
@@ -338,7 +343,7 @@ function Library({ policies, loading }: { policies: kyverno.Policy[]; loading: b
                 onClick={() => {
                   const p = confirmEnforce
                   setConfirmEnforce(null)
-                  setMode.mutate({ name: p.name, namespace: p.namespace, mode: 'Enforce' })
+                  setMode.mutate({ name: p.name, namespace: p.namespace, kind: p.kind, mode: 'Enforce' })
                 }}
               >
                 Enforce
@@ -377,7 +382,9 @@ function PolicyCard({
   const total = (p.pass ?? 0) + (p.fail ?? 0) + (p.warn ?? 0)
   const pct = total > 0 ? ((p.pass ?? 0) / total) * 100 : 100
   const tone = (p.fail ?? 0) > 0 ? 'failed' : (p.warn ?? 0) > 0 ? 'progressing' : 'healthy'
-  const canToggle = useCan(kyvernoModeCheck(p.name, p.kind === 'ClusterPolicy' ? undefined : p.namespace))
+  const canPatch = useCan(kyvernoModeCheck(p.name, p.namespace, p.kind))
+  const canToggle = canPatch && hasMode(p)
+  const modeLabel = hasMode(p) ? p.validationFailureAction : 'n/a'
   return (
     <Card interactive>
       <button type="button" onClick={onOpen} className="block w-full p-4 text-left">
@@ -386,7 +393,7 @@ function PolicyCard({
             <div className="flex items-center gap-2">
               <span className="truncate text-sm font-semibold text-content">{p.name}</span>
               <span className="rounded-md bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-content-muted">
-                {p.kind === 'ClusterPolicy' ? 'cluster' : p.namespace}
+                {p.namespace ?? 'cluster'}
               </span>
             </div>
             <div className="mt-0.5 text-[11px] text-content-subtle">
@@ -451,7 +458,7 @@ function PolicyCard({
             // Read-only: no RBAC to patch this policy — show the mode, not a control.
             <span className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold', enforce ? MODE_TONE.Enforce : MODE_TONE.Audit)}>
               <span className={cn('h-1.5 w-1.5 rounded-full', enforce ? 'bg-rose-500' : 'bg-amber-500')} />
-              {p.validationFailureAction}
+              {modeLabel}
             </span>
           )}
           <span className="ml-auto text-[10px] font-mono text-content-subtle">
@@ -472,7 +479,7 @@ function ActionFilter({
   onChange(v: 'all' | kyverno.PolicyAction): void
   counts: Record<kyverno.PolicyAction | 'all', number>
 }) {
-  const items: ('all' | kyverno.PolicyAction)[] = ['all', 'validate', 'mutate', 'generate', 'verifyImages']
+  const items: ('all' | kyverno.PolicyAction)[] = ['all', 'validate', 'mutate', 'generate', 'verifyImages', 'delete']
   return (
     <div className="flex flex-wrap items-center gap-1 rounded-lg border border-edge-default bg-surface-raised p-1 shadow-sm">
       {items.map((i) => {

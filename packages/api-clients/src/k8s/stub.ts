@@ -279,12 +279,12 @@ export const STUB_CRD_OBJECTS: Record<string, Generic[]> = {
       spec: { compositeTypeRef: { apiVersion: 'example.io/v1alpha1', kind: 'XEKS' } },
     },
   ],
-  'kyverno.io/v1/clusterpolicies': [
+  'policies.kyverno.io/v1/validatingpolicies': [
     {
-      apiVersion: 'kyverno.io/v1',
-      kind: 'ClusterPolicy',
+      apiVersion: 'policies.kyverno.io/v1',
+      kind: 'ValidatingPolicy',
       metadata: { name: 'require-labels' },
-      spec: { validationFailureAction: 'enforce' },
+      spec: { validationActions: ['Deny'] },
     },
   ],
   'argoproj.io/v1alpha1/workflows': [

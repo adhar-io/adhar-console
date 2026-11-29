@@ -15,7 +15,7 @@ import { ExternalLink, Note } from '../../views/function-bits.tsx'
 import { DurationText, GROUP_BAND, TABLE, TD, TH, Until, useNow, When } from './bits.tsx'
 
 /**
- * Develop → Batch → Jobs, the in-service group (design 0025 §5.20.8, CON-Q.3):
+ * Batch & Workflows → Batch jobs, the in-service group (design 0025 §5.20.8, CON-Q.3):
  * jobs that run INSIDE a service on the kit's Quartz scheduler, from the
  * schedule reports the services write, grouped by application.
  *

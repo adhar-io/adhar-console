@@ -22,7 +22,7 @@ import type { TemplateRead } from '../data/batch-api.ts'
 import type { DialogFrame } from '../components/batch/dialogs.tsx'
 
 /**
- * Develop → Batch → Tonight, rendered from data: the forecast with calendars
+ * Platform → Batch & Workflows → Tonight, rendered from data: the forecast with calendars
  * applied, the dependency chains, the dead-letter queue with its replay, and the
  * calendars. What these hold is that the page never draws what it does not know
  * as good news: no estimate is not "on time", an unreadable calendar is not
@@ -437,9 +437,9 @@ function withLocation<T>(search: string, fn: () => T): T {
   }
 }
 
-Deno.test('page: ?view=tonight forecasts the listed jobs with the calendars read as the user, and offers a replay the caller may start', () => {
-  const html = withLocation('?section=batch&view=tonight', () =>
-    render(<Batch />, (qc) => {
+Deno.test('page: the Tonight tab forecasts the listed jobs with the calendars read as the user, and offers a replay the caller may start', () => {
+  const html = withLocation('?section=batch-tonight', () =>
+    render(<Batch view='tonight' />, (qc) => {
       const list: BatchJobList = {
         items: [job('importer', { schedule: { cron: '* * * * *', calendar: 'never' } })],
         scope: 'cluster',

@@ -12,7 +12,7 @@ import type { PodGroupList, QueueList } from '../data/batch-queues-api.ts'
 import { runGangKey } from '../data/batch-queues.ts'
 
 /**
- * Develop → Batch → Queues rendered from a seeded query cache: the tab exists
+ * Batch & Workflows → Queues rendered from a seeded query cache: the tab exists
  * only where Volcano is installed, and each state says what it knows — the
  * leaves, the gangs and why they wait — and nothing it does not.
  */
@@ -21,18 +21,6 @@ function page(seed: (qc: QueryClient) => void, ui: ReactNode): string {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   seed(qc)
   return renderToStaticMarkup(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
-}
-
-function withLocation<T>(search: string, fn: () => T): T {
-  const g = globalThis as unknown as { location?: unknown }
-  const had = Object.getOwnPropertyDescriptor(globalThis, 'location')
-  Object.defineProperty(globalThis, 'location', { value: { search, pathname: '/develop', protocol: 'https:' }, configurable: true })
-  try {
-    return fn()
-  } finally {
-    if (had) Object.defineProperty(globalThis, 'location', had)
-    else delete g.location
-  }
 }
 
 const job: BatchJobXR = {
@@ -69,20 +57,17 @@ function seedQueues(qc: QueryClient, q: Partial<QueueList>, pgs: Partial<PodGrou
 
 const queuesView = (ui: ReactNode = <BatchQueues list={list} projects={[]} onOpenRun={() => {}} />) => ui
 
-Deno.test('tab: Queues exists only where discovery says Volcano is installed', () => {
+Deno.test('page: Queues shows the queues where Volcano is installed, and says it needs Volcano where it is not', () => {
   const seedBatch = (qc: QueryClient, volcano: boolean) => {
     qc.setQueryData(['batch', 'jobs', 'dev,prod,test'], list)
     qc.setQueryData(['batch', 'volcano'], { queues: volcano, podgroups: volcano })
   }
-  const without = page((qc) => seedBatch(qc, false), <Batch />)
-  assertStringIncludes(without, 'Runs')
-  assert(!without.includes('>Queues<'), 'no Queues tab without Volcano')
-  const withIt = page((qc) => seedBatch(qc, true), <Batch />)
-  assertStringIncludes(withIt, '>Queues<')
-  // A link to ?view=queues on a cluster without Volcano lands on Jobs, not on a broken tab.
-  const deep = withLocation('?section=batch&view=queues', () => page((qc) => seedBatch(qc, false), <Batch />))
-  assertStringIncludes(deep, 'settlement')
-  assert(!deep.includes('Gangs waiting'))
+  // A link to the Queues tab on a cluster without Volcano gets an honest state, not a broken view.
+  const without = page((qc) => seedBatch(qc, false), <Batch view='queues' />)
+  assertStringIncludes(without, 'Queues need Volcano')
+  assert(!without.includes('Gangs waiting'))
+  const withIt = page((qc) => seedBatch(qc, true), <Batch view='queues' />)
+  assert(!withIt.includes('Queues need Volcano'))
 })
 
 Deno.test('queues: a leaf shows its capability, share, allocation and what waits in it', () => {

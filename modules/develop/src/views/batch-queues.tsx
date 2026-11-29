@@ -27,7 +27,7 @@ import { Loading, ROW_HOVER, TABLE, TD, TH, useNow, When } from '../components/b
 import { GangBadge, GangProgress, GangWait } from '../components/batch/gang.tsx'
 
 /**
- * Develop → Batch → Queues (design 0025 §7.2, Phase 2): the active team's
+ * Batch & Workflows → Queues (design 0025 §7.2, Phase 2): the active team's
  * Volcano leaves — capability, deserved share, what is allocated and what is
  * waiting — and every gang in them, the waiting ones first.
  *
@@ -38,7 +38,7 @@ import { GangBadge, GangProgress, GangWait } from '../components/batch/gang.tsx'
  * is where a gang links to) rather than on the Platform's cluster layer, and
  * because only a tab can disappear when Volcano is not installed — a sidebar
  * entry would be a dead link on every cluster until the production gate. The
- * design's intent (rendered under Develop → Batch, `batch-*` names) holds.
+ * design's intent (rendered under Platform → Batch & Workflows, `batch-*` names) holds.
  *
  * The page renders only when discovery says Volcano's scheduling API is served
  * (`batch.tsx` hides the tab otherwise). Everything is read as the signed-in

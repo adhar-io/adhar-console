@@ -26,7 +26,7 @@ import {
 } from './batch-model.ts'
 
 /**
- * Develop → Batch, Phase 3, the pure half (design 0025 §7.2 History and
+ * Platform → Batch & Workflows, Phase 3, the pure half (design 0025 §7.2 History and
  * Tonight, §8.1, D5, D12): what the `adhar.batch` events, the calendars and the
  * schedules MEAN. No fetching and no React, so every rule is unit-tested
  * (`batch-history-model_test.ts`).

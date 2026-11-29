@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Button, canResource, EmptyState, StatusBadge, useAppConfig, useCan, useToast, type StatusKind } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
-import type { k8s } from '@adhar/api-clients'
+import { kyverno, type k8s } from '@adhar/api-clients'
 import { useGeneric } from '../data/hooks.ts'
 import { age } from '../data/format.ts'
 import { ListShell, StatusFilterPills, matchesSearch } from './list-shell.tsx'
@@ -10,10 +10,16 @@ import { ManifestEditor } from './manifest-editor.tsx'
 
 /**
  * Policy — Kyverno policies, live violations and exceptions, straight from the
- * cluster (kyverno.io + wgpolicyk8s.io CRDs). Every name shown is the real
- * ClusterPolicy / Policy / rule / resource; nothing is synthesised.
+ * cluster (policies.kyverno.io + wgpolicyk8s.io CRDs). Every name shown is the
+ * real policy / validation / resource; nothing is synthesised.
  *
- *   Policies    — every ClusterPolicy + namespaced Policy with mode (Enforce /
+ * The policies are the CEL types Kyverno ENFORCES — ValidatingPolicy,
+ * ImageValidatingPolicy, MutatingPolicy, GeneratingPolicy, DeletingPolicy and
+ * their Namespaced variants. Kyverno 1.20 deleted the legacy engine, so a
+ * kyverno.io ClusterPolicy enforces nothing and is not listed as one
+ * (@adhar/api-clients kyverno/cel.ts).
+ *
+ *   Policies    — every policy with mode (Enforce = validationActions Deny /
  *                 Audit), category, severity, rules, background scanning and
  *                 the pass / fail / warn counts aggregated from the reports.
  *                 Click → drawer with description, rules (what they match and
@@ -23,16 +29,25 @@ import { ManifestEditor } from './manifest-editor.tsx'
  *                 violating resource, the exact message, severity, namespace.
  *                 Filter by outcome, severity, policy; search; click → drawer
  *                 with the full result and links to the policy + resource.
- *   Exceptions  — PolicyExceptions (kyverno.io/v2): which policies/rules they
- *                 exempt, for which resources, and why.
+ *   Exceptions  — PolicyExceptions (policies.kyverno.io for CEL policies, and
+ *                 legacy kyverno.io/v2): which policies they exempt, for which
+ *                 resources, and why.
  */
 
+/** The CEL policy types, in kyverno.KYVERNO_POLICY_GVRS order (cluster-wide first). */
+const POLICY_GVRS = kyverno.KYVERNO_POLICY_GVRS
+
+/** The GVR a listed policy is read and written through (it carries its kind). */
+function policyGVR(p: KyvernoPolicy): k8s.GVR {
+  const g = kyverno.kyvernoPolicyGVR(p.kind) ?? POLICY_GVRS[p.metadata.namespace ? 5 : 0]
+  return { group: g.group, version: g.version, resource: g.resource, namespaced: g.namespaced }
+}
+
 const GVR = {
-  clusterPolicies: { group: 'kyverno.io', version: 'v1', resource: 'clusterpolicies', namespaced: false },
-  policies: { group: 'kyverno.io', version: 'v1', resource: 'policies', namespaced: true },
   clusterReports: { group: 'wgpolicyk8s.io', version: 'v1alpha2', resource: 'clusterpolicyreports', namespaced: false },
   reports: { group: 'wgpolicyk8s.io', version: 'v1alpha2', resource: 'policyreports', namespaced: true },
   exceptions: { group: 'kyverno.io', version: 'v2', resource: 'policyexceptions', namespaced: true },
+  celExceptions: { ...kyverno.KYVERNO_CEL_EXCEPTION_GVR },
 } as const satisfies Record<string, k8s.GVR>
 
 /**
@@ -64,15 +79,14 @@ interface ResourceFilter {
   namespaces?: string[]
   selector?: { matchLabels?: Record<string, string> }
 }
+type PolicyCondition = { type: string; status: string; reason?: string; message?: string }
 interface KyvernoPolicy extends k8s.Generic {
   spec?: {
-    validationFailureAction?: 'Audit' | 'Enforce' | 'audit' | 'enforce'
-    background?: boolean
+    validationActions?: string[]
+    evaluation?: { background?: { enabled?: boolean } }
     failurePolicy?: string
-    admission?: boolean
-    rules?: KyvernoRule[]
   }
-  status?: { ready?: boolean; conditions?: Array<{ type: string; status: string; reason?: string; message?: string }>; rulecount?: Record<string, number> }
+  status?: { conditionStatus?: { ready?: boolean; conditions?: PolicyCondition[] }; conditions?: PolicyCondition[] }
 }
 interface ReportResult {
   policy: string
@@ -123,7 +137,7 @@ const ANN = 'policies.kyverno.io/'
 const ann = (p: k8s.Generic, key: string) => p.metadata.annotations?.[`${ANN}${key}`]
 
 function policyMode(p: KyvernoPolicy): 'Enforce' | 'Audit' {
-  return (p.spec?.validationFailureAction ?? 'Audit').toLowerCase() === 'enforce' ? 'Enforce' : 'Audit'
+  return kyverno.kyvernoPolicyMode(p)
 }
 function policySeverity(p: KyvernoPolicy): string {
   return (ann(p, 'severity') ?? 'medium').toLowerCase()
@@ -134,12 +148,12 @@ function policyCategory(p: KyvernoPolicy): string {
 function policyTitle(p: KyvernoPolicy): string {
   return ann(p, 'title') ?? p.metadata.name
 }
-function ruleAction(r: KyvernoRule): string {
-  if (r.validate) return r.validate.podSecurity ? 'pod security' : r.validate.cel ? 'validate (CEL)' : 'validate'
-  if (r.mutate) return 'mutate'
-  if (r.generate) return 'generate'
-  if (r.verifyImages) return 'verify images'
-  return 'rule'
+const RULE_ACTION_LABEL: Record<kyverno.KyvernoRuleAction, string> = {
+  validate: 'validate',
+  mutate: 'mutate',
+  generate: 'generate',
+  verifyImages: 'verify images',
+  delete: 'delete',
 }
 function matchKinds(m?: MatchBlock): string[] {
   const out = new Set<string>()
@@ -202,23 +216,48 @@ function flattenViolations(reports: PolicyReport[]): Violation[] {
 /* ─────────── page ─────────── */
 
 export function PolicyView({ view }: { view: PolicyPage }) {
-  const cps = useGeneric(GVR.clusterPolicies)
-  const nps = useGeneric(GVR.policies)
+  // One query per CEL policy type, written out: hooks are never called in a loop.
+  const q0 = useGeneric(POLICY_GVRS[0])
+  const q1 = useGeneric(POLICY_GVRS[1])
+  const q2 = useGeneric(POLICY_GVRS[2])
+  const q3 = useGeneric(POLICY_GVRS[3])
+  const q4 = useGeneric(POLICY_GVRS[4])
+  const q5 = useGeneric(POLICY_GVRS[5])
+  const q6 = useGeneric(POLICY_GVRS[6])
+  const q7 = useGeneric(POLICY_GVRS[7])
+  const q8 = useGeneric(POLICY_GVRS[8])
+  const q9 = useGeneric(POLICY_GVRS[9])
+  const pqs = [q0, q1, q2, q3, q4, q5, q6, q7, q8, q9]
+  // The ValidatingPolicy list stands for the policy engine: its loading, its
+  // error, its absence.
+  const cps = q0
   const crs = useGeneric(GVR.clusterReports)
   const nrs = useGeneric(GVR.reports)
   const exs = useGeneric(GVR.exceptions)
+  const cexs = useGeneric(GVR.celExceptions)
   const config = useAppConfig()
   const reporterUrl = config.data?.tools?.['policy-reporter']?.url || ''
 
   const policies = useMemo<KyvernoPolicy[]>(
-    () => [...((cps.data ?? []) as KyvernoPolicy[]), ...((is404(nps) ? [] : nps.data ?? []) as KyvernoPolicy[])],
-    [cps.data, nps.data, nps.isError, nps.error],
+    () =>
+      pqs.flatMap((q, i) =>
+        ((is404(q) ? [] : q.data ?? []) as KyvernoPolicy[]).map((o) => ({
+          ...o,
+          apiVersion: `${POLICY_GVRS[i].group}/${POLICY_GVRS[i].version}`,
+          kind: POLICY_GVRS[i].kind,
+        })),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    pqs.flatMap((q) => [q.data, q.isError, q.error]),
   )
   const reports = useMemo<PolicyReport[]>(
     () => [...((is404(crs) ? [] : crs.data ?? []) as PolicyReport[]), ...((is404(nrs) ? [] : nrs.data ?? []) as PolicyReport[])],
     [crs.data, nrs.data, crs.isError, nrs.isError, crs.error, nrs.error],
   )
-  const exceptions = useMemo<PolicyException[]>(() => (is404(exs) ? [] : (exs.data ?? [])) as PolicyException[], [exs.data, exs.isError, exs.error])
+  const exceptions = useMemo<PolicyException[]>(
+    () => [...((is404(cexs) ? [] : (cexs.data ?? [])) as PolicyException[]), ...((is404(exs) ? [] : (exs.data ?? [])) as PolicyException[])],
+    [exs.data, exs.isError, exs.error, cexs.data, cexs.isError, cexs.error],
+  )
   const violations = useMemo(() => flattenViolations(reports), [reports])
 
   // Per-policy tallies from the real report results.
@@ -254,14 +293,14 @@ export function PolicyView({ view }: { view: PolicyPage }) {
   // Every hook above runs on every render — this early exit used to sit before
   // the memos, so a cluster without Kyverno crashed the page (React #300) the
   // moment the 404 arrived after a loading render.
-  const notInstalled = is404(cps) && is404(crs)
+  const notInstalled = pqs.every(is404) && is404(crs)
   if (notInstalled) {
     return (
       <EmptyState
         title="Policy engine not installed"
         description={
           <>
-            No <code className="font-mono">kyverno.io</code> / <code className="font-mono">wgpolicyk8s.io</code> CRDs found. Enable{' '}
+            No <code className="font-mono">policies.kyverno.io</code> / <code className="font-mono">wgpolicyk8s.io</code> CRDs found. Enable{' '}
             <strong>Kyverno</strong> from the Marketplace (or follow the{' '}
             <a className="text-brand-700 underline dark:text-brand-300" href="https://kyverno.io/docs/installation/" target="_blank" rel="noreferrer">install guide</a>) to manage policies here.
           </>
@@ -275,7 +314,7 @@ export function PolicyView({ view }: { view: PolicyPage }) {
       <EmptyState
         tone="error"
         title="Couldn't read policies"
-        description={cps.error instanceof Error ? cps.error.message : 'The Kubernetes API refused the ClusterPolicy list.'}
+        description={cps.error instanceof Error ? cps.error.message : 'The Kubernetes API refused the ValidatingPolicy list.'}
         action={<Button size="sm" variant="secondary" onClick={() => cps.refetch()}>Retry</Button>}
       />
     )
@@ -292,7 +331,7 @@ export function PolicyView({ view }: { view: PolicyPage }) {
         <SummaryTile tone="violet" label="Exceptions" value={exceptions.length} />
       </div>
 
-      {view === 'policies' && <PoliciesTable policies={policies} tallies={tallies} loading={loading} reporterUrl={reporterUrl} onRefresh={() => { cps.refetch(); nps.refetch(); crs.refetch(); nrs.refetch() }} fetching={cps.isFetching} />}
+      {view === 'policies' && <PoliciesTable policies={policies} tallies={tallies} loading={loading} reporterUrl={reporterUrl} onRefresh={() => { pqs.forEach((q) => q.refetch()); crs.refetch(); nrs.refetch() }} fetching={cps.isFetching} />}
       {view === 'violations' && <ViolationsTable violations={violations} policies={policies} loading={crs.isLoading} reporterUrl={reporterUrl} onRefresh={() => { crs.refetch(); nrs.refetch() }} fetching={crs.isFetching || nrs.isFetching} />}
       {view === 'exceptions' && <ExceptionsTable exceptions={exceptions} loading={exs.isLoading} notInstalled={is404(exs)} />}
     </div>
@@ -342,7 +381,7 @@ function PoliciesTable({
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search policies, categories…"
-        caption="ClusterPolicies + namespaced Policies"
+        caption="Validating, image, mutating, generating and deleting policies (cluster + namespaced)"
         filters={
           <StatusFilterPills<'Enforce' | 'Audit'>
             value={mode}
@@ -356,7 +395,7 @@ function PoliciesTable({
         actions={reporterUrl ? <ExtLink href={reporterUrl}>Policy Reporter</ExtLink> : null}
       >
         {!loading && rows.length === 0 ? (
-          <EmptyState title={policies.length ? 'No policies match' : 'No policies yet'} description={policies.length ? 'Adjust the search or mode filter.' : 'Apply a Kyverno ClusterPolicy to start enforcing standards.'} />
+          <EmptyState title={policies.length ? 'No policies match' : 'No policies yet'} description={policies.length ? 'Adjust the search or mode filter.' : 'Apply a Kyverno ValidatingPolicy to start enforcing standards.'} />
         ) : (
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
             {rows.map((p) => {
@@ -364,7 +403,8 @@ function PoliciesTable({
               const total = t.pass + t.fail + t.warn + t.error
               const sev = policySeverity(p)
               const md = policyMode(p)
-              const ready = p.status?.ready ?? p.status?.conditions?.some((c) => c.type === 'Ready' && c.status === 'True')
+              const ready = kyverno.kyvernoPolicyReady(p)
+              const ruleCount = kyverno.kyvernoPolicyRules(p).length
               return (
                 <button
                   key={`${p.metadata.namespace ?? ''}/${p.metadata.name}`}
@@ -386,8 +426,9 @@ function PoliciesTable({
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                     <Chip>{policyCategory(p)}</Chip>
                     <StatusBadge kind={SEV_TONE[sev] ?? 'unknown'} dot={false}>{sev}</StatusBadge>
-                    <Chip>{(p.spec?.rules ?? []).length} rule{(p.spec?.rules ?? []).length === 1 ? '' : 's'}</Chip>
-                    {p.spec?.background === false ? <Chip>admission only</Chip> : <Chip>background</Chip>}
+                    <Chip>{p.kind}</Chip>
+                    <Chip>{ruleCount} rule{ruleCount === 1 ? '' : 's'}</Chip>
+                    {!kyverno.kyvernoPolicyBackground(p) ? <Chip>admission only</Chip> : <Chip>background</Chip>}
                     {ready === false ? <StatusBadge kind="degraded" dot={false}>not ready</StatusBadge> : null}
                   </div>
                   <div>
@@ -425,7 +466,7 @@ function PoliciesTable({
       ) : null}
       {editing ? (
         <ManifestEditor
-          gvr={editing.metadata.namespace ? GVR.policies : GVR.clusterPolicies}
+          gvr={policyGVR(editing)}
           namespace={editing.metadata.namespace}
           name={editing.metadata.name}
           onClose={() => {
@@ -452,20 +493,21 @@ function PolicyDrawer({
   onEdit(): void
 }) {
   const toast = useToast()
-  const rules = policy.spec?.rules ?? []
+  const rules = kyverno.kyvernoPolicyRules(policy)
   const mode = policyMode(policy)
-  const conditions = policy.status?.conditions ?? []
-  // Edit YAML applies server-side (a PATCH) to the Policy / ClusterPolicy.
+  const conditions = policy.status?.conditionStatus?.conditions ?? policy.status?.conditions ?? []
+  const gvr = policyGVR(policy)
+  // Edit YAML applies server-side (a PATCH) to the policy.
   const canEdit = useCan(
-    canResource(policy.metadata.namespace ? GVR.policies : GVR.clusterPolicies, 'patch', {
+    canResource(gvr, 'patch', {
       namespace: policy.metadata.namespace,
       name: policy.metadata.name,
     }),
   )
   return (
     <ResourceDrawer
-      resource={{ ...policy, apiVersion: 'kyverno.io/v1', kind: policy.metadata.namespace ? 'Policy' : 'ClusterPolicy' }}
-      kindLabel={policy.metadata.namespace ? 'Policy' : 'ClusterPolicy'}
+      resource={{ ...policy, apiVersion: `${gvr.group}/${gvr.version}`, kind: policy.kind ?? 'ValidatingPolicy' }}
+      kindLabel={policy.kind ?? 'ValidatingPolicy'}
       statusBadge={<StatusBadge kind={mode === 'Enforce' ? 'failed' : 'info'}>{mode}</StatusBadge>}
       onClose={onClose}
     >
@@ -478,11 +520,11 @@ function PolicyDrawer({
           {reporterUrl ? <ActionBtn href={`${reporterUrl.replace(/\/$/, '')}/#/policies/${encodeURIComponent(policy.metadata.name)}`}>Open in Policy Reporter</ActionBtn> : null}
           <ActionBtn href={`/platform?section=explore`}>Browse in Explore</ActionBtn>
           <ActionBtn href={`https://kyverno.io/policies/?policytypes=${encodeURIComponent(policyCategory(policy))}`}>Kyverno policy library</ActionBtn>
-          <ActionBtn onClick={() => { void navigator.clipboard?.writeText(`kubectl get ${policy.metadata.namespace ? `policy -n ${policy.metadata.namespace}` : 'clusterpolicy'} ${policy.metadata.name} -o yaml`); toast.success('kubectl command copied') }}>Copy kubectl</ActionBtn>
+          <ActionBtn onClick={() => { void navigator.clipboard?.writeText(`kubectl get ${gvr.resource}.${gvr.group}${policy.metadata.namespace ? ` -n ${policy.metadata.namespace}` : ''} ${policy.metadata.name} -o yaml`); toast.success('kubectl command copied') }}>Copy kubectl</ActionBtn>
         </div>
         {canEdit ? (
           <p className="mt-2 text-[11px] text-content-subtle">
-            Switching Audit ↔ Enforce is a one-line change to <code className="font-mono">spec.validationFailureAction</code> in the YAML editor — dry-run first; if the policy is GitOps-managed, land the change in its repo.
+            Switching Audit ↔ Enforce is a one-line change to <code className="font-mono">spec.validationActions</code> (<code className="font-mono">[Audit]</code> ↔ <code className="font-mono">[Deny]</code>) in the YAML editor — dry-run first; if the policy is GitOps-managed, land the change in its repo.
           </p>
         ) : null}
       </DrawerSection>
@@ -493,7 +535,7 @@ function PolicyDrawer({
           <Row label="Category" value={policyCategory(policy)} />
           <Row label="Severity" value={<StatusBadge kind={SEV_TONE[policySeverity(policy)] ?? 'unknown'}>{policySeverity(policy)}</StatusBadge>} />
           <Row label="Subject" value={ann(policy, 'subject') ?? '—'} />
-          <Row label="Background scan" value={policy.spec?.background === false ? 'off (admission only)' : 'on'} />
+          <Row label="Background scan" value={kyverno.kyvernoPolicyBackground(policy) ? 'on' : 'off (admission only)'} />
           <Row label="Failure policy" value={policy.spec?.failurePolicy ?? 'Fail'} />
           <Row label="Age" value={age(policy.metadata.creationTimestamp)} />
         </div>
@@ -513,28 +555,22 @@ function PolicyDrawer({
 
       <DrawerSection title={`Rules · ${rules.length}`}>
         <div className="space-y-2">
-          {rules.map((r) => {
-            const kinds = matchKinds(r.match)
-            const nss = matchNamespaces(r.match)
-            return (
-              <div key={r.name} className="rounded-xl border border-edge-default bg-surface-raised p-3">
-                <div className="flex items-center gap-2">
-                  <code className="font-mono text-[12px] font-semibold text-content">{r.name}</code>
-                  <Chip>{ruleAction(r)}</Chip>
-                  {r.validate?.podSecurity ? <Chip>PSS {r.validate.podSecurity.level}</Chip> : null}
-                </div>
-                <div className="mt-1.5 flex flex-wrap gap-1 text-[11px]">
-                  <span className="text-content-subtle">matches</span>
-                  {kinds.length ? kinds.map((k) => <Chip key={k}>{k}</Chip>) : <Chip>any</Chip>}
-                  {nss.length ? <span className="text-content-subtle">in {nss.join(', ')}</span> : null}
-                </div>
-                {r.validate?.message ? <p className="mt-2 rounded-md bg-surface-sunken px-2 py-1.5 font-mono text-[11px] text-content-muted">{r.validate.message}</p> : null}
-                {r.generate ? <p className="mt-2 text-[11px] text-content-muted">generates {r.generate.kind} {r.generate.name ?? ''}</p> : null}
-                {r.verifyImages ? <p className="mt-2 font-mono text-[11px] text-content-muted">images: {r.verifyImages.flatMap((v) => v.imageReferences ?? []).join(', ') || '*'}</p> : null}
+          {rules.map((r) => (
+            <div key={r.name} className="rounded-xl border border-edge-default bg-surface-raised p-3">
+              <div className="flex items-center gap-2">
+                <code className="font-mono text-[12px] font-semibold text-content">{r.name}</code>
+                <Chip>{RULE_ACTION_LABEL[r.action]}</Chip>
               </div>
-            )
-          })}
-          {rules.length === 0 ? <p className="text-[12px] text-content-subtle">No rules in spec.</p> : null}
+              <div className="mt-1.5 flex flex-wrap gap-1 text-[11px]">
+                <span className="text-content-subtle">matches</span>
+                {r.kinds.length ? r.kinds.map((k) => <Chip key={k}>{k}</Chip>) : <Chip>any</Chip>}
+                {r.namespaces.length ? <span className="text-content-subtle">in {r.namespaces.join(', ')}</span> : null}
+              </div>
+              {r.message ? <p className="mt-2 rounded-md bg-surface-sunken px-2 py-1.5 font-mono text-[11px] text-content-muted">{r.message}</p> : null}
+              {r.expression ? <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-md bg-surface-sunken px-2 py-1.5 font-mono text-[11px] text-content-muted">{r.expression}</pre> : null}
+            </div>
+          ))}
+          {rules.length === 0 ? <p className="text-[12px] text-content-subtle">No validations, mutations or rules in spec.</p> : null}
         </div>
       </DrawerSection>
 
@@ -678,7 +714,10 @@ function ViolationsTable({
 
 function ViolationDrawer({ v, policy, reporterUrl, onClose }: { v: Violation; policy?: KyvernoPolicy; reporterUrl: string; onClose(): void }) {
   const toast = useToast()
-  const rule = policy?.spec?.rules?.find((r) => r.name === v.rule)
+  // A CEL policy's entries are unnamed, so a result names no rule of it; a
+  // policy with one entry is unambiguous.
+  const rules = policy ? kyverno.kyvernoPolicyRules(policy) : []
+  const rule = rules.find((r) => r.name === v.rule) ?? (rules.length === 1 ? rules[0] : undefined)
   const kindPlural = v.kind ? `${v.kind.toLowerCase()}s` : ''
   const kubectl = `kubectl get ${kindPlural || 'resource'} ${v.name}${v.namespace ? ` -n ${v.namespace}` : ''} -o yaml`
   return (
@@ -710,10 +749,10 @@ function ViolationDrawer({ v, policy, reporterUrl, onClose }: { v: Violation; po
       {rule ? (
         <DrawerSection title="Rule definition">
           <div className="rounded-xl border border-edge-default bg-surface-raised p-3">
-            <div className="flex items-center gap-2"><code className="font-mono text-[12px] font-semibold text-content">{rule.name}</code><Chip>{ruleAction(rule)}</Chip></div>
-            <div className="mt-1.5 flex flex-wrap gap-1 text-[11px]"><span className="text-content-subtle">matches</span>{matchKinds(rule.match).map((k) => <Chip key={k}>{k}</Chip>)}</div>
-            {rule.validate?.message ? <p className="mt-2 rounded-md bg-surface-sunken px-2 py-1.5 font-mono text-[11px] text-content-muted">{rule.validate.message}</p> : null}
-            {rule.validate?.pattern ? <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-code p-2 font-mono text-[11px] text-code-fg">{JSON.stringify(rule.validate.pattern, null, 2)}</pre> : null}
+            <div className="flex items-center gap-2"><code className="font-mono text-[12px] font-semibold text-content">{rule.name}</code><Chip>{RULE_ACTION_LABEL[rule.action]}</Chip></div>
+            <div className="mt-1.5 flex flex-wrap gap-1 text-[11px]"><span className="text-content-subtle">matches</span>{rule.kinds.map((k) => <Chip key={k}>{k}</Chip>)}</div>
+            {rule.message ? <p className="mt-2 rounded-md bg-surface-sunken px-2 py-1.5 font-mono text-[11px] text-content-muted">{rule.message}</p> : null}
+            {rule.expression ? <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-code p-2 font-mono text-[11px] text-code-fg">{rule.expression}</pre> : null}
           </div>
         </DrawerSection>
       ) : null}

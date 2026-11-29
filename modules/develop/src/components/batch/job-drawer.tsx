@@ -38,7 +38,7 @@ import { JobScheduling } from './gang.tsx'
 import type { DrawerFrame } from './run-drawer.tsx'
 
 /**
- * Develop → Batch → one job: its definition (from the XR and the run template),
+ * Platform → Batch & Workflows → one job: its definition (from the XR and the run template),
  * parameter schema, recent runs as bars against `maxDuration`, firing alerts,
  * delivery, and links out to its dashboard, logs and traces. Run now, Backfill
  * and Hold / Release are here, and History is this job's events past the runs'

@@ -17,3 +17,11 @@ Deno.test('current homes are left alone', () => {
     assertEquals(legacyRedirect(phase, { section }), null)
   }
 })
+
+Deno.test('Batch moved from Develop to Platform → Batch & Workflows, its old view a tab of its own', () => {
+  assertEquals(legacyRedirect('develop', { section: 'batch' }), { to: '/platform', search: { section: 'batch' } })
+  assertEquals(
+    legacyRedirect('develop', { section: 'batch', view: 'tonight', job: 'prod/importer' }),
+    { to: '/platform', search: { section: 'batch-tonight', job: 'prod/importer' } },
+  )
+})

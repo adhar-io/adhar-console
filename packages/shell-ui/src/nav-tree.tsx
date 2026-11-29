@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { AdharAiMark } from './assist/mark.tsx'
 import { XR_FAMILIES, xrSectionsOf } from './xr-sections.ts'
 import { K8S_CATEGORIES } from './k8s-sections.ts'
+import { BATCH_WORKFLOWS_PAGES } from './batch-workflows-sections.ts'
 import { SETTINGS_CATEGORIES } from './settings-sections.ts'
 import type { StatusKind } from './status-badge.tsx'
 import type { NavAccess } from './nav-access.ts'
@@ -280,7 +280,6 @@ export const DEFAULT_NAV: NavSection[] = [
           { id: 'develop.builds', label: 'Builds', to: '/develop', search: 'builds' },
           { id: 'develop.pipelines', label: 'Pipelines', to: '/develop', search: 'pipelines' },
           { id: 'develop.functions', label: 'Functions', to: '/develop', search: 'functions' },
-          { id: 'develop.batch', label: 'Batch', to: '/develop', search: 'batch', roles: BUILDER_ROLES },
           { id: 'develop.content', label: 'Content', to: '/develop', search: 'content' },
         ],
       },
@@ -434,25 +433,21 @@ export const DEFAULT_NAV: NavSection[] = [
         ],
       },
       {
-        // Argo Workflows (design 0026 §6.1). Visible to everyone who builds
-        // software, because teams own their workflows; whether the engine is
-        // installed is the page's capability probe, not the nav's business.
-        // Schedules and Triggers join this list with W4.
+        // Batch & Workflows: Argo Workflows (design 0026 §6.1) and Spring
+        // Batch (design 0025 §7) on one page with one tab row, so the row has
+        // no submenu: it lands on the Overview and stays lit on every tab
+        // (batch-workflows-sections.ts is shared with the page frame). Visible
+        // to everyone who builds software, because teams own their workflows
+        // and jobs; whether either engine is installed is the page's probe.
         id: 'platform-workflows',
-        label: 'Workflows',
+        label: 'Batch & Workflows',
         to: '/platform',
-        search: 'workflows',
+        search: BATCH_WORKFLOWS_PAGES[0].id,
+        alsoActiveFor: BATCH_WORKFLOWS_PAGES.slice(1).map((p) => p.id),
+        pages: BATCH_WORKFLOWS_PAGES,
         icon: <IconWorkflow />,
-        description: 'Automate, approve and orchestrate',
+        description: 'Automate, schedule and orchestrate',
         roles: LIFECYCLE_ROLES,
-        children: [
-          { id: 'platform.workflows', label: 'Overview', to: '/platform', search: 'workflows' },
-          { id: 'platform.workflow-catalog', label: 'Catalog', to: '/platform', search: 'workflow-catalog' },
-          { id: 'platform.workflow-designer', label: 'Designer', to: '/platform', search: 'workflow-designer' },
-          { id: 'platform.workflow-runs', label: 'Runs', to: '/platform', search: 'workflow-runs' },
-          { id: 'platform.workflow-history', label: 'History', to: '/platform', search: 'workflow-history' },
-          { id: 'platform.workflow-engine', label: 'Engine', to: '/platform', search: 'workflow-engine', roles: PLATFORM_OPS_ROLES },
-        ],
       },
       {
         id: 'platform-resources',
@@ -521,12 +516,27 @@ export const DEFAULT_NAV: NavSection[] = [
 ]
 
 /**
- * Adhar AI in the sidebar is the Adhar AI mark itself — the same gradient
- * tile and spark the page and the ⌘K overlay open with — not a generic
- * monochrome sparkle, so the row and the place it leads to share one face.
+ * Adhar AI's row icon: the outline of the Adhar AI mark — its rounded tile and
+ * its two sparks — drawn in the row's own ink like every other icon, so it
+ * reads as the same place as the page without being the one coloured glyph in
+ * the rail.
  */
 function IconSparkNav() {
-  return <AdharAiMark size={20} />
+  return (
+    <svg width="18" height="18" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" aria-hidden>
+      <rect x="3.5" y="3.5" width="25" height="25" rx="7.5" />
+      <path
+        d="M14.5 9.2 C15.3 13.6 16.3 14.6 20.6 15.3 C16.3 16 15.3 17 14.5 21.4 C13.7 17 12.7 16 8.4 15.3 C12.7 14.6 13.7 13.6 14.5 9.2 Z"
+        fill="currentColor"
+        stroke="none"
+      />
+      <path
+        d="M21.8 8.4 C22.1 9.9 22.5 10.3 24 10.6 C22.5 10.9 22.1 11.3 21.8 12.8 C21.5 11.3 21.1 10.9 19.6 10.6 C21.1 10.3 21.5 9.9 21.8 8.4 Z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  )
 }
 
 function IconBellNav() {

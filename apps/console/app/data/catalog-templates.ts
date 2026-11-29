@@ -89,7 +89,7 @@ export type TemplateFamily =
   | 'service'
   /** A serverless Function (Knative, scale-to-zero) — managed under Develop → Functions. */
   | 'function'
-  /** A Spring Batch job (a BatchJob per environment) — managed under Develop → Batch. */
+  /** A Spring Batch job (a BatchJob per environment) — managed under Platform → Batch & Workflows. */
   | 'batch'
   | 'website'
   | 'library'

@@ -9,7 +9,7 @@ import type { BatchEvent, HistoryRead } from '../data/batch-history-model.ts'
 import type { BatchJobList, BatchJobXR } from '../data/batch-model.ts'
 
 /**
- * Develop → Batch → History, rendered from data. The page's one claim that can
+ * Platform → Batch & Workflows → History, rendered from data. The page's one claim that can
  * mislead is the empty table: "no events" must mean nothing happened where this
  * person can see, so every other reason the table could be empty — no bus, a
  * bridge that did not answer, a cut stream, an access review that failed — has
@@ -176,11 +176,9 @@ const seedPage = (qc: QueryClient) => {
   qc.setQueryData(['batch', 'runs', 'cluster', 'prod'], { runs: [], pods: [], partial: false, forbidden: false, volcano: false, podsUnknown: false })
 }
 
-Deno.test('page: History and Tonight are tabs of Batch, and ?view=history shows the events the BFF returned', () => {
-  const jobs = render(<Batch />, seedPage)
-  for (const tab of ['Jobs', 'Runs', 'Tonight', 'History']) assertMatch(jobs, new RegExp(`role="tab"[^>]*>(<[^>]+>)*${tab}<`))
-  const html = withLocation('?section=batch&view=history', () =>
-    render(<Batch />, (qc) => {
+Deno.test('page: the Batch history tab shows the events the BFF returned', () => {
+  const html = withLocation('?section=batch-history', () =>
+    render(<Batch view='history' />, (qc) => {
       seedPage(qc)
       // The page asks for the last seven days, newest 2,000.
       qc.setQueryData(historyKey({ since: '7d', limit: 2_000 }), read())

@@ -10,5 +10,7 @@ export default defineRemoteConfig({
     './PullRequestList': './src/views/pr-list.tsx',
     // Rendered under Deliver (/deliver?section=performance); see src/performance-entry.tsx.
     './Performance': './src/performance-entry.tsx',
+    // Rendered as the batch tabs of Platform → Batch & Workflows; see src/batch-entry.tsx.
+    './Batch': './src/batch-entry.tsx',
   },
 })

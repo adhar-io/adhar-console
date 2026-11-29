@@ -36,7 +36,7 @@ import {
 } from './batch-history-model.ts'
 
 /**
- * The Phase-3 rules of Develop → Batch (design 0025 §7.2, §8.1, D5, D12). Three
+ * The Phase-3 rules of Platform → Batch & Workflows (design 0025 §7.2, §8.1, D5, D12). Three
  * of them are shared with `adhar batch` and the batch observer, and a console
  * that disagrees with either does harm quietly: an ops Job under another name is
  * a second replay of the same execution, a forecast with another percentile

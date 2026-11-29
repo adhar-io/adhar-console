@@ -185,7 +185,7 @@ export function useSetDevelopParams() {
 }
 
 /** Sections of the Develop module that the console shows under another phase. */
-const HOSTED_ELSEWHERE: Partial<Record<DevelopSection, string>> = { performance: '/deliver' };
+const HOSTED_ELSEWHERE: Partial<Record<DevelopSection, string>> = { performance: '/deliver', batch: '/platform' };
 
 /** Go to another Develop section, optionally straight to one item. */
 export function useGoDevelop() {

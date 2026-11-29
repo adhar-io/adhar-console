@@ -10,6 +10,8 @@
  * render, until React stopped it with "Maximum update depth exceeded" (#185).
  */
 
+import { batchSectionOfView } from '@adhar/shell-ui'
+
 export interface LegacyRedirect {
   to: string
   search: Record<string, unknown>
@@ -27,5 +29,11 @@ export function legacyRedirect(phase: string, search: Record<string, unknown>): 
   if (phase === 'deliver' && section === 'functions') return { to: '/develop', search: { ...search, section: 'functions' } }
   // Chaos Engineering moved from Platform to Deliver.
   if (phase === 'platform' && section === 'chaos') return { to: '/deliver', search: { section: 'chaos' } }
+  // Batch moved from Develop into Platform → Batch & Workflows; its old
+  // `view=` tab is a section of its own there (deep-link params kept).
+  if (phase === 'develop' && section === 'batch') {
+    const { view, ...rest } = search
+    return { to: '/platform', search: { ...rest, section: batchSectionOfView(view) } }
+  }
   return null
 }

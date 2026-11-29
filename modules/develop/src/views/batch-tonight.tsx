@@ -27,7 +27,7 @@ import type { DialogFrame } from '../components/batch/dialogs.tsx'
 import { Note, Section } from './function-bits.tsx'
 
 /**
- * Develop → Batch → Tonight (design 0025 §7.2): what the next 24 hours hold.
+ * Platform → Batch & Workflows → Tonight (design 0025 §7.2): what the next 24 hours hold.
  *
  * Four things an operator reads before going home, on one page:
  *

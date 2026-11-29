@@ -3,7 +3,7 @@ import { describeCron } from './perf-cron.ts'
 import { LABEL, observabilityLinks } from './batch-model.ts'
 
 /**
- * Develop → Batch → Jobs, the in-service group (design 0025 §5.20.8, CON-Q.1):
+ * Batch & Workflows → Batch jobs, the in-service group (design 0025 §5.20.8, CON-Q.1):
  * what a service's schedule report MEANS, with no fetching and no React.
  *
  * A service on the kit's `quartz` engine writes `ConfigMap

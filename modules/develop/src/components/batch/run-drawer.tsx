@@ -34,7 +34,7 @@ import { RestartDialog, ResumeDialog, StopDialog } from './dialogs.tsx'
 import { RunGang } from './gang.tsx'
 
 /**
- * Develop → Batch → one run: its phase and conditions, the pods behind it (the
+ * Batch & Workflows → one batch run: its phase and conditions, the pods behind it (the
  * manager and each worker with its index), the termination summary, live logs,
  * Kubernetes events and CPU/memory, with Stop, Resume and Restart. Every read is
  * a live query keyed by namespace + name, and nothing is fetched for a tab that

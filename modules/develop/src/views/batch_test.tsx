@@ -135,13 +135,13 @@ function withLocation<T>(search: string, fn: () => T): T {
 }
 
 Deno.test('runs: columns come from the object, its actor from Kyverno’s stamp', () => {
-  const html = withLocation('?section=batch&view=runs', () =>
+  const html = withLocation('?section=batch-runs', () =>
     page((qc) => {
       seedList(qc, list({ namespaces: ['prod'], items: [job('importer')] }))
       seedRuns(qc, ['prod'], {
         runs: [run('importer-09932cb3', { startTime: '2026-11-03T17:30:00Z', active: 1, ready: 1 })],
       })
-    }))
+    }, <Batch view='runs' />))
   assertStringIncludes(html, 'importer-09932cb3')
   assertStringIncludes(html, 'manual')
   assertStringIncludes(html, 'alice@example.com')
@@ -149,27 +149,27 @@ Deno.test('runs: columns come from the object, its actor from Kyverno’s stamp'
 })
 
 Deno.test('runs: a refused list and an empty one are different things', () => {
-  const refused = withLocation('?view=runs', () =>
+  const refused = withLocation('?section=batch-runs', () =>
     page((qc) => {
       seedList(qc, list({ namespaces: ['prod'], items: [job('importer')] }))
       seedRuns(qc, ['prod'], { forbidden: true })
-    }))
+    }, <Batch view='runs' />))
   assertStringIncludes(refused, 'You may not list runs here')
-  const empty = withLocation('?view=runs', () =>
+  const empty = withLocation('?section=batch-runs', () =>
     page((qc) => {
       seedList(qc, list({ namespaces: ['prod'], items: [job('importer')] }))
       seedRuns(qc, ['prod'], {})
-    }))
+    }, <Batch view='runs' />))
   assertStringIncludes(empty, 'No runs yet')
   assert(!empty.includes('You may not list'))
 })
 
 Deno.test('runs: unreadable pods are named, so a missing exit code is not read as none', () => {
-  const html = withLocation('?view=runs', () =>
+  const html = withLocation('?section=batch-runs', () =>
     page((qc) => {
       seedList(qc, list({ namespaces: ['prod'], items: [job('importer')] }))
       seedRuns(qc, ['prod'], { podsUnknown: true, runs: [run('importer-aa', { active: 1, ready: 1 })] })
-    }))
+    }, <Batch view='runs' />))
   assertStringIncludes(html, 'exit codes and summaries are unknown')
 })
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CONSOLE_PERMISSIONS, StatusBadge, type StatusKind, useCan, useToast } from '@adhar/shell-ui'
-import { k8s } from '@adhar/api-clients'
+import { k8s, kyverno } from '@adhar/api-clients'
 import { formatRelative } from '@adhar/utils'
 import {
   FRAMEWORK_PRESETS,
@@ -61,17 +61,22 @@ function usePolicySignal() {
     retry: false,
     staleTime: 30_000,
     queryFn: async () => {
-      const policies = await kube.listGeneric(undefined, {
-        group: 'kyverno.io',
-        version: 'v1',
-        resource: 'clusterpolicies',
-        namespaced: false,
-      })
+      // The cluster-wide CEL policies Kyverno enforces (a kyverno.io
+      // ClusterPolicy enforces nothing since Kyverno 1.20). The ValidatingPolicy
+      // list stands for the engine: if it cannot be read there is no signal;
+      // a type this Kyverno does not ship (404) counts as none.
+      const policies: k8s.Generic[] = []
+      for (const g of kyverno.KYVERNO_POLICY_GVRS.filter((x) => !x.namespaced)) {
+        const gvr = { group: g.group, version: g.version, resource: g.resource, namespaced: false }
+        try {
+          policies.push(...(await kube.listGeneric(undefined, gvr)))
+        } catch (err) {
+          if (g.kind === 'ValidatingPolicy' || (err as { status?: number })?.status !== 404) throw err
+        }
+      }
       let enforce = 0
       for (const p of policies) {
-        if ((p.spec as { validationFailureAction?: string } | undefined)?.validationFailureAction === 'Enforce') {
-          enforce++
-        }
+        if (kyverno.kyvernoPolicyMode(p) === 'Enforce') enforce++
       }
       let reportPass = 0
       let reportFail = 0
@@ -164,7 +169,7 @@ export function Compliance() {
 
       <SettingsCard
         title="Cluster policy signal (Kyverno)"
-        description="The only live compliance evidence the console can verify itself — read directly from the cluster's Kyverno ClusterPolicies and PolicyReports. Everything else on this page is recorded posture, clearly labeled self-attested."
+        description="The only live compliance evidence the console can verify itself — read directly from the cluster's Kyverno policies and PolicyReports. Everything else on this page is recorded posture, clearly labeled self-attested."
         actions={
           <a
             href="/deliver?section=policy"
@@ -184,7 +189,7 @@ export function Compliance() {
           </div>
         ) : signal.data ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatTile label="ClusterPolicies" value={signal.data.policies} />
+            <StatTile label="Policies" value={signal.data.policies} />
             <StatTile label="Enforce mode" value={signal.data.enforce} hint={`${signal.data.audit} audit`} />
             <StatTile label="Checks passing" value={signal.data.reportPass} tone="good" />
             <StatTile

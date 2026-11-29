@@ -59,7 +59,9 @@ rules:
   - apiGroups: ["apiextensions.crossplane.io", "pkg.crossplane.io"]
     resources: ["*"]
     verbs: ["get", "list", "watch"]
-  - apiGroups: ["kyverno.io", "wgpolicyk8s.io"]
+  # policies.kyverno.io: the CEL policy types Kyverno 1.20 enforces (kyverno.io
+  # ClusterPolicies are inert there); kyverno.io stays for legacy objects.
+  - apiGroups: ["policies.kyverno.io", "kyverno.io", "wgpolicyk8s.io"]
     resources: ["*"]
     verbs: ["get", "list", "watch"]
 ---

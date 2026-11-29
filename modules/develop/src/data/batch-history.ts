@@ -17,7 +17,7 @@ import {
 } from './batch-history-model.ts'
 
 /**
- * Develop → Batch, Phase 3, the requests and hooks (design 0025 §7.2, D12).
+ * Platform → Batch & Workflows, Phase 3, the requests and hooks (design 0025 §7.2, D12).
  *
  * History is the one read on this page that is NOT made as the signed-in user:
  * the `adhar.batch` topic holds every tenant's runs and no user has a grant on

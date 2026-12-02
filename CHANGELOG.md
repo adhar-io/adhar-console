@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.194] - 2026-12-02
+
+### Fixed
+
+- Fix ci failure
+
 ## [0.1.193] - 2026-12-02
 
 ### Fixed

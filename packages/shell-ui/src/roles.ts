@@ -63,7 +63,7 @@ const ROLE_TOKENS: Record<ConsoleRole, readonly string[]> = {
   'platform-admin': ['platform-admin', 'platform-admins'],
   'platform-engineer': ['platform-engineer', 'platform-engineers', 'platform-eng'],
   'application-admin': ['application-admin', 'app-admin', 'tenant-admin', 'application-admins'],
-  developer: ['developer', 'developers', 'platform-developer'],
+  developer: ['developer', 'developers', 'platform-developer', 'application-developer', 'application-developers', 'app-developer'],
   viewer: ['viewer', 'viewers', 'platform-viewer', 'base-user'],
 }
 

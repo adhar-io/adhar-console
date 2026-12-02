@@ -112,3 +112,8 @@ Deno.test('group names keep their case; only role aliasing ignores it', () => {
   // choice; organisation access is decided from the exact group names above).
   assertEquals(u.roles, ['platform-admin'])
 })
+
+Deno.test('application-developer is the Developer persona', () => {
+  const u = claimsToUser({ sub: 'u', email: 'u@x', name: 'U', groups: ['/application-developer', 'org-acme'] } as never)
+  assertEquals(u.roles, ['developer'])
+})

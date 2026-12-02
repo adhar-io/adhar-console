@@ -33,6 +33,10 @@ const ROLE_ALIASES: Record<string, Role> = {
   developer: 'developer',
   developers: 'developer',
   'platform-developer': 'developer',
+  // Builds and ships applications; Kubernetes authority comes from the team.
+  'application-developer': 'developer',
+  'application-developers': 'developer',
+  'app-developer': 'developer',
   // Viewer (also the base group + explicit least-privilege).
   viewer: 'viewer',
   viewers: 'viewer',

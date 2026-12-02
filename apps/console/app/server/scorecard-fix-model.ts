@@ -21,7 +21,7 @@ const ADMIN_TOKENS = new Set([
   'application-admin', 'application-admins', 'app-admin', 'tenant-admin',
 ])
 
-const DEVELOPER_TOKENS = new Set(['developer', 'developers', 'platform-developer'])
+const DEVELOPER_TOKENS = new Set(['developer', 'developers', 'platform-developer', 'application-developer', 'application-developers', 'app-developer'])
 
 function tokens(user: UserLike): Set<string> {
   const out = new Set<string>()

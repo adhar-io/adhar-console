@@ -24,7 +24,17 @@ import {
   type TeamXrSummary,
   type XrManifest,
 } from '../control-plane.ts'
-import { DEFAULT_ENVIRONMENTS, DEFAULT_TEAM_NAME, DEFAULT_TEAM_SLUG, isEnvironmentName } from '../tenancy/defaults.ts'
+import {
+  DEFAULT_ENVIRONMENTS,
+  DEFAULT_TEAM_NAME,
+  DEFAULT_TEAM_SLUG,
+  defaultTeamFor,
+  FIRST_TEAM_DESCRIPTION,
+  isEnvironmentName,
+  isStackOwnedTeam,
+  PLATFORM_TEAM_NAME,
+  PLATFORM_TEAM_SLUG,
+} from '../tenancy/defaults.ts'
 import {
   ensureGiteaOrgMembership,
   type GiteaMembershipResult,
@@ -1164,21 +1174,60 @@ async function teamView(ctx: Ctx, doc: StoredDoc<TeamDoc>): Promise<TeamView> {
  */
 async function ensureDefaultTeam(ctx: Ctx): Promise<void> {
   const existing = await ctx.store.list<TeamDoc>(KIND.team)
+  if (ctx.org.slug === PLATFORM_ORG_SLUG) return ensurePlatformTeam(ctx, existing)
   if (existing.length > 0) return
-  // `core`, never `platform` — see tenancy/defaults.ts.
+  // `core` for a tenant, `platform` only for the platform org — see tenancy/defaults.ts.
+  const first = defaultTeamFor(ctx.org.slug)
+  const doc: TeamDoc = { ...first, description: FIRST_TEAM_DESCRIPTION, createdAt: new Date().toISOString() }
+  await ctx.store.put(KIND.team, crypto.randomUUID(), doc, ctx.user.id)
+}
+
+/**
+ * The platform organisation's team is the platform team (`Team/platform`, which
+ * `Project/adhar` binds). Earlier consoles seeded it a `core` "Core Team" like
+ * any tenant — a second team nothing bound, shown in place of the real one.
+ *
+ * The seeded one is retired only while it is exactly as seeded: its name and
+ * description untouched, nobody in its group, no project naming it. A `core`
+ * team someone used stays; its members are NOT moved into the platform team,
+ * which is namespace admin of the platform's own environments.
+ */
+async function ensurePlatformTeam(ctx: Ctx, existing: StoredDoc<TeamDoc>[]): Promise<void> {
+  const seeded = existing.find((d) =>
+    d.data.slug === DEFAULT_TEAM_SLUG && d.data.name === DEFAULT_TEAM_NAME && d.data.description === FIRST_TEAM_DESCRIPTION
+  )
+  if (seeded && ctx.kc) {
+    const group = teamGroup(ctx.org.slug, DEFAULT_TEAM_SLUG)
+    const [members, projects] = await Promise.all([
+      ctx.kc.listGroupMembers(group).then((r) => r.members.length, () => -1),
+      ctx.store.list<ProjectDoc>(KIND.project),
+    ])
+    if (members === 0 && !projects.some((p) => (p.data.teams ?? []).includes(DEFAULT_TEAM_SLUG))) {
+      await ctx.kc.deleteGroup(group).catch(() => {})
+      await ctx.store.remove(KIND.team, seeded.id)
+      const xr = await ctx.deps.deleteConsoleXr(teamManifest({ slug: DEFAULT_TEAM_SLUG, name: DEFAULT_TEAM_NAME }, ctx.org.slug))
+      if (!xr.ok) console.warn(`[control-plane] retiring the seeded Team ${ctx.org.slug}/${DEFAULT_TEAM_SLUG}: ${xr.detail}`)
+    }
+  }
+  if (existing.some((d) => d.data.slug === PLATFORM_TEAM_SLUG)) return
   const doc: TeamDoc = {
-    slug: DEFAULT_TEAM_SLUG,
-    name: DEFAULT_TEAM_NAME,
-    description: 'The organization’s first team. Rename it, or add more in Workspace → Teams.',
+    slug: PLATFORM_TEAM_SLUG,
+    name: PLATFORM_TEAM_NAME,
+    description: 'Operates the platform; owns the adhar project.',
     createdAt: new Date().toISOString(),
   }
   await ctx.store.put(KIND.team, crypto.randomUUID(), doc, ctx.user.id)
 }
 
-/** The XRD's own pattern, so a back-filled Team is one the control plane accepts. */
+/**
+ * The XRD's own pattern, so a back-filled Team is one the control plane
+ * accepts. Never the platform team: the stack declares it as `Team/platform`,
+ * and a back-filled `Team/adhar-platform` would be a second XR composing the
+ * same Keycloak group and Gitea team.
+ */
 const teamXrManifests = (org: string, docs: StoredDoc<TeamDoc>[]) =>
   docs
-    .filter((d) => isNewTeamSlug(d.data.slug))
+    .filter((d) => isNewTeamSlug(d.data.slug) && !isStackOwnedTeam(org, d.data.slug))
     .map((d) => teamManifest({ slug: d.data.slug, name: d.data.name, description: d.data.description }, org))
 
 async function listTeams(ctx: Ctx): Promise<Response> {
@@ -1279,6 +1328,9 @@ async function deleteTeam(ctx: Ctx, id: string): Promise<Response> {
   const doc = await ctx.store.get<TeamDoc>(KIND.team, id)
   if (!doc) return notFound()
   const slug = doc.data.slug
+  // Its group is what Project/adhar binds as admin of dev/test: deleting it
+  // here would lock the platform team out of the platform's own environments.
+  if (isStackOwnedTeam(ctx.org.slug, slug)) return json({ error: 'platform_team' }, 409)
 
   // The group goes first and must go: a deleted team whose group lives on
   // keeps granting whatever the platform binds to it.

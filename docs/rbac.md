@@ -190,6 +190,7 @@ Shipped in the platform repo at
 | `system:authenticated` (every signed-in user) | `adhar-console-member`: `update scorecards`; `create scan-waivers`; `create, update ai-knowledge`; `create applications, organizations` (an organisation additionally needs a create-org invitation — the grant alone no longer creates one) — what every member could do before these checks existed (its `get billing, audit` no longer matters: those are organisation-scoped) |
 | `oidc:application-admin` | `create resilience-runs`, `delete applications` |
 | `oidc:application-admin` | also `update application-scaling` (every namespace) |
+| `oidc:application-developer` | nothing beyond `adhar-console-member` — it sets the Developer persona; what a developer may change in a namespace comes from their team (`ws-team-<org>.<team>`) |
 | `admin` (aggregated; bound per team namespace) | `create resilience-runs`, `update application-scaling` in that namespace |
 | `oidc:security-reviewer`, `oidc:security-admin` | `approve scan-waivers` |
 | `oidc:security-admin` | `update scan-policies` |

@@ -686,12 +686,60 @@ Deno.test('the first team is seeded, but nobody is put in it', async () => {
   const tenant = BETA
   h.db.store(tenant).remove(KIND.team, 't-beta')
   const r = await call(h, { userId: h.ids.olga, tenant }, 'GET', 'teams')
-  // `core`, never `platform`: the quota webhook keys teams by bare name, so a
-  // tenant team called `platform` would share the platform team's allowance.
-  assertEquals(r.body.items.map((t: { slug: string }) => t.slug), ['core'])
+  // `core`, never `platform`: that name is the platform organisation's team.
+  assertEquals(r.body.items.map((t: { slug: string; name: string }) => [t.slug, t.name]), [['core', 'Core Team']])
   assertEquals(h.kc.writes().length, 0, 'seeding the team wrote nothing to Keycloak')
   assertEquals(h.kc.membersOf('ws-team-platform'), [])
   assertEquals(h.kc.membersOf('ws-team-beta.core'), [])
+})
+
+const SEEDED_CORE = {
+  slug: 'core',
+  name: 'Core Team',
+  description: 'The organization’s first team. Rename it, or add more in Workspace → Teams.',
+  createdAt: '2026-01-01T00:00:00Z',
+}
+
+Deno.test('the platform organisation’s team is the Platform Team, never a seeded Core Team', async () => {
+  const h = setup()
+  const r = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'GET', 'teams')
+  assertEquals(r.body.items.map((t: { slug: string; name: string }) => [t.slug, t.name]), [['platform', 'Platform Team']])
+  assertEquals(r.body.items[0].keycloakGroup, 'ws-team-adhar.platform')
+  // The stack declares Team/platform; a back-filled Team/adhar-platform would be a second owner.
+  assertEquals(h.xr.backfilled.map((m) => m.metadata.name), [])
+  // Seeding again changes nothing.
+  assertEquals((await call(h, { userId: h.ids.pat, tenant: 'default' }, 'GET', 'teams')).body.items.length, 1)
+})
+
+Deno.test('a Core Team the console seeded in the platform organisation is retired while untouched', async () => {
+  const h = setup()
+  h.db.put('default', KIND.team, 't-core', SEEDED_CORE)
+  const r = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'GET', 'teams')
+  assertEquals(r.body.items.map((t: { slug: string; name: string }) => [t.slug, t.name]), [['platform', 'Platform Team']])
+  assertEquals(h.xr.deleted.map((m) => m.metadata.name), ['adhar-core'])
+})
+
+Deno.test('a Core Team someone used in the platform organisation stays, and nobody moves into the platform team', async () => {
+  for (const used of ['member', 'renamed'] as const) {
+    const h = setup()
+    h.db.put('default', KIND.team, 't-core', used === 'renamed' ? { ...SEEDED_CORE, name: 'Core' } : SEEDED_CORE)
+    if (used === 'member') h.kc.join(h.ids.bob, 'ws-team-adhar.core')
+    const r = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'GET', 'teams')
+    assertEquals(r.body.items.map((t: { slug: string }) => t.slug).sort(), ['core', 'platform'], used)
+    assertEquals(h.xr.deleted, [], used)
+    assertEquals(h.kc.membersOf('ws-team-adhar.platform'), [], used)
+  }
+})
+
+Deno.test('the platform team cannot be deleted from the console', async () => {
+  const h = setup()
+  h.db.put('default', KIND.team, 't-platform', { slug: 'platform', name: 'Platform Team', createdAt: '2026-01-01T00:00:00Z' })
+  h.kc.join(h.ids.bob, 'ws-team-adhar.platform')
+  const r = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'DELETE', 'teams/t-platform')
+  assertEquals([r.status, r.body.error], [409, 'platform_team'])
+  assertEquals(h.kc.membersOf('ws-team-adhar.platform'), [h.ids.bob])
+  // A tenant's team called `platform` is its own and can go.
+  assertEquals((await call(h, { userId: h.ids.alice }, 'DELETE', 'teams/t-plat')).status, 200)
 })
 
 Deno.test('team members: only organisation members (explicit or implicit) can be added', async () => {

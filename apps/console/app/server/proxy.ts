@@ -1,6 +1,7 @@
 import { getServerAuthConfig, getValidSession } from '@adhar/auth/server'
 import { getTool, type ToolDef } from './tool-registry.ts'
 import { observabilityTenant, type ScopeContext, type ScopeDecision, scopeToolRequest } from './tool-scope.ts'
+import { legacyTenant } from './observability-tenant.ts'
 import { visibleNamespaces } from './graph/access.ts'
 import { allNamespaceNames, namespaceOrgs } from './tenancy/namespace-orgs.ts'
 import { projectsOfOrg } from './tenancy/org-projects.ts'
@@ -699,11 +700,7 @@ export async function proxyToolRequest(
   // organisation's for anyone else, whatever the tool's static header says.
   // The client's own X-Scope-OrgID never got this far (CLIENT_UNTRUSTED).
   if (def.tenancy) {
-    const legacy = def.tenancy === 'mimir'
-      ? env('MIMIR_LEGACY_TENANT') ?? 'anonymous'
-      : def.tenancy === 'loki'
-      ? env('LOKI_LEGACY_TENANT') ?? 'fake'
-      : env('TEMPO_LEGACY_TENANT') ?? 'single-tenant'
+    const legacy = legacyTenant(def.tenancy)
     const tenant = observabilityTenant(
       { staff, org: staff ? null : (await callerScope()).org },
       staff ? await (opts.organisations ?? defaultOrganisations)().catch(() => []) : [],

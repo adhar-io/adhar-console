@@ -74,6 +74,14 @@ export interface ToolDef {
   sharedGetCacheMs?: number
   /** How old a cached GET may be and still stand in for an upstream 429. */
   sharedGetStaleMs?: number
+  /**
+   * The backend keeps one tenant per ORGANISATION (adhar design 0030), so the
+   * proxy decides `X-Scope-OrgID` per caller instead of sending `headers`'
+   * static one: a member's organisation, or every tenant for platform staff
+   * (tool-scope.ts `observabilityTenant`). The static header stays the
+   * fallback for server-side readers that call the tool directly.
+   */
+  tenancy?: 'mimir' | 'loki' | 'tempo'
 }
 
 function clean(url: string | undefined): string {
@@ -376,26 +384,33 @@ export function getToolRegistry(): Record<string, ToolDef> {
     otel: { baseUrl: toolUrl('otel', 'OTEL_URL'), authMode: 'none' },
     // Raw LGTM endpoints (see .env.example). UI deep-links go through Grafana
     // Explore; these report the API hosts so availability is env-accurate.
-    // Loki / Mimir / Tempo run multi-tenant behind their gateways and reject
-    // requests without `X-Scope-OrgID`; `<TOOL>_TENANT` (default `anonymous`
-    // for Mimir, unset = single-tenant for Loki/Tempo) sets it.
+    // Loki and Mimir hold one tenant per organisation (adhar design 0030):
+    // through the proxy the tenant is the caller's (`tenancy`). The static
+    // `<TOOL>_TENANT` header is what server-side readers send; its default is
+    // the platform organisation's tenant, `adhar` — NOT `anonymous`, the
+    // legacy tenant that holds every organisation's history from before the
+    // split. Tempo has one tenant per organisation too (design 0030 §10); the
+    // console still opens it to platform staff only (tool-scope.ts).
     loki: {
       baseUrl: toolUrl('loki', 'LOKI_URL'),
       authMode: 'service',
       serviceToken: env('LOKI_TOKEN'),
-      headers: tenantHeader(env('LOKI_TENANT')),
+      headers: tenantHeader(env('LOKI_TENANT') ?? 'adhar'),
+      tenancy: 'loki',
     },
     mimir: {
       baseUrl: toolUrl('mimir', 'MIMIR_URL'),
       authMode: 'service',
       serviceToken: env('MIMIR_TOKEN'),
-      headers: tenantHeader(env('MIMIR_TENANT') ?? 'anonymous'),
+      headers: tenantHeader(env('MIMIR_TENANT') ?? 'adhar'),
+      tenancy: 'mimir',
     },
     tempo: {
       baseUrl: toolUrl('tempo', 'TEMPO_URL'),
       authMode: 'service',
       serviceToken: env('TEMPO_TOKEN'),
-      headers: tenantHeader(env('TEMPO_TENANT')),
+      headers: tenantHeader(env('TEMPO_TENANT') ?? 'adhar'),
+      tenancy: 'tempo',
     },
     // Prometheus-compatible query API. Falls back to Mimir's gateway, whose
     // Prometheus API is mounted under `/prometheus` and needs the tenant header.
@@ -405,7 +420,8 @@ export function getToolRegistry(): Record<string, ToolDef> {
           baseUrl: env('MIMIR_URL') ? `${toolUrl('mimir', 'MIMIR_URL')}/prometheus` : '',
           authMode: 'service',
           serviceToken: env('PROMETHEUS_TOKEN') ?? env('MIMIR_TOKEN'),
-          headers: tenantHeader(env('MIMIR_TENANT') ?? 'anonymous'),
+          headers: tenantHeader(env('MIMIR_TENANT') ?? 'adhar'),
+          tenancy: 'mimir',
         },
   }
 }

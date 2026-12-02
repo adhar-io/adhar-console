@@ -96,6 +96,71 @@ export function teamManifest(
   }
 }
 
+/**
+ * The Project XR for a console project (ADR-0026): its namespaces, quota,
+ * environments, Argo CD AppProject and Kargo project. `name` is ALSO the home
+ * namespace and the prefix of every environment namespace — names that are
+ * global across the platform — so console projects other than an
+ * organisation's default are named `<org>-<project>` (`projectXrName`), and
+ * two organisations can both have a project called `web`.
+ *
+ * The composition refuses a name another organisation holds and holds the
+ * project unready (TenancyReady=False) until its organisation and team exist,
+ * so applying all three at once converges in order.
+ */
+export function projectManifest(project: {
+  name: string
+  organisation: string
+  team: string
+  displayName?: string
+  description?: string
+  environments?: Array<'dev' | 'test' | 'prod'>
+}): XrManifest {
+  assertSlug('Project', project.name)
+  assertSlug('Organisation', project.organisation)
+  assertSlug('Team', project.team)
+  const parameters: Record<string, unknown> = {
+    name: project.name,
+    organisation: project.organisation,
+    team: project.team,
+  }
+  if (project.description?.trim()) parameters.description = project.description.trim().slice(0, 280)
+  if (project.environments?.length) {
+    parameters.environments = project.environments.map((e) => ({
+      name: e,
+      tier: e,
+      autoPromote: e !== 'prod',
+    }))
+  }
+  return {
+    apiVersion: PLATFORM_API_VERSION,
+    kind: 'Project',
+    metadata: {
+      name: project.name,
+      namespace: TENANCY_NAMESPACE,
+      labels: {
+        [MANAGED_BY_LABEL]: FIELD_MANAGER,
+        'adhar.io/organisation': project.organisation,
+        'adhar.io/team': project.team,
+        'adhar.io/project': project.name,
+      },
+    },
+    spec: { parameters },
+  }
+}
+
+/**
+ * The XR name of a console project: `<org>-<slug>`, unless the slug IS the
+ * organisation (its default project, which lives in the organisation's home
+ * namespace) or already starts with `<org>-`. Cut to the 40 characters the
+ * environment suffixes leave room for (`-prod` → 45, under the 63 a namespace
+ * may have).
+ */
+export function projectXrName(org: string, slug: string): string {
+  const base = slug === org || slug.startsWith(`${org}-`) ? slug : `${org}-${slug}`
+  return base.slice(0, 40).replace(/-+$/, '')
+}
+
 export interface ApplyOutcome {
   ok: boolean
   status: number
@@ -247,7 +312,13 @@ export type XrTarget =
   /** The name is held by an XR of a DIFFERENT subject: never write or delete it. */
   | { action: 'refuse'; name: string; reason: string }
 
-const isTenancyKind = (m: Pick<XrManifest, 'kind'>) => m.kind === 'Organisation' || m.kind === 'Team'
+/**
+ * Kinds identified by their `name` PARAMETER (and, for a team or project, its
+ * organisation) rather than by object name. A Project is one: its name is its
+ * namespace, so a Project XR of ANOTHER organisation with the same name must
+ * be refused, never written over.
+ */
+const isTenancyKind = (m: Pick<XrManifest, 'kind'>) => m.kind === 'Organisation' || m.kind === 'Team' || m.kind === 'Project'
 
 /**
  * A Team's object name is `<org>-<team>`, which is not unique: (acme, x-y) and
@@ -275,13 +346,13 @@ function sameSubject(m: XrManifest, parameters: Record<string, unknown> | undefi
   // EVERY existing Application "the same subject", and each new scaffold was
   // written over the first one — reactapp ended up pointing at my-service's
   // repository and ngapp/my-service never got an Application (GCP, 2026-10-21).
-  if (m.kind !== 'Organisation' && m.kind !== 'Team') return false
+  if (!isTenancyKind(m)) return false
   if (!parameters) return false
   const wanted = m.spec.parameters.name
   if (typeof wanted !== 'string' || !wanted) return false
   if (parameters.name !== wanted) return false
-  // A team's identity is (organisation, name); an organisation's is its name.
-  if (m.kind === 'Team') return parameters.organisation === m.spec.parameters.organisation
+  // A team's and a project's identity is (organisation, name); an organisation's is its name.
+  if (m.kind === 'Team' || m.kind === 'Project') return parameters.organisation === m.spec.parameters.organisation
   return true
 }
 
@@ -470,6 +541,128 @@ export async function listTeamXrs(token: string | undefined = getK8sServiceToken
     }
     teamXrCache = { at: Date.now(), items }
     return items
+  } catch {
+    return null
+  }
+}
+
+/* ── readiness: what the control plane says, not what the console asked for ── */
+
+export interface XrCondition {
+  type: string
+  status: string
+  reason?: string
+  message?: string
+}
+
+/**
+ * An XR as the provisioning journey reports it. `state`:
+ *   ready    — Ready=True (and, for a Project, TenancyReady not False)
+ *   waiting  — accepted and converging (Creating, a missing Team, a Job still running)
+ *   failed   — the composition refused it (Synced=False: a reserved name, a
+ *              namespace another organisation holds) — waiting will not help
+ *   missing  — no such object (not applied yet, or deleted)
+ */
+export interface XrReadiness {
+  state: 'ready' | 'waiting' | 'failed' | 'missing'
+  name: string
+  detail: string
+  conditions: XrCondition[]
+  status: Record<string, unknown>
+}
+
+const CONDITION_ORDER = ['Synced', 'TenancyReady', 'CredentialsReady', 'GiteaTeamReady', 'Ready']
+
+/**
+ * The condition, besides Ready, that says a tenancy XR has done what the
+ * onboarding journey waits for (the compositions in
+ * platform/controlplane/configuration/compositions/{organisation,team,project}):
+ *
+ *   Organisation  CredentialsReady — its setup Job made the Gitea org, Harbor
+ *                 project, object-store user and delivery credentials
+ *                 (Provisioning → Retrying with a failure count → Provisioned)
+ *   Team          GiteaTeamReady   — its Gitea team exists
+ *   Project       TenancyReady     — its organisation and team resolve
+ *
+ * Waited on when the XR reports it. A control plane older than the condition
+ * does not report it, and Ready alone decides there.
+ */
+export const READINESS_CONDITION: Readonly<Record<string, string>> = {
+  Organisation: 'CredentialsReady',
+  Team: 'GiteaTeamReady',
+  Project: 'TenancyReady',
+}
+
+/** `Retrying` with "has failed N time(s)" → N; null otherwise. */
+export function failureCount(c: XrCondition | undefined): number | null {
+  if (!c || c.reason !== 'Retrying') return null
+  const m = /failed (\d+) time/.exec(c.message ?? '')
+  return m ? Number(m[1]) : null
+}
+
+/** Pure: an XR object (or 404) → its readiness. */
+export function readinessOf(kind: string, name: string, obj: unknown): XrReadiness {
+  if (!obj || typeof obj !== 'object') return { state: 'missing', name, detail: `${kind}/${name} does not exist yet`, conditions: [], status: {} }
+  const status = ((obj as { status?: Record<string, unknown> }).status ?? {}) as Record<string, unknown>
+  const raw = Array.isArray(status.conditions) ? status.conditions : []
+  const conditions: XrCondition[] = raw
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && typeof (c as { type?: unknown }).type === 'string')
+    .map((c) => ({
+      type: String(c.type),
+      status: String(c.status ?? 'Unknown'),
+      ...(typeof c.reason === 'string' && c.reason ? { reason: c.reason } : {}),
+      ...(typeof c.message === 'string' && c.message ? { message: c.message.slice(0, 400) } : {}),
+    }))
+    .sort((a, b) => (CONDITION_ORDER.indexOf(a.type) + 1 || 99) - (CONDITION_ORDER.indexOf(b.type) + 1 || 99))
+  const cond = (t: string) => conditions.find((c) => c.type === t)
+  const synced = cond('Synced')
+  const ready = cond('Ready')
+  const gate = READINESS_CONDITION[kind] ? cond(READINESS_CONDITION[kind]) : undefined
+  const say = (c?: XrCondition) => {
+    if (!c) return ''
+    const n = failureCount(c)
+    return [n !== null ? `${c.reason} (failed ${n} time${n === 1 ? '' : 's'})` : c.reason, c.message].filter(Boolean).join(': ')
+  }
+  // A composition that `fail`s (reserved name, someone else's namespace)
+  // surfaces as Synced=False with ReconcileError. That will not change by
+  // waiting, so it is reported as a failure with Crossplane's own words.
+  if (synced?.status === 'False') {
+    return { state: 'failed', name, detail: say(synced) || `${kind}/${name} could not be composed`, conditions, status }
+  }
+  if (ready?.status === 'True' && (!gate || gate.status === 'True')) {
+    return { state: 'ready', name, detail: gate?.message || `${kind}/${name} is ready`, conditions, status }
+  }
+  // The specific condition says more than Ready ("setup Job has failed 3
+  // time(s)", "organisation has no Team core") whenever it is not True.
+  const why = gate && gate.status !== 'True' ? say(gate) : say(ready)
+  return { state: 'waiting', name, detail: why || `${kind}/${name} accepted, waiting for the control plane`, conditions, status }
+}
+
+/**
+ * Read an XR's readiness under the name the console would write it to (an XR
+ * the platform declares for the same subject is read where it is). Null when
+ * the cluster cannot be asked at all (no token, no control plane) — not the
+ * same as "not ready".
+ */
+export async function readXr(m: XrManifest, token: string | undefined = getK8sServiceToken()): Promise<XrReadiness | null> {
+  if (!token) return null
+  const target = await resolveXrTarget(m, token)
+  if (target.action === 'refuse') {
+    return { state: 'failed', name: target.name, detail: target.reason, conditions: [], status: {} }
+  }
+  try {
+    const res = await apiServerFetch(token, xrPath({ ...m, metadata: { ...m.metadata, name: target.name } }), {
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (res.status === 404) {
+      await res.body?.cancel().catch(() => {})
+      return readinessOf(m.kind, target.name, null)
+    }
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {})
+      return null
+    }
+    return readinessOf(m.kind, target.name, await res.json())
   } catch {
     return null
   }

@@ -1,7 +1,11 @@
 import { isPlatformRepo } from '../data/catalog-platform-repos.ts'
 import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
 import { authorize, requirePermission } from './k8s/access.ts'
-import { getRequestUser, unauthorized } from './request-user.ts'
+import { getRequestContext, getRequestUser, unauthorized } from './request-user.ts'
+import { giteaAsUser, mayChangeRepoOf } from './tenancy/repo-scope.ts'
+import { isPlatformAdmin } from './tenancy/org-access.ts'
+import { sharedLiveGroups } from './tenancy/entitlement.ts'
+import { catalogOrg } from './app-delete.ts'
 import { audit, originOk } from './k8s/gateway.ts'
 import { giteaConn, giteaFetcher } from './gitea-auth.ts'
 import {
@@ -103,6 +107,18 @@ export async function handleScorecardFix(req: Request): Promise<Response> {
     return json({ error: 'path_refused', detail: `${ciFile.path} is a CI definition; scorecard fixes do not change CI.` }, 400, cookie)
   }
 
+  // Only a repository of the caller's OWN organisation (the install org for
+  // the platform organisation; anywhere for platform staff): the org comes
+  // from the request, and team names are not unique across organisations, so
+  // "a developer of team payments" alone would reach every organisation's
+  // payments-owned repository.
+  const ctx = await getRequestContext(req).catch(() => null)
+  const live = await sharedLiveGroups.get(auth.user.id, 0).catch(() => null)
+  const scope = { staff: isPlatformAdmin(live ?? auth.user.groups ?? []), orgSlug: ctx?.org?.slug ?? null }
+  if (!mayChangeRepoOf(scope, fix.org, catalogOrg())) {
+    return json({ error: 'not_found', detail: `Repository ${fix.org}/${fix.repo} is not one of your organisation's.` }, 404, cookie)
+  }
+
   const conn = giteaConn()
   if (!conn) return json({ error: 'gitea_not_configured', detail: 'Gitea is not configured on the console, so the fix cannot be committed.' }, 503, cookie)
   const gitea = giteaFetcher(conn)
@@ -173,7 +189,10 @@ export async function handleScorecardFix(req: Request): Promise<Response> {
 
     const who = actorName(auth.user as { name?: string; email?: string; username?: string; id?: string })
     const email = (auth.user as { email?: string }).email
-    const commitRes = await gitea(`${repoPath}/contents`, {
+    // Writes run AS the caller (Sudo): Gitea's own permissions apply too.
+    const as = await giteaAsUser(gitea, { email, username: (auth.user as { username?: string }).username })
+    if (!as.ok) return json({ error: 'gitea_account_missing', detail: `The fix is committed as you, and ${as.detail}.` }, 409, cookie)
+    const commitRes = await as.fetch(`${repoPath}/contents`, {
       method: 'POST',
       body: JSON.stringify({
         branch: base,
@@ -198,7 +217,7 @@ export async function handleScorecardFix(req: Request): Promise<Response> {
 
     let pr: { number: number; url?: string } | undefined
     if (fix.mode === 'pr') {
-      const prRes = await gitea(`${repoPath}/pulls`, {
+      const prRes = await as.fetch(`${repoPath}/pulls`, {
         method: 'POST',
         body: JSON.stringify({
           head: fix.newBranch,

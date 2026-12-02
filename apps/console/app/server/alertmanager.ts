@@ -2,6 +2,9 @@ import { env } from '@adhar/utils'
 import { openStore } from './workspace/store.ts'
 import { emitNotificationResult, type NotificationDoc } from './notify.ts'
 import { observeNotification } from './support/service.ts'
+import { namespaceOrgs } from './tenancy/namespace-orgs.ts'
+import { tenantIdOfOrg } from './tenancy/org-tenant.ts'
+import { PLATFORM_TENANT_ID } from './tenancy/org-access.ts'
 
 /**
  * `POST /api/alerts/alertmanager` — the platform's Alertmanager receiver.
@@ -136,7 +139,77 @@ export function toNotification(a: AmAlert, externalURL?: string): NotificationDo
   }
 }
 
-export async function handleAlertmanagerWebhook(req: Request): Promise<Response> {
+/**
+ * The organisation an alert is about, or null for the platform's own.
+ *
+ * Alertmanager posts every alert on the platform here, and they used to land
+ * in ONE tenant — the platform's — so an organisation never saw its own
+ * alerts, and the platform organisation saw everyone's (2026-11-29).
+ *
+ * In order (adhar design 0030 D10):
+ *
+ * 1. `adhar_ruler_tenant` — the Mimir ruler's tenant. Each organisation's
+ *    Mimir rules are loaded into its own tenant with this label (and
+ *    `organisation`) forced over whatever the rule wrote, so it is the one
+ *    label on an alert no tenant chooses; Prometheus drops it from every alert
+ *    it sends, so only the Mimir path carries it. It wins over the namespace,
+ *    because a Mimir rule's `namespace` label is the rule's own to write.
+ * 2. The NAMESPACE: which organisation a namespace belongs to is the
+ *    cluster's answer (its labels). Prometheus pins a tenant rule's alerts to
+ *    the rule's own namespace (`enforcedNamespaceLabel`), whatever it wrote.
+ * 3. Only an alert with neither — which only the platform's own rules in
+ *    adhar-system can raise — is routed by its organisation label: the
+ *    Prometheus spellings of `adhar.io/organisation` (`organisation`,
+ *    kube-state-metrics' `label_adhar_io_organisation`).
+ *
+ * An alert whose namespace belongs to no organisation is the platform's.
+ * Nothing else can reach the receiver: Alertmanager admits only adhar-system
+ * (the kube-prometheus package's tenancy-network.yaml).
+ */
+export function alertOrganisation(a: AmAlert, orgOfNamespace: (namespace: string) => string | undefined): string | null {
+  const labels = a.labels ?? {}
+  if (labels.adhar_ruler_tenant) return labels.adhar_ruler_tenant
+  if (labels.namespace) return orgOfNamespace(labels.namespace) ?? null
+  return labels.organisation || labels.label_adhar_io_organisation || labels.label_adhar_io_org || null
+}
+
+/**
+ * The console tenant an alert is stored under: its organisation's tenant id
+ * (through the directory — never the slug itself), else the platform tenant.
+ */
+export async function alertTenant(
+  a: AmAlert,
+  orgOfNamespace: (namespace: string) => string | undefined,
+  tenantOfOrg: (slug: string) => Promise<string | null>,
+  platformTenant: string,
+): Promise<string> {
+  const org = alertOrganisation(a, orgOfNamespace)
+  if (!org) return platformTenant
+  try {
+    return (await tenantOfOrg(org)) ?? platformTenant
+  } catch {
+    return platformTenant
+  }
+}
+
+/** What the receiver writes through; replaced in tests. */
+export interface AlertmanagerDeps {
+  openStore: typeof openStore
+  namespaceOrgs: () => Promise<ReadonlyMap<string, string>>
+  tenantOfOrg: (slug: string) => Promise<string | null>
+  emit: typeof emitNotificationResult
+  observe: typeof observeNotification
+}
+
+const defaultAlertmanagerDeps: AlertmanagerDeps = {
+  openStore,
+  namespaceOrgs: () => namespaceOrgs(),
+  tenantOfOrg: (slug) => tenantIdOfOrg(slug),
+  emit: emitNotificationResult,
+  observe: observeNotification,
+}
+
+export async function handleAlertmanagerWebhook(req: Request, deps: AlertmanagerDeps = defaultAlertmanagerDeps): Promise<Response> {
   if (req.method.toUpperCase() !== 'POST') return new Response('Method Not Allowed', { status: 405 })
 
   const expected = env('ALERTMANAGER_WEBHOOK_TOKEN') ?? ''
@@ -157,20 +230,24 @@ export async function handleAlertmanagerWebhook(req: Request): Promise<Response>
   const alerts = (payload.alerts ?? []).slice(0, MAX_ALERTS_PER_POST)
   if (!alerts.length) return Response.json({ ok: true, created: 0 })
 
-  // Platform alerts belong to the shared space, which is what every session
-  // falls back to when it has no tenant of its own (request-user.ts).
-  const tenant = env('ALERTMANAGER_TENANT') ?? 'default'
-  const store = await openStore(tenant)
-  if (!store) return Response.json({ ok: false, error: 'store_unavailable' }, { status: 503 })
+  // Platform alerts belong to the platform organisation's tenant; an
+  // organisation's alerts to its own (alertTenant).
+  const platformTenant = env('ALERTMANAGER_TENANT') ?? PLATFORM_TENANT_ID
+  const nsOrgs = await deps.namespaceOrgs()
+  const stores = new Map<string, Awaited<ReturnType<typeof openStore>>>()
 
   let created = 0
   for (const a of alerts) {
     // Watchdog is Alertmanager's own "I am alive" heartbeat; it is not news.
     if (a.labels?.alertname === 'Watchdog') continue
+    const tenant = await alertTenant(a, (ns) => nsOrgs.get(ns), deps.tenantOfOrg, platformTenant)
+    if (!stores.has(tenant)) stores.set(tenant, await deps.openStore(tenant))
+    const store = stores.get(tenant)
+    if (!store) return Response.json({ ok: false, error: 'store_unavailable' }, { status: 503 })
     const doc = toNotification(a, payload.externalURL)
-    const res = await emitNotificationResult(store, doc, 'alertmanager')
+    const res = await deps.emit(store, doc, 'alertmanager')
     if (res.id) created++
-    observeNotification({ tenant, notificationId: res.id, doc, created: res.created, origin: 'alertmanager' })
+    deps.observe({ tenant, notificationId: res.id, doc, created: res.created, origin: 'alertmanager' })
   }
   return Response.json({ ok: true, received: alerts.length, created })
 }

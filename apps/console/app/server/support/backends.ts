@@ -3,6 +3,7 @@ import { apiServerFetch } from '../k8s/gateway.ts'
 import { getK8sServiceToken, getTool, type ToolDef } from '../tool-registry.ts'
 import { consolePublicUrl, toolPublicUrl } from '../domain.ts'
 import type { Backends, LinkBases, LokiStream, PromSample, TempoTrace } from './evidence.ts'
+import { NoTelemetryTenant, organisationCaller, type Signal, tenantFor, withTenant } from '../observability-tenant.ts'
 
 /**
  * The real evidence backends: the apiserver as the console's own
@@ -22,10 +23,12 @@ function toolHeaders(t: ToolDef): Record<string, string> {
   }
 }
 
-async function toolGet(name: string, path: string, params: Record<string, string>, timeoutMs: number): Promise<unknown> {
+export type ToolGet = (name: string, path: string, params: Record<string, string>, timeoutMs: number, tenant: string) => Promise<unknown>
+
+async function toolGet(name: string, path: string, params: Record<string, string>, timeoutMs: number, tenant: string): Promise<unknown> {
   const t = getTool(name)
   if (!t?.baseUrl) throw new Error(`${name} is not configured (${name.toUpperCase()}_URL)`)
-  const res = await fetch(`${t.baseUrl}${path}${qs(params)}`, { headers: toolHeaders(t), signal: AbortSignal.timeout(timeoutMs) })
+  const res = await fetch(`${t.baseUrl}${path}${qs(params)}`, { headers: withTenant(toolHeaders(t), tenant), signal: AbortSignal.timeout(timeoutMs) })
   if (!res.ok) {
     const body = (await res.text().catch(() => '')).slice(0, 200)
     throw new Error(`${name} HTTP ${res.status}${body ? `: ${body}` : ''}`)
@@ -33,7 +36,25 @@ async function toolGet(name: string, path: string, params: Record<string, string
   return res.json()
 }
 
-export function clusterBackends(timeoutMs: number): Backends {
+/**
+ * The evidence backends for ONE organisation's ticket. Loki, Mimir and Tempo
+ * are read as that organisation's tenant (observability-tenant.ts) — never the
+ * platform's static `adhar` — so a ticket raised in an organisation carries
+ * that organisation's telemetry and no other's. The platform's own tickets
+ * read the federated list its operators read. No organisation → no telemetry.
+ */
+export function clusterBackends(
+  timeoutMs: number,
+  orgSlug: string | null,
+  deps: { get?: ToolGet; tenant?: typeof tenantFor } = {},
+): Backends {
+  const get = deps.get ?? toolGet
+  const caller = organisationCaller(orgSlug)
+  const as = async (signal: Signal) => {
+    const t = await (deps.tenant ?? tenantFor)(signal, caller)
+    if (!t) throw new NoTelemetryTenant()
+    return t
+  }
   const token = getK8sServiceToken()
   const k8s = async (path: string, search?: Record<string, string>) => {
     if (!token) throw new Error('no ServiceAccount token (K8S_SA_TOKEN) — Kubernetes evidence is unavailable')
@@ -48,26 +69,26 @@ export function clusterBackends(timeoutMs: number): Backends {
     k8s: async (path, search) => (await k8s(path, search)).json(),
     k8sText: async (path, search) => (await k8s(path, search)).text(),
     loki: async (query, startMs, endMs, limit, direction = 'backward') => {
-      const body = await toolGet('loki', '/loki/api/v1/query_range', {
+      const body = await get('loki', '/loki/api/v1/query_range', {
         query,
         start: `${startMs}000000`,
         end: `${endMs}000000`,
         limit: String(limit),
         direction,
-      }, timeoutMs) as { data?: { result?: LokiStream[] } }
+      }, timeoutMs, await as('loki')) as { data?: { result?: LokiStream[] } }
       return body.data?.result ?? []
     },
     prom: async (expr) => {
-      const body = await toolGet('prometheus', '/api/v1/query', { query: expr }, timeoutMs) as { data?: { result?: PromSample[] } }
+      const body = await get('prometheus', '/api/v1/query', { query: expr }, timeoutMs, await as('mimir')) as { data?: { result?: PromSample[] } }
       return body.data?.result ?? []
     },
     tempo: async (q, startMs, endMs, limit) => {
-      const body = await toolGet('tempo', '/api/search', {
+      const body = await get('tempo', '/api/search', {
         q,
         start: String(Math.floor(startMs / 1000)),
         end: String(Math.ceil(endMs / 1000)),
         limit: String(limit),
-      }, timeoutMs) as { traces?: TempoTrace[] }
+      }, timeoutMs, await as('tempo')) as { traces?: TempoTrace[] }
       return body.traces ?? []
     },
   }

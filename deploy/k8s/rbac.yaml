@@ -84,7 +84,7 @@ subjects:
 # isolated tenant (see app/server/tenant-provisioner.ts): a namespace + two
 # RoleBindings there — `org-<slug>-admin` to the namespaced `admin`
 # ClusterRole, `org-<slug>` to `view` (the same as the Organisation
-# composition) — and a scoped ArgoCD AppProject. This is high-privilege (namespace + RBAC
+# composition). This is high-privilege (namespace + RBAC
 # creation) — keep it as a SEPARATE role so it can be reviewed/omitted
 # independently of the read-only reader role above. Without it the provisioner
 # degrades honestly (each step reports "failed/permission" and the org is still
@@ -104,15 +104,62 @@ rules:
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["rolebindings", "roles"]
     verbs: ["create", "get", "list", "update", "patch"]
-  - apiGroups: ["argoproj.io"]
-    resources: ["appprojects"]
-    verbs: ["create", "get", "list", "update", "patch"]
+  # No appprojects write: the Project XR composes its AppProject, and one the
+  # console made first would be refused by that composition.
   # Required to grant the built-in `admin` ClusterRole via a RoleBinding
   # (Kubernetes privilege-escalation prevention).
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
     verbs: ["bind"]
     resourceNames: ["admin"]
+  # Tenancy through the control plane (docs/ONBOARDING.md): an organisation is
+  # an Organisation XR, its first team a Team XR, its default project — and
+  # every project created in Settings → Projects — a Project XR. Delete only
+  # for teams and projects (only XRs the console declared, for that subject);
+  # an Organisation holds namespaces and repositories and stays a platform
+  # admin's to remove.
+  - apiGroups: ["platform.adhar.io"]
+    resources: ["organisations", "teams", "projects", "applications"]
+    verbs: ["create", "get", "list", "watch", "update", "patch"]
+  - apiGroups: ["platform.adhar.io"]
+    resources: ["teams", "projects"]
+    verbs: ["delete"]
+---
+# Settings → Email: the platform's SMTP server lives in the Secret
+# adhar-system/adhar-smtp, which Keycloak's realm follows too
+# (app/server/smtp-config.ts). `create` cannot be limited by name in
+# Kubernetes; everything else is limited to that one Secret.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: adhar-console-smtp
+  namespace: adhar-system
+  labels:
+    app.kubernetes.io/name: adhar-console
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["adhar-smtp"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: adhar-console-smtp
+  namespace: adhar-system
+  labels:
+    app.kubernetes.io/name: adhar-console
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: adhar-console-smtp
+subjects:
+  - kind: ServiceAccount
+    name: adhar-console
+    namespace: adhar-console
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

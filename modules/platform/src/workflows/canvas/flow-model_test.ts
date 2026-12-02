@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStrictEquals } from 'jsr:@std/assert@^1.0.0'
 import * as S from '../model/session.ts'
-import { platformCatalogue } from '../model/testdata.ts'
+import { platformCatalogue, syntheticDag } from '../model/testdata.ts'
 import { init, reduce } from './designer-state.ts'
 import { EDGE_HEX, edgeLook, FlowCache, toFlow } from './flow-model.ts'
 
@@ -19,38 +19,7 @@ import { EDGE_HEX, edgeLook, FlowCache, toFlow } from './flow-model.ts'
 
 const opts = { catalogue: platformCatalogue() }
 
-/** 20 layers × 10 tasks; each task after the first layer depends on two in the layer before. */
-export function syntheticDag(layers = 20, width = 10): string {
-  const tasks: string[] = []
-  for (let l = 0; l < layers; l++) {
-    for (let i = 0; i < width; i++) {
-      const name = `t${l}-${i}`.replace(/^t/, 'task-')
-      const deps = l === 0 ? '' : `\n            depends: "task-${l - 1}-${i} && task-${l - 1}-${(i + 1) % width}"`
-      tasks.push(`          - name: ${name}${deps}\n            template: step`)
-    }
-  }
-  return `apiVersion: argoproj.io/v1alpha1
-kind: WorkflowTemplate
-metadata:
-  name: big
-spec:
-  entrypoint: main
-  activeDeadlineSeconds: 3600
-  templates:
-    - name: main
-      dag:
-        tasks:
-${tasks.join('\n')}
-    - name: step
-      container:
-        image: docker.io/library/busybox:1.37
-        command: [sh, -c]
-        args: ["true"]
-        resources:
-          requests: {cpu: 10m, memory: 16Mi}
-          limits: {cpu: 50m, memory: 32Mi}
-`
-}
+export { syntheticDag }
 
 Deno.test('acceptance 7: the 200-node DAG maps to 200 cards and 380 edges', () => {
   const s = init(syntheticDag(), opts)
@@ -126,4 +95,28 @@ Deno.test('edges say their condition (§6.8)', () => {
   assertEquals(edgeLook(e('Expression')).label, 'ƒ')
   assertEquals(edgeLook(e('Succeeded'), '{{tasks.approve.outputs.parameters.decision}} == approve').label, '{{tasks.approve.outputs…')
   assertEquals(edgeLook(e('Skipped')).label, 'Skipped')
+})
+
+Deno.test('every card says its size, so the minimap can draw it before (and without) a measurement', () => {
+  const s = init(syntheticDag(2, 2), opts)
+  const f = toFlow(s.session.graph, s.session.doc, null, new FlowCache())
+  assert(f.nodes.every((n) => n.initialWidth === 248 && n.initialHeight === 72 && n.measured.width === 248 && n.measured.height === 72))
+})
+
+Deno.test('problems on connections: no problem, same array; a wrong edge is coloured; a missing one is a dashed proposal', async () => {
+  const { withProblems } = await import('./flow-model.ts')
+  const s = init(syntheticDag(2, 2), opts)
+  const f = toFlow(s.session.graph, s.session.doc, null, new FlowCache())
+  assertStrictEquals(withProblems(f.edges, []), f.edges)
+  const wrong = { id: f.edges[0].id, source: f.edges[0].source, target: f.edges[0].target, level: 'error' as const, message: 'in a circle', fixes: [] }
+  const missing = { id: 'task-0-0->task-0-1', source: 'task-0-0', target: 'task-0-1', level: 'warning' as const, message: 'reads it', missing: true, fixes: [] }
+  const out = withProblems(f.edges, [wrong, missing])
+  assertEquals(out.length, f.edges.length + 1)
+  assertEquals(out[0].data.problem, wrong)
+  assertEquals(out[0].data.look.stroke, EDGE_HEX.failure)
+  // Edges without a problem keep their objects.
+  for (let i = 1; i < f.edges.length; i++) assertStrictEquals(out[i], f.edges[i] as unknown as typeof out[number])
+  const p = out[out.length - 1]
+  assertEquals([p.id, p.deletable, p.reconnectable, p.data.look.dash], ['missing:task-0-0->task-0-1', false, false, '3 5'])
+  assert(/Missing connection/.test(p.ariaLabel))
 })

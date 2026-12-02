@@ -13,11 +13,11 @@ export interface SettingsCategory {
 }
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
-  { id: 'organization', label: 'Organization', caption: 'Identity, people and access shape', sections: ['organization', 'branding', 'members', 'teams', 'roles'] },
+  { id: 'organization', label: 'Organization', caption: 'Identity, people and access shape', sections: ['organization', 'branding', 'members', 'invitations', 'teams', 'roles'] },
   { id: 'identity', label: 'Identity & access', caption: 'Authentication and authorization', sections: ['sso', 'mfa', 'ip-allowlist'] },
   { id: 'security', label: 'Security & compliance', caption: 'Policy, audit and frameworks', sections: ['security', 'audit', 'compliance', 'approvals'] },
   { id: 'workloads', label: 'Workloads', caption: 'Clouds, projects and environments', sections: ['clouds', 'projects', 'environments', 'defaults'] },
-  { id: 'connectivity', label: 'Connectivity', caption: 'Tools, tokens and events', sections: ['integrations', 'tokens', 'webhooks', 'notifications'] },
+  { id: 'connectivity', label: 'Connectivity', caption: 'Tools, tokens and events', sections: ['integrations', 'tokens', 'webhooks', 'notifications', 'email'] },
   { id: 'billing', label: 'Billing & finance', caption: 'Plan, invoices and costs', sections: ['plan', 'usage', 'payments', 'invoices', 'cost-centers', 'budgets', 'allocation'] },
   { id: 'preferences', label: 'Preferences', caption: 'Previews, appearance and the danger zone', sections: ['features', 'theming', 'danger'] },
 ]

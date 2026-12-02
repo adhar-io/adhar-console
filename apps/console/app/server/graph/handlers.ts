@@ -1,7 +1,7 @@
 import { resolveIdentity } from '../k8s/gateway.ts'
 import { graph, graphStatus } from './builder.ts'
-import { canSee, filterGraph, setNamespaceOrgs, visibleNamespaces } from './access.ts'
-import type { NodeKind } from './model.ts'
+import { canSee as canSeeNode, filterGraph, seeContext, setNamespaceOrgs, visibleNamespaces } from './access.ts'
+import type { GraphNode, NodeKind } from './model.ts'
 
 /**
  * `/api/graph/*` — the knowledge graph for the browser.
@@ -43,8 +43,11 @@ export async function handleGraph(req: Request, path: string): Promise<Response>
   }
 
   syncOrgMap()
-  const { namespaces: visible } = await visibleNamespaces(identity, candidateNamespaces())
+  const { namespaces: visible, clusterWide } = await visibleNamespaces(identity, candidateNamespaces())
   const url = new URL(req.url)
+  // Repositories and images are visible through what uses them (access.ts).
+  const ctx = seeContext(graph, clusterWide)
+  const canSee = (n: GraphNode) => canSeeNode(n, visible, ctx)
 
   if (path === '/search') {
     const kinds = url.searchParams.getAll('kind') as NodeKind[]
@@ -55,7 +58,7 @@ export async function handleGraph(req: Request, path: string): Promise<Response>
         namespace: url.searchParams.get('namespace') ?? undefined,
         limit: limit * 4,
       })
-      .filter((n) => canSee(n, visible))
+      .filter((n) => canSee(n))
       .slice(0, limit)
     return json(200, { nodes, ready: status.ready })
   }
@@ -65,10 +68,10 @@ export async function handleGraph(req: Request, path: string): Promise<Response>
     const node = graph.get(id)
     // Absent and forbidden answer the same way: whether a node exists is
     // itself information about the cluster.
-    if (!node || !canSee(node, visible)) return json(404, { error: 'not_found' })
+    if (!node || !canSee(node)) return json(404, { error: 'not_found' })
     const related = graph
       .neighbours(id)
-      .filter((n) => canSee(n.node, visible))
+      .filter((n) => canSee(n.node))
       .map((n) => ({ node: n.node, edge: n.edge, direction: n.direction }))
     return json(200, { node, related, ready: status.ready })
   }
@@ -76,10 +79,10 @@ export async function handleGraph(req: Request, path: string): Promise<Response>
   if (path === '/neighbourhood') {
     const id = url.searchParams.get('id') ?? ''
     const root = graph.get(id)
-    if (!root || !canSee(root, visible)) return json(404, { error: 'not_found' })
+    if (!root || !canSee(root)) return json(404, { error: 'not_found' })
     const depth = Math.min(Math.max(Number(url.searchParams.get('depth') ?? 2) || 2, 1), 3)
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 120) || 120, 1), 400)
-    return json(200, { ...filterGraph(graph.subgraph(id, depth, limit), visible), root, ready: status.ready })
+    return json(200, { ...filterGraph(graph.subgraph(id, depth, limit), visible, ctx), root, ready: status.ready })
   }
 
   if (path === '/path') {
@@ -87,14 +90,14 @@ export async function handleGraph(req: Request, path: string): Promise<Response>
     const to = url.searchParams.get('to') ?? ''
     const a = graph.get(from)
     const b = graph.get(to)
-    if (!a || !b || !canSee(a, visible) || !canSee(b, visible)) return json(404, { error: 'not_found' })
+    if (!a || !b || !canSee(a) || !canSee(b)) return json(404, { error: 'not_found' })
     const p = graph.path(from, to)
-    if (!p || !p.nodes.every((n) => canSee(n, visible))) return json(200, { related: false })
+    if (!p || !p.nodes.every((n) => canSee(n))) return json(200, { related: false })
     return json(200, { related: true, ...p })
   }
 
   if (path === '/overview') {
-    const nodes = graph.allNodes().filter((n) => canSee(n, visible))
+    const nodes = graph.allNodes().filter((n) => canSee(n))
     const byKind: Record<string, number> = {}
     for (const n of nodes) byKind[n.kind] = (byKind[n.kind] ?? 0) + 1
     return json(200, {

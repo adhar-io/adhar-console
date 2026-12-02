@@ -271,7 +271,7 @@ export const LEAF_FIELDS: readonly InspectorField[] = [
   { id: 'deadline', label: 'Time limit (seconds)', target: 'template', path: ['activeDeadlineSeconds'], control: 'number', help: 'The step is stopped and fails after this long.' },
 ]
 
-const RESOURCES: Obj = { requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: '500m', memory: '256Mi' } }
+export const RESOURCES: Obj = { requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: '500m', memory: '256Mi' } }
 const NON_ROOT: Obj = {
   runAsNonRoot: true,
   runAsUser: 65532,

@@ -30,6 +30,7 @@
     "@xterm/addon-webgl": "npm:@xterm/addon-webgl@^0.18.0",
     "@xyflow/react": "npm:@xyflow/react@^12.12.0",
     "@xyflow/react/dist/style.css": "npm:@xyflow/react@^12.12.0/dist/style.css",
+    "elkjs/lib/elk.bundled.js": "npm:elkjs@0.12.1/lib/elk.bundled.js",
     "yaml": "npm:yaml@2.9.1"
   },
   "compilerOptions": {

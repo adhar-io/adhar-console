@@ -30,6 +30,8 @@ interface Harness {
   xr: { applied: XrManifest[]; deleted: XrManifest[]; backfilled: XrManifest[] }
   teamXrs: TeamXrSummary[]
   ids: Record<'alice' | 'bob' | 'carol' | 'dave' | 'pat' | 'olga' | 'nina', string>
+  /** Gitea membership calls, `+org:role:email` / `-org:email`. */
+  gitea: string[]
 }
 
 /**
@@ -65,7 +67,7 @@ function setup(): Harness {
   const directory = new OrgDirectory(db.directorySource(), { log: () => {} })
   const client = kc.client()
   const xr = { applied: [] as XrManifest[], deleted: [] as XrManifest[], backfilled: [] as XrManifest[] }
-  const h: Harness = { kc, db, directory, xr, teamXrs: [], ids, deps: {} }
+  const h: Harness = { kc, db, directory, xr, teamXrs: [], ids, deps: {}, gitea: [] }
   h.deps = {
     openStore: (t) => Promise.resolve(db.store(t)),
     kc: () => client,
@@ -83,6 +85,14 @@ function setup(): Harness {
     teamXrs: () => Promise.resolve(h.teamXrs),
     consoleUrl: () => 'https://console.example.test',
     clientId: () => 'adhar-console',
+    ensureGitea: (input) => {
+      h.gitea.push(`+${input.org}:${input.role}:${input.email}`)
+      return Promise.resolve({ status: 'done', detail: 'added' })
+    },
+    removeGitea: (input) => {
+      h.gitea.push(`-${input.org}:${input.email}`)
+      return Promise.resolve({ status: 'done', detail: 'removed' })
+    },
   }
   return h
 }
@@ -676,9 +686,12 @@ Deno.test('the first team is seeded, but nobody is put in it', async () => {
   const tenant = BETA
   h.db.store(tenant).remove(KIND.team, 't-beta')
   const r = await call(h, { userId: h.ids.olga, tenant }, 'GET', 'teams')
-  assertEquals(r.body.items.map((t: { slug: string }) => t.slug), ['platform'])
+  // `core`, never `platform`: the quota webhook keys teams by bare name, so a
+  // tenant team called `platform` would share the platform team's allowance.
+  assertEquals(r.body.items.map((t: { slug: string }) => t.slug), ['core'])
   assertEquals(h.kc.writes().length, 0, 'seeding the team wrote nothing to Keycloak')
   assertEquals(h.kc.membersOf('ws-team-platform'), [])
+  assertEquals(h.kc.membersOf('ws-team-beta.core'), [])
 })
 
 Deno.test('team members: only organisation members (explicit or implicit) can be added', async () => {
@@ -763,4 +776,72 @@ Deno.test('every member may read the organisation, its projects, approvals and a
   for (const p of ['org', 'projects', 'approvals', 'audit', 'audit/facets', 'tokens']) {
     assertEquals((await call(h, { userId: h.ids.bob }, 'GET', p)).status, 200, p)
   }
+})
+
+/* ─────────── projects are the organisation's, through the control plane ─────────── */
+
+Deno.test('a project is named by the ORGANISATION (slug), never the console tenant id, and is a Project XR', async () => {
+  const h = setup()
+  const r = await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Web', teams: ['payments'], environments: ['dev', 'prod'] })
+  assertEquals(r.status, 201)
+  assertEquals([r.body.item.giteaOrg, r.body.item.harborProject, r.body.item.argoProject, r.body.item.xrName], ['acme', 'acme', 'acme-web', 'acme-web'])
+  const xr = h.xr.applied.find((m) => m.kind === 'Project')!
+  assertEquals(xr.spec.parameters.name, 'acme-web')
+  assertEquals(xr.spec.parameters.organisation, 'acme')
+  assertEquals(xr.spec.parameters.team, 'payments')
+  assertEquals((xr.spec.parameters.environments as Array<{ name: string }>).map((e) => e.name), ['dev', 'prod'])
+})
+
+Deno.test('a project may only belong to this organisation\'s teams and the dev/test/prod environments', async () => {
+  const h = setup()
+  // `payments` is a team of beta too — a slug, not a team of this organisation, is not enough.
+  const foreign = await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Web', teams: ['beta-only'] })
+  assertEquals([foreign.status, foreign.body.error], [400, 'unknown_team'])
+  const staging = await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Web', environments: ['staging'] })
+  assertEquals([staging.status, staging.body.error], [400, 'invalid_environment'])
+  assertEquals(h.xr.applied.filter((m) => m.kind === 'Project').length, 0)
+})
+
+Deno.test('a project name the control plane refuses (another organisation holds it) records nothing', async () => {
+  const h = setup()
+  h.deps.applyXr = () => Promise.resolve({ ok: false, status: 409, detail: 'Project/acme-web belongs to a different project' })
+  const r = await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Web' })
+  assertEquals([r.status, r.body.error], [409, 'project_name_taken'])
+  assertEquals(h.db.all(ACME, KIND.project).length, 0)
+})
+
+Deno.test('deleting a project deletes its Project XR', async () => {
+  const h = setup()
+  const r = await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Web' })
+  const del = await call(h, { userId: h.ids.alice }, 'DELETE', `projects/${r.body.item.id}`)
+  assertEquals(del.status, 200)
+  assertEquals(h.xr.deleted.map((m) => `${m.kind}/${m.metadata.name}/${m.spec.parameters.organisation}`), ['Project/acme-web/acme'])
+})
+
+Deno.test('Gitea follows membership: added people get access, removed people lose it', async () => {
+  const h = setup()
+  const add = await call(h, { userId: h.ids.alice }, 'POST', 'members', { userId: h.ids.dave, role: 'member' })
+  assertEquals(add.status, 201)
+  await new Promise((r) => setTimeout(r, 0))
+  assertEquals(h.gitea, ['+acme:member:dave@else.test'])
+  const rm = await call(h, { userId: h.ids.alice }, 'DELETE', `members/${h.ids.dave}`)
+  assertEquals(rm.status, 200)
+  assertEquals(h.gitea.at(-1), '-acme:dave@else.test')
+})
+
+Deno.test('an unverified account is pointed at an invitation instead', async () => {
+  const h = setup()
+  const eve = h.kc.addUser({ username: 'eve@else.test', emailVerified: false })
+  const r = await call(h, { userId: h.ids.alice }, 'POST', 'members', { userId: eve, role: 'member' })
+  assertEquals([r.status, r.body.error, r.body.suggest], [409, 'email_unverified', 'invitation'])
+  assert(String(r.body.detail).includes('invitation'))
+})
+
+Deno.test('owners, members and delivery are reserved team names in every organisation', async () => {
+  const h = setup()
+  for (const name of ['Members', 'owners', 'Delivery']) {
+    const r = await call(h, { userId: h.ids.alice }, 'POST', 'teams', { name })
+    assertEquals([r.status, r.body.error], [400, 'reserved_team_slug'], name)
+  }
+  assertEquals(h.xr.applied.filter((m) => m.kind === 'Team').length, 0)
 })

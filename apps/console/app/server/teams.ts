@@ -189,8 +189,26 @@ async function readGroupsFrom(api: GiteaApi, owner: string, name: string, path: 
   }
 }
 
-export async function handleListTeams(req: Request): Promise<Response> {
-  const auth = await getRequestContext(req)
+/**
+ * May organisation `org` be offered the templates repo's Group descriptors?
+ * Only the organisation that owns that repo (the platform's, `adhar`, on every
+ * install) — they are its teams, not anyone else's. A personal tenant (no
+ * organisation) gets nothing.
+ */
+export function catalogFallbackAllowed(org: string, templatesOwner: string): boolean {
+  return org !== '' && org === templatesOwner
+}
+
+/** What handleListTeams reads; replaced in tests. */
+export interface TeamsDeps {
+  getContext: (req: Request) => Promise<{ org: { slug: string } | null; activeTenant: string; refreshedCookie?: string } | null>
+  workspaceTeams: (tenant: string) => Promise<Team[]>
+}
+
+const defaultTeamsDeps: TeamsDeps = { getContext: getRequestContext, workspaceTeams: listWorkspaceTeams }
+
+export async function handleListTeams(req: Request, deps: TeamsDeps = defaultTeamsDeps): Promise<Response> {
+  const auth = await deps.getContext(req)
   if (!auth) return unauthorized()
 
   // The slug every tenant-scoped system is named after (Gitea org, groups,
@@ -200,7 +218,7 @@ export async function handleListTeams(req: Request): Promise<Response> {
   const org = auth.org?.slug ?? ''
 
   // The organisation's own teams come first — this is the question being asked.
-  const wsTeams = org ? await listWorkspaceTeams(auth.activeTenant) : []
+  const wsTeams = org ? await deps.workspaceTeams(auth.activeTenant) : []
   if (wsTeams.length > 0) {
     return withCookie(
       Response.json({ teams: dedupeTeams(wsTeams), source: 'workspace', org }),
@@ -236,8 +254,15 @@ export async function handleListTeams(req: Request): Promise<Response> {
   }
 
   // No org teams — either this install predates per-tenant Gitea orgs, or the
-  // tenant was never provisioned. Fall back to the curated templates repo.
+  // tenant was never provisioned. Fall back to the curated templates repo —
+  // but ONLY for the organisation that repo belongs to. Its Group descriptors
+  // are the platform's own teams; offering them to every other organisation
+  // let any tenant pick (and write an owner reference to) a group that is not
+  // theirs (2026-11-29).
   const { owner, name } = templatesRepo()
+  if (!catalogFallbackAllowed(org, owner)) {
+    return withCookie(Response.json({ teams: [], source: 'none', org }), auth.refreshedCookie)
+  }
 
   // Discover Group entities from the repo's catalog descriptors.
   const discovered: Team[] = []

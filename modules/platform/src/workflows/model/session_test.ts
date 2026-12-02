@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@^1.0.0'
 import { OpError } from './ops.ts'
-import { apply, editText, hasChanges, isDirty, markSaved, MAX_UNDO, open, redo, text, undo } from './session.ts'
+import { apply, COALESCE_MS, editText, hasChanges, isDirty, markSaved, MAX_UNDO, open, redo, text, undo } from './session.ts'
 import { corpusText, platformCatalogue } from './testdata.ts'
 
 /** §6.5: one document shared by the canvas and the YAML panel, with snapshot undo. */
@@ -95,4 +95,28 @@ Deno.test('undo keeps at most MAX_UNDO snapshots', () => {
   for (let i = 0; i < MAX_UNDO + 5; i++) s = apply(s, { op: 'set', path: ['spec', 'activeDeadlineSeconds'], value: 1000 + i }, opts).session
   assertEquals(s.undo.length, MAX_UNDO)
   assertEquals(MAX_UNDO, 100)
+})
+
+Deno.test('a run of nudges within 600 ms is one undo step; a pause, another key or an undo starts a new one (0029 §9 #9)', () => {
+  const s0 = open(RELEASE, opts)
+  const at = (t: number) => ({ key: 'nudge:build', at: t })
+  const move = (s: ReturnType<typeof open>, y: number, t: number) => apply(s, { op: 'setPositions', positions: { build: { x: 0, y } } }, opts, at(t)).session
+  let s = move(s0, 8, 1000)
+  s = move(s, 16, 1100)
+  s = move(s, 24, 1100 + COALESCE_MS)
+  assertEquals(s.undo.length, 1, 'three nudges, one step')
+  assertEquals(text(undo(s, opts)), RELEASE)
+  // A pause longer than the window starts a new step.
+  const later = move(s, 32, 1100 + 2 * COALESCE_MS + 1)
+  assertEquals(later.undo.length, 2)
+  // Another selection (another key) starts a new step.
+  const other = apply(s, { op: 'setPositions', positions: { lint: { x: 0, y: 8 } } }, opts, { key: 'nudge:lint', at: 1750 }).session
+  assertEquals(other.undo.length, 2)
+  // An edit with no tag between two nudges breaks the run.
+  const broken = move(apply(s, { op: 'rename', node: 'scan', to: 'sast' }, opts).session, 40, 1760)
+  assertEquals(broken.undo.length, 3)
+  // After an undo the next nudge is its own step, never folded into what was undone.
+  const afterUndo = move(undo(s, opts), 48, 1750)
+  assertEquals(afterUndo.undo.length, 1)
+  assertEquals(text(undo(afterUndo, opts)), RELEASE)
 })

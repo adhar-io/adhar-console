@@ -26,6 +26,7 @@ import { entitledEntries, type LiveGroups, sharedLiveGroups } from './tenancy/en
 import {
   confirmOrgAdminLive,
   isNewOrgSlug,
+  isPlatformAdmin,
   type OrgAccess,
   OrgAccessError,
   orgAccess,
@@ -40,6 +41,27 @@ import {
 } from './tenancy/org-access.ts'
 import { isMigrated, migrateTenant } from './tenancy/migrate-membership.ts'
 import { openStore, type Store, writeAudit } from './workspace/store.ts'
+import {
+  attemptKeys,
+  type AttemptLimiter,
+  claimInvitation,
+  dbInvitationStore,
+  type InvitationStore,
+  recordRedemption,
+  REDEEM_DETAIL,
+  type RedeemError,
+  redemptionAttempts,
+  releaseClaim,
+} from './tenancy/invitations.ts'
+import { redeemerOf } from './invitations-api.ts'
+import { deleteConsoleXr, projectManifest, teamManifest } from './control-plane.ts'
+import { DEFAULT_TEAM_SLUG } from './tenancy/defaults.ts'
+import {
+  ensureGiteaOrgMembership,
+  reconcileGiteaMemberships,
+  removeGiteaOrgMembership,
+} from './tenancy/gitea-membership.ts'
+import { env } from '@adhar/utils'
 
 /**
  * Organization (workspace) management — `/api/organizations/*`.
@@ -136,15 +158,40 @@ export async function slugConflict(
   deps: {
     namespaceExists: (slug: string) => Promise<boolean | null>
     groupExists: (name: string) => Promise<boolean | null>
-  } = { namespaceExists: k8sNamespaceExists, groupExists: keycloakGroupExists },
-): Promise<'reserved' | 'taken' | null> {
+    /** The organisation's credential Secret survives its deletion (see below). */
+    credentialsExist?: (slug: string) => Promise<boolean | null>
+  } = { namespaceExists: k8sNamespaceExists, groupExists: keycloakGroupExists, credentialsExist: k8sCredentialsExist },
+): Promise<'reserved' | 'taken' | 'retired' | null> {
   if (RESERVED_ORG_SLUGS.has(slug) || PLATFORM_NAMESPACE_RE.test(slug)) return 'reserved'
-  const [ns, member, admin] = await Promise.all([
+  const [ns, member, admin, creds] = await Promise.all([
     deps.namespaceExists(slug),
     deps.groupExists(orgMemberGroup(slug)),
     deps.groupExists(orgAdminGroup(slug)),
+    deps.credentialsExist ? deps.credentialsExist(slug) : Promise.resolve(null),
   ])
-  return ns || member || admin ? 'taken' : null
+  if (ns || member || admin) return 'taken'
+  // A name once used stays the old organisation's: its Gitea org, Harbor
+  // project, object-store user and vhost outlive it, and the Organisation's
+  // setup Job refuses to hand them to a NEW Organisation (another uid on
+  // Secret adhar-system/tenant-<slug>-delivery). Refused here, with the
+  // reason, rather than created and then stuck at "credentials".
+  return creds ? 'retired' : null
+}
+
+/** Secret adhar-system/tenant-<slug>-delivery exists; null when the console cannot ask. */
+async function k8sCredentialsExist(slug: string): Promise<boolean | null> {
+  const token = getK8sServiceToken()
+  if (!token) return null
+  try {
+    const res = await apiServerFetch(token, `/api/v1/namespaces/adhar-system/secrets/tenant-${encodeURIComponent(slug)}-delivery`, {
+      signal: AbortSignal.timeout(10_000),
+    })
+    await res.body?.cancel()
+    if (res.status === 404) return false
+    return res.ok ? true : null
+  } catch {
+    return null
+  }
 }
 
 /** true / false, or null when the console cannot ask. */
@@ -324,7 +371,22 @@ export interface OrganizationsDeps {
   isMigrated(tenantId: string): Promise<boolean>
   migrateTenant(tenantId: string): Promise<unknown>
   originOk(req: Request): boolean
+  /** Invitation tokens (create-org and join-org) and the ceiling on failed attempts. */
+  invitations: InvitationStore
+  attempts: AttemptLimiter
+  /** How many organisations someone who is not platform staff may create. */
+  orgCreateLimit(): number
+  /** Gitea organisation membership (tenancy/gitea-membership.ts). */
+  ensureGitea: typeof ensureGiteaOrgMembership
+  removeGitea: typeof removeGiteaOrgMembership
+  reconcileGitea: typeof reconcileGiteaMemberships
+  /** Delete an XR the console declared (abandoning a failed organisation). */
+  deleteXr: typeof deleteConsoleXr
+  /** The latest provisioning job of a tenant (to restart an idle one on a retried create). */
+  latestJob(tenantId: string): Promise<{ id: string; status: string; startedAt: string } | null>
 }
+
+let invitationStore: InvitationStore | null = null
 
 const DEFAULT_DEPS: OrganizationsDeps = {
   context: getRequestContext,
@@ -348,6 +410,19 @@ const DEFAULT_DEPS: OrganizationsDeps = {
   isMigrated: (tenantId) => isMigrated(tenantId),
   migrateTenant: (tenantId) => migrateTenant(tenantId),
   originOk,
+  get invitations() {
+    return (invitationStore ??= dbInvitationStore())
+  },
+  attempts: redemptionAttempts,
+  orgCreateLimit: () => {
+    const n = Number(env('ADHAR_ORG_CREATE_LIMIT') ?? '3')
+    return Number.isInteger(n) && n >= 0 ? n : 3
+  },
+  ensureGitea: (input) => ensureGiteaOrgMembership(input),
+  removeGitea: (input) => removeGiteaOrgMembership(input),
+  reconcileGitea: (who, orgs) => reconcileGiteaMemberships(who, orgs),
+  deleteXr: (m) => deleteConsoleXr(m),
+  latestJob: async (tenantId) => (await listProvisioningJobs(tenantId, 1))[0] ?? null,
 }
 
 /** How long the organisation list waits for an inline migration before answering anyway. */
@@ -429,6 +504,18 @@ export async function handleOrganizations(
             .map((e) => organisationManifest({ slug: e.slug, name: e.name, description: e.description })),
         )
       }
+      // Gitea membership of the organisations this person is EXPLICITLY in:
+      // their Gitea account appears only after their first Gitea sign-in, so
+      // a membership that was pending at create/join time is completed here
+      // (background, at most every ten minutes per organisation).
+      if (live) {
+        const explicit = listed
+          .filter((x) => x.access.via === 'membership' && x.entry.slug !== PLATFORM_ORG_SLUG)
+          .map((x) => ({ slug: x.entry.slug, role: x.access.role! }))
+        if (explicit.length) {
+          void deps.reconcileGitea({ userId: user.id, email: user.email, username: auth.user.name }, explicit).catch(() => {})
+        }
+      }
       const body = {
         organizations: listed.map((x) => toEntry(x.entry, x.access)),
         activeId: auth.org ? auth.activeTenant : '',
@@ -438,6 +525,8 @@ export async function handleOrganizations(
     }
     // POST /api/organizations  → create + activate
     if (seg.length === 0 && method === 'POST') return await createOrganization(req, deps, auth, reg)
+    // POST /api/organizations/join  → redeem a join invitation, activate
+    if (seg.length === 1 && seg[0] === 'join' && method === 'POST') return await joinOrganization(req, deps, auth, reg)
     // GET /api/organizations/provisioning[/<jobId>] → live provisioning status
     if (seg[0] === 'provisioning' && method === 'GET') {
       if (seg.length === 2) {
@@ -445,6 +534,14 @@ export async function handleOrganizations(
         return attach(job ? json({ job }) : json({ error: 'not_found' }, 404))
       }
       if (seg.length === 1) return attach(json({ jobs: await listProvisioningJobs(auth.activeTenant) }))
+    }
+    // POST /api/organizations/provisioning/retry → provision the active organisation again
+    if (seg.length === 2 && seg[0] === 'provisioning' && seg[1] === 'retry' && method === 'POST') {
+      return attach(await retryProvisioning(req, deps, auth))
+    }
+    // POST /api/organizations/<id>/abandon → take back an organisation nobody else is in
+    if (seg.length === 2 && seg[1] === 'abandon' && method === 'POST') {
+      return await abandonOrganization(req, deps, auth, reg, seg[0])
     }
     // POST /api/organizations/<id>/activate
     if (seg.length === 2 && seg[1] === 'activate' && method === 'POST') {
@@ -482,6 +579,44 @@ async function unmigrated(deps: OrganizationsDeps, reg: Registry): Promise<strin
  * what they just made: 503 here means nothing was created. Everything else
  * (namespace, Argo CD project, Gitea, …) is provisioned in the background.
  */
+interface CreateBody {
+  name?: string
+  description?: string
+  contactEmail?: string
+  contactName?: string
+  /** A create-org invitation token (or the invite link that carries one). */
+  invitation?: string
+}
+
+function invitationRefusal(error: RedeemError | 'invitation_required' | 'org_limit_reached' | 'rate_limited', extra: { detail?: string; retryAfter?: number } = {}): Response {
+  const detail = extra.detail ??
+    (error === 'invitation_required'
+      ? 'Creating an organisation needs an invitation from the platform team. Paste the invitation token you were sent, or ask the platform team for one.'
+      : error === 'org_limit_reached' || error === 'rate_limited'
+      ? ''
+      : REDEEM_DETAIL[error])
+  const status = error === 'rate_limited' ? 429 : error === 'invalid_invitation' || error === 'invitation_required' || error === 'org_limit_reached' ? 403 : 409
+  const res = json({ error, detail }, status)
+  if (extra.retryAfter) res.headers.set('retry-after', String(extra.retryAfter))
+  return res
+}
+
+/**
+ * Create an organisation.
+ *
+ * Who may: platform staff (`isPlatformAdmin`, read live), or anyone holding a
+ * valid create-org INVITATION — signing up gives an account, not an
+ * organisation. The invitation's use is claimed before anything is created and
+ * released when creation fails, so a failed attempt never spends it. Someone
+ * who is not staff may hold at most `orgCreateLimit()` organisations they
+ * created, invitation or not.
+ *
+ * A retry of a create that already happened — the response was lost, the tab
+ * reloaded, the wizard's Retry — finds the caller's OWN organisation of that
+ * name (they created it and are in its admin group) and answers 200 with it,
+ * restarting its provisioning when that is not running or done. It is not a
+ * second organisation and not a 409.
+ */
 async function createOrganization(
   req: Request,
   deps: OrganizationsDeps,
@@ -489,17 +624,125 @@ async function createOrganization(
   reg: Registry,
 ): Promise<Response> {
   const attach = (res: Response) => withCookie(res, auth.refreshedCookie)
-  // RBAC `create organizations.console.adhar.io`. The platform grants it to
-  // every signed-in user by default (self-service onboarding); an operator
-  // who wants tenants created only by the platform team removes that grant.
+  // RBAC `create organizations.console.adhar.io` stays as a coarse switch an
+  // operator can remove; the invitation below is what actually gates it.
   const denied = await deps.requirePermission(req, CONSOLE_PERMISSIONS.orgCreate)
   if (denied) return attach(denied)
-  const body = (await req.json().catch(() => ({}))) as {
-    name?: string
-    description?: string
-    contactEmail?: string
-    contactName?: string
+  const body = (await req.json().catch(() => ({}))) as CreateBody
+
+  const kc = deps.kc()
+  const liveGroups = kc ? await kc.getUserGroups(auth.user.id).catch(() => null) : null
+  const groupsNow = liveGroups ?? auth.user.groups ?? []
+
+  // A retried create of the caller's own organisation.
+  const name = typeof body.name === 'string' ? body.name.trim() : ''
+  const slug = name ? slugify(name) : ''
+  if (slug && isNewOrgSlug(slug)) {
+    const mine = await deps.directory.bySlug(slug)
+    if (mine && mine.createdBy === auth.user.id && groupsNow.includes(orgAdminGroup(slug))) {
+      return await resumeOwnOrganization(req, deps, auth, reg, mine, body)
+    }
   }
+
+  const staff = isPlatformAdmin(groupsNow)
+  if (staff) return await createOrganizationNow(req, deps, auth, reg, body)
+
+  const keys = attemptKeys(req, auth.user.id)
+  const wait = deps.attempts.retryAfter(keys)
+  if (wait > 0) {
+    return attach(invitationRefusal('rate_limited', { detail: `Too many invitation attempts. Try again in ${wait} seconds.`, retryAfter: wait }))
+  }
+  if (!body.invitation) return attach(invitationRefusal('invitation_required'))
+
+  const limit = deps.orgCreateLimit()
+  const mineCount = (await deps.directory.entries()).filter((e) => e.createdBy === auth.user.id).length
+  if (mineCount >= limit) {
+    return attach(invitationRefusal('org_limit_reached', {
+      detail: `You have created ${mineCount} organisation${mineCount === 1 ? '' : 's'}, the most one account may. Ask the platform team if you need another.`,
+    }))
+  }
+
+  const claimed = await claimInvitation(deps.invitations, body.invitation, await redeemerOf(kc, auth.user), 'create-org')
+  if (!claimed.ok) {
+    deps.attempts.fail(keys)
+    return attach(invitationRefusal(claimed.error))
+  }
+  let res: Response
+  try {
+    res = await createOrganizationNow(req, deps, auth, reg, body)
+  } catch (e) {
+    await releaseClaim(deps.invitations, claimed.record.hash, claimed.slot)
+    throw e
+  }
+  if (res.status === 201) {
+    const created = (await res.clone().json().catch(() => ({}))) as { organization?: { slug?: string } }
+    await recordRedemption(deps.invitations, claimed.record.hash, {
+      userId: auth.user.id,
+      label: auth.user.email || auth.user.name,
+      orgSlug: created.organization?.slug,
+    })
+  } else {
+    // Nothing was created (a taken name, Keycloak down): the use goes back.
+    await releaseClaim(deps.invitations, claimed.record.hash, claimed.slot)
+  }
+  return res
+}
+
+/** 200 with the caller's own organisation — the answer to a retried create. */
+async function resumeOwnOrganization(
+  req: Request,
+  deps: OrganizationsDeps,
+  auth: RequestContext,
+  reg: Registry,
+  entry: DirectoryEntry,
+  body: CreateBody,
+): Promise<Response> {
+  const session = await deps.issueSession(req, entry.tenantId, { refresh: true })
+  const known = reg.seeded ? [] : reg.orgs
+  if (!known.some((o) => o.id === entry.tenantId)) {
+    await deps.writeRegistry(auth.user.id, auth.user, {
+      orgs: [...known, { id: entry.tenantId, name: entry.name, slug: entry.slug, createdAt: entry.createdAt, createdBy: auth.user.id }],
+      activeId: entry.tenantId,
+    })
+  }
+  // Provisioning is idempotent; one that is running or finished is left alone.
+  let job: { id: string; status: string; startedAt: string } | null = await deps.latestJob(entry.tenantId).catch(() => null)
+  if (!job || job.status === 'failed' || job.status === 'partial') {
+    job = await deps.startProvisioning({
+      tenant: entry.tenantId,
+      orgId: entry.tenantId,
+      orgName: entry.name,
+      orgSlug: entry.slug,
+      orgDescription: entry.description,
+      user: auth.user,
+      contactEmail: typeof body.contactEmail === 'string' ? body.contactEmail.trim() || undefined : undefined,
+      contactName: typeof body.contactName === 'string' ? body.contactName.trim() || undefined : undefined,
+    }).catch(() => job)
+  }
+  return withCookie(
+    json({
+      organization: { ...toEntryFromDirectory(entry), role: 'admin', via: 'membership' },
+      activeId: entry.tenantId,
+      resumed: true,
+      provisioning: [],
+      job: job ? { id: job.id, status: job.status, startedAt: job.startedAt } : null,
+    }),
+    session?.cookie ?? auth.refreshedCookie,
+  )
+}
+
+function toEntryFromDirectory(e: DirectoryEntry): Omit<OrgEntry, 'role' | 'via'> {
+  return { id: e.tenantId, name: e.name, slug: e.slug, ...(e.description ? { description: e.description } : {}), createdAt: e.createdAt }
+}
+
+async function createOrganizationNow(
+  req: Request,
+  deps: OrganizationsDeps,
+  auth: RequestContext,
+  reg: Registry,
+  body: CreateBody,
+): Promise<Response> {
+  const attach = (res: Response) => withCookie(res, auth.refreshedCookie)
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!name) return attach(json({ error: 'name_required' }, 400))
   if (name.length > NAME_MAX) return attach(json({ error: 'name_too_long' }, 400))
@@ -518,6 +761,12 @@ async function createOrganization(
         : 'An organization with that name already exists on this platform. Choose another name.',
     }, 409))
   const conflict = await slugConflict(slug, deps.slugChecks)
+  if (conflict === 'retired') {
+    return attach(json({
+      error: 'name_retired',
+      detail: `An organisation called "${slug}" existed before, and its repositories, images and data are still held under that name. The name stays reserved until a platform admin purges them; choose another name.`,
+    }, 409))
+  }
   if (conflict) return taken(conflict === 'reserved')
   // The directory can know an organisation that Keycloak and the cluster do
   // not — one an older console created while it could make neither its groups
@@ -702,6 +951,224 @@ async function activateOrganization(
   return withCookie(json({ activeId: id }), session.cookie)
 }
 
+/**
+ * Redeem a JOIN invitation: the caller becomes a member (or admin) of the
+ * invitation's organisation — and of its team, when it names one — in
+ * Keycloak, gets Gitea access to its repositories, and the session moves
+ * into it. The use is claimed first and released if Keycloak refuses, so a
+ * failure never spends it. Someone already in the organisation with at least
+ * the invited role is simply moved into it; nothing is consumed.
+ */
+async function joinOrganization(
+  req: Request,
+  deps: OrganizationsDeps,
+  auth: RequestContext,
+  reg: Registry,
+): Promise<Response> {
+  const attach = (res: Response) => withCookie(res, auth.refreshedCookie)
+  const kc = deps.kc()
+  if (!kc) return attach(keycloakNotConfigured())
+  const keys = attemptKeys(req, auth.user.id)
+  const wait = deps.attempts.retryAfter(keys)
+  if (wait > 0) {
+    return attach(invitationRefusal('rate_limited', { detail: `Too many invitation attempts. Try again in ${wait} seconds.`, retryAfter: wait }))
+  }
+  const body = (await req.json().catch(() => ({}))) as { invitation?: unknown }
+  if (!body.invitation) return attach(invitationRefusal('invitation_required', { detail: 'Paste the invitation token you were sent.' }))
+
+  const claimed = await claimInvitation(deps.invitations, body.invitation, await redeemerOf(kc, auth.user), 'join-org')
+  if (!claimed.ok) {
+    deps.attempts.fail(keys)
+    return attach(invitationRefusal(claimed.error))
+  }
+  const inv = claimed.record
+  const release = () => releaseClaim(deps.invitations, inv.hash, claimed.slot)
+  const entry = inv.orgSlug ? await deps.directory.bySlug(inv.orgSlug) : null
+  if (!entry) {
+    await release()
+    return attach(json({ error: 'organisation_gone', detail: 'The organisation this invitation is for no longer exists.' }, 410))
+  }
+  const slug = entry.slug
+  const role: OrgRole = inv.role === 'admin' ? 'admin' : 'member'
+  const groups = await kc.getUserGroups(auth.user.id)
+  const has = groups.includes(orgAdminGroup(slug)) ? 'admin' : groups.includes(orgMemberGroup(slug)) ? 'member' : null
+  const teamWanted = inv.team ? teamGroup(slug, inv.team) : null
+  const wanted = [
+    orgMemberGroup(slug),
+    ...(role === 'admin' ? [orgAdminGroup(slug)] : []),
+    ...(teamWanted ? [teamWanted] : []),
+  ].filter((g) => !groups.includes(g))
+  const alreadyThere = wanted.length === 0 || (has === 'admin' && !teamWanted) || (has === role && !teamWanted)
+  if (alreadyThere) await release()
+  else {
+    const added: string[] = []
+    try {
+      for (const g of wanted) {
+        await kc.addUserToGroup(auth.user.id, g)
+        added.push(g)
+      }
+    } catch (e) {
+      for (const g of added.reverse()) await kc.removeUserFromGroup(auth.user.id, g).catch(() => {})
+      await release()
+      throw e
+    }
+    await recordRedemption(deps.invitations, inv.hash, { userId: auth.user.id, label: auth.user.email || auth.user.name, orgSlug: slug })
+  }
+  deps.liveGroups.invalidate(auth.user.id)
+  const finalRole: OrgRole = has === 'admin' || role === 'admin' ? 'admin' : 'member'
+
+  // Recorded in the ORGANISATION's audit trail (and so its Notification Center).
+  if (!alreadyThere) {
+    try {
+      const store = await deps.openStore(entry.tenantId)
+      if (store) {
+        await writeAudit(store, { id: auth.user.id, name: auth.user.email || auth.user.name }, 'member.join', {
+          type: 'member',
+          id: auth.user.id,
+          label: auth.user.email || auth.user.name,
+        }, req, { role: finalRole, ...(inv.team ? { teams: [inv.team] } : {}), invitation: inv.hash.slice(0, 12), invitedBy: inv.createdBy.label })
+      }
+    } catch (e) {
+      console.warn('[organizations] could not record the join in the audit trail:', e instanceof Error ? e.message : e)
+    }
+  }
+  // Gitea: the person can push to the organisation's repositories (pending
+  // until their Gitea account exists — then the organisation list retries).
+  const gitea = await deps.ensureGitea({ org: slug, role: finalRole, email: auth.user.email, username: auth.user.name })
+    .catch((e) => ({ status: 'failed' as const, detail: e instanceof Error ? e.message : String(e) }))
+
+  const known = reg.seeded ? [] : reg.orgs
+  await deps.writeRegistry(auth.user.id, auth.user, {
+    orgs: known.some((o) => o.id === entry.tenantId)
+      ? known
+      : [...known, { id: entry.tenantId, name: entry.name, slug, createdAt: entry.createdAt }],
+    activeId: entry.tenantId,
+  })
+  const session = await deps.issueSession(req, entry.tenantId, { refresh: true })
+  return withCookie(
+    json({
+      organization: { ...toEntryFromDirectory(entry), role: finalRole, via: 'membership' },
+      activeId: entry.tenantId,
+      joined: !alreadyThere,
+      ...(inv.team ? { team: inv.team } : {}),
+      gitea,
+    }),
+    session?.cookie ?? auth.refreshedCookie,
+  )
+}
+
+/** Provision the ACTIVE organisation again (idempotent) — its admins only. */
+async function retryProvisioning(req: Request, deps: OrganizationsDeps, auth: RequestContext): Promise<Response> {
+  if (!auth.org) return json({ error: 'no_organisation' }, 409)
+  if (auth.access.role !== 'admin') return json({ error: 'requires_org_admin' }, 403)
+  const kc = deps.kc()
+  if (kc) {
+    try {
+      await confirmOrgAdminLive(kc, auth.user.id, auth.org.slug)
+    } catch (e) {
+      if (e instanceof OrgAccessError) return json({ error: 'requires_org_admin' }, 403)
+      throw e
+    }
+  }
+  const latest = await deps.latestJob(auth.activeTenant).catch(() => null)
+  if (latest?.status === 'running') return json({ job: latest, alreadyRunning: true })
+  const body = (await req.json().catch(() => ({}))) as { contactEmail?: string }
+  const job = await deps.startProvisioning({
+    tenant: auth.activeTenant,
+    orgId: auth.activeTenant,
+    orgName: auth.org.name,
+    orgSlug: auth.org.slug,
+    orgDescription: auth.org.description,
+    user: auth.user,
+    contactEmail: typeof body.contactEmail === 'string' ? body.contactEmail.trim() || undefined : undefined,
+  })
+  return json({ job: { id: job.id, status: job.status, startedAt: job.startedAt } }, 202)
+}
+
+/**
+ * Abandon an organisation nobody else is in — the way out of a provisioning
+ * that failed, so a name is not held forever by something that never worked.
+ *
+ * Only its creator, only while they are its sole member and admin, and never
+ * the platform's own. Its Keycloak groups go, the directory entry is removed
+ * (the name is free in the console at once), and the XRs the console
+ * declared — default project, default team, the Organisation — are deleted;
+ * whichever the cluster refuses to delete is reported, and the name stays
+ * taken on the cluster until a platform admin removes it.
+ */
+async function abandonOrganization(
+  req: Request,
+  deps: OrganizationsDeps,
+  auth: RequestContext,
+  reg: Registry,
+  id: string,
+): Promise<Response> {
+  const attach = (res: Response) => withCookie(res, auth.refreshedCookie)
+  const entry = ID_RE.test(id) ? await deps.directory.byTenant(id, { refreshOnMiss: true }) : null
+  if (!entry || entry.slug === PLATFORM_ORG_SLUG) return attach(json({ error: 'not_found' }, 404))
+  const kc = deps.kc()
+  if (!kc) return attach(keycloakNotConfigured())
+  const slug = entry.slug
+  if (entry.createdBy !== auth.user.id) {
+    return attach(json({ error: 'not_creator', detail: 'Only the person who created an organisation can abandon it.' }, 403))
+  }
+  await confirmOrgAdminLive(kc, auth.user.id, slug).catch((e) => {
+    if (e instanceof OrgAccessError) throw new OrgAccessError('requires_org_admin')
+    throw e
+  })
+  const [members, admins] = await Promise.all([
+    kc.listGroupMembers(orgMemberGroup(slug), { fresh: true }),
+    kc.listGroupMembers(orgAdminGroup(slug), { fresh: true }),
+  ])
+  const others = new Set([...members.members, ...admins.members].map((m) => m.id).filter((u) => u !== auth.user.id))
+  if (others.size > 0) {
+    return attach(json({
+      error: 'organisation_in_use',
+      detail: 'Other people are in this organisation. Remove them first, or delete the organisation from Settings → Danger zone.',
+    }, 409))
+  }
+  const body = (await req.json().catch(() => ({}))) as { confirm?: string }
+  if ((body.confirm ?? '').trim() !== entry.name) return attach(json({ error: 'confirmation_mismatch' }, 400))
+
+  const cluster: Array<{ kind: string; ok: boolean; detail: string }> = []
+  for (const m of [
+    projectManifest({ name: slug, organisation: slug, team: DEFAULT_TEAM_SLUG }),
+    teamManifest({ slug: DEFAULT_TEAM_SLUG, name: DEFAULT_TEAM_SLUG }, slug),
+    organisationManifest({ slug, name: entry.name }),
+  ]) {
+    const out = await deps.deleteXr(m).catch((e) => ({ ok: false, status: 0, detail: e instanceof Error ? e.message : String(e) }))
+    cluster.push({ kind: m.kind, ok: out.ok, detail: out.detail })
+  }
+  const groups = await kc.getUserGroups(auth.user.id)
+  for (const t of teamsOf(groups, slug)) await kc.deleteGroup(teamGroup(slug, t)).catch(() => {})
+  await kc.deleteGroup(teamGroup(slug, DEFAULT_TEAM_SLUG)).catch(() => {})
+  await kc.deleteGroup(orgAdminGroup(slug))
+  await kc.deleteGroup(orgMemberGroup(slug))
+  deps.liveGroups.invalidate(auth.user.id)
+  await deps.directory.remove(entry, auth.user.id)
+  const remaining = reg.seeded ? [] : reg.orgs.filter((o) => o.id !== id)
+  await deps.writeRegistry(auth.user.id, auth.user, { orgs: remaining, activeId: remaining[0]?.id ?? '' })
+  const session = await deps.issueSession(req, '', { refresh: true })
+  const held = cluster.filter((c) => !c.ok)
+  // Whatever the console could delete, the NAME is not free: once the
+  // organisation's setup ran, its Gitea org, Harbor project, storage user and
+  // credential Secret outlive it, and a new organisation of the same name is
+  // refused (the setup Job checks the uid on that Secret). Only a platform
+  // admin can purge them (docs/ONBOARDING.md, "Reusing an organisation name").
+  const reserved = `The name "${slug}" stays reserved until a platform admin purges what it left on the platform (its Gitea organisation, Harbor project, storage and Secret adhar-system/tenant-${slug}-delivery).`
+  return withCookie(
+    json({
+      ok: true,
+      cluster,
+      nameReserved: true,
+      detail: held.length
+        ? `You are out of ${entry.name} and its groups are gone. The console could not delete ${held.map((c) => c.kind).join(', ')}; a platform admin can. ${reserved}`
+        : `You are out of ${entry.name} and its groups are gone. ${reserved}`,
+    }),
+    session?.cookie ?? auth.refreshedCookie,
+  )
+}
+
 async function renameOrganization(
   req: Request,
   deps: OrganizationsDeps,
@@ -795,6 +1262,9 @@ async function leaveOrganization(
   }
   await kc.removeUserFromGroup(auth.user.id, orgMemberGroup(slug))
   deps.liveGroups.invalidate(auth.user.id)
+  // Someone who left keeps no write access to the organisation's code.
+  const gitea = await deps.removeGitea({ org: slug, email: auth.user.email, username: auth.user.name }).catch(() => null)
+  if (gitea && gitea.status === 'failed') console.warn(`[organizations] removing a leaver from Gitea org ${slug} failed: ${gitea.detail}`)
   // Recorded in the ORGANISATION's audit trail, like every other membership
   // change. That record is also what the membership migration reads: its
   // retry skips the remaining grants of anyone changed since it planned them,

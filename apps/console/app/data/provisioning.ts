@@ -24,11 +24,15 @@ export interface CreatedOrg {
   createdAt?: string
 }
 
-/** Per-system tenant-provisioning result reported by the BFF. */
+/**
+ * One part of provisioning, as the platform reports it (server:
+ * tenant-provisioner.ts). `waiting` = accepted and converging; `deferred` =
+ * finishes by itself later (Gitea access at your first Gitea sign-in).
+ */
 export interface ProvisionStepResult {
-  system: 'controlplane' | 'keycloak' | 'namespace' | 'argocd' | 'gitea' | 'grafana' | 'harbor'
+  system: string
   label: string
-  status: 'done' | 'skipped' | 'failed'
+  status: 'pending' | 'running' | 'waiting' | 'done' | 'deferred' | 'skipped' | 'failed'
   detail?: string
 }
 
@@ -104,7 +108,7 @@ export function reauthenticate(returnTo?: string): void {
 /** Create + activate a new organization via the real BFF endpoint. */
 export async function createOrganization(
   name: string,
-  contact: { email?: string; name?: string; description?: string } = {},
+  contact: { email?: string; name?: string; description?: string; invitation?: string } = {},
 ): Promise<CreateOrgResult> {
   const trimmed = name.trim()
   if (!trimmed) return { ok: false, status: 0, error: 'name_required', detail: 'Organization name is required.' }
@@ -119,6 +123,7 @@ export async function createOrganization(
         description: contact.description?.trim() || undefined,
         contactEmail: contact.email,
         contactName: contact.name,
+        ...(contact.invitation ? { invitation: contact.invitation } : {}),
       }),
     })
   } catch (e) {
@@ -159,6 +164,7 @@ export async function createOrganization(
 export interface ProvisioningJob {
   id: string
   orgId?: string
+  orgSlug?: string
   orgName?: string
   status: 'running' | 'succeeded' | 'partial' | 'failed'
   steps?: ProvisionStepResult[]
@@ -249,4 +255,91 @@ export async function toggleTool(name: string, enabled = true, appset?: string):
     error: code,
     detail,
   }
+}
+
+/* ─────────── invitations ─────────── */
+
+/** What an invitation token is for (POST /api/invitations/inspect). */
+export interface InvitationPreview {
+  kind: 'create-org' | 'join-org'
+  orgName?: string
+  orgSlug?: string
+  role?: 'admin' | 'member'
+  team?: string
+  emailBound: boolean
+  expiresAt: string
+  invitedBy: string
+  note?: string
+}
+
+export type ApiOutcome<T> = { ok: true; data: T } | { ok: false; status: number; error: string; detail: string }
+
+async function post<T>(path: string, body: unknown): Promise<ApiOutcome<T>> {
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch (e) {
+    return { ok: false, status: 0, error: 'network_error', detail: e instanceof Error ? e.message : 'Could not reach the console API.' }
+  }
+  const json = await readJson(res)
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      error: typeof json.error === 'string' ? json.error : `http_${res.status}`,
+      detail: (typeof json.detail === 'string' && json.detail) || (typeof json.error === 'string' && json.error) || `HTTP ${res.status}`,
+    }
+  }
+  return { ok: true, data: json as T }
+}
+
+/** The token as people paste it: the bare token or the whole invite link. */
+export function tokenFrom(input: string): string | null {
+  const m = /adhinv_[A-Za-z0-9_-]{43}/.exec(input.trim())
+  return m ? m[0] : null
+}
+
+export function inspectInvitation(token: string): Promise<ApiOutcome<InvitationPreview>> {
+  return post<InvitationPreview>('/api/invitations/inspect', { token })
+}
+
+export interface JoinResult {
+  organization: CreatedOrg & { role: 'admin' | 'member' }
+  activeId: string
+  joined: boolean
+  team?: string
+  gitea?: { status: string; detail: string }
+}
+
+/** Redeem a join invitation: you are added, and the session moves into the organisation. */
+export function joinOrganization(token: string): Promise<ApiOutcome<JoinResult>> {
+  return post<JoinResult>('/api/organizations/join', { invitation: token })
+}
+
+/** Run provisioning of the ACTIVE organisation again (its admins). */
+export function retryProvisioning(contactEmail?: string): Promise<ApiOutcome<{ job: ProvisioningJob; alreadyRunning?: boolean }>> {
+  return post('/api/organizations/provisioning/retry', contactEmail ? { contactEmail } : {})
+}
+
+/** The latest provisioning job of the active organisation, or null. */
+export async function latestProvisioningJob(): Promise<ProvisioningJob | null> {
+  try {
+    const res = await fetch('/api/organizations/provisioning', { credentials: 'same-origin', headers: { accept: 'application/json' } })
+    if (!res.ok) return null
+    const body = await readJson(res)
+    const jobs = Array.isArray(body.jobs) ? (body.jobs as ProvisioningJob[]) : []
+    return jobs[0] ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Give back an organisation nobody else is in (a provisioning that never worked). */
+export function abandonOrganization(id: string, confirm: string): Promise<ApiOutcome<{ ok: true; detail?: string }>> {
+  return post(`/api/organizations/${encodeURIComponent(id)}/abandon`, { confirm })
 }

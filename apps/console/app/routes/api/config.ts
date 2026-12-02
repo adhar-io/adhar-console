@@ -16,7 +16,7 @@ import { publicConfigResponse } from '~/server/public-config.ts'
 export const Route = createFileRoute('/api/config')({
   server: {
     handlers: {
-      GET: async () => publicConfigResponse(),
+      GET: async ({ request }) => publicConfigResponse(request),
     },
   },
 })

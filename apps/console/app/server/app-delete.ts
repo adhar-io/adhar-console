@@ -1,9 +1,19 @@
 import { env } from '@adhar/utils'
 import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
 import { requirePermission } from './k8s/access.ts'
-import { getRequestUser, unauthorized } from './request-user.ts'
+import { getRequestContext, type RequestContext, unauthorized } from './request-user.ts'
 import { giteaConn, giteaFetcher } from './gitea-auth.ts'
-import { apiServerFetch, resolveIdentity } from './k8s/gateway.ts'
+import { apiServerFetch, type K8sIdentity, resolveIdentity } from './k8s/gateway.ts'
+import { isPlatformAdmin } from './tenancy/org-access.ts'
+import { type LiveGroups, sharedLiveGroups } from './tenancy/entitlement.ts'
+import {
+  type ApplicationOrg,
+  applicationOrganisation,
+  type GiteaApi,
+  giteaAsUser,
+  giteaOrgOf,
+  repoOrgFor,
+} from './tenancy/repo-scope.ts'
 import { isPlatformRepo } from '../data/catalog-platform-repos.ts'
 import { APPLICATION_GVR, CONTROL_PLANE_NAMESPACE } from '../data/catalog-custom-apps.ts'
 
@@ -29,11 +39,14 @@ import { APPLICATION_GVR, CONTROL_PLANE_NAMESPACE } from '../data/catalog-custom
  *      collector has removed its composed resources, so "still deleting" is
  *      observable instead of the XR vanishing while its database lingers.
  *   2. Gitea repository `<org>/<name>` — only when asked, and only after step 1
- *      succeeded (or the XR was already gone). The console talks to Gitea with
- *      ADMIN credentials, which is why this lives on the server behind a role
- *      check and never goes through the browser's generic `/api/svc/gitea`
- *      proxy. Platform repositories, pull mirrors and archived repositories
- *      are refused before anything is deleted.
+ *      succeeded (or the XR was already gone). `<org>` is the APPLICATION's
+ *      organisation (the install org only for the platform's own), and the
+ *      delete runs AS the caller through Gitea's Sudo, so Gitea's permissions
+ *      apply too. Platform repositories, pull mirrors and archived
+ *      repositories are refused before anything is deleted.
+ *
+ * Before either, the Application must be the caller's organisation's
+ * (tenancy/repo-scope.ts); platform staff may delete any.
  *
  * A missing object counts as done: the goal is the platform state.
  */
@@ -133,14 +146,59 @@ function auditLine(entry: Record<string, unknown>): void {
   } catch { /* never let logging break a request */ }
 }
 
-export async function handleAppDelete(req: Request): Promise<Response> {
+/** What the handler talks to — the seam tests replace. */
+export interface AppDeleteDeps {
+  context(req: Request): Promise<RequestContext | null>
+  permit(req: Request): Promise<Response | null>
+  /** The caller's groups straight from Keycloak (null: cannot ask; the token's are used). */
+  liveGroups: LiveGroups
+  /** The Application XR's organisation (tenancy/repo-scope.ts). */
+  appOrg(name: string): Promise<ApplicationOrg>
+  /** Gitea's REST API with the admin credentials; null when Gitea is not wired. */
+  gitea(): GiteaApi | null
+  identity(req: Request): Promise<K8sIdentity | null>
+  apiServer: typeof apiServerFetch
+  /** The platform organisation's Gitea org (`GITEA_ORG`). */
+  installOrg(): string
+}
+
+const DEFAULT_DEPS: AppDeleteDeps = {
+  context: getRequestContext,
+  permit: (req) => requirePermission(req, CONSOLE_PERMISSIONS.applicationsDelete),
+  liveGroups: sharedLiveGroups,
+  appOrg: (name) => applicationOrganisation(name),
+  gitea: () => {
+    const c = giteaConn()
+    return c ? giteaFetcher(c) : null
+  },
+  identity: (req) => resolveIdentity(req),
+  apiServer: apiServerFetch,
+  installOrg: catalogOrg,
+}
+
+/**
+ * Delete an application, scoped to the caller's organisation:
+ *
+ *   • the Application XR must be THEIR organisation's (its adhar.io/organisation
+ *     label, else its project's organisation) — someone else's is "not found",
+ *     and nothing is touched; one whose organisation cannot be told is refused;
+ *   • the repository is `<their org>/<name>` (the install org `adhar` only for
+ *     the platform organisation, and for platform staff deleting a platform
+ *     app), deleted AS the caller through Gitea's Sudo, so Gitea's own
+ *     permissions apply too.
+ *
+ * Platform staff may delete any organisation's application; its repository is
+ * then that organisation's.
+ */
+export async function handleAppDelete(req: Request, overrides: Partial<AppDeleteDeps> = {}): Promise<Response> {
+  const deps: AppDeleteDeps = { ...DEFAULT_DEPS, ...overrides }
   if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
-  const auth = await getRequestUser(req)
+  const auth = await deps.context(req)
   if (!auth) return unauthorized()
   const cookie = auth.refreshedCookie
-  const who = auth.user.username ?? auth.user.email ?? auth.user.id
+  const who = (auth.user as { username?: string }).username ?? auth.user.email ?? auth.user.id
 
-  const denied = await requirePermission(req, CONSOLE_PERMISSIONS.applicationsDelete)
+  const denied = await deps.permit(req)
   if (denied) {
     if (cookie) denied.headers.append('set-cookie', cookie)
     return denied
@@ -155,16 +213,43 @@ export async function handleAppDelete(req: Request): Promise<Response> {
   const v = validateAppDelete(body)
   if (!v.ok) return json({ error: v.error, detail: v.detail }, v.status, cookie)
   const { name, deleteRepo } = v
-  const org = catalogOrg()
+
+  // ── whose application is this? Decided before anything is touched. ──
+  const live = await deps.liveGroups.get(auth.user.id, 0).catch(() => null)
+  const staff = isPlatformAdmin(live ?? auth.user.groups ?? [])
+  const callerOrg = auth.org?.slug ?? null
+  const installOrg = deps.installOrg()
+  const scope = repoOrgFor({ staff, orgSlug: callerOrg }, installOrg)
+  if ('refuse' in scope) return json({ error: 'no_organisation', detail: scope.refuse }, 409, cookie)
+  const owner = await deps.appOrg(name)
+  if (owner === null) {
+    return json({ error: 'ownership_unavailable', detail: 'The control plane could not be asked whose application this is; nothing was deleted. Try again shortly.' }, 503, cookie)
+  }
+  if (owner.exists && !staff) {
+    if (owner.org === null) {
+      return json({ error: 'ownership_unknown', detail: `${name} names no organisation, so only a platform admin can delete it.` }, 403, cookie)
+    }
+    if (owner.org !== callerOrg) {
+      // Another organisation's application: not this caller's to know about.
+      return json({ error: 'not_found', detail: `There is no application ${name} in your organisation.` }, 404, cookie)
+    }
+  }
+  // The repository's org: the application's organisation when known, else the caller's.
+  const appOrgSlug = owner.exists && owner.org ? owner.org : callerOrg
+  // (The ownership check above already holds a non-staff caller to their own
+  // organisation, and an application that is already gone to the caller's.)
+  const org = appOrgSlug ? giteaOrgOf(appOrgSlug, installOrg) : installOrg
 
   // Check the repository BEFORE deleting anything, so a refusal (mirror,
-  // archived, Gitea unreachable) leaves the application untouched.
-  const conn = deleteRepo ? giteaConn() : null
+  // archived, Gitea unreachable, no Gitea account) leaves the application
+  // untouched. Reads use the admin identity; the delete runs as the caller.
+  const api = deleteRepo ? deps.gitea() : null
+  let asUser: GiteaApi | null = null
   let repoGone = false
   if (deleteRepo) {
-    if (!conn) return json({ error: 'gitea_not_configured', detail: 'Gitea is not configured on the console, so the repository cannot be deleted. Untick it to delete only the application.' }, 503, cookie)
+    if (!api) return json({ error: 'gitea_not_configured', detail: 'Gitea is not configured on the console, so the repository cannot be deleted. Untick it to delete only the application.' }, 503, cookie)
     try {
-      const r = await giteaFetcher(conn)(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(name)}`)
+      const r = await api(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(name)}`)
       if (r.status === 404) {
         repoGone = true
         await r.body?.cancel()
@@ -175,6 +260,11 @@ export async function handleAppDelete(req: Request): Promise<Response> {
         const why = repoRefusal({ ...repo, name: repo.name ?? name })
         if (why) return json({ error: 'repo_protected', detail: `${why} Nothing was deleted.` }, 400, cookie)
       }
+      if (!repoGone) {
+        const as = await giteaAsUser(api, { email: auth.user.email, username: (auth.user as { username?: string }).username })
+        if (!as.ok) return json({ error: 'gitea_account_missing', detail: `The repository is deleted as you, and ${as.detail}. Nothing was deleted.` }, 409, cookie)
+        asUser = as.fetch
+      }
     } catch (e) {
       return json({ error: 'gitea_unavailable', detail: `Could not reach Gitea: ${e instanceof Error ? e.message : String(e)}. Nothing was deleted.` }, 502, cookie)
     }
@@ -184,13 +274,13 @@ export async function handleAppDelete(req: Request): Promise<Response> {
   let deleting = false
 
   /* ── 1. Application XR, as the user ── */
-  const id = await resolveIdentity(req)
+  const id = await deps.identity(req)
   const xrPath = `/apis/${APPLICATION_GVR.group}/${APPLICATION_GVR.version}/namespaces/${CONTROL_PLANE_NAMESPACE}/${APPLICATION_GVR.resource}/${encodeURIComponent(name)}`
   if (!id) {
     steps.push({ id: 'application', label: 'Application resource', ok: false, detail: 'No cluster identity for your session — sign in again.' })
   } else {
     try {
-      const r = await apiServerFetch(id, xrPath, {
+      const r = await deps.apiServer(id, xrPath, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind: 'DeleteOptions', apiVersion: 'v1', propagationPolicy: 'Foreground' }),
@@ -230,7 +320,8 @@ export async function handleAppDelete(req: Request): Promise<Response> {
     steps.push({ id: 'repo', label: 'Source repository', ok: true, skipped: true, detail: `${org}/${name} was already gone` })
   } else {
     try {
-      const r = await giteaFetcher(conn!)(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(name)}`, { method: 'DELETE' })
+      // As the caller (Sudo): Gitea's own permissions apply on top of the console's.
+      const r = await asUser!(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(name)}`, { method: 'DELETE' })
       if (r.status === 404) steps.push({ id: 'repo', label: 'Source repository', ok: true, skipped: true, detail: `${org}/${name} was already gone` })
       else if (r.ok) steps.push({ id: 'repo', label: 'Source repository', ok: true, detail: `${org}/${name} deleted` })
       else steps.push({ id: 'repo', label: 'Source repository', ok: false, detail: `${r.status} ${await readErr(r)}` })
@@ -245,6 +336,9 @@ export async function handleAppDelete(req: Request): Promise<Response> {
     user: who,
     app: name,
     deleteRepo,
+    repo: deleteRepo ? `${org}/${name}` : undefined,
+    org: callerOrg,
+    staff,
     ok,
     steps: steps.map((s) => ({ id: s.id, ok: s.ok, skipped: s.skipped ?? false, detail: s.detail })),
   })

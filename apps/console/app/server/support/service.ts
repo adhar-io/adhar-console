@@ -6,6 +6,7 @@ import { classify, type Origin } from './classify.ts'
 import { DEFAULT_SUPPORT_CONFIG, loadSupportConfig } from './config.ts'
 import { collectEvidence } from './evidence.ts'
 import { clusterBackends, linkBases } from './backends.ts'
+import { getOrgDirectory } from '../tenancy/directory.ts'
 import { planeApiFromEnv } from './plane.ts'
 import { BoundedQueue } from './queue.ts'
 import { type Outcome, PlaneCatalog, processDecision } from './tickets.ts'
@@ -47,7 +48,9 @@ async function runJob(job: Job): Promise<Outcome> {
     return { outcome: 'noop', reason: 'Plane is not configured (PLANE_URL / PLANE_TOKEN)' }
   }
   catalog ??= new PlaneCatalog(plane)
-  const backends = clusterBackends(config.evidence.queryTimeoutMs)
+  // Telemetry evidence is read as the organisation the ticket belongs to.
+  const orgSlug = (await getOrgDirectory().byTenant(job.tenant).catch(() => null))?.slug ?? null
+  const backends = clusterBackends(config.evidence.queryTimeoutMs, orgSlug)
   const links = linkBases()
   return processDecision(
     {

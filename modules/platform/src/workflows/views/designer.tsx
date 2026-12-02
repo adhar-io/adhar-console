@@ -13,7 +13,11 @@ import * as S from '../model/session.ts'
 import { instantiate, starters } from '../model/starters.ts'
 import type { Diagnostic } from '../model/validate.ts'
 import type { CanvasCommands } from '../canvas/designer-canvas.tsx'
-import { type Action, copyText, type DesignerState, designerDiagnostics, designerPalette, emptyWorkflow, init, NUDGE, NUDGE_FAR, reduce, testRunBlocker } from '../canvas/designer-state.ts'
+import { type Action, cardProblems, connectionProblems, connectRules, copyText, currentView, type DesignerState, designerDiagnostics, emptyWorkflow, engine, init, NUDGE, NUDGE_FAR, reduce, testRunBlocker } from '../canvas/designer-state.ts'
+import { stepFrom } from '../canvas/selection.ts'
+import { clamp as clampSize, loadSizes, saveSizes, type Sizes, WIDE_QUERY, YAML_BESIDE_QUERY } from './panel-sizes.ts'
+import { Sheet, Splitter, useMediaQuery } from './panels.tsx'
+import { fallbackPositions } from '../model/tidy.ts'
 import { DiagnosticsBar, summarise } from '../canvas/diagnostics-bar.tsx'
 import { Inspector } from '../canvas/inspector.tsx'
 import { type Command, commandIn, KEYMAP } from '../canvas/keys.ts'
@@ -238,10 +242,30 @@ export function admissionDiagnostic(e: unknown): Diagnostic {
   return { level: 'error', code: 'admission/refused', message, path: [], source: 'admission' }
 }
 
-function commandAction(c: Command): Action | null {
+/** Two levels of remote validation run by themselves once the text has been still this long (design 0029 §8.5). */
+export const IDLE_ADMISSION_MS = 2000
+export const IDLE_LINT_MS = 5000
+
+export function commandAction(c: Command, now = Date.now()): Action | null {
   switch (c) {
     case 'remove':
       return { type: 'remove' }
+    case 'select-all':
+      return { type: 'select-all' }
+    case 'duplicate':
+      return { type: 'duplicate' }
+    case 'go-left':
+      return { type: 'go', dir: 'left' }
+    case 'go-right':
+      return { type: 'go', dir: 'right' }
+    case 'go-up':
+      return { type: 'go', dir: 'up' }
+    case 'go-down':
+      return { type: 'go', dir: 'down' }
+    case 'connect':
+      return { type: 'connect-start' }
+    case 'group':
+      return { type: 'group' }
     case 'undo':
       return { type: 'undo' }
     case 'redo':
@@ -251,21 +275,21 @@ function commandAction(c: Command): Action | null {
     case 'deselect':
       return { type: 'select', node: null }
     case 'nudge-left':
-      return { type: 'nudge', dx: -NUDGE, dy: 0 }
+      return { type: 'nudge', dx: -NUDGE, dy: 0, at: now }
     case 'nudge-right':
-      return { type: 'nudge', dx: NUDGE, dy: 0 }
+      return { type: 'nudge', dx: NUDGE, dy: 0, at: now }
     case 'nudge-up':
-      return { type: 'nudge', dx: 0, dy: -NUDGE }
+      return { type: 'nudge', dx: 0, dy: -NUDGE, at: now }
     case 'nudge-down':
-      return { type: 'nudge', dx: 0, dy: NUDGE }
+      return { type: 'nudge', dx: 0, dy: NUDGE, at: now }
     case 'nudge-left-far':
-      return { type: 'nudge', dx: -NUDGE_FAR, dy: 0 }
+      return { type: 'nudge', dx: -NUDGE_FAR, dy: 0, at: now }
     case 'nudge-right-far':
-      return { type: 'nudge', dx: NUDGE_FAR, dy: 0 }
+      return { type: 'nudge', dx: NUDGE_FAR, dy: 0, at: now }
     case 'nudge-up-far':
-      return { type: 'nudge', dx: 0, dy: -NUDGE_FAR }
+      return { type: 'nudge', dx: 0, dy: -NUDGE_FAR, at: now }
     case 'nudge-down-far':
-      return { type: 'nudge', dx: 0, dy: NUDGE_FAR }
+      return { type: 'nudge', dx: 0, dy: NUDGE_FAR, at: now }
     default:
       return null
   }
@@ -286,7 +310,10 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
   const dirty = S.isDirty(s) || Boolean(opened.restored)
   const id = useMemo(() => (user ? draftId(user, opened.namespace, opened.name) : null), [user, opened.namespace, opened.name])
   const autosave = useDraftAutosave(id, user ? { text, namespace: opened.namespace, name: opened.name, origin: opened.origin, user, savedAt: '' } : null, S.isDirty(s))
-  const palette = useMemo(() => designerPalette(catalogue, { batch: caps.batch, gamedays: caps.gamedays }), [catalogue, caps.batch, caps.gamedays])
+  const adapter = engine(state)
+  // The palette of the document's engine (design 0029 §8.4): Argo's today; a DurableWorkflow's is T3-C.
+  const palette = useMemo(() => adapter.palette(catalogue, { batch: caps.batch, gamedays: caps.gamedays }), [adapter, catalogue, caps.batch, caps.gamedays])
+  const rules = useMemo(() => connectRules(state), [s, opts])
   // A resumed draft of a cluster template: has the template changed since the draft began?
   const originKind = useRef(s.graph.resource.kind)
   const upstream = useQuery({
@@ -306,40 +333,75 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
   const [help, setHelp] = useState(false)
   const [testing, setTesting] = useState(false)
   const [converting, setConverting] = useState(false)
+  const [minimap, setMinimap] = useState(true)
+  const [fullscreen, setFullscreen] = useState(false)
   const [reveal, setReveal] = useState<{ range: NonNullable<Diagnostic['range']>; nonce: number } | undefined>()
-  const [remote, setRemote] = useState<Remote | null>(null)
+  // Levels B (admission dry run) and C (argo-server lint), each for the text it was run on.
+  const [admission, setAdmission] = useState<Remote | null>(null)
+  const [lint, setLint] = useState<Remote | null>(null)
   const [validating, setValidating] = useState(false)
+  const [tidying, setTidying] = useState(false)
   const commands = useRef<CanvasCommands>({})
   const search = useRef<HTMLInputElement | null>(null)
   const inspector = useRef<HTMLDivElement | null>(null)
 
-  const diagnostics = useMemo(() => [...designerDiagnostics(state), ...(remote && remote.text === text ? remote.diagnostics : [])], [state, remote, text])
+  const diagnostics = useMemo(() => [
+    ...designerDiagnostics(state),
+    ...(admission && admission.text === text ? admission.diagnostics : []),
+    ...(lint && lint.text === text ? lint.diagnostics : []),
+  ], [state, admission, lint, text])
   const counts = summarise(diagnostics)
+  // Problems the canvas draws on cards and connections, with their one-click fixes (design 0029 §9 #11).
+  const levelA = useMemo(() => designerDiagnostics(state), [state])
+  const problemsOf = useCallback((uid: string) => cardProblems(state, uid, levelA), [state, levelA])
+  const edgeProblems = useMemo(() => connectionProblems(state, levelA), [state, levelA])
+  const fixesFor = useCallback((d: Diagnostic) => (s.frozen || d.source !== 'client' ? [] : adapter.quickFixes(s, d, opts)), [adapter, s, opts])
   const blocker = testRunBlocker(state)
   const devTarget = testRunTargets(scope.namespaces)
 
-  const validate = useCallback(async () => {
-    setValidating(true)
+  const checkAdmission = useCallback(async (): Promise<Diagnostic[]> => {
     const out: Diagnostic[] = []
     const ns = devTarget.dev.find((n) => n.namespace === opened.namespace)?.namespace ?? devTarget.dev[0]?.namespace ?? devTarget.unknown[0]?.namespace
+    if (adapter.remote.admission && ns && s.graph.resource.kind === 'WorkflowTemplate' && !s.frozen) {
+      // Level B: the draft's apply as a dry run — RBAC, the CRD and Kyverno answer.
+      const prepared = prepareTestRun(text, new Date(), ns)
+      if (prepared.ok) await testRunDraft(ns, { yaml: prepared.yaml, dryRun: true }, cluster).catch((e) => out.push(admissionDiagnostic(e)))
+    }
+    setAdmission({ text, diagnostics: out })
+    return out
+  }, [cluster, devTarget.dev, devTarget.unknown, opened.namespace, s, text])
+
+  const checkLint = useCallback(async (): Promise<Diagnostic[]> => {
+    const out: Diagnostic[] = []
+    // Level C: argo-server's own validation (template resolution, expressions, templateRef existence).
+    if (adapter.remote.lint && !s.frozen && s.graph.resource.kind) {
+      const r = await lintManifest({ namespace: s.graph.resource.namespace ?? opened.namespace, kind: s.graph.resource.kind, manifest: toJS(s.doc) as Record<string, unknown> }, cluster).catch((e) => ({ valid: false, message: e instanceof Error ? e.message : String(e) }))
+      if (!r.valid) out.push({ level: 'error', code: 'lint/invalid', message: r.message ?? 'argo-server refused the workflow.', path: [], source: 'lint' })
+    }
+    setLint({ text, diagnostics: out })
+    return out
+  }, [cluster, opened.namespace, s, text])
+
+  const validate = useCallback(async () => {
+    setValidating(true)
     try {
-      if (ns && s.graph.resource.kind === 'WorkflowTemplate' && !s.frozen) {
-        // Level B: the draft's apply as a dry run — RBAC, the CRD and Kyverno answer.
-        const prepared = prepareTestRun(text, new Date(), ns)
-        if (prepared.ok) {
-          await testRunDraft(ns, { yaml: prepared.yaml, dryRun: true }, cluster).catch((e) => out.push(admissionDiagnostic(e)))
-        }
-      }
-      // Level C: argo-server's own validation (template resolution, expressions, templateRef existence).
-      if (!s.frozen && s.graph.resource.kind) {
-        const r = await lintManifest({ namespace: s.graph.resource.namespace ?? opened.namespace, kind: s.graph.resource.kind, manifest: toJS(s.doc) as Record<string, unknown> }, cluster).catch((e) => ({ valid: false, message: e instanceof Error ? e.message : String(e) }))
-        if (!r.valid) out.push({ level: 'error', code: 'lint/invalid', message: r.message ?? 'argo-server refused the workflow.', path: [], source: 'lint' })
-      }
+      await Promise.all([checkAdmission(), checkLint()])
     } finally {
-      setRemote({ text, diagnostics: out })
       setValidating(false)
     }
-  }, [cluster, devTarget.dev, devTarget.unknown, opened.namespace, s, text])
+  }, [checkAdmission, checkLint])
+
+  // §8.5: B two seconds and C five seconds after the text stops changing; a newer text makes an older answer moot (it is keyed by text).
+  useEffect(() => {
+    if (s.frozen || !s.graph.editable) return
+    const b = setTimeout(() => void checkAdmission(), IDLE_ADMISSION_MS)
+    const c = setTimeout(() => void checkLint(), IDLE_LINT_MS)
+    return () => {
+      clearTimeout(b)
+      clearTimeout(c)
+    }
+    // Keyed by the text alone: the callbacks change identity with it.
+  }, [text])
 
   // Warn before leaving with work the database has not got.
   useEffect(() => {
@@ -349,30 +411,91 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
     return () => globalThis.removeEventListener('beforeunload', warn)
   }, [s, autosave.status.state])
 
-  const run = (c: Command) => {
+  // "Tidy (ELK layered)": ELK is loaded on demand, in its own chunk (design 0029 §9 #5); the in-house layout if it cannot be.
+  const runTidy = useCallback(async () => {
+    const v = currentView(state)
+    if (!v.editable || s.frozen || tidying) return
+    const nodes = v.nodes.map((n) => ({ id: n.uid, lane: n.lane }))
+    setTidying(true)
+    try {
+      const { tidy } = await import('../canvas/tidy.ts')
+      const r = await tidy(nodes, v.edges)
+      dispatch({ type: 'tidy', positions: r.positions, engine: r.engine, reason: r.reason })
+    } catch (e) {
+      dispatch({ type: 'tidy', positions: fallbackPositions(nodes, v.edges), engine: 'fallback', reason: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setTidying(false)
+    }
+  }, [state, s.frozen, tidying])
+
+  const run = (c: Command): boolean => {
     switch (c) {
       case 'fit':
-        return commands.current.fit?.()
+        return void commands.current.fit?.(), true
+      case 'tidy':
+        return void runTidy(), true
+      case 'zoom-in':
+        return void commands.current.zoomIn?.(), true
+      case 'zoom-out':
+        return void commands.current.zoomOut?.(), true
+      case 'zoom-reset':
+        return void commands.current.zoomReset?.(), true
+      case 'help':
+        return setHelp(true), true
       case 'search':
-        return search.current?.focus()
+        // On a narrow screen the palette is a sheet: open it (its search takes the focus).
+        if (!wide) return setSheet('palette'), true
+        return search.current?.focus(), true
       case 'inspect':
-        return inspector.current?.querySelector<HTMLElement>('input, textarea, select, button')?.focus()
-      case 'copy': {
+        // While connecting by keyboard, Enter makes the connection.
+        if (state.connecting) return dispatch({ type: 'connect-finish' }), true
+        return inspector.current?.querySelector<HTMLElement>('input, textarea, select, button')?.focus(), true
+      case 'deselect':
+        // Esc peels one layer: a connection in progress, then the selection, then an opened sub-flow.
+        if (state.connecting) dispatch({ type: 'connect-cancel' })
+        else if (state.selection.length || state.selected || state.edge) dispatch({ type: 'select', node: null })
+        else if (state.scope) {
+          const trail = currentView(state).trail
+          dispatch({ type: 'open', scope: trail.length > 1 ? trail[trail.length - 2].template : null })
+        }
+        return true
+      case 'next':
+      case 'prev': {
+        const dir = c === 'next' ? 1 : -1
+        // Past the last card (or before the first) Tab leaves the canvas: no keyboard trap (WCAG 2.1.2).
+        if (stepFrom(currentView(state), state.selected, dir) === null) commands.current.leave?.(dir)
+        else dispatch({ type: 'step', dir })
+        return true
+      }
+      case 'open': {
+        const n = state.selected ? currentView(state).nodes.find((x) => x.uid === state.selected) : undefined
+        if (n?.group && !n.group.recursive) dispatch({ type: 'open', scope: n.group.template })
+        return true
+      }
+      case 'copy':
+      case 'cut': {
         const clip = copyText(state)
-        if (clip) void navigator.clipboard?.writeText(clip).then(() => dispatch({ type: 'status', status: { tone: 'info', text: 'Copied the step as YAML' } }))
-        return
+        const count = state.selection.length || (state.selected ? 1 : 0)
+        if (clip) {
+          void navigator.clipboard?.writeText(clip).then(() => {
+            dispatch({ type: 'status', status: { tone: 'info', text: `${c === 'cut' ? 'Cut' : 'Copied'} ${count === 1 ? 'the step' : `${count} steps`} as YAML` } })
+            if (c === 'cut') dispatch({ type: 'remove' })
+          })
+        }
+        return true
       }
       case 'paste':
         void navigator.clipboard?.readText().then((t) => dispatch({ type: 'paste', text: t })).catch(() => dispatch({ type: 'status', status: { tone: 'error', text: 'The browser did not allow reading the clipboard.' } }))
-        return
+        return true
       case 'save':
-        return void autosave.flush()
+        return void autosave.flush(), true
       case 'test-run':
         if (!blocker) setTesting(true)
-        return
+        return true
       default: {
         const a = commandAction(c)
         if (a) dispatch(a)
+        return true
       }
     }
   }
@@ -381,8 +504,7 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
     // Scoped: not from a dialog's portal, and step edits only from the canvas (keys.ts commandIn).
     const c = commandIn(e, e.target as HTMLElement, e.currentTarget as HTMLElement)
     if (!c) return
-    e.preventDefault()
-    run(c)
+    if (run(c)) e.preventDefault()
   }
 
   const preview = useMemo(() => {
@@ -394,11 +516,41 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
     }
   }, [converting, s.doc, s.graph.readOnly, opts])
 
+  // Panels (design 0029 §9 #13): side columns when the window is wide, sheets when it is not; widths kept per browser.
+  const wide = useMediaQuery(WIDE_QUERY)
+  const yamlBeside = useMediaQuery(YAML_BESIDE_QUERY)
+  const [sizes, setSizes] = useState<Sizes>(() => loadSizes())
+  const resize = useCallback((panel: keyof Sizes, px: number) => {
+    setSizes((cur) => {
+      const next = { ...cur, [panel]: clampSize(panel, px) }
+      saveSizes(next)
+      return next
+    })
+  }, [])
+  const [sheet, setSheet] = useState<'palette' | 'inspector' | null>(null)
+  const paletteEl = (className: string, afterAdd?: () => void) => (
+    <Palette
+      ref={search}
+      entries={palette}
+      disabled={!s.graph.editable || s.frozen}
+      onAdd={(entry) => {
+        dispatch({ type: 'drop', entry })
+        afterAdd?.()
+      }}
+      className={className}
+    />
+  )
+  const inspectorEl = (className: string) => (
+    <div ref={inspector} className="h-full rounded-xl border border-edge-default bg-surface-raised p-3">
+      <Inspector graph={s.graph} doc={s.doc} frozen={s.frozen} selected={state.selected} catalogue={catalogue} palette={palette} diagnostics={diagnostics} dispatch={dispatch} fieldError={state.fieldError} className={className} />
+    </div>
+  )
+
   const saveLabel = autosave.status.state === 'saving' ? 'Saving…' : autosave.status.state === 'saved' ? `Draft saved ${formatRelative(autosave.status.at)}` : !user ? 'Not saved (signed out)' : S.isDirty(s) ? 'Save draft' : 'Saved'
   const live = state.status?.text ?? ''
 
   return (
-    <div className="flex flex-col gap-3" onKeyDown={onKeyDown}>
+    <div className={cn('flex flex-col gap-3', fullscreen && 'fixed inset-0 z-50 overflow-auto bg-surface-app p-3')} onKeyDown={onKeyDown}>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="text-xs text-content-muted hover:text-content hover:underline" onClick={onClose}>← All drafts and starters</button>
         <h2 className="font-mono text-sm font-semibold text-content">{opened.name}</h2>
@@ -422,6 +574,8 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
         onUndo={() => dispatch({ type: 'undo' })}
         onRedo={() => dispatch({ type: 'redo' })}
         onLayout={() => dispatch({ type: 'layout' })}
+        onTidy={() => void runTidy()}
+        tidying={tidying}
         onFit={() => commands.current.fit?.()}
         onZoomIn={() => commands.current.zoomIn?.()}
         onZoomOut={() => commands.current.zoomOut?.()}
@@ -430,6 +584,8 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
         onSave={() => void autosave.flush()}
         onTestRun={() => setTesting(true)}
         onHelp={() => setHelp(true)}
+        minimap={{ on: minimap, onToggle: () => setMinimap((m) => !m) }}
+        fullscreen={{ on: fullscreen, onToggle: () => setFullscreen((f) => !f) }}
       />
       {s.frozen ? (
         <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
@@ -461,28 +617,90 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
           </div>
         </div>
       ) : null}
-      <div className="grid min-h-[560px] gap-3 lg:grid-cols-[15rem_minmax(0,1fr)_20rem]">
-        <div className="order-2 space-y-3 lg:order-1">
-          <Palette ref={search} entries={palette} disabled={!s.graph.editable || s.frozen} onAdd={(entry) => dispatch({ type: 'drop', entry })} className="h-[560px]" />
+      {/*
+        The canvas takes the height of the window and the width the side panels leave it (design 0029 §9 #13).
+        Wide: palette | canvas (| YAML) | inspector, each side panel resizable by a splitter, the widths remembered.
+        Narrow: the canvas alone, the palette and the inspector in sheets, the YAML below.
+      */}
+      {!wide ? (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Panels">
+          <Button size="xs" variant="secondary" onClick={() => setSheet('palette')} aria-haspopup="dialog">Steps</Button>
+          <Button size="xs" variant="secondary" onClick={() => setSheet('inspector')} aria-haspopup="dialog">{state.selected ? `Inspect ${state.selected.split('/').pop()}` : 'Workflow details'}</Button>
         </div>
-        <div className="order-1 flex min-w-0 flex-col gap-3 lg:order-2">
+      ) : null}
+      <div className={cn('flex min-w-0 gap-1', fullscreen ? 'min-h-0 flex-1' : wide ? 'min-h-[560px]' : '')}>
+        {wide ? (
+          <>
+            <div className="shrink-0" style={{ width: sizes.palette }}>
+              {paletteEl(PANE_HEIGHT[fullscreen ? 'full' : 'page'])}
+            </div>
+            <Splitter panel="palette" size={sizes.palette} grows="ArrowRight" label="Resize the step palette" onSize={(px) => resize('palette', px)} />
+          </>
+        ) : null}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           {state.picking ? <TemplatePicker catalogue={catalogue} local={local} onPick={(ref) => dispatch({ type: 'pick', ref })} onCancel={() => dispatch({ type: 'cancel-pick' })} /> : null}
-          <div className={cn('grid min-h-0 flex-1 gap-3', yamlOpen && 'xl:grid-cols-2')}>
-            <div className="h-[560px] overflow-hidden rounded-xl border border-edge-default">
+          <div className={cn('flex min-h-0 min-w-0 flex-1 gap-1', !yamlBeside && 'flex-col gap-3')}>
+            {/* flex-1 only across: down a column a 0% flex basis would win over the height and collapse the canvas. */}
+            <div className={cn('min-w-0 overflow-hidden rounded-xl border border-edge-default', yamlBeside && 'flex-1', wide ? PANE_HEIGHT[fullscreen ? 'full' : 'page'] : PANE_HEIGHT.narrow)}>
               <Suspense fallback={<Loading label="Loading the canvas…" />}>
-                <DesignerCanvas graph={s.graph} doc={s.doc} frozen={s.frozen} selected={state.selected} dispatch={dispatch} commands={commands} />
+                <DesignerCanvas
+                  graph={s.graph}
+                  doc={s.doc}
+                  frozen={s.frozen}
+                  selected={state.selected}
+                  selection={state.selection}
+                  edge={state.edge}
+                  scope={state.scope}
+                  connecting={state.connecting}
+                  reveal={state.reveal}
+                  minimap={minimap && wide}
+                  connectOptions={rules}
+                  problemsOf={problemsOf}
+                  edgeProblems={edgeProblems}
+                  dispatch={dispatch}
+                  commands={commands}
+                />
               </Suspense>
             </div>
-            {yamlOpen ? <YamlPanel doc={s.doc} diagnostics={diagnostics} reveal={reveal} onText={(t) => dispatch({ type: 'text', text: t })} className="h-[560px]" /> : null}
+            {yamlOpen ? (
+              yamlBeside ? (
+                <>
+                  <Splitter panel="yaml" size={sizes.yaml} grows="ArrowLeft" label="Resize the YAML panel" onSize={(px) => resize('yaml', px)} />
+                  <div className="shrink-0" style={{ width: sizes.yaml }}>
+                    <YamlPanel doc={s.doc} diagnostics={diagnostics} reveal={reveal} onText={(t) => dispatch({ type: 'text', text: t })} className={PANE_HEIGHT[fullscreen ? 'full' : 'page']} />
+                  </div>
+                </>
+              ) : <YamlPanel doc={s.doc} diagnostics={diagnostics} reveal={reveal} onText={(t) => dispatch({ type: 'text', text: t })} className={PANE_HEIGHT.narrow} />
+            ) : null}
           </div>
         </div>
-        <div ref={inspector} className="order-3 rounded-xl border border-edge-default bg-surface-raised p-3">
-          <Inspector graph={s.graph} doc={s.doc} frozen={s.frozen} selected={state.selected} catalogue={catalogue} palette={palette} diagnostics={diagnostics} dispatch={dispatch} className="h-[536px]" />
-        </div>
+        {wide ? (
+          <>
+            <Splitter panel="inspector" size={sizes.inspector} grows="ArrowLeft" label="Resize the inspector" onSize={(px) => resize('inspector', px)} />
+            <div className="shrink-0" style={{ width: sizes.inspector }}>
+              {inspectorEl(PANE_HEIGHT[fullscreen ? 'inspector-full' : 'inspector'])}
+            </div>
+          </>
+        ) : null}
       </div>
+      <Sheet open={!wide && sheet === 'palette'} side="left" label="Steps" onClose={() => setSheet(null)}>
+        {paletteEl('h-full', () => setSheet(null))}
+      </Sheet>
+      <Sheet open={!wide && sheet === 'inspector'} side="right" label="Inspector" onClose={() => setSheet(null)}>
+        {inspectorEl('h-full')}
+      </Sheet>
       <DiagnosticsBar
         diagnostics={diagnostics}
-        onSelect={(uid) => dispatch({ type: 'select', node: uid })}
+        fixesFor={fixesFor}
+        onFix={(d, fix) => dispatch({ type: 'quick-fix', diagnostic: d, fix })}
+        onSelect={(uid) => {
+          // A problem in a sub-flow opens it; then the card is selected, brought into view and pulsed.
+          const dag = uid.includes('/') ? uid.slice(0, uid.lastIndexOf('/')) : null
+          const inScope = currentView(state).nodes.some((n) => n.uid === uid)
+          if (!inScope) dispatch({ type: 'open', scope: dag && dag !== s.graph.exitLane?.template ? dag : null })
+          dispatch({ type: 'select', node: uid })
+          dispatch({ type: 'reveal', uids: [uid] })
+        }}
         onReveal={(d) => {
           if (!d.range) return
           setYamlOpen(true)
@@ -529,8 +747,18 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
   )
 }
 
+/** Pane heights: the window's height less the page chrome above, never under 560 px (design 0029 §9 #13). */
+const PANE_HEIGHT = {
+  page: 'h-[max(560px,calc(100dvh_-_17rem))]',
+  narrow: 'h-[max(380px,calc(100dvh_-_16rem))]',
+  full: 'h-[calc(100dvh_-_9rem)]',
+  inspector: 'h-[max(536px,calc(100dvh_-_18.5rem))]',
+  'inspector-full': 'h-[calc(100dvh_-_10.5rem)]',
+} as const
+
 const READ_ONLY: Partial<Record<NonNullable<DesignerState['session']['graph']['readOnly']>, string>> = {
   'not-a-workflow': 'This is not an Argo workflow document: edit it in the YAML panel.',
   'no-entry': 'This template has no entrypoint (a step library): its steps are called from other workflows.',
   'missing-entry': 'The entrypoint names a template that is not in this document.',
+  'engine-pending': 'A durable workflow (Temporal) is shown read-only: it is drawn and edited on the canvas from T3-C. Edit it in the YAML panel; it is kept exactly as written.',
 }

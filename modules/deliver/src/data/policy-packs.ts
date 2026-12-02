@@ -5,8 +5,9 @@ import { CIS_BASELINE_YAML, SOC2_BASELINE_YAML } from './bundles/index.ts'
 /**
  * Compliance policy packs.
  *
- * A pack is an opt-in bundle of Kyverno ClusterPolicies (see
- * `./bundles/*.yaml`) whose controls cite a compliance framework — CIS
+ * A pack is an opt-in bundle of Kyverno 1.20 CEL policies (ValidatingPolicy /
+ * ImageValidatingPolicy, see `./bundles/*.yaml`; a kyverno.io ClusterPolicy
+ * enforces nothing on 1.20) whose controls cite a compliance framework — CIS
  * Kubernetes Benchmark section 5 IDs, SOC 2 Trust Services Criteria, etc.
  * Coverage is never fabricated: `packCoverage` derives per-control
  * pass / fail / exempt status purely from the live Kyverno PolicyReport
@@ -26,7 +27,12 @@ export interface PackControl {
   id: string
   title: string
   description: string
-  /** Name of the bundled Kyverno ClusterPolicy that implements the control. */
+  /**
+   * Name of the bundled Kyverno policy that implements the control — the
+   * `policy` a PolicyReport result carries. Prefixed with the pack
+   * (`cis-baseline-…`, `soc2-baseline-…`) so a bundle never overwrites a
+   * platform policy of the same kind and name.
+   */
   kyvernoPolicy: string
   severity: 'low' | 'medium' | 'high' | 'critical'
   category: string
@@ -43,7 +49,7 @@ export interface PolicyPack {
   kyvernoPolicies: string[]
   /** Default opt-in state — packs always start disabled. */
   enabled: boolean
-  /** Raw multi-document ClusterPolicy YAML (the kubectl-apply artifact). */
+  /** Raw multi-document CEL policy YAML (the kubectl-apply artifact). */
   bundleYaml: string
   /** Suggested filename when downloading the bundle. */
   bundleFile: string
@@ -56,20 +62,20 @@ export const POLICY_PACKS: PolicyPack[] = [
     framework: 'CIS',
     version: 'v1.9.0',
     description:
-      'Section 5 (Policies) of the CIS Kubernetes Benchmark as audit-mode Kyverno ClusterPolicies — pod security primitives, seccomp, read-only root filesystems and namespace hygiene.',
+      'Section 5 (Policies) of the CIS Kubernetes Benchmark as audit-mode Kyverno ValidatingPolicies — pod security primitives, seccomp, read-only root filesystems and namespace hygiene.',
     enabled: false,
     bundleFile: 'cis-baseline.yaml',
     bundleYaml: CIS_BASELINE_YAML,
     kyvernoPolicies: [
-      'disallow-privileged-containers',
-      'disallow-host-namespaces',
-      'disallow-host-network',
-      'disallow-privilege-escalation',
-      'require-run-as-nonroot',
-      'require-drop-net-raw',
-      'require-seccomp-profile',
-      'require-ro-rootfs',
-      'disallow-default-namespace',
+      'cis-baseline-disallow-privileged-containers',
+      'cis-baseline-disallow-host-namespaces',
+      'cis-baseline-disallow-host-network',
+      'cis-baseline-disallow-privilege-escalation',
+      'cis-baseline-require-run-as-nonroot',
+      'cis-baseline-require-drop-net-raw',
+      'cis-baseline-require-seccomp-profile',
+      'cis-baseline-require-ro-rootfs',
+      'cis-baseline-disallow-default-namespace',
     ],
     controls: [
       {
@@ -77,7 +83,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Minimize the admission of privileged containers',
         description:
           'Privileged containers have full access to the host kernel and devices. No container may set securityContext.privileged: true.',
-        kyvernoPolicy: 'disallow-privileged-containers',
+        kyvernoPolicy: 'cis-baseline-disallow-privileged-containers',
         severity: 'critical',
         category: 'Pod Security',
       },
@@ -86,7 +92,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Minimize the admission of containers wishing to share the host process ID namespace',
         description:
           'hostPID lets a container inspect and signal every process on the node. Pods must not set spec.hostPID: true.',
-        kyvernoPolicy: 'disallow-host-namespaces',
+        kyvernoPolicy: 'cis-baseline-disallow-host-namespaces',
         severity: 'high',
         category: 'Pod Security',
       },
@@ -95,7 +101,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Minimize the admission of containers wishing to share the host IPC namespace',
         description:
           'hostIPC exposes host shared-memory segments to the container. Pods must not set spec.hostIPC: true.',
-        kyvernoPolicy: 'disallow-host-namespaces',
+        kyvernoPolicy: 'cis-baseline-disallow-host-namespaces',
         severity: 'high',
         category: 'Pod Security',
       },
@@ -104,7 +110,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Minimize the admission of containers wishing to share the host network namespace',
         description:
           'hostNetwork grants access to node loopback and sniffing of node traffic. Pods must not set spec.hostNetwork: true.',
-        kyvernoPolicy: 'disallow-host-network',
+        kyvernoPolicy: 'cis-baseline-disallow-host-network',
         severity: 'high',
         category: 'Pod Security',
       },
@@ -113,7 +119,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Minimize the admission of containers with allowPrivilegeEscalation',
         description:
           'Every container must explicitly set securityContext.allowPrivilegeEscalation: false so setuid binaries cannot gain privileges.',
-        kyvernoPolicy: 'disallow-privilege-escalation',
+        kyvernoPolicy: 'cis-baseline-disallow-privilege-escalation',
         severity: 'high',
         category: 'Pod Security',
       },
@@ -122,7 +128,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Minimize the admission of root containers',
         description:
           'Containers must run as a non-root user: runAsNonRoot: true at the pod level or on every container.',
-        kyvernoPolicy: 'require-run-as-nonroot',
+        kyvernoPolicy: 'cis-baseline-require-run-as-nonroot',
         severity: 'high',
         category: 'Pod Security',
       },
@@ -131,7 +137,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Minimize the admission of containers with the NET_RAW capability',
         description:
           'NET_RAW enables crafting raw packets (ARP/DNS spoofing). Every container must drop the NET_RAW capability.',
-        kyvernoPolicy: 'require-drop-net-raw',
+        kyvernoPolicy: 'cis-baseline-require-drop-net-raw',
         severity: 'medium',
         category: 'Pod Security',
       },
@@ -140,7 +146,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Ensure that the seccomp profile is set in your Pod definitions',
         description:
           'A RuntimeDefault or Localhost seccomp profile must be set at the pod level or on every container to filter syscalls.',
-        kyvernoPolicy: 'require-seccomp-profile',
+        kyvernoPolicy: 'cis-baseline-require-seccomp-profile',
         severity: 'medium',
         category: 'Workload Hardening',
       },
@@ -149,7 +155,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Apply SecurityContext to your Pods and Containers',
         description:
           'Containers must apply a hardening SecurityContext; this pack enforces readOnlyRootFilesystem: true with writable emptyDir mounts.',
-        kyvernoPolicy: 'require-ro-rootfs',
+        kyvernoPolicy: 'cis-baseline-require-ro-rootfs',
         severity: 'medium',
         category: 'Workload Hardening',
       },
@@ -158,7 +164,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'The default namespace should not be used',
         description:
           'Workloads must live in purpose-specific namespaces so RBAC, quotas and network policy boundaries apply.',
-        kyvernoPolicy: 'disallow-default-namespace',
+        kyvernoPolicy: 'cis-baseline-disallow-default-namespace',
         severity: 'medium',
         category: 'Namespaces',
       },
@@ -175,14 +181,14 @@ export const POLICY_PACKS: PolicyPack[] = [
     bundleFile: 'soc2-baseline.yaml',
     bundleYaml: SOC2_BASELINE_YAML,
     kyvernoPolicies: [
-      'require-run-as-nonroot',
-      'require-tenant-label',
-      'restrict-nodeport',
-      'restrict-image-registries',
-      'verify-image-signatures',
-      'require-pod-probes',
-      'disallow-latest-tag',
-      'require-pod-resources',
+      'soc2-baseline-require-run-as-nonroot',
+      'soc2-baseline-require-tenant-label',
+      'soc2-baseline-restrict-nodeport',
+      'soc2-baseline-restrict-image-registries',
+      'soc2-baseline-verify-image-signatures',
+      'soc2-baseline-require-pod-probes',
+      'soc2-baseline-disallow-latest-tag',
+      'soc2-baseline-require-pod-resources',
     ],
     controls: [
       {
@@ -190,7 +196,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Logical access — workloads execute with least privilege',
         description:
           'CC6.1 requires logical access security over protected resources. Containers must not run as root (runAsNonRoot: true).',
-        kyvernoPolicy: 'require-run-as-nonroot',
+        kyvernoPolicy: 'soc2-baseline-require-run-as-nonroot',
         severity: 'high',
         category: 'Access Control',
       },
@@ -199,7 +205,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Access responsibility — every workload declares an owning tenant',
         description:
           'CC6.3 requires that roles and responsibilities are assigned and reviewable. Workloads must carry the adhar.io/tenant ownership label.',
-        kyvernoPolicy: 'require-tenant-label',
+        kyvernoPolicy: 'soc2-baseline-require-tenant-label',
         severity: 'medium',
         category: 'Ownership & Accountability',
       },
@@ -208,7 +214,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Boundary protection — no unmanaged NodePort entry points',
         description:
           'CC6.6 requires protection against access from outside system boundaries. Services must enter through the managed ingress, not NodePorts.',
-        kyvernoPolicy: 'restrict-nodeport',
+        kyvernoPolicy: 'soc2-baseline-restrict-nodeport',
         severity: 'medium',
         category: 'Network Boundary',
       },
@@ -217,7 +223,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Software movement — images only from trusted registries',
         description:
           'CC6.7 restricts the movement of software into the system. Images must be pulled from harbor.adhar.local or registry.k8s.io.',
-        kyvernoPolicy: 'restrict-image-registries',
+        kyvernoPolicy: 'soc2-baseline-restrict-image-registries',
         severity: 'high',
         category: 'Supply Chain',
       },
@@ -226,7 +232,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Unauthorized software — image signatures are verified',
         description:
           'CC6.8 requires prevention and detection of unauthorized software. Images must carry a cosign signature from the platform signing root.',
-        kyvernoPolicy: 'verify-image-signatures',
+        kyvernoPolicy: 'soc2-baseline-verify-image-signatures',
         severity: 'critical',
         category: 'Supply Chain',
       },
@@ -235,7 +241,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Monitoring — workloads expose liveness and readiness probes',
         description:
           'CC7.1 requires monitoring to detect anomalies and failures. Every container must define liveness and readiness probes.',
-        kyvernoPolicy: 'require-pod-probes',
+        kyvernoPolicy: 'soc2-baseline-require-pod-probes',
         severity: 'medium',
         category: 'Monitoring',
       },
@@ -244,7 +250,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Change management — immutable, versioned image tags',
         description:
           'CC8.1 requires that changes are authorized and traceable. Images must use an explicit, non-"latest" tag so deployments map to reviewed versions.',
-        kyvernoPolicy: 'disallow-latest-tag',
+        kyvernoPolicy: 'soc2-baseline-disallow-latest-tag',
         severity: 'medium',
         category: 'Change Management',
       },
@@ -253,7 +259,7 @@ export const POLICY_PACKS: PolicyPack[] = [
         title: 'Availability — capacity requests and limits are declared',
         description:
           'A1.1 requires managing capacity to meet availability commitments. Every container must declare CPU and memory requests and limits.',
-        kyvernoPolicy: 'require-pod-resources',
+        kyvernoPolicy: 'soc2-baseline-require-pod-resources',
         severity: 'medium',
         category: 'Availability',
       },

@@ -2,7 +2,7 @@ import { env } from '@adhar/utils'
 import { apiServerFetch } from '../k8s/gateway.ts'
 import type { K8sIdentity } from '../k8s/gateway.ts'
 import type { ToolDef } from './provider.ts'
-import { executeGitTool, GIT_TOOL_DEFS } from './git-tools.ts'
+import { executeGitTool, type GitCaller, GIT_TOOL_DEFS } from './git-tools.ts'
 import { executeGraphTool, GRAPH_TOOL_DEFS } from './graph-tools.ts'
 
 /**
@@ -211,7 +211,13 @@ export interface ToolResult {
 }
 
 /** Execute a tool call with the user's token. Never throws — returns an error string. */
-export async function executeTool(name: string, argsJson: string, token: K8sIdentity | string): Promise<ToolResult> {
+export async function executeTool(
+  name: string,
+  argsJson: string,
+  token: K8sIdentity | string,
+  /** Whose source the git tools may read (their organisation); none → the git tools refuse. */
+  source?: GitCaller,
+): Promise<ToolResult> {
   let args: Record<string, unknown>
   try {
     args = JSON.parse(argsJson || '{}')
@@ -219,11 +225,10 @@ export async function executeTool(name: string, argsJson: string, token: K8sIden
     return { content: JSON.stringify({ error: 'invalid tool arguments (not JSON)' }) }
   }
   try {
-    // Source tools first — they are a separate module because they talk to
-    // Gitea with service credentials rather than the user's cluster token,
-    // and that difference is worth keeping visible rather than blending into
-    // one switch. Returns null for anything it does not own.
-    const git = await executeGitTool(name, args)
+    // Source tools first — a separate module because they talk to Gitea, not
+    // the apiserver: scoped to the caller's organisation and read AS the
+    // caller (Sudo). Returns null for anything it does not own.
+    const git = await executeGitTool(name, args, source)
     if (git !== null) return { content: git }
 
     // Graph tools read a ServiceAccount-built index, so they take the caller's

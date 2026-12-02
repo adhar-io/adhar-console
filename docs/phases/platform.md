@@ -31,7 +31,7 @@ list of Adhar-stack GVRs:
 - `argoproj.io/v1alpha1/applications`
 - `kargo.akuity.io/v1alpha1/stages`
 - `apiextensions.crossplane.io/v1/compositions`
-- `kyverno.io/v1/clusterpolicies`
+- `policies.kyverno.io/v1/validatingpolicies` (Kyverno 1.20 enforces only the CEL types; `kyverno.io/v1/clusterpolicies` are inert there)
 - `argoproj.io/v1alpha1/workflows`
 - `argoproj.io/v1alpha1/rollouts`
 

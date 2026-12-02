@@ -1,4 +1,6 @@
+import { env } from '@adhar/utils'
 import type { AuditDoc, Store } from './workspace/store.ts'
+import { type MailMessage, type MailResult, notificationMail, sendMail } from './mail.ts'
 
 /**
  * Notification emission — the ONE place that turns "something happened" into
@@ -34,8 +36,111 @@ export interface NotificationDoc {
   audience?: string[]
   /** Suggested Adhar AI prompt ("Ask Adhar AI"). */
   prompt?: string
+  /**
+   * The Settings → Notification routing category this belongs to, when the
+   * producer knows; otherwise derived from `source` (`routingCategory`).
+   */
+  category?: RoutingCategory
   at: string
   [k: string]: unknown
+}
+
+/* ─────────── routing: the email channel ─────────── */
+
+/** The categories of Settings → Notification routing (modules/workspace data/preferences.ts). */
+export type RoutingCategory = 'deploys' | 'policy-violations' | 'security' | 'billing' | 'cost-alerts'
+export const ROUTING_KIND = 'workspace.notification-routing'
+export const ROUTING_DOC_ID = 'current'
+
+/** Workspace actions that are about who may do what — the `security` category. */
+const SECURITY_TARGETS = new Set(['member', 'role', 'token', 'api-token', 'sso', 'ip-allowlist', 'invitation'])
+
+/**
+ * The routing category of a notification, or null when it belongs to none
+ * (it then stays in-app only). A producer's explicit `category` wins.
+ */
+export function routingCategory(doc: NotificationDoc): RoutingCategory | null {
+  if (doc.category) return doc.category
+  switch (doc.source) {
+    case 'gitops':
+      return 'deploys'
+    case 'policy':
+      return 'policy-violations'
+    case 'security':
+      return 'security'
+    case 'workspace':
+      return doc.target && SECURITY_TARGETS.has(doc.target.type) ? 'security' : null
+    default:
+      return null
+  }
+}
+
+interface StoredRoute {
+  channel?: string
+  target?: string
+  enabled?: boolean
+}
+
+/** A ceiling per organisation and category, so a flapping alert cannot become an email storm. */
+const EMAIL_BUDGET = { max: 20, windowMs: 60 * 60_000 }
+const emailHits = new Map<string, number[]>()
+
+function overBudget(key: string, now: number): boolean {
+  const recent = (emailHits.get(key) ?? []).filter((t) => now - t < EMAIL_BUDGET.windowMs)
+  if (recent.length >= EMAIL_BUDGET.max) {
+    emailHits.set(key, recent)
+    return true
+  }
+  recent.push(now)
+  emailHits.delete(key)
+  if (emailHits.size >= 5_000) emailHits.delete(emailHits.keys().next().value!)
+  emailHits.set(key, recent)
+  return false
+}
+
+/** Test seam: forget the email budget. */
+export function resetEmailBudget(): void {
+  emailHits.clear()
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/**
+ * Deliver a NEW notification by email when the organisation's routing sends
+ * its category to the email channel. Until 2026-12-02 the routing page saved
+ * "Email → ops@acme" and nothing ever read it: the email channel existed only
+ * in the form. Never throws; returns what happened, for tests and logs.
+ */
+export async function deliverByEmail(
+  store: Store,
+  doc: NotificationDoc,
+  send: (msg: MailMessage) => Promise<MailResult> = (m) => sendMail(m),
+  now = Date.now(),
+): Promise<'sent' | 'not_routed' | 'over_budget' | 'failed'> {
+  const category = routingCategory(doc)
+  if (!category) return 'not_routed'
+  try {
+    const routing = await store.get<{ routes?: Record<string, StoredRoute> }>(ROUTING_KIND, ROUTING_DOC_ID)
+    const route = routing?.data.routes?.[category]
+    if (!route || route.channel !== 'email' || route.enabled === false) return 'not_routed'
+    const to = (route.target ?? '').trim()
+    if (!EMAIL_RE.test(to) || /[\r\n]/.test(to)) return 'not_routed'
+    if (overBudget(`${store.tenant}\u0000${category}`, now)) return 'over_budget'
+    const org = await store.get<{ name?: string }>('workspace.org', 'current').catch(() => null)
+    const msg = notificationMail({
+      title: doc.title,
+      description: doc.description,
+      href: doc.href,
+      orgName: typeof org?.data.name === 'string' ? org.data.name : undefined,
+      consoleUrl: (env('AUTH_PUBLIC_URL') ?? env('ADHAR_CONSOLE_URL') ?? '').replace(/\/$/, ''),
+    })
+    const res = await send({ ...msg, to })
+    if (!res.sent && res.reason !== 'not_configured') console.warn(`[notify] routed email (${category}) failed: ${res.detail ?? res.reason}`)
+    return res.sent ? 'sent' : 'failed'
+  } catch (e) {
+    console.warn('[notify] routed email failed:', e instanceof Error ? e.message : e)
+    return 'failed'
+  }
 }
 
 /** Keep the newest N per tenant; older ones are pruned opportunistically. */
@@ -71,6 +176,8 @@ export async function emitNotificationResult(
     const id = crypto.randomUUID()
     await store.put(NOTIFICATION_KIND, id, doc, byUserId)
     if (++pruneCounter % 50 === 0) void prune(store)
+    // A de-duplicated notification (above) is not news, so it is not mailed.
+    void deliverByEmail(store, doc)
     return { id, created: true }
   } catch (e) {
     console.warn('[notify] failed to write notification:', e)

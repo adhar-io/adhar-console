@@ -34,6 +34,10 @@ export interface Diagnostic {
   task?: { dag: string; name: string; uid: string }
   /** The local template it belongs to, when it belongs to one (every task using it shows the badge). */
   template?: string
+  /** The task argument (`arguments.parameters[name]`) it is about, so the inspector shows it under that field. */
+  param?: string
+  /** What a quick fix needs to know, in names (design 0029 §9 #11): the missing dependency, the tasks of a circle, the task read from. */
+  subject?: { dependency?: string; cycle?: string[]; reads?: string }
   source: 'client' | 'admission' | 'lint'
 }
 
@@ -487,14 +491,14 @@ export function validate(d: WfDoc, opts: ValidateOptions = {}): Diagnostic[] {
       }
       for (const dep of dependenciesOf(b)) {
         if (!names.has(dep)) {
-          add('graph/unknown-dependency', `"${task.name}" depends on "${dep}", and "${dag}" has no task of that name.`, [...task.path, hasDepends ? 'depends' : 'dependencies'], at(task))
+          add('graph/unknown-dependency', `"${task.name}" depends on "${dep}", and "${dag}" has no task of that name.`, [...task.path, hasDepends ? 'depends' : 'dependencies'], { ...at(task), subject: { dependency: dep } })
         } else edges.push({ source: dep, target: task.name })
       }
     }
     const cycle = findCycle([...names], edges)
     if (cycle) {
       const first = tasks.find((x) => x.name === cycle[0])!
-      add('graph/cycle', `These tasks wait for each other and none can start: ${cycle.join(' → ')}.`, [...first.path, first.body.depends !== undefined ? 'depends' : 'dependencies'], at(first))
+      add('graph/cycle', `These tasks wait for each other and none can start: ${cycle.join(' → ')}.`, [...first.path, first.body.depends !== undefined ? 'depends' : 'dependencies'], { ...at(first), subject: { cycle } })
     }
 
     /* ancestors, for "reads from a task it does not depend on" and for skippable outputs */
@@ -533,7 +537,7 @@ export function validate(d: WfDoc, opts: ValidateOptions = {}): Diagnostic[] {
           continue
         }
         if (reader && ref !== reader.name && !cycle && !ancestors(reader.name).has(ref)) {
-          add('graph/reference-without-dependency', `"${reader.name}" reads from "${ref}" without depending on it, so it may run before "${ref}" has anything to give.`, text.path, extra)
+          add('graph/reference-without-dependency', `"${reader.name}" reads from "${ref}" without depending on it, so it may run before "${ref}" has anything to give.`, text.path, { ...extra, subject: { reads: ref } })
         }
         if (skippable.has(ref)) {
           const producer = byTask.get(ref)!

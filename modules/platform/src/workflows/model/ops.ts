@@ -65,6 +65,8 @@ export type Op =
   | { op: 'migrateDependencies'; node: string }
   /** Mark the template a draft that expires at `expires` (RFC 3339); see `draftExpiry`. */
   | { op: 'stampDraft'; expires: string }
+  /** Move these tasks of one DAG into a new sub-flow (a DAG template) run by one task in their place. */
+  | { op: 'groupNodes'; nodes: string[]; name?: string }
 
 export interface OpResult {
   doc: WfDoc
@@ -359,6 +361,8 @@ function run(d: WfDoc, op: Op, opts: ApplyOptions): OpResult {
         changes: [],
       }
     }
+    case 'groupNodes':
+      return groupNodes(d, op, opts)
   }
 }
 
@@ -810,6 +814,195 @@ function wrapEntry(d: WfDoc): OpResult {
     setNode(y, [...shape.specPath, 'entrypoint'], name)
   })
   return { doc, changes, created: { uid: taskName, task: taskName, dag: name } }
+}
+
+/* ── group into a sub-flow ── */
+
+/** Whether `text` reads `{{tasks.<name>…}}` (on token boundaries, as `renameTaskTokens` sees it). */
+function readsTask(text: string, name: string): boolean {
+  return renameTaskTokens(text, name, '\u0000') !== text
+}
+
+/** Every string in a plain value except the task's own name and dependency fields. */
+function taskStrings(body: Record<string, unknown>): string[] {
+  const out: string[] = []
+  const walk = (v: unknown) => {
+    if (typeof v === 'string') out.push(v)
+    else if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk)
+  }
+  for (const [k, v] of Object.entries(body)) if (k !== 'name' && k !== 'depends' && k !== 'dependencies') walk(v)
+  return out
+}
+
+/** A task's dependencies as terms: its pure `depends`, or its legacy list; null for an expression. */
+function termsOf(task: TaskAt): Array<{ task: string; condition?: Condition }> | null {
+  const depends = str(task.body.depends)
+  if (task.body.depends !== undefined && depends !== undefined && depends.trim()) {
+    const pure = conjunctionTerms(depends)
+    return pure ? pure.map((t) => ({ task: t.task, condition: t.condition })) : null
+  }
+  return arr(task.body.dependencies).map(str).filter((s): s is string => Boolean(s)).map((s) => ({ task: s }))
+}
+
+function printTerms(terms: ReadonlyArray<{ task: string; condition?: Condition }>): string | undefined {
+  let out = ''
+  for (const t of terms) out = addTerm(out, t.task, t.condition)
+  return out || undefined
+}
+
+/**
+ * Group tasks of one DAG into a sub-flow (design 0029 §9 #8). The tasks move,
+ * as written (comments and all), into a new DAG template; one task runs it in
+ * their place. What the group waited for, the new task waits for; what waited
+ * for any grouped step waits for the group. Refused — and nothing changes —
+ * where the meaning would not survive the move: a step outside reading a
+ * grouped step's outputs (a sub-flow passes none out), a grouped step reading
+ * one outside (it cannot see it), an expression `depends` across the
+ * boundary, or waiting for a grouped step to FAIL.
+ */
+function groupNodes(d: WfDoc, op: Extract<Op, { op: 'groupNodes' }>, opts: ApplyOptions): OpResult {
+  const shape = need(d)
+  if (!op.nodes.length) fail('invalid', 'Select the steps to group first.')
+  const located = op.nodes.map((uid) => locate(d, uid))
+  const dag = located[0].dag
+  if (located.some((l) => l.dag.name !== dag.name)) fail('invalid', 'Steps in different graphs cannot be grouped together.')
+  const tasks = located[0].tasks
+  const inside = new Set(located.map((l) => l.task.name))
+  if (inside.size === tasks.length) fail('invalid', 'Every step of this graph is selected: there would be nothing left around the group.')
+  const moved = tasks.filter((t) => inside.has(t.name))
+  const others = tasks.filter((t) => !inside.has(t.name))
+
+  // What the group waits for: the grouped steps' dependencies on steps outside it.
+  const outer: Array<{ task: string; condition?: Condition }> = []
+  const innerTerms = new Map<string, Array<{ task: string; condition?: Condition }> | null>()
+  for (const t of moved) {
+    const terms = termsOf(t)
+    if (!terms) {
+      if (dependsTerms(str(t.body.depends) ?? '').some((x) => !inside.has(x.task))) {
+        fail('expression', `"${t.name}" waits on an expression that names steps outside the group; edit its Depends on as text first.`)
+      }
+      innerTerms.set(t.name, null)
+      continue
+    }
+    innerTerms.set(t.name, terms.filter((x) => inside.has(x.task)))
+    for (const x of terms) {
+      if (inside.has(x.task)) continue
+      const same = outer.find((o) => o.task === x.task)
+      if (!same) outer.push(x)
+      else if ((same.condition ?? 'Succeeded') !== (x.condition ?? 'Succeeded')) {
+        fail('invalid', `Grouped steps wait for "${x.task}" to be both ${same.condition ?? 'Succeeded'} and ${x.condition ?? 'Succeeded'}; one group cannot say both.`)
+      }
+    }
+    for (const s of taskStrings(t.body)) {
+      const o = others.find((x) => readsTask(s, x.name))
+      if (o) fail('invalid', `"${t.name}" reads "${o.name}", which stays outside the group: a sub-flow cannot see the steps around it.`)
+    }
+    if (dag.body.inputs !== undefined && taskStrings(t.body).some((s) => s.includes('inputs.'))) {
+      fail('invalid', `"${t.name}" reads the inputs of "${dag.name}", which the new sub-flow would not have.`)
+    }
+  }
+  // Who waits for the group: the steps outside that waited for any grouped step.
+  const rewired = new Map<string, Array<{ task: string; condition?: Condition }>>()
+  const taken = new Set([...tasks.map((t) => t.name), ...shape.templates.map((t) => t.name)])
+  const name = op.name ?? unique('group', taken)
+  if (!TASK_NAME.test(name)) fail('invalid-name', `"${name}" is not a usable name: letters, digits and -, starting with a letter or digit.`)
+  if (taken.has(name)) fail('exists', `There is already a task or template "${name}".`)
+  for (const o of others) {
+    const terms = termsOf(o)
+    if (!terms) {
+      if (dependsTerms(str(o.body.depends) ?? '').some((x) => inside.has(x.task))) {
+        fail('expression', `"${o.name}" waits on an expression that names grouped steps; edit its Depends on as text first.`)
+      }
+    } else if (terms.some((x) => inside.has(x.task))) {
+      const next: Array<{ task: string; condition?: Condition }> = []
+      for (const x of terms) {
+        if (!inside.has(x.task)) next.push(x)
+        else if (x.condition !== undefined && x.condition !== 'Succeeded') {
+          fail('invalid', `"${o.name}" waits for "${x.task}" to be ${x.condition}; a group can only be waited for as a whole.`)
+        } else if (!next.some((y) => y.task === name)) next.push({ task: name })
+      }
+      rewired.set(o.name, next)
+    }
+    for (const s of taskStrings(o.body)) {
+      const m = moved.find((x) => readsTask(s, x.name))
+      if (m) fail('invalid', `"${o.name}" reads the outputs of "${m.name}"; a sub-flow passes no outputs out, so it cannot be grouped.`)
+    }
+  }
+  const target = str(obj(dag.body.dag)?.target)
+  if (target && target.split(/\s+/).some((t) => inside.has(t))) fail('invalid', `The DAG target of "${dag.name}" names a grouped step.`)
+
+  // Where things were drawn: the group sits where its first card was; inside, the cards keep their arrangement.
+  const drawn = new Map(allNodes(project(d, { catalogue: opts.catalogue }), true).map((n) => [n.uid, n.position]))
+  const uidsIn = moved.map((t) => uidOf(shape.entry, dag.name, t.name))
+  const pts = uidsIn.map((u) => drawn.get(u)).filter((p): p is NonNullable<typeof p> => Boolean(p))
+  const minX = pts.length ? Math.min(...pts.map((p) => p.x)) : 0
+  const minY = pts.length ? Math.min(...pts.map((p) => p.y)) : 0
+
+  const tasksPath = [...dag.path, 'dag', 'tasks']
+  const doc = edit(d, (y) => {
+    for (const o of others) {
+      const next = rewired.get(o.name)
+      if (!next) continue
+      const map = mapAt(y, o.path)
+      const printed = printTerms(next)
+      if (map.has('dependencies') && !(o.body.depends !== undefined && str(o.body.depends)?.trim())) {
+        map.delete('dependencies')
+        if (printed) setKeyAfter(y, map, 'name', 'depends', printed)
+      } else if (printed) setKeyAfter(y, map, 'name', 'depends', printed)
+      else map.delete('depends')
+    }
+    const seq = own(y, tasksPath)
+    if (!isSeq(seq)) return fail('invalid', `"${dag.name}".dag.tasks is not a list.`)
+    const nodes = moved.map((t) => {
+      const map = own(y, t.path, { whole: true })
+      if (!isMap(map)) return fail('invalid', `"${t.name}" is not a map; fix it in the YAML first.`)
+      const kept = innerTerms.get(t.name)
+      if (kept !== null && kept !== undefined) {
+        const legacy = map.has('dependencies') && !(t.body.depends !== undefined && str(t.body.depends)?.trim())
+        if (legacy) {
+          if (kept.length) setNode(y, [...t.path, 'dependencies'], kept.map((k) => k.task))
+          else map.delete('dependencies')
+        } else {
+          const printed = printTerms(kept)
+          if (printed) setKeyAfter(y, map, 'name', 'depends', printed)
+          else map.delete('depends')
+        }
+      }
+      return map
+    })
+    const first = Math.min(...moved.map((t) => t.index))
+    for (const t of [...moved].sort((a, b) => b.index - a.index)) (seq as YAMLSeq).items.splice(t.index, 1)
+    const groupTask: Record<string, unknown> = { name }
+    const waits = printTerms(outer)
+    if (waits) groupTask.depends = waits
+    groupTask.template = name
+    ;(seq as YAMLSeq).items.splice(first, 0, createValue(y, groupTask))
+    const templates = own(y, [...shape.specPath, 'templates'])
+    if (!isSeq(templates)) return fail('invalid', 'The templates are not a list.')
+    const tmpl = y.createNode({ name }) as YAMLMap
+    const dagMap = y.createNode({}) as YAMLMap
+    const inner = y.createNode([]) as YAMLSeq
+    inner.items = nodes
+    dagMap.items.push(new Pair(createValue(y, 'tasks'), inner) as Pair<unknown, unknown>)
+    tmpl.items.push(new Pair(createValue(y, 'dag'), dagMap) as Pair<unknown, unknown>)
+    ;(templates as YAMLSeq).items.splice(dag.index + 1, 0, tmpl)
+    const positions = readPositions(y)
+    const had = Object.keys(positions).length > 0
+    moved.forEach((t, i) => {
+      const old = uidsIn[i]
+      const p = drawn.get(old)
+      delete positions[old]
+      if (had && p) positions[uidOf(shape.entry, name, t.name)] = { x: p.x - minX, y: p.y - minY }
+    })
+    if (had) positions[uidOf(shape.entry, dag.name, name)] = { x: minX, y: minY }
+    if (had) writePositions(y, positions)
+  })
+  return {
+    doc,
+    changes: [`Grouped ${moved.length} step${moved.length === 1 ? '' : 's'} into the sub-flow "${name}"`],
+    created: { uid: uidOf(shape.entry, dag.name, name), task: name, dag: dag.name, template: name },
+  }
 }
 
 /** Whether the document references the platform's approval step anywhere (the `has-approvals` label must agree). */

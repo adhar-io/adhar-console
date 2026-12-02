@@ -7,7 +7,7 @@ import type { Scope } from '../data/hooks.ts'
 import { findNode } from '../model/project.ts'
 import * as S from '../model/session.ts'
 import { platformCatalogue } from '../model/testdata.ts'
-import { designerPalette, EMPTY_WORKFLOW, FAN_OUT_ID, init, reduce } from '../canvas/designer-state.ts'
+import { designerDiagnostics, designerPalette, EMPTY_WORKFLOW, FAN_OUT_ID, init, reduce } from '../canvas/designer-state.ts'
 import { DiagnosticsBar } from '../canvas/diagnostics-bar.tsx'
 import { groupFields, Inspector } from '../canvas/inspector.tsx'
 import { Palette } from '../canvas/palette.tsx'
@@ -60,7 +60,7 @@ Deno.test('the workbench: toolbar, palette and inspector render; the canvas load
   const html = render(
     <DesignerWorkbench opened={{ text: EMPTY_WORKFLOW, namespace: 'shop-dev', name: 'new-workflow', origin: { from: 'empty' } }} catalogue={catalogue} local={[]} scope={scope} caps={NO_CAPABILITIES} onOpenRun={noop} onClose={noop} />,
   )
-  for (const label of ['Undo (⌘Z)', 'Redo (⇧⌘Z)', 'Auto-layout (l)', 'Fit (f)', 'Zoom in', 'YAML', 'Keyboard shortcuts']) assertStringIncludes(html, `aria-label="${label}"`)
+  for (const label of ['Undo (⌘Z)', 'Redo (⇧⌘Z)', 'Auto-layout (l)', 'Fit (f)', 'Zoom in (+)', 'Zoom out (−)', 'Minimap', 'Full screen', 'YAML', 'Keyboard shortcuts (?)']) assertStringIncludes(html, `aria-label="${label}"`)
   assertStringIncludes(html, 'Test run in a dev namespace (⌘↵)')
   // Publishing is W3: the button is there, and off — not a button that does nothing.
   assert(/<button[^>]*disabled=""[^>]*aria-label="Publish \(arrives with GitOps publishing\)"/.test(html), 'Publish is shown disabled')
@@ -183,4 +183,39 @@ Deno.test('Validate does not call a valid template broken because the check coul
   const refused = admissionDiagnostic(new WorkflowsApiError(400, 'invalid', 'spec.templates[0].name: Invalid value'))
   assertEquals([refused.level, refused.code, refused.message], ['error', 'admission/refused', 'spec.templates[0].name: Invalid value'])
   assertEquals(admissionDiagnostic(new WorkflowsApiError(403, 'forbidden', 'denied by adhar-workflow-drafts-dev-only')).level, 'error')
+})
+
+Deno.test('the inspector shows a problem under the field it is about, and a refused edit under its own field (0029 §9 #11)', () => {
+  let s = init(EMPTY_WORKFLOW, { catalogue })
+  s = reduce(s, { type: 'drop', entry: 'template' })
+  s = reduce(s, { type: 'pick', ref: { name: 'adhar-steps', template: 'http-check', clusterScope: true } })
+  const diags = designerDiagnostics(s)
+  assert(diags.some((d) => d.param === 'url'))
+  const html = render(<Inspector graph={s.session.graph} doc={s.session.doc} frozen={false} selected="http-check" catalogue={catalogue} palette={designerPalette(catalogue)} diagnostics={diags} dispatch={noop} />)
+  // The url field is marked invalid and described by its own note; the list above the tabs no longer repeats it.
+  assert(/aria-label="url \(required\)"[^>]*aria-invalid="true"[^>]*aria-describedby="wf-field-arg_url-notes"|aria-invalid="true"[^>]*aria-describedby="wf-field-arg_url-notes"/.test(html), html)
+  assertStringIncludes(html, 'id="wf-field-arg_url-notes"')
+  assertStringIncludes(html, 'passes no value for url')
+  assert(!html.includes('aria-label="Problems with this step"'))
+  // A value the model refused is shown, as an alert, under the field that was typed into.
+  const c = reduce(init(EMPTY_WORKFLOW, { catalogue }), { type: 'drop', entry: 'container' })
+  const retries = fieldsFor('container', undefined, catalogue, true).find((f) => f.id === 'retries')!
+  const bad = reduce(c, { type: 'field', node: 'run', field: retries, raw: 'lots' })
+  const two = render(<Inspector graph={bad.session.graph} doc={bad.session.doc} frozen={false} selected="run" catalogue={catalogue} palette={designerPalette(catalogue)} diagnostics={designerDiagnostics(bad)} fieldError={bad.fieldError} dispatch={noop} />)
+  // Retries sits on the "Retry & timeout" tab, which carries a problem count.
+  assertStringIncludes(two, 'aria-label="1 problems"')
+})
+
+Deno.test('a sub-flow in the inspector says how to build inside it, with a button that opens it', () => {
+  const s = reduce(init(EMPTY_WORKFLOW, { catalogue }), { type: 'drop', entry: 'subflow' })
+  const html = render(<Inspector graph={s.session.graph} doc={s.session.doc} frozen={false} selected="group" catalogue={catalogue} palette={designerPalette(catalogue)} diagnostics={[]} dispatch={noop} />)
+  assertStringIncludes(html, 'Open the sub-flow')
+  assertStringIncludes(html, 'drop a step onto this card')
+})
+
+Deno.test('the problems list offers the fix of a problem no card shows (a workflow setting), as a labelled button', () => {
+  const s = init(EMPTY_WORKFLOW.replace('  activeDeadlineSeconds: 3600\n', '') .replace('tasks: []', 'tasks:\n          - {name: a, template: t}\n    - name: t\n      container: {image: docker.io/library/busybox:1.37, resources: {requests: {cpu: 1m, memory: 1Mi}}}'), { catalogue })
+  const diags = designerDiagnostics(s)
+  const html = render(<DiagnosticsBar diagnostics={diags} defaultOpen onSelect={noop} onReveal={noop} fixesFor={(d) => (d.code === 'platform/no-deadline' ? [{ id: 'x', label: 'Stop the workflow after an hour', ops: [] }] : [])} onFix={noop} />)
+  assertStringIncludes(html, 'aria-label="Fix: Stop the workflow after an hour"')
 })

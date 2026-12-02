@@ -197,3 +197,46 @@ export function fieldOp(d: WfDoc, g: DesignerGraph, node: DesignerNode | undefin
   if ('unset' in next) return current === undefined ? null : { op: 'unset', path }
   return { op: 'set', path, value: next.set }
 }
+
+/**
+ * The problems an inspector shows UNDER a field (design 0029 §9 #11): the
+ * diagnostics about what the field holds — an argument by name, anything else
+ * by path — plus "required" for a required field left empty. What matches no
+ * field stays in the panel's list above the tabs.
+ */
+export function fieldProblems(
+  d: WfDoc,
+  g: DesignerGraph,
+  node: DesignerNode,
+  fields: readonly InspectorField[],
+  diagnostics: readonly { message: string; level: string; path: readonly (string | number)[]; param?: string; task?: { uid: string } }[],
+): { byField: Map<string, string[]>; rest: number[] } {
+  const byField = new Map<string, string[]>()
+  const add = (id: string, m: string) => byField.set(id, [...(byField.get(id) ?? []), m])
+  const paths = fields.map((f) => (isArgument(f) ? undefined : fieldPath(g, node, f)))
+  const rest: number[] = []
+  diagnostics.forEach((diag, i) => {
+    if (diag.level === 'info') {
+      rest.push(i)
+      return
+    }
+    let hit = -1
+    if (diag.param !== undefined) hit = fields.findIndex((f) => isArgument(f) && f.param === diag.param)
+    if (hit < 0 && diag.path.length) {
+      hit = fields.findIndex((_f, j) => {
+        const p = paths[j]
+        return p !== undefined && p.length > 0 && p.length <= diag.path.length && p.every((k, n) => diag.path[n] === k)
+      })
+    }
+    if (hit >= 0) add(fields[hit].id, diag.message)
+    else rest.push(i)
+  })
+  fields.forEach((f, j) => {
+    if (!f.required || f.control === 'toggle' || byField.has(f.id)) return
+    // A field with nowhere to live (a template field of a referenced step) is not this step's to fill.
+    if (!isArgument(f) && paths[j] === undefined) return
+    const shown = display(f, readField(d, g, node, f))
+    if (shown === '') add(f.id, `${f.label} is required.`)
+  })
+  return { byField, rest }
+}

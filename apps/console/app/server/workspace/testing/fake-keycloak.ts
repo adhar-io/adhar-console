@@ -46,6 +46,7 @@ export class FakeKeycloak {
   groups = new Map<string, FakeGroup>()
   members = new Map<string, Set<string>>()
   smtpHost: string | null = 'smtp.example.test'
+  verifyEmail = false
   /** Redirect URIs the console client accepts on execute-actions-email. */
   validRedirectPrefix = 'https://console.example.test'
   /** Status execute-actions-email answers (500 = SMTP failure). */
@@ -179,7 +180,7 @@ export class FakeKeycloak {
     const notFound = (what: string) => Response.json({ error: `${what} not found` }, { status: 404 })
 
     if (seg.length === 0 && method === 'GET') {
-      return Response.json({ realm: REALM, smtpServer: this.smtpHost ? { host: this.smtpHost, from: 'kc@example.test' } : {} })
+      return Response.json({ realm: REALM, verifyEmail: this.verifyEmail, smtpServer: this.smtpHost ? { host: this.smtpHost, from: 'kc@example.test' } : {} })
     }
 
     if (seg[0] === 'groups') {

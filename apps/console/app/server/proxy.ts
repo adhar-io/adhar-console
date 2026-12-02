@@ -1,10 +1,15 @@
 import { getServerAuthConfig, getValidSession } from '@adhar/auth/server'
 import { getTool, type ToolDef } from './tool-registry.ts'
-import { fetchWithApiServerClient } from './k8s/gateway.ts'
+import { observabilityTenant, type ScopeContext, type ScopeDecision, scopeToolRequest } from './tool-scope.ts'
+import { visibleNamespaces } from './graph/access.ts'
+import { allNamespaceNames, namespaceOrgs } from './tenancy/namespace-orgs.ts'
+import { projectsOfOrg } from './tenancy/org-projects.ts'
+import { installBackendIds } from './public-config.ts'
+import { fetchWithApiServerClient, resolveIdentity } from './k8s/gateway.ts'
 import { type CachedResponse, retryAfterMs, snapshot, toolGetCache } from './tool-cache.ts'
-import { getRequestUser } from './request-user.ts'
+import { getRequestContext, getRequestUser } from './request-user.ts'
 import { toolPublicUrl } from './domain.ts'
-import { isPlatformAdmin, orgAccess } from './tenancy/org-access.ts'
+import { isPlatformAdmin, orgAccess, PLATFORM_ORG_SLUG } from './tenancy/org-access.ts'
 import { env } from '@adhar/utils'
 import {
   accountMissing,
@@ -399,7 +404,7 @@ export async function guardGitea(
     authConfigured: () => boolean
     getUser: typeof getRequestUser
   } = { authConfigured: () => Boolean(getServerAuthConfig()), getUser: getRequestUser },
-): Promise<Response | { search: string; write?: GiteaWriteContext; refreshedCookie?: string }> {
+): Promise<Response | { search: string; write?: GiteaWriteContext; refreshedCookie?: string; readAs?: string }> {
   const search = stripClientSudo(new URL(request.url).search, headers)
   const write = isGiteaWrite(method)
   const publicUrl = toolPublicUrl('gitea', 'GITEA_URL')
@@ -420,17 +425,30 @@ export async function guardGitea(
     return { search, write: { actor: 'local-dev', publicUrl, adminGet: adminGetter(def) } }
   }
 
-  // Every Gitea request needs a session — reads run as the admin too.
+  // Every Gitea request needs a session.
   const auth = await deps.getUser(request)
   if (!auth) return json(401, { error: 'unauthenticated', message: 'Sign in to continue.' })
-  if (!write) return { search, refreshedCookie: auth.refreshedCookie }
+  // Platform staff READ as the console's Gitea account, as before. Everyone
+  // else reads as THEMSELVES: the admin can read every private repository of
+  // every organisation, and a read as the admin handed all of them to any
+  // signed-in user through /api/svc/gitea (2026-11-29). `Sudo` only works on
+  // the REST API, so a non-API read (web routes, git smart HTTP) by a
+  // non-staff caller is refused rather than run as the admin.
+  const staff = isPlatformAdmin(auth.user.groups ?? [])
+  if (!write && staff) return { search, refreshedCookie: auth.refreshedCookie }
+  if (!write && !isGiteaApiPath(path)) {
+    return json(403, {
+      error: 'gitea_path_refused',
+      message: 'Only Gitea\'s REST API (/api/v1/…) can be read through the console; open Gitea itself for anything else.',
+    })
+  }
 
   const who = { email: auth.user.email, username: auth.user.username }
   const adminGet = adminGetter(def)
   const actor = auth.user.email || auth.user.id
   const resolved = await resolveGiteaUsername(who, adminGet)
   if (!resolved.ok) {
-    auditGiteaWrite({ user: actor, method, path, status: 0, outcome: resolved.reason })
+    if (write) auditGiteaWrite({ user: actor, method, path, status: 0, outcome: resolved.reason })
     const res = resolved.reason === 'no_account'
       ? accountMissing(publicUrl)
       : resolved.reason === 'no_identity'
@@ -439,6 +457,7 @@ export async function guardGitea(
     if (auth.refreshedCookie) res.headers.append('set-cookie', auth.refreshedCookie)
     return res
   }
+  if (!write) return { search, refreshedCookie: auth.refreshedCookie, readAs: resolved.username }
   return {
     search,
     refreshedCookie: auth.refreshedCookie,
@@ -463,6 +482,95 @@ function adminGetter(def: ToolDef): (path: string) => Promise<Response> {
   }
 }
 
+/* ───────────────────────── non-staff scope ───────────────────────── */
+
+/** Every organisation that owns a namespace (namespace labels, cached). */
+async function defaultOrganisations(): Promise<Iterable<string>> {
+  return (await namespaceOrgs()).values()
+}
+
+const APP_PROJECT_TTL_MS = 15_000
+const appProjects = new Map<string, { at: number; project: string | null }>()
+
+/** One admin GET against the tool with the console's own credential. */
+async function adminFetchJson(tool: string, def: ToolDef, request: Request, path: string): Promise<{ status: number; body?: unknown }> {
+  const auth = await resolveToken(tool, def, request)
+  if ('error' in auth) return { status: auth.error.status }
+  const headers: Record<string, string> = { accept: 'application/json', ...(def.headers ?? {}) }
+  if (auth.authHeader) headers[auth.authHeaderName ?? 'authorization'] = auth.authHeader
+  const res = await fetch(`${def.baseUrl}${path}`, { headers, redirect: 'manual', signal: AbortSignal.timeout(AUX_FETCH_TIMEOUT_MS) })
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {})
+    return { status: res.status }
+  }
+  return { status: res.status, body: await res.json().catch(() => undefined) }
+}
+
+/**
+ * Who a non-staff caller is, for tool-scope.ts: their organisation (the one
+ * the console resolved and validated for this request), what their own RBAC
+ * lets them see, and the organisation's Argo CD, Harbor and Plane names.
+ */
+async function scopeContextFor(request: Request, def: ToolDef, tool: string): Promise<ScopeContext> {
+  const rc = await getRequestContext(request).catch(() => null)
+  const org = rc?.org?.slug ?? null
+  const platform = org === PLATFORM_ORG_SLUG
+  let namespaces: Promise<ReadonlySet<string>> | undefined
+  let coderOwner: Promise<string | null> | undefined
+  return {
+    org,
+    namespaces: () =>
+      namespaces ??= (async () => {
+        const id = await resolveIdentity(request).catch(() => null)
+        if (!id) return new Set<string>()
+        return (await visibleNamespaces(id, [...await allNamespaceNames()])).namespaces
+      })(),
+    argoProjects: async () => {
+      if (!org) return new Set<string>()
+      const list = await projectsOfOrg(org)
+      if (!list) return null
+      // The platform organisation owns the platform's own applications too.
+      return new Set(platform ? [...list, 'default'] : list)
+    },
+    argoAppProject: async (name, appNamespace) => {
+      const key = `${def.baseUrl}|${appNamespace ?? ''}|${name}`
+      const hit = appProjects.get(key)
+      if (hit && Date.now() - hit.at < APP_PROJECT_TTL_MS) return hit.project
+      const q = appNamespace ? `?appNamespace=${encodeURIComponent(appNamespace)}` : ''
+      const r = await adminFetchJson(tool, def, request, `/api/v1/applications/${encodeURIComponent(name)}${q}`).catch(() => ({ status: 0, body: undefined }))
+      if (r.status === 404 || r.status === 403) return null
+      if (r.status !== 200) return undefined
+      const project = (r.body as { spec?: { project?: unknown } } | undefined)?.spec?.project
+      const out = typeof project === 'string' && project ? project : null
+      if (appProjects.size > 5_000) appProjects.clear()
+      appProjects.set(key, { at: Date.now(), project: out })
+      return out
+    },
+    harborProjects: new Set(org ? [org, ...(platform ? ['adhar', env('HARBOR_PROJECT') ?? 'library'] : [])] : []),
+    harborProjectName: async (id) => {
+      const r = await adminFetchJson(tool, def, request, `/api/v2.0/projects/${encodeURIComponent(id)}`).catch(() => ({ status: 0, body: undefined }))
+      const name = (r.body as { name?: unknown } | undefined)?.name
+      return r.status === 200 && typeof name === 'string' ? name : null
+    },
+    planeWorkspaces: new Set(org ? [org, ...(platform ? [installBackendIds().planeWorkspace] : [])] : []),
+    coderOwner: () =>
+      coderOwner ??= (async () => {
+        // Dynamic: coder-ide.ts calls back into this module.
+        const { resolveCoderIdentity } = await import('./coder-ide.ts')
+        const id = await resolveCoderIdentity(request).catch(() => null)
+        return id?.owner && (id.matched || id.created) ? id.owner : null
+      })(),
+    coderOwnerOf: async (kind, id) => {
+      const r = await adminFetchJson(tool, def, request, kind === 'workspace' ? `/api/v2/workspaces/${encodeURIComponent(id)}` : `/api/v2/workspacebuilds/${encodeURIComponent(id)}`)
+        .catch(() => ({ status: 0, body: undefined }))
+      if (r.status !== 200) return null
+      const b = r.body as { owner_name?: unknown; workspace_owner_name?: unknown } | undefined
+      const owner = kind === 'workspace' ? b?.owner_name : b?.workspace_owner_name
+      return typeof owner === 'string' ? owner : null
+    },
+  }
+}
+
 /**
  * Proxy one request. `tool` is the registry key; `splat` is the remaining
  * upstream path (e.g. `api/v1/orgs/adhar/repos`).
@@ -471,6 +579,19 @@ export async function proxyToolRequest(
   request: Request,
   tool: string,
   splat: string,
+  opts: {
+    /**
+     * The caller is server code with a FIXED path, acting for the signed-in
+     * user (coder-ide.ts provisioning their own workspace) — not a path the
+     * browser chose. Skips the non-staff scope gate (tool-scope.ts); never set
+     * it for a path that came from a request (live.ts, prom-batch.ts do not).
+     */
+    trusted?: boolean
+    /** Test seam: the scope context for a non-staff caller. */
+    scopeContext?: (request: Request, def: ToolDef, tool: string) => Promise<ScopeContext>
+    /** Test seam: every organisation that has a namespace (staff's federated tenant). */
+    organisations?: () => Promise<Iterable<string>>
+  } = {},
 ): Promise<Response> {
   // The kube-apiserver is reached through the k8s gateway (`/api/k8s/…`), which
   // forwards the USER's identity. Here it would go out with the console's own
@@ -544,6 +665,26 @@ export async function proxyToolRequest(
     return json(413, { error: 'request_entity_too_large', maxBytes: MAX_PROXY_BODY_BYTES })
   }
 
+  // Everyone but platform staff is held to what their organisation may see
+  // (tool-scope.ts): the credential below is the console's, not theirs.
+  let scope: ScopeDecision = { allow: true }
+  const staff = callerGroups === null || isPlatformAdmin(callerGroups)
+  let scopeCtx: ScopeContext | undefined
+  const callerScope = async () => scopeCtx ??= await (opts.scopeContext ?? scopeContextFor)(request, def, tool)
+  if (!staff && !opts.trusted && def.authMode !== 'user' && tool !== 'gitea') {
+    const ctx = await callerScope()
+    scope = await scopeToolRequest(tool, {
+      method,
+      path,
+      params: incoming.searchParams,
+      body,
+      contentType: request.headers.get('content-type'),
+      headers: request.headers,
+    }, ctx)
+    if (!scope.allow) return json(scope.status, { error: scope.error, detail: scope.detail, tool })
+  }
+  const filter = scope.allow ? scope.filter : undefined
+
   // Client headers minus hop-by-hop/identity/trusted-proxy headers, plus the
   // tool's static headers. The per-attempt `authorization` is layered on top
   // of a copy of this.
@@ -553,16 +694,43 @@ export async function proxyToolRequest(
   }
   for (const [k, v] of Object.entries(def.headers ?? {})) baseHeaders.set(k, v)
 
+  // Mimir and Loki hold one tenant per organisation (adhar design 0030): the
+  // request runs as the caller's — every tenant for platform staff, their own
+  // organisation's for anyone else, whatever the tool's static header says.
+  // The client's own X-Scope-OrgID never got this far (CLIENT_UNTRUSTED).
+  if (def.tenancy) {
+    const legacy = def.tenancy === 'mimir'
+      ? env('MIMIR_LEGACY_TENANT') ?? 'anonymous'
+      : def.tenancy === 'loki'
+      ? env('LOKI_LEGACY_TENANT') ?? 'fake'
+      : env('TEMPO_LEGACY_TENANT') ?? 'single-tenant'
+    const tenant = observabilityTenant(
+      { staff, org: staff ? null : (await callerScope()).org },
+      staff ? await (opts.organisations ?? defaultOrganisations)().catch(() => []) : [],
+      legacy,
+    )
+    if (!tenant) {
+      return json(403, {
+        error: 'no_organisation',
+        tool,
+        detail: 'Telemetry is kept per organisation; open this from an organisation you belong to.',
+      })
+    }
+    baseHeaders.set('X-Scope-OrgID', tenant)
+  }
+
   // Gitea is driven with ADMIN credentials: writes run as the signed-in user
   // via `Sudo`, and nobody may pick that user themselves. See gitea-sudo.ts.
   let search = incoming.search
   let giteaWrite: GiteaWriteContext | undefined
+  let giteaReadAs: string | undefined
   let sessionCookie: string | undefined
   if (tool === 'gitea') {
     const g = await guardGitea(def, request, method, path, body, baseHeaders)
     if (g instanceof Response) return g
     search = g.search
     giteaWrite = g.write
+    giteaReadAs = g.readAs
     sessionCookie = g.refreshedCookie
   }
 
@@ -575,6 +743,7 @@ export async function proxyToolRequest(
     if ('error' in auth) return { error: auth.error }
     const headers = new Headers(baseHeaders)
     if (giteaWrite?.sudo) headers.set('Sudo', giteaWrite.sudo)
+    else if (giteaReadAs) headers.set('Sudo', giteaReadAs)
     if (auth.authHeader && !def.headers?.['x-api-key']) {
       headers.set(auth.authHeaderName ?? 'authorization', auth.authHeader)
     }
@@ -617,7 +786,8 @@ export async function proxyToolRequest(
    * Shared GET cache for tools the console calls with ONE service credential
    * that the upstream rate-limits (Plane). See tool-cache.ts.
    */
-  const cacheMs = def.authMode === 'service' ? def.sharedGetCacheMs ?? 0 : 0
+  // Never for a tenanted tool: the bytes depend on whose tenant asked.
+  const cacheMs = def.authMode === 'service' && !filter && !def.tenancy ? def.sharedGetCacheMs ?? 0 : 0
   const cachePrefix = `${tool}\0`
   if (cacheMs > 0 && method === 'GET') {
     const key = `${cachePrefix}${upstreamUrl}`
@@ -741,6 +911,21 @@ export async function proxyToolRequest(
     if (!HOP_BY_HOP.has(key) && !STRIP_RESPONSE.has(key)) respHeaders.set(k, v)
   }
   if (refreshedCookie) respHeaders.append('set-cookie', refreshedCookie)
+
+  // A scoped answer is narrowed to the caller's organisation before it leaves.
+  // Only a successful JSON body can be; anything else that claims success is
+  // refused rather than passed through whole.
+  if (filter && upstream.ok) {
+    const text = await upstream.text().catch(() => '')
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      return json(502, { error: 'unfilterable_response', tool, detail: 'The upstream answer could not be narrowed to your organisation.' })
+    }
+    respHeaders.set('content-type', 'application/json')
+    return new Response(JSON.stringify(filter(parsed)), { status: upstream.status, statusText: upstream.statusText, headers: respHeaders })
+  }
 
   return new Response(upstream.body, {
     status: upstream.status,

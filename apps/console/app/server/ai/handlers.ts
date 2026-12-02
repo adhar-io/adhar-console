@@ -2,7 +2,9 @@ import { resolveIdentity } from '../k8s/gateway.ts'
 import { requirePermission } from '../k8s/access.ts'
 import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
 import { getAiConfig, isAiConfigured } from './provider.ts'
-import { getRequestUser } from '../request-user.ts'
+import { getRequestContext, getRequestUser } from '../request-user.ts'
+import { isPlatformAdmin } from '../tenancy/org-access.ts'
+import { sharedLiveGroups } from '../tenancy/entitlement.ts'
 import { openStore } from '../workspace/store.ts'
 import { emitNotification } from '../notify.ts'
 import { runAgent } from './agui/run.ts'
@@ -210,8 +212,20 @@ export async function handleAi(req: Request, name: string): Promise<Response> {
   }
 
   const auth = await getRequestUser(req)
+  // Whose source the agent may read: the caller's organisation, as the caller.
+  const ctx = await getRequestContext(req).catch(() => null)
+  const live = ctx ? await sharedLiveGroups.get(ctx.user.id, 0).catch(() => null) : null
+  const source = ctx
+    ? {
+      staff: isPlatformAdmin(live ?? ctx.user.groups ?? []),
+      orgSlug: ctx.org?.slug ?? null,
+      email: ctx.user.email,
+      username: (ctx.user as { username?: string }).username,
+    }
+    : undefined
   const res = runAgent(input, {
     identity,
+    source,
     signal: req.signal,
     onComplete: ({ findings, agent }) => {
       // A run that reached a real conclusion is worth a notification — the

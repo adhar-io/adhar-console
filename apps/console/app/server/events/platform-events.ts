@@ -4,6 +4,7 @@ import { emitNotificationResult, type NotificationDoc } from '../notify.ts'
 import { observeNotification } from '../support/service.ts'
 import { orgOfLabels } from '../graph/model.ts'
 import { openStore } from '../workspace/store.ts'
+import { tenantIdOfOrg } from '../tenancy/org-tenant.ts'
 import { env } from '@adhar/utils'
 import { runWatch, type WatchSpec } from '../k8s/sa-watch.ts'
 import { condition, get, type KubeObject, labelsOf, links, nameOf, nsOf, type Signal, type SignalContext, type Source } from './signal-kit.ts'
@@ -304,8 +305,40 @@ async function refreshNamespaces(token: string): Promise<void> {
   }
 }
 
-function tenantFor(namespace: string): string {
-  return nsToTenant.get(namespace) ?? PLATFORM_TENANT
+/**
+ * The console tenant a namespace's notifications are stored under.
+ *
+ * The namespace label names the organisation by its SLUG (`acme`), while the
+ * organisation's console data lives under its tenant id (`acme-x1y2z`, see
+ * tenancy/directory.ts). Opening the store by slug wrote every tenant event
+ * into a tenant nobody reads — and a namespace labelled with ANOTHER
+ * organisation's tenant id as its "slug" wrote straight into that
+ * organisation's notifications (2026-11-29). The slug is resolved through the
+ * directory; one it does not know (or a directory that cannot be read) goes to
+ * the platform tenant, never to a tenant id taken from a label.
+ */
+export async function tenantOfNamespace(
+  namespace: string,
+  orgOf: (namespace: string) => string | undefined,
+  tenantOfOrg: (slug: string) => Promise<string | null>,
+): Promise<string> {
+  const slug = orgOf(namespace)
+  if (!slug) return PLATFORM_TENANT
+  try {
+    return (await tenantOfOrg(slug)) ?? PLATFORM_TENANT
+  } catch {
+    return PLATFORM_TENANT
+  }
+}
+
+/** Exported for tests, with `setNamespaceOrgsForTest`. */
+export function tenantFor(namespace: string): Promise<string> {
+  return tenantOfNamespace(namespace, (ns) => nsToTenant.get(ns), (slug) => tenantIdOfOrg(slug))
+}
+
+/** Test seam: the namespace → organisation slug map the watcher keeps. */
+export function setNamespaceOrgsForTest(map: Map<string, string>): void {
+  nsToTenant = map
 }
 
 /* ─────────────────────────── the watcher ─────────────────────────── */
@@ -352,7 +385,7 @@ export function remember(key: string, signature: string): boolean {
 }
 
 async function deliver(obj: KubeObject, signal: Signal): Promise<void> {
-  const tenant = tenantFor(nsOf(obj))
+  const tenant = await tenantFor(nsOf(obj))
   const store = await openStore(tenant)
   if (!store) return // no database configured — notifications are durable or not at all
   const doc = { ...signal.doc, at: new Date().toISOString() } as NotificationDoc

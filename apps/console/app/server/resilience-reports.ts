@@ -1,4 +1,7 @@
 import { env, parseRunnerTimeline, type RunnerTimeline } from '@adhar/utils'
+import { tenantFor, withTenant } from './observability-tenant.ts'
+import { namespaceOrgs } from './tenancy/namespace-orgs.ts'
+import { OBSERVABILITY_PLATFORM_TENANT } from './tool-scope.ts'
 import { getRequestUser, unauthorized } from './request-user.ts'
 import { apiServerFetch, canI, type K8sIdentity, resolveIdentity } from './k8s/gateway.ts'
 import { getK8sServiceToken, getTool } from './tool-registry.ts'
@@ -124,18 +127,27 @@ async function readTimeline(id: K8sIdentity | string, job: string | undefined, a
 
 /* ─────────────────────────── metrics ─────────────────────────── */
 
+/** The Mimir tenant an application's namespace reports into: its organisation's, the platform's when unlabelled. */
+export async function metricsTenantOf(
+  namespace: string,
+  orgsOf: () => Promise<ReadonlyMap<string, string>> = () => namespaceOrgs(),
+): Promise<string | null> {
+  const owner = (await orgsOf().catch(() => new Map<string, string>())).get(namespace) ?? OBSERVABILITY_PLATFORM_TENANT
+  return await tenantFor('mimir', { staff: false, org: owner })
+}
+
 /** Range-query the console's Prometheus (or Mimir) tool. */
-async function promRange(query: string, w: { start: number; end: number; stepSeconds: number }): Promise<QueryAnswer> {
+async function promRange(query: string, w: { start: number; end: number; stepSeconds: number }, tenant: string): Promise<QueryAnswer> {
   const t = getTool('prometheus')
   if (!t?.baseUrl) return { error: 'not configured' }
   const qs = new URLSearchParams({ query, start: String(w.start / 1000), end: String(w.end / 1000), step: String(w.stepSeconds) })
   try {
     const res = await fetch(`${t.baseUrl.replace(/\/$/, '')}/api/v1/query_range?${qs}`, {
-      headers: {
+      headers: withTenant({
         accept: 'application/json',
         ...(t.headers ?? {}),
         ...(t.authMode === 'service' && t.serviceToken ? { authorization: `Bearer ${t.serviceToken}` } : {}),
-      },
+      }, tenant),
       signal: AbortSignal.timeout(20_000),
     })
     if (!res.ok) {
@@ -190,9 +202,12 @@ async function enrichMetrics(store: Store, now = Date.now()): Promise<void> {
     metricsPending.delete(rid)
     const plan = metricsPlan(r)
     if (!plan) continue
+    // The app's metrics live in the tenant of the organisation that owns its
+    // namespace (the platform's for an unlabelled one) — not the static `adhar`.
+    const tenant = await metricsTenantOf(r.namespace)
     const answers: Record<string, QueryAnswer> = {}
     await Promise.all(plan.queries.map(async (q) => {
-      answers[q.id] = await promRange(q.query, plan.window)
+      answers[q.id] = tenant ? await promRange(q.query, plan.window, tenant) : { error: 'no organisation owns this namespace' }
     }))
     const metrics = assembleMetrics(plan, answers, r.phases ?? [], now)
     const failed = Object.values(answers).every((a) => !Array.isArray(a))

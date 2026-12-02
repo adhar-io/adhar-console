@@ -31,10 +31,21 @@ import type { GraphNode } from './model.ts'
  *      apiserver's own answer to "may I", bounded by the number of
  *      namespaces the graph knows about, and cached per user for a minute.
  *
- * Cluster-scoped nodes (nodes, orgs, images, repositories) are visible to
- * anyone who can see at least one namespace: they carry no tenant data, and
- * hiding the node a pod runs on from someone who can see the pod would make
- * the graph useless without protecting anything.
+ * Cluster-scoped INFRASTRUCTURE (cluster nodes, the cluster itself) is
+ * visible to anyone who can see at least one namespace: it carries no tenant
+ * data, and hiding the node a pod runs on from someone who can see the pod
+ * would make the graph useless without protecting anything.
+ *
+ * Repositories and images are NOT infrastructure: a repository node is
+ * `<org>/<repo>` with its URL, an image node names a registry project and a
+ * tag — another organisation's private repositories and releases. Until
+ * 2026-11-29 they were shown to anyone who could see one namespace, so
+ * `/api/graph/search?kind=repository` listed every tenant's repositories. Now
+ * one is visible only when something the viewer can see uses it (a workload
+ * in a visible namespace runs the image; an Argo CD application deploying
+ * into a visible namespace sources from the repository) — or to someone who
+ * can list every namespace anyway. Organisations already followed the same
+ * rule: visible through one of their own namespaces.
  */
 
 const TTL_MS = 60_000
@@ -126,7 +137,60 @@ async function reviewEach(identity: K8sIdentity | string, candidates: string[]):
 }
 
 /** Node kinds that carry no tenant data and are safe cluster-wide. */
-const CLUSTER_SCOPED = new Set(['node', 'image', 'repository', 'cluster'])
+const CLUSTER_SCOPED = new Set(['node', 'cluster'])
+/** Cluster-scoped kinds that DO carry tenant data: visible through what uses them. */
+const USED_BY_TENANTS = new Set(['image', 'repository'])
+
+/**
+ * What `canSee` needs beyond the visible namespaces to decide a repository or
+ * image. Absent → those are hidden (fail closed).
+ */
+export interface SeeContext {
+  /** The viewer could list every namespace (their RBAC already shows them all). */
+  clusterWide: boolean
+  /** The nodes adjacent to `id` in the graph. */
+  neighbours: (id: string) => GraphNode[]
+}
+
+/**
+ * A SeeContext over a graph index: one pass over the edges, on first use, to
+ * find what touches each repository and image — not one pass per node, which
+ * `/overview` would otherwise pay for every image in the cluster.
+ */
+export function seeContext(
+  g: { allEdges(): Array<{ from: string; to: string }>; get(id: string): GraphNode | undefined },
+  clusterWide: boolean,
+): SeeContext {
+  let adj: Map<string, string[]> | null = null
+  const tracked = (id: string) => [...USED_BY_TENANTS].some((k) => id.startsWith(`${k}:`))
+  return {
+    clusterWide,
+    neighbours: (id) => {
+      if (!adj) {
+        adj = new Map()
+        for (const e of g.allEdges()) {
+          for (const [a, b] of [[e.from, e.to], [e.to, e.from]]) {
+            if (!tracked(a)) continue
+            const list = adj.get(a) ?? []
+            list.push(b)
+            adj.set(a, list)
+          }
+        }
+      }
+      return (adj.get(id) ?? []).map((n) => g.get(n)).filter((n): n is GraphNode => n !== undefined)
+    },
+  }
+}
+
+/** Something the viewer can see uses this node. */
+function usedByVisible(node: GraphNode, visible: Set<string>, ctx: SeeContext): boolean {
+  for (const n of ctx.neighbours(node.id)) {
+    if (USED_BY_TENANTS.has(n.kind)) continue
+    if (n.kind === 'application' && typeof n.props?.destination === 'string' && visible.has(n.props.destination)) return true
+    if (canSee(n, visible)) return true
+  }
+  return false
+}
 
 /**
  * Can this user see this node?
@@ -138,13 +202,17 @@ const CLUSTER_SCOPED = new Set(['node', 'image', 'repository', 'cluster'])
  * `org` is deliberately NOT cluster-scoped: which tenants exist on the
  * platform is itself tenant information.
  */
-export function canSee(node: GraphNode, visible: Set<string>): boolean {
+export function canSee(node: GraphNode, visible: Set<string>, ctx?: SeeContext): boolean {
   if (node.namespace) return visible.has(node.namespace)
   if (node.kind === 'namespace') return visible.has(node.name)
   if (node.kind === 'org') {
     // Visible when the user can see at least one namespace belonging to it.
     // The org node carries no members, so the test is on the namespaces.
     return visible.size > 0 && orgVisible(node.name, visible)
+  }
+  if (USED_BY_TENANTS.has(node.kind)) {
+    if (!ctx || visible.size === 0) return false
+    return ctx.clusterWide || usedByVisible(node, visible, ctx)
   }
   return CLUSTER_SCOPED.has(node.kind) && visible.size > 0
 }
@@ -170,8 +238,9 @@ function orgVisible(org: string, visible: Set<string>): boolean {
 export function filterGraph<T extends { nodes: GraphNode[]; edges: Array<{ from: string; to: string }> }>(
   data: T,
   visible: Set<string>,
+  ctx?: SeeContext,
 ): T {
-  const nodes = data.nodes.filter((n) => canSee(n, visible))
+  const nodes = data.nodes.filter((n) => canSee(n, visible, ctx))
   const ids = new Set(nodes.map((n) => n.id))
   // An edge to a node they cannot see is itself a disclosure — it names the
   // thing. Dropping the edge is the only correct answer.

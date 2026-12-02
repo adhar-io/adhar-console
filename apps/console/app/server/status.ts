@@ -28,6 +28,7 @@ import { getK8sServiceToken, getToolRegistry } from './tool-registry.ts'
 import { foldHealth, imageVersion, matchWorkloads, type Workload } from '../data/backing-match.ts'
 import { withDeadline } from './http-hardening.ts'
 import { UserTtlCache } from './user-cache.ts'
+import { isPlatformAdmin } from './tenancy/org-access.ts'
 
 /**
  * One shared snapshot is recomputed at most this often, however many status
@@ -404,13 +405,35 @@ export async function handleStatus(req: Request): Promise<Response> {
   // The status page is public (it has to work before sign-in), but workload
   // names, namespaces, images and condition / probe messages are a map of the
   // cluster. Anonymous viewers get health, counts and versions only.
-  const signedIn = readAs === 'viewer' || !getServerAuthConfig() ||
-    Boolean(await resolveIdentity(req).catch(() => null))
-  const body = signedIn ? snap : redactForAnonymous(snap)
+  //
+  // So does a signed-in viewer who is not platform staff, whenever the
+  // snapshot was read with the console's SERVICE ACCOUNT: that view spans every
+  // tenant's namespaces (a team's Valkey or Kafka workload matches a backing
+  // tool by name), and showing it to any self-registered user handed each
+  // organisation a map of the others (2026-11-29). A snapshot read as the
+  // viewer is already their own RBAC's view and is shown in full.
+  const viewer = readAs === 'viewer' ? auth as K8sIdentity : await resolveIdentity(req).catch(() => null)
+  const body = statusAudience({ authConfigured: Boolean(getServerAuthConfig()), readAs, groups: viewer ? viewer.user?.groups ?? [] : null }) === 'full'
+    ? snap
+    : redactForAnonymous(snap)
   return Response.json(
     { ...body, history: { bucketMs: SAMPLE_EVERY_MS, buckets: history }, events },
     { headers: { 'cache-control': 'no-store' } },
   )
+}
+
+/**
+ * Who gets the whole snapshot. `groups` null = nobody signed in. A laptop
+ * without sign-in, a snapshot read as the viewer themselves, and platform
+ * staff see everything; anyone else sees the public subset.
+ */
+export function statusAudience(
+  a: { authConfigured: boolean; readAs: StatusSnapshot['readAs']; groups: readonly string[] | null },
+): 'full' | 'public' {
+  if (!a.authConfigured) return 'full'
+  if (a.groups === null) return 'public'
+  if (a.readAs === 'viewer') return 'full'
+  return isPlatformAdmin(a.groups) ? 'full' : 'public'
 }
 
 /** The public subset of a snapshot — see handleStatus. */

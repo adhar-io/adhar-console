@@ -84,7 +84,10 @@ async function coder<T>(req: Request, path: string, init?: { method?: string; bo
     },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
   })
-  const res = await proxyToolRequest(upstream, 'coder', path)
+  // `trusted`: these are the console's own fixed Coder calls for THIS user's
+  // account and workspaces, not a browser-chosen path; the browser itself
+  // cannot reach Coder's owner credential (tool-scope.ts).
+  const res = await proxyToolRequest(upstream, 'coder', path, { trusted: true })
   const text = await res.text()
   if (!res.ok) {
     let detail = text.slice(0, 300)

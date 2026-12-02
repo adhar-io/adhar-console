@@ -71,7 +71,7 @@ const hasMode = (p: kyverno.Policy) => /ValidatingPolicy$/.test(p.kind)
  *   3. **Exceptions** — PolicyException resources with match scopes and
  *      expiry.
  *   4. **Compliance packs** — opt-in CIS / SOC 2 profiles delivered as
- *      Kyverno ClusterPolicy bundles; per-control coverage is derived
+ *      Kyverno 1.20 CEL policy bundles; per-control coverage is derived
  *      from the live findings via `packCoverage`.
  */
 type TabId = 'library' | 'findings' | 'exceptions' | 'packs'
@@ -760,7 +760,8 @@ function Packs({
     <div className="space-y-3">
       <div className="rounded-xl border border-edge-default bg-surface-raised px-4 py-3 text-[12px] leading-relaxed text-content-muted shadow-sm">
         Compliance packs are <span className="font-semibold text-content">opt-in</span> Kyverno
-        ClusterPolicy bundles that ship in audit mode. Enabling a pack tracks it in this console —
+        CEL policy bundles (ValidatingPolicy / ImageValidatingPolicy) that ship in audit mode.
+        Enabling a pack tracks it in this console —
         nothing changes on the cluster until you download the bundle and{' '}
         <code className="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[10px]">kubectl apply</code>{' '}
         it. Coverage below is computed from the live PolicyReport findings.
@@ -1037,9 +1038,9 @@ function PackDetail({
             <CardBody className="space-y-3 text-[12px] leading-relaxed text-content-muted">
               <p>
                 Packs are opt-in and <span className="font-semibold text-content">audit-first</span>:
-                every bundled ClusterPolicy ships with{' '}
+                every bundled policy ships with{' '}
                 <code className="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[10px]">
-                  validationFailureAction: Audit
+                  validationActions: [Audit]
                 </code>
                 , so applying it only surfaces findings — nothing is blocked at admission. The
                 toggle here tracks the pack in this console; the cluster is changed only when you

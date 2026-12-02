@@ -11,6 +11,10 @@ Three nested concepts:
 Every piece of state the console renders is scoped to an **active tenant**,
 which the user picks via the Tenant switcher in the sidebar.
 
+How an organisation comes to exist — signup, invitation tokens, and the
+provisioning journey through the control plane — is in
+[../ONBOARDING.md](../ONBOARDING.md).
+
 ## Tenant
 
 - Unit of isolation. Resources (namespaces, registries, git orgs) are

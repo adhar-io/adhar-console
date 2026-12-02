@@ -1,0 +1,249 @@
+# The CIS and SOC 2 compliance bundles (../cis-baseline.yaml,
+# ../soc2-baseline.yaml) against one corpus (resources.yaml): a compliant pod,
+# one pod per way of being wrong, Services, and each pod controller Kyverno
+# generates a variant for (Deployment, StatefulSet, DaemonSet, ReplicaSet, Job,
+# CronJob).
+#
+# Run with the Kyverno v1.20 CLI, offline (no cluster is read):
+#   KUBECONFIG=/dev/null kyverno test modules/deliver/src/data/bundles/policy-tests
+# Expect at least 1276 tests passed (one per resource named below) and 0
+# failed; the v1.20.0 CLI sometimes counts a CronJob row twice. The CLI does
+# not fail a row it never evaluated (a policy that stops matching a kind just
+# drops its rows), so a pass count BELOW 1276 is a failure too.
+#
+# Every row is the verdict the LEGACY kyverno.io ClusterPolicy gave the same
+# resource under the v1.19.0 CLI before the bundles became CEL policies (the
+# Kyverno 1.20 migration): the conversion changed no ValidatingPolicy verdict.
+# Rows carry no `rule`: a CEL policy has no named rules and reports one verdict
+# per resource.
+#
+# soc2-baseline-verify-image-signatures cannot verify a signature offline.
+# Images outside harbor.adhar.local are not verified (`pass`; the legacy rule
+# wrote no row for them). An in-scope image referenced by tag fails on its
+# missing digest before any registry is asked (the legacy rule failed it for
+# the same reason); one referenced by digest is an `error` because the
+# registry cannot be reached (the legacy rule reported it as failed when the
+# key Secret could not be read). The legacy policy itself was refused by
+# Kyverno (mutateDigest defaulted to true, which Audit forbids), so these were
+# compared against a copy with mutateDigest: false.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: compliance-bundles
+policies:
+  - ../cis-baseline.yaml
+  - ../soc2-baseline.yaml
+resources:
+  - resources.yaml
+results:
+  - { policy: cis-baseline-disallow-default-namespace, kind: Pod, resources: [everything-wrong, in-default], result: fail }
+  - { policy: cis-baseline-disallow-default-namespace, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, everything-wrong-in-kube-system, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-disallow-default-namespace, kind: Deployment, resources: [deployment-in-default], result: fail }
+  - { policy: cis-baseline-disallow-default-namespace, kind: Deployment, resources: [deployment-empty-tenant, deployment-everything-wrong, deployment-good, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-disallow-default-namespace, kind: StatefulSet, resources: [statefulset-in-default], result: fail }
+  - { policy: cis-baseline-disallow-default-namespace, kind: StatefulSet, resources: [statefulset-everything-wrong, statefulset-good, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-default-namespace, kind: DaemonSet, resources: [daemonset-in-default], result: fail }
+  - { policy: cis-baseline-disallow-default-namespace, kind: DaemonSet, resources: [daemonset-everything-wrong, daemonset-good, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-default-namespace, kind: Job, resources: [job-in-default], result: fail }
+  - { policy: cis-baseline-disallow-default-namespace, kind: Job, resources: [job-everything-wrong, job-good], result: pass }
+  - { policy: cis-baseline-disallow-default-namespace, kind: CronJob, resources: [cronjob-in-default], result: fail }
+  - { policy: cis-baseline-disallow-default-namespace, kind: CronJob, resources: [cronjob-everything-wrong, cronjob-good], result: pass }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, host-ipc, host-pid], result: fail }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-network, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-namespaces, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: cis-baseline-disallow-host-network, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, host-network], result: fail }
+  - { policy: cis-baseline-disallow-host-network, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-disallow-host-network, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-network, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-disallow-host-network, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-network, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-host-network, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-network, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-host-network, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-network, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-disallow-host-network, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-network, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-disallow-host-network, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-host-network, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, everything-wrong, everything-wrong-in-kube-system, no-security-context], result: fail }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: Pod, resources: [good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privilege-escalation, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, privileged-container, privileged-ephemeral, privileged-init], result: fail }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-disallow-privileged-containers, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: cis-baseline-require-drop-net-raw, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-second-container-missing, no-security-context], result: fail }
+  - { policy: cis-baseline-require-drop-net-raw, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-drop-netraw-only, netraw-init-missing, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-require-drop-net-raw, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-drop-net-raw, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-require-drop-net-raw, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-drop-net-raw, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-drop-net-raw, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-drop-net-raw, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-drop-net-raw, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-drop-net-raw, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-require-drop-net-raw, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-drop-net-raw, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-require-drop-net-raw, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-drop-net-raw, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: cis-baseline-require-ro-rootfs, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, no-security-context, rootfs-false, rootfs-unset], result: fail }
+  - { policy: cis-baseline-require-ro-rootfs, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-init-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-require-ro-rootfs, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-ro-rootfs, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-require-ro-rootfs, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-ro-rootfs, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-ro-rootfs, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-ro-rootfs, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-ro-rootfs, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-ro-rootfs, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-require-ro-rootfs, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-ro-rootfs, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-require-ro-rootfs, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-ro-rootfs, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, no-security-context, root-nowhere-said, root-second-container-false], result: fail }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-pod-false-containers-true, root-pod-true-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-run-as-nonroot, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: cis-baseline-require-seccomp-profile, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, no-security-context, seccomp-unconfined, seccomp-unset], result: fail }
+  - { policy: cis-baseline-require-seccomp-profile, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set], result: pass }
+  - { policy: cis-baseline-require-seccomp-profile, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-seccomp-profile, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: cis-baseline-require-seccomp-profile, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-seccomp-profile, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-seccomp-profile, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-seccomp-profile, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: cis-baseline-require-seccomp-profile, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-seccomp-profile, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: cis-baseline-require-seccomp-profile, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-seccomp-profile, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: cis-baseline-require-seccomp-profile, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: cis-baseline-require-seccomp-profile, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, image-latest, image-second-latest, image-untagged], result: fail }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-port-no-tag, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: soc2-baseline-disallow-latest-tag, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: soc2-baseline-require-pod-probes, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, probes-liveness-only, probes-no-period, probes-none, probes-second-container], result: fail }
+  - { policy: soc2-baseline-require-pod-probes, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: soc2-baseline-require-pod-probes, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-probes, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: soc2-baseline-require-pod-probes, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-probes, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: soc2-baseline-require-pod-probes, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-probes, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: soc2-baseline-require-pod-probes, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-probes, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: soc2-baseline-require-pod-probes, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-probes, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: soc2-baseline-require-pod-probes, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-probes, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: soc2-baseline-require-pod-resources, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, resources-no-cpu-limit, resources-none, resources-second-container], result: fail }
+  - { policy: soc2-baseline-require-pod-resources, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-numeric, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: soc2-baseline-require-pod-resources, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-resources, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: soc2-baseline-require-pod-resources, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-resources, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: soc2-baseline-require-pod-resources, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-resources, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: soc2-baseline-require-pod-resources, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-resources, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: soc2-baseline-require-pod-resources, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-resources, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: soc2-baseline-require-pod-resources, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-pod-resources, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, no-security-context, root-nowhere-said, root-second-container-false], result: fail }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor, registry-harbor-by-tag, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-pod-false-containers-true, root-pod-true-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: soc2-baseline-require-run-as-nonroot, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: soc2-baseline-require-tenant-label, kind: Deployment, resources: [deployment-empty-tenant, deployment-everything-wrong, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: fail }
+  - { policy: soc2-baseline-require-tenant-label, kind: Deployment, resources: [deployment-good, deployment-in-default], result: pass }
+  - { policy: soc2-baseline-require-tenant-label, kind: StatefulSet, resources: [statefulset-everything-wrong, statefulset-no-tenant], result: fail }
+  - { policy: soc2-baseline-require-tenant-label, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default], result: pass }
+  - { policy: soc2-baseline-require-tenant-label, kind: DaemonSet, resources: [daemonset-everything-wrong, daemonset-no-tenant], result: fail }
+  - { policy: soc2-baseline-require-tenant-label, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default], result: pass }
+  - { policy: soc2-baseline-restrict-image-registries, kind: Pod, resources: [everything-wrong, everything-wrong-in-kube-system, image-port-no-tag, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike], result: fail }
+  - { policy: soc2-baseline-restrict-image-registries, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-harbor, registry-harbor-by-tag, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: soc2-baseline-restrict-image-registries, kind: Deployment, resources: [deployment-everything-wrong], result: fail }
+  - { policy: soc2-baseline-restrict-image-registries, kind: Deployment, resources: [deployment-empty-tenant, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: soc2-baseline-restrict-image-registries, kind: StatefulSet, resources: [statefulset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-restrict-image-registries, kind: StatefulSet, resources: [statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: soc2-baseline-restrict-image-registries, kind: DaemonSet, resources: [daemonset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-restrict-image-registries, kind: DaemonSet, resources: [daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: soc2-baseline-restrict-image-registries, kind: ReplicaSet, resources: [replicaset-everything-wrong], result: fail }
+  - { policy: soc2-baseline-restrict-image-registries, kind: ReplicaSet, resources: [replicaset-good, replicaset-in-default], result: pass }
+  - { policy: soc2-baseline-restrict-image-registries, kind: Job, resources: [job-everything-wrong], result: fail }
+  - { policy: soc2-baseline-restrict-image-registries, kind: Job, resources: [job-good, job-in-default], result: pass }
+  - { policy: soc2-baseline-restrict-image-registries, kind: CronJob, resources: [cronjob-everything-wrong], result: fail }
+  - { policy: soc2-baseline-restrict-image-registries, kind: CronJob, resources: [cronjob-good, cronjob-in-default], result: pass }
+  - { policy: soc2-baseline-restrict-nodeport, kind: Service, resources: [svc-nodeport], result: fail }
+  - { policy: soc2-baseline-restrict-nodeport, kind: Service, resources: [svc-clusterip, svc-default-type, svc-loadbalancer], result: pass }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: Pod, resources: [registry-harbor], result: error }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: Pod, resources: [registry-harbor-by-tag], result: fail }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: Pod, resources: [escalation-ephemeral-unset, escalation-init-unset, escalation-true, escalation-unset, everything-wrong, everything-wrong-in-kube-system, good, good-pod-level, host-ipc, host-network, host-pid, image-digest, image-init-latest, image-latest, image-port-no-tag, image-second-latest, image-untagged, in-default, netraw-add-only, netraw-drop-all-only, netraw-drop-missing, netraw-drop-netraw-only, netraw-init-missing, netraw-second-container-missing, no-security-context, privileged-container, privileged-ephemeral, privileged-init, probes-init-none, probes-liveness-only, probes-no-period, probes-none, probes-second-container, registry-bare-name, registry-ephemeral-foreign, registry-foreign, registry-harbor-lookalike, registry-init-foreign, registry-k8s-prefix-lookalike, resources-init-none, resources-no-cpu-limit, resources-none, resources-numeric, resources-second-container, root-init-unsaid, root-nowhere-said, root-pod-false-containers-true, root-pod-true-container-false, root-second-container-false, rootfs-false, rootfs-init-unset, rootfs-unset, seccomp-init-unset, seccomp-localhost, seccomp-pod-runtimedefault-container-unconfined, seccomp-pod-unconfined-containers-set, seccomp-unconfined, seccomp-unset], result: pass }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: Deployment, resources: [deployment-empty-tenant, deployment-everything-wrong, deployment-good, deployment-in-default, deployment-no-labels, deployment-other-label, deployment-tenant-on-template-only], result: pass }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: StatefulSet, resources: [statefulset-everything-wrong, statefulset-good, statefulset-in-default, statefulset-no-tenant], result: pass }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: DaemonSet, resources: [daemonset-everything-wrong, daemonset-good, daemonset-in-default, daemonset-no-tenant], result: pass }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: ReplicaSet, resources: [replicaset-everything-wrong, replicaset-good, replicaset-in-default], result: pass }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: Job, resources: [job-everything-wrong, job-good, job-in-default], result: pass }
+  - { policy: soc2-baseline-verify-image-signatures, isImageValidatingPolicy: true, kind: CronJob, resources: [cronjob-everything-wrong, cronjob-good, cronjob-in-default], result: pass }

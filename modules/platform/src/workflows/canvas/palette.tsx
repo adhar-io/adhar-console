@@ -1,7 +1,7 @@
 import { forwardRef, memo, useMemo, useState } from 'react'
 import { cn } from '@adhar/utils'
 import type { PaletteEntry } from '../model/kinds.ts'
-import { MIME } from './mime.ts'
+import { MIME, paletteDrag } from './mime.ts'
 import { KindTile } from './glyph.tsx'
 import { entryLook } from './kind-look.ts'
 
@@ -57,7 +57,9 @@ export const Palette = memo(forwardRef<HTMLInputElement, PaletteProps>(function 
                       onDragStart={(ev) => {
                         ev.dataTransfer.setData(MIME, e.id)
                         ev.dataTransfer.effectAllowed = 'copy'
+                        paletteDrag.current = { id: e.id, title: e.title }
                       }}
+                      onDragEnd={() => void (paletteDrag.current = null)}
                       onClick={() => onAdd(e.id)}
                       title={e.description}
                       aria-label={`Add ${e.title}: ${e.description}`}

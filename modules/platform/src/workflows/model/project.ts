@@ -37,6 +37,8 @@ export type ReadOnlyReason =
   | 'steps'
   /** The entrypoint is a single leaf template; "Wrap in a DAG" makes it editable. */
   | 'leaf-entry'
+  /** The document's engine has no canvas yet (a DurableWorkflow before T3-C, `temporal/adapter.ts`). */
+  | 'engine-pending'
 
 export interface DesignerParam {
   name: string

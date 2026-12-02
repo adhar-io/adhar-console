@@ -3,6 +3,9 @@ import { getDiscovery, getServerAuthConfig, isServerAuthConfigured } from '@adha
 import { publicToolInfo } from './tool-registry.ts'
 import { discoverRoutedApps } from './app-discovery.ts'
 import { consolePublicUrl, platformDomain } from './domain.ts'
+import { getRequestContext } from './request-user.ts'
+import { PLATFORM_ORG_SLUG } from './tenancy/org-access.ts'
+import { defaultProjectOf, projectsOfOrg } from './tenancy/org-projects.ts'
 
 /**
  * The single source of truth for `GET /api/config` — non-secret runtime
@@ -103,7 +106,62 @@ export function isExplicitToolUrl(url: string, base: string): boolean {
   }
 }
 
-export async function buildPublicConfig(): Promise<Record<string, unknown>> {
+/** The install-wide identifiers — the platform organisation's own. */
+export function installBackendIds(): { giteaOrg: string; argocdProject: string; harborProject: string; planeWorkspace: string } {
+  return {
+    giteaOrg: env('GITEA_TEMPLATES_ORG') ?? env('GITEA_ORG') ?? 'adhar',
+    argocdProject: env('ARGOCD_PROJECT') ?? 'default',
+    // Harbor project the platform pushes images to (Harbor's default is `library`).
+    harborProject: env('HARBOR_PROJECT') ?? 'library',
+    // Plane workspace the Define phase works in — never a hardcoded company.
+    planeWorkspace: env('PLANE_WORKSPACE') ?? env('PLANE_WORKSPACE_SLUG') ?? env('GITEA_TEMPLATES_ORG') ?? env('GITEA_ORG') ?? 'adhar',
+  }
+}
+
+/**
+ * The backend identifiers for the organisation the caller is working in.
+ *
+ * They used to be the install's for everyone, so every tenant's Develop,
+ * Deliver and Define pages opened the PLATFORM's Gitea org, Argo CD project,
+ * Harbor project and Plane workspace (2026-11-29). An organisation's are named
+ * after its slug — the Organisation composition creates the Gitea org and the
+ * private Harbor project `<slug>`, and Plane workspaces are the organisation's
+ * slug (proxy.ts) — and its Argo CD project is one of its Projects' AppProjects
+ * (the one named after it, else its only one, else the first). The platform's
+ * own organisation, a personal tenant and an anonymous caller keep the
+ * install's values.
+ */
+export function tenantBackendIds(
+  org: string | null,
+  projects: readonly string[] | null,
+  install = installBackendIds(),
+): { giteaOrg: string; argocdProject: string; harborProject: string; planeWorkspace: string } {
+  if (!org || org === PLATFORM_ORG_SLUG) return install
+  const list = projects ?? []
+  return {
+    giteaOrg: org,
+    argocdProject: defaultProjectOf(org, list) ?? list[0] ?? org,
+    harborProject: org,
+    planeWorkspace: org,
+  }
+}
+
+async function callerOrg(req: Request | undefined): Promise<string | null> {
+  if (!req) return null
+  try {
+    const ctx = await getRequestContext(req)
+    return ctx?.org?.slug ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function buildPublicConfig(
+  req?: Request,
+  deps: { callerOrg: typeof callerOrg; projectsOfOrg: (slug: string) => Promise<string[] | null> } = { callerOrg, projectsOfOrg: (slug) => projectsOfOrg(slug) },
+): Promise<Record<string, unknown>> {
+  const org = await deps.callerOrg(req)
+  const ids = tenantBackendIds(org, org && org !== PLATFORM_ORG_SLUG ? await deps.projectsOfOrg(org) : null)
   const base = publicBaseDomain()
   // Start from the env-driven registry, then overlay what the cluster's
   // gateway actually routes: a discovered app gets its REAL public URL (the
@@ -129,15 +187,9 @@ export async function buildPublicConfig(): Promise<Record<string, unknown>> {
     // Baked into the image at build time from the release tag (Dockerfile
     // ARG → ENV); an explicit env override still wins. 'dev' = local run.
     version: env('ADHAR_CONSOLE_VERSION') ?? 'dev',
-    // Real single-tenant-per-install backend identifiers so the UI never
-    // hardcodes them. Gitea org owns the repos; Argo CD project scopes apps.
-    giteaOrg: env('GITEA_TEMPLATES_ORG') ?? env('GITEA_ORG') ?? 'adhar',
-    argocdProject: env('ARGOCD_PROJECT') ?? 'default',
-    // Harbor project the platform pushes images to (Harbor's default is `library`).
-    harborProject: env('HARBOR_PROJECT') ?? 'library',
-    // Plane workspace the Define phase works in — never a hardcoded company.
-    planeWorkspace:
-      env('PLANE_WORKSPACE') ?? env('PLANE_WORKSPACE_SLUG') ?? env('GITEA_TEMPLATES_ORG') ?? env('GITEA_ORG') ?? 'adhar',
+    // The backend identifiers of the organisation the caller works in (the
+    // install's for the platform organisation) — see tenantBackendIds.
+    ...ids,
     docsBaseUrl: env('DOCS_BASE_URL') ?? env('DOCS_URL') ?? 'https://docs.adhar.io',
     // Credentials the console holds, never their values — see AppConfig.integrations.
     integrations: { plane: Boolean(env('PLANE_TOKEN')), strapi: Boolean(env('STRAPI_TOKEN')) },
@@ -152,6 +204,6 @@ export async function buildPublicConfig(): Promise<Record<string, unknown>> {
 }
 
 /** `/api/config` response — same headers from either entry point. */
-export async function publicConfigResponse(): Promise<Response> {
-  return Response.json(await buildPublicConfig(), { headers: { 'cache-control': 'no-store' } })
+export async function publicConfigResponse(req?: Request): Promise<Response> {
+  return Response.json(await buildPublicConfig(req), { headers: { 'cache-control': 'no-store' } })
 }

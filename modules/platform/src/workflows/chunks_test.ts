@@ -172,3 +172,34 @@ for (const entry of ['workflows/views/overview.tsx', 'workflows/area.tsx', 'home
     assertEquals(path, undefined, `@xyflow reached through:\n  ${(path ?? []).join('\n  → ')}\nLoad the canvas with React.lazy instead.`)
   })
 }
+
+/**
+ * Design 0029 §9 #5: elkjs is in the tidy chunk ONLY. The designer page and
+ * both canvases load it with `import()` when a person asks for a tidy, so no
+ * one pays for ELK (~1.5 MB) until then; and only `canvas/tidy.ts` and its
+ * worker import it directly.
+ */
+function elkIn(bare: Map<string, string[]>): string[] | undefined {
+  for (const [spec, path] of bare) if (spec.startsWith('elkjs') || spec.startsWith('npm:elkjs')) return path.map(rel)
+  return undefined
+}
+
+Deno.test('positive control: the tidy chunk does reach elkjs', async () => {
+  assert(elkIn(await closure(join(SRC, 'workflows/canvas/tidy.ts'))), 'the walker should see elkjs from canvas/tidy.ts')
+})
+
+for (const entry of ['workflows/views/designer.tsx', 'workflows/canvas/designer-canvas.tsx', 'workflows/canvas/workflow-canvas.tsx', 'workflows/area.tsx', 'home.tsx']) {
+  Deno.test(`${entry} does not statically reach elkjs (0029 §9 #5)`, async () => {
+    const path = elkIn(await closure(join(SRC, entry)))
+    assertEquals(path, undefined, `elkjs reached through:\n  ${(path ?? []).join('\n  → ')}\nLoad canvas/tidy.ts with import() instead.`)
+  })
+}
+
+Deno.test('only the tidy module and its worker import elkjs directly', async () => {
+  const direct: string[] = []
+  for await (const f of walkFiles(join(SRC, 'workflows'))) {
+    if (!/\.tsx?$/.test(f) || /_(test|bench)\.tsx?$/.test(f)) continue
+    if (staticImports(await Deno.readTextFile(f)).some((s) => s.startsWith('elkjs'))) direct.push(rel(f))
+  }
+  assertEquals(direct.sort(), ['modules/platform/src/workflows/canvas/tidy.ts', 'modules/platform/src/workflows/canvas/tidy.worker.ts'])
+})

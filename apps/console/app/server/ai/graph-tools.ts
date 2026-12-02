@@ -1,7 +1,7 @@
 import type { K8sIdentity } from '../k8s/gateway.ts'
 import type { ToolDef } from './provider.ts'
 import { graph, graphStatus } from '../graph/builder.ts'
-import { canSee, filterGraph, setNamespaceOrgs, visibleNamespaces } from '../graph/access.ts'
+import { canSee, filterGraph, seeContext, setNamespaceOrgs, visibleNamespaces } from '../graph/access.ts'
 import type { GraphNode, NodeKind } from '../graph/model.ts'
 
 /**
@@ -213,7 +213,9 @@ export async function executeGraphTool(
   if (!status.running) return notReady()
 
   syncOrgMap()
-  const { namespaces: visible } = await visibleNamespaces(identity, candidateNamespaces())
+  const { namespaces: visible, clusterWide } = await visibleNamespaces(identity, candidateNamespaces())
+  // Repositories and images: visible through what uses them (graph/access.ts).
+  const see = seeContext(graph, clusterWide)
   if (visible.size === 0) {
     return JSON.stringify({
       error: 'You do not have access to any namespace on this cluster, so the graph is empty for you.',
@@ -235,7 +237,7 @@ export async function executeGraphTool(
           // Over-fetch so the access filter cannot leave a short page.
           limit: limit * 4,
         })
-        .filter((n) => canSee(n, visible))
+        .filter((n) => canSee(n, visible, see))
         .slice(0, limit)
       return JSON.stringify({ ...partial, count: hits.length, nodes: hits.map(render) })
     }
@@ -245,12 +247,12 @@ export async function executeGraphTool(
       const node = graph.get(id)
       if (!node) return JSON.stringify({ error: `No node ${id}. Use graph_search to find the right id.` })
       // 404 rather than 403: whether a node exists is itself information.
-      if (!canSee(node, visible)) {
+      if (!canSee(node, visible, see)) {
         return JSON.stringify({ error: `No node ${id}. Use graph_search to find the right id.` })
       }
       const neighbours = graph
         .neighbours(id)
-        .filter((n) => canSee(n.node, visible))
+        .filter((n) => canSee(n.node, visible, see))
         .map((n) => ({ relation: phrase(n.edge.kind, n.direction), ...render(n.node) }))
       return JSON.stringify({ ...partial, node: render(node), related: neighbours })
     }
@@ -258,12 +260,12 @@ export async function executeGraphTool(
     case 'graph_neighbourhood': {
       const id = String(args.id ?? '')
       const root = graph.get(id)
-      if (!root || !canSee(root, visible)) {
+      if (!root || !canSee(root, visible, see)) {
         return JSON.stringify({ error: `No node ${id}. Use graph_search to find the right id.` })
       }
       const depth = Math.min(Math.max(Number(args.depth ?? 2) || 2, 1), 3)
       const limit = Math.min(Math.max(Number(args.limit ?? 60) || 60, 1), 200)
-      const sub = filterGraph(graph.subgraph(id, depth, limit), visible)
+      const sub = filterGraph(graph.subgraph(id, depth, limit), visible, see)
       return JSON.stringify({
         ...partial,
         root: render(root),
@@ -282,8 +284,8 @@ export async function executeGraphTool(
       const to = String(args.to ?? '')
       const a = graph.get(from)
       const b = graph.get(to)
-      if (!a || !canSee(a, visible)) return JSON.stringify({ error: `No node ${from}.` })
-      if (!b || !canSee(b, visible)) return JSON.stringify({ error: `No node ${to}.` })
+      if (!a || !canSee(a, visible, see)) return JSON.stringify({ error: `No node ${from}.` })
+      if (!b || !canSee(b, visible, see)) return JSON.stringify({ error: `No node ${to}.` })
       const p = graph.path(from, to)
       if (!p) {
         return JSON.stringify({
@@ -293,7 +295,7 @@ export async function executeGraphTool(
         })
       }
       // A path crossing a node the user cannot see would leak it by name.
-      if (!p.nodes.every((n) => canSee(n, visible))) {
+      if (!p.nodes.every((n) => canSee(n, visible, see))) {
         return JSON.stringify({ ...partial, related: false, explanation: 'The connection between these runs through something you do not have access to.' })
       }
       const steps = p.edges.map((e, i) => `${p.nodes[i].name} ${phrase(e.kind, 'out')} ${p.nodes[i + 1].name}`)
@@ -304,7 +306,7 @@ export async function executeGraphTool(
       const ns = args.namespace ? String(args.namespace) : undefined
       if (ns && !visible.has(ns)) return JSON.stringify({ error: `No namespace ${ns}.` })
 
-      const all = graph.allNodes().filter((n) => canSee(n, visible) && (!ns || n.namespace === ns || n.name === ns))
+      const all = graph.allNodes().filter((n) => canSee(n, visible, see) && (!ns || n.namespace === ns || n.name === ns))
       const byKind: Record<string, number> = {}
       for (const n of all) byKind[n.kind] = (byKind[n.kind] ?? 0) + 1
 
@@ -318,7 +320,7 @@ export async function executeGraphTool(
           ...render(n),
           partOf: graph
             .neighbours(n.id, { kinds: ['workload', 'application', 'namespace'] })
-            .filter((x) => canSee(x.node, visible))
+            .filter((x) => canSee(x.node, visible, see))
             .map((x) => x.node.id)
             .slice(0, 4),
         }))

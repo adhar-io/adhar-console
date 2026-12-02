@@ -1,6 +1,16 @@
 import { env } from '@adhar/utils'
 import { giteaConn, giteaFetcher } from '../gitea-auth.ts'
 import type { ToolDef } from './provider.ts'
+import { type GiteaApi, giteaAsUser, giteaOrgOf, repoOrgFor } from '../tenancy/repo-scope.ts'
+
+/** Who is asking: their organisation, whether they are platform staff, and their identity for Sudo. */
+export interface GitCaller {
+  staff: boolean
+  /** The organisation the caller works in; null = a personal workspace. */
+  orgSlug: string | null
+  email?: string
+  username?: string
+}
 
 /**
  * Source-code tools — what the Review and Design agents actually read.
@@ -12,15 +22,22 @@ import type { ToolDef } from './provider.ts'
  * ---------------------------------------------------------------------------
  * SCOPE, AND WHY IT IS NARROWER THAN IT LOOKS
  * ---------------------------------------------------------------------------
- * Gitea is reached with the console's own service credentials, not the
- * signed-in user's — that is how the console has always read Gitea (Develop →
- * Repositories goes through the same credentials via `/api/svc/gitea`), so
- * these tools grant the agent nothing a user could not already see in the UI.
+ * Until 2026-12-02 Gitea was read here with the console's ADMIN credentials,
+ * pinned to the install's organisation (`adhar`, the platform's own) — so any
+ * signed-in user, a tenant included, could have an agent read the platform's
+ * private repositories, and no tenant could have its OWN code reviewed. Now:
  *
- * To keep that true rather than merely traditional, every tool here is pinned
- * to the install's configured organisation. A repo outside it cannot be named
- * into scope by the model, however the prompt is worded. The cluster tools
- * keep their stronger property — those still run as the signed-in user.
+ *   • WHERE — the caller's organisation's Gitea org (the install org only for
+ *     the platform organisation; platform staff read the org of the
+ *     organisation they are in). A repo outside it cannot be named into scope
+ *     by the model, however the prompt is worded. A personal workspace has no
+ *     source to read.
+ *   • AS WHOM — every request carries Gitea's `Sudo` header with the caller's
+ *     own Gitea account (tenancy/repo-scope.ts), so Gitea answers only what
+ *     that person may read. No Gitea account yet → a clear refusal, never an
+ *     admin read instead. No caller at all → refused (fail closed).
+ *
+ * The cluster tools run as the signed-in user too (tools.ts).
  *
  * ---------------------------------------------------------------------------
  * SIZE
@@ -32,9 +49,24 @@ import type { ToolDef } from './provider.ts'
  * confidently reviewing a fragment it believes is the whole change.
  */
 
-/** The organisation every tool in this file is pinned to. */
+/** The platform organisation's Gitea org (`GITEA_ORG`). */
 export function giteaOrg(): string {
   return env('GITEA_ORG') ?? env('GITEA_TEMPLATES_ORG') ?? 'adhar'
+}
+
+/** The Gitea org a caller's source tools read, or why there is none. */
+export function sourceOrgFor(caller: GitCaller | undefined, installOrg: string = giteaOrg()): { org: string } | { error: string } {
+  if (!caller) return { error: 'Source code is not available here: the request carries no organisation to read it for.' }
+  const scope = repoOrgFor(caller, installOrg)
+  if ('refuse' in scope) return { error: `Source code belongs to an organisation. ${scope.refuse}` }
+  if (scope.org) return { org: scope.org }
+  // Platform staff: the organisation they are working in.
+  return { org: caller.orgSlug ? giteaOrgOf(caller.orgSlug, installOrg) : installOrg }
+}
+
+function defaultGitea(): GiteaApi | null {
+  const c = giteaConn()
+  return c ? giteaFetcher(c) : null
 }
 
 /** Diff bytes handed to the model in one call. ~80–100k tokens of context is
@@ -191,17 +223,23 @@ function truncate(text: string, maxBytes: number): { text: string; truncated: bo
 export async function executeGitTool(
   name: string,
   args: Record<string, unknown>,
+  caller?: GitCaller,
+  admin: GiteaApi | null = defaultGitea(),
 ): Promise<string | null> {
   if (!GIT_TOOL_NAMES.includes(name)) return null
 
-  const conn = giteaConn()
-  if (!conn) {
+  if (!admin) {
     return JSON.stringify({
       error: 'Gitea is not configured on this install, so source code is unavailable.',
     })
   }
-  const api = giteaFetcher(conn)
-  const org = giteaOrg()
+  const where = sourceOrgFor(caller)
+  if ('error' in where) return JSON.stringify({ error: where.error })
+  const org = where.org
+  // Every read AS the caller (Sudo): Gitea answers only what they may see.
+  const as = await giteaAsUser(admin, { email: caller!.email, username: caller!.username })
+  if (!as.ok) return JSON.stringify({ error: `Source code is read with your own Gitea access, and ${as.detail}.` })
+  const api = as.fetch
   // The org is fixed; only the repo name comes from the model, and a name that
   // tries to escape it (`../other-org/repo`) is refused rather than encoded.
   const repoName = String(args.repo ?? '')

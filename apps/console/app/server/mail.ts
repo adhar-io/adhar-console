@@ -1,26 +1,91 @@
 import { env } from '@adhar/utils'
+import { cachedSmtpSecret, fromHeader, type SmtpRead, type SmtpSettings, usableSmtp } from './smtp-config.ts'
 
 /**
- * Outbound email for the console (workspace provisioning, notifications). Set-password
- * emails for new accounts are Keycloak's to send, not the console's.
+ * Outbound email for the console (invitations, workspace provisioning,
+ * notification routing). Set-password and verify-email messages are
+ * Keycloak's to send — through the SAME server, because Keycloak's realm
+ * follows the `adhar-smtp` Secret too (smtp-config.ts).
  *
- * Two dependency-free transports, chosen by what the platform configured:
+ * Where the settings come from, first match wins:
  *
- *   1. **HTTP API** — `MAIL_API_URL` (+ optional `MAIL_API_TOKEN`,
+ *   1. **The `adhar-system/adhar-smtp` Secret** — what a platform admin saved in
+ *      Settings → Email. When the Secret exists it DECIDES: `enabled: "false"`
+ *      means no email, whatever the environment says, so switching mail off
+ *      in the console switches it off.
+ *   2. **HTTP API** — `MAIL_API_URL` (+ optional `MAIL_API_TOKEN`,
  *      `MAIL_API_AUTH_HEADER`). The console POSTs
- *      `{from, to, subject, text, html}` as JSON. Works with an internal relay
- *      or any provider that accepts that shape (Resend, Mailgun-compatible
+ *      `{from, to, subject, text, html}` as JSON (Resend, Mailgun-compatible
  *      gateways, a Kubernetes-side webhook).
- *   2. **SMTP** — `SMTP_HOST` (+ `SMTP_PORT`, `SMTP_USERNAME`,
- *      `SMTP_PASSWORD`, `SMTP_TLS=starttls|implicit|none`). Implemented
- *      directly over `Deno.connect` / `Deno.startTls`: EHLO → optional
- *      STARTTLS → AUTH LOGIN/PLAIN → MAIL/RCPT/DATA. No third-party module, so
- *      the container build stays hermetic.
+ *   3. **SMTP from the environment** — `SMTP_HOST` (+ `SMTP_PORT`,
+ *      `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS=starttls|implicit|none`).
  *
- * When neither is configured `sendMail` resolves `{ sent: false, reason:
+ * SMTP is implemented directly over `Deno.connect` / `Deno.startTls`: EHLO →
+ * optional STARTTLS → AUTH PLAIN/LOGIN → MAIL/RCPT/DATA. No third-party module,
+ * so the container build stays hermetic.
+ *
+ * When nothing is configured `sendMail` resolves `{ sent: false, reason:
  * 'not_configured' }` — callers still record the in-app notification and tell
  * the user email wasn't sent, rather than pretending it was.
  */
+
+/** How one message leaves. */
+export type MailTransport =
+  | {
+    kind: 'smtp'
+    source: 'secret' | 'env'
+    host: string
+    port: number
+    security: 'starttls' | 'ssl' | 'none'
+    username?: string
+    password?: string
+    from: string
+  }
+  | { kind: 'http'; source: 'env'; url: string; token?: string; authHeader?: string; from: string }
+
+/** An SMTP transport from saved settings (also what Settings → Email tests with). */
+export function smtpTransport(s: SmtpSettings, source: 'secret' | 'env' = 'secret'): MailTransport {
+  return {
+    kind: 'smtp',
+    source,
+    host: s.host,
+    port: s.port,
+    security: s.security,
+    ...(s.username ? { username: s.username, password: s.password } : {}),
+    from: fromHeader(s),
+  }
+}
+
+function envTransport(): MailTransport | null {
+  const url = env('MAIL_API_URL')
+  const from = env('MAIL_FROM') ?? env('SMTP_FROM') ?? 'Adhar Console <no-reply@adhar.local>'
+  if (url) return { kind: 'http', source: 'env', url, token: env('MAIL_API_TOKEN'), authHeader: env('MAIL_API_AUTH_HEADER'), from }
+  const host = env('SMTP_HOST')
+  if (!host) return null
+  const mode = (env('SMTP_TLS') ?? 'starttls').toLowerCase()
+  const security = mode === 'implicit' || mode === 'ssl' ? 'ssl' : mode === 'none' ? 'none' : 'starttls'
+  return {
+    kind: 'smtp',
+    source: 'env',
+    host,
+    port: Number(env('SMTP_PORT') ?? (security === 'ssl' ? 465 : 587)),
+    security,
+    username: env('SMTP_USERNAME'),
+    password: env('SMTP_PASSWORD'),
+    from,
+  }
+}
+
+/** Pure: the transport a Secret read plus the environment give. */
+export function pickTransport(secret: SmtpRead, fromEnv: () => MailTransport | null = envTransport): MailTransport | null {
+  if ('found' in secret && secret.found) return usableSmtp(secret.settings) ? smtpTransport(secret.settings) : null
+  return fromEnv()
+}
+
+/** The transport the next message would use, or null when email is not configured. */
+export async function resolveMailTransport(): Promise<MailTransport | null> {
+  return pickTransport(await cachedSmtpSecret())
+}
 
 export interface MailMessage {
   to: string
@@ -37,22 +102,24 @@ export interface MailResult {
   detail?: string
 }
 
-export function isMailConfigured(): boolean {
-  return Boolean(env('MAIL_API_URL') || env('SMTP_HOST'))
-}
-
-function fromAddress(): string {
-  return env('MAIL_FROM') ?? env('SMTP_FROM') ?? 'Adhar Console <no-reply@adhar.local>'
+/** Whether any email can be sent right now (Secret, else environment). */
+export async function isMailConfigured(): Promise<boolean> {
+  return (await resolveMailTransport().catch(() => null)) !== null
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** A recipient is one address, never a header injection. */
+// deno-lint-ignore no-control-regex
+const UNSAFE_RE = /[\r\n\x00]/
 
-export async function sendMail(msg: MailMessage): Promise<MailResult> {
-  if (!EMAIL_RE.test(msg.to.trim())) return { sent: false, reason: 'invalid_recipient', detail: msg.to }
+export async function sendMail(msg: MailMessage, opts: { transport?: MailTransport | null } = {}): Promise<MailResult> {
+  const to = msg.to.trim()
+  if (!EMAIL_RE.test(to) || UNSAFE_RE.test(to)) return { sent: false, reason: 'invalid_recipient', detail: msg.to }
   try {
-    if (env('MAIL_API_URL')) return await sendViaHttp(msg)
-    if (env('SMTP_HOST')) return await sendViaSmtp(msg)
-    return { sent: false, reason: 'not_configured' }
+    const transport = opts.transport !== undefined ? opts.transport : await resolveMailTransport()
+    if (!transport) return { sent: false, reason: 'not_configured' }
+    const clean = { ...msg, to, subject: msg.subject.replace(/[\r\n]+/g, ' ') }
+    return transport.kind === 'http' ? await sendViaHttp(clean, transport) : await sendViaSmtp(clean, transport)
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e)
     console.warn('[mail] send failed:', detail)
@@ -62,16 +129,15 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
 
 /* ─────────── HTTP transport ─────────── */
 
-async function sendViaHttp(msg: MailMessage): Promise<MailResult> {
-  const url = env('MAIL_API_URL')!
+async function sendViaHttp(msg: MailMessage, t: Extract<MailTransport, { kind: 'http' }>): Promise<MailResult> {
   const headers = new Headers({ 'content-type': 'application/json' })
-  const token = env('MAIL_API_TOKEN')
-  if (token) headers.set(env('MAIL_API_AUTH_HEADER') ?? 'authorization', token.startsWith('Bearer ') || env('MAIL_API_AUTH_HEADER') ? token : `Bearer ${token}`)
-  const res = await fetch(url, {
+  if (t.token) headers.set(t.authHeader ?? 'authorization', t.token.startsWith('Bearer ') || t.authHeader ? t.token : `Bearer ${t.token}`)
+  const res = await fetch(t.url, {
     method: 'POST',
     headers,
+    signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({
-      from: fromAddress(),
+      from: t.from,
       to: [msg.to],
       subject: msg.subject,
       text: msg.text,
@@ -129,25 +195,31 @@ async function expect(conn: SmtpConn, codes: string[], step: string): Promise<st
   return reply
 }
 
-async function sendViaSmtp(msg: MailMessage): Promise<MailResult> {
-  const hostname = env('SMTP_HOST')!
-  const mode = (env('SMTP_TLS') ?? 'starttls').toLowerCase()
-  const port = Number(env('SMTP_PORT') ?? (mode === 'implicit' ? 465 : 587))
-  const user = env('SMTP_USERNAME')
-  const pass = env('SMTP_PASSWORD')
+/** A whole SMTP conversation may not take longer than this. */
+const SMTP_DEADLINE_MS = 30_000
+
+async function sendViaSmtp(msg: MailMessage, t: Extract<MailTransport, { kind: 'smtp' }>): Promise<MailResult> {
+  const hostname = t.host
+  const mode = t.security
+  const port = t.port
+  const user = t.username
+  const pass = t.password
   const helo = env('SMTP_HELO') ?? 'adhar-console'
 
-  const raw = mode === 'implicit'
+  const raw = mode === 'ssl'
     ? await Deno.connectTls({ hostname, port })
     : await Deno.connect({ hostname, port })
   const conn = makeConn(raw)
+  // A server that accepts the connection and then says nothing would hold the
+  // caller (a provisioning job, a test-send request) forever.
+  const deadline = setTimeout(() => conn.close(), SMTP_DEADLINE_MS)
   try {
     await expect(conn, ['220'], 'greeting')
     await conn.write(`EHLO ${helo}\r\n`)
     let ehlo = await expect(conn, ['250'], 'EHLO')
 
     if (mode === 'starttls') {
-      if (!/STARTTLS/i.test(ehlo)) throw new Error('SMTP server does not advertise STARTTLS (set SMTP_TLS=none to allow plaintext)')
+      if (!/STARTTLS/i.test(ehlo)) throw new Error('SMTP server does not advertise STARTTLS (choose security "none" to allow plaintext)')
       await conn.write('STARTTLS\r\n')
       await expect(conn, ['220'], 'STARTTLS')
       await conn.upgrade(hostname)
@@ -170,7 +242,7 @@ async function sendViaSmtp(msg: MailMessage): Promise<MailResult> {
       }
     }
 
-    const from = fromAddress()
+    const from = t.from
     const fromAddr = /<([^>]+)>/.exec(from)?.[1] ?? from
     await conn.write(`MAIL FROM:<${fromAddr}>\r\n`)
     await expect(conn, ['250'], 'MAIL FROM')
@@ -183,6 +255,7 @@ async function sendViaSmtp(msg: MailMessage): Promise<MailResult> {
     await conn.write('QUIT\r\n')
     return { sent: true, transport: 'smtp' }
   } finally {
+    clearTimeout(deadline)
     conn.close()
   }
 }
@@ -289,4 +362,97 @@ export function provisioningMail(input: ProvisioningMailInput): MailMessage {
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+}
+
+/** The shared shell of every console email: a header band, a body, one button. */
+function frame(title: string, subtitle: string, bodyHtml: string, button?: { href: string; label: string }): string {
+  return `<div style="background:#f8fafc;padding:24px">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:16px;overflow:hidden">
+    <div style="padding:20px 24px;background:linear-gradient(135deg,#4f46e5,#0ea5e9);color:#fff">
+      <div style="font:600 18px system-ui">${escapeHtml(title)}</div>
+      <div style="font:14px system-ui;opacity:.9">${escapeHtml(subtitle)}</div>
+    </div>
+    <div style="padding:20px 24px;font:14px system-ui;color:#374151">${bodyHtml}${
+    button
+      ? `<p style="margin:20px 0 0"><a href="${escapeHtml(button.href)}" style="display:inline-block;background:#4f46e5;color:#fff;font:600 14px system-ui;padding:10px 18px;border-radius:10px;text-decoration:none">${escapeHtml(button.label)}</a></p>`
+      : ''
+  }</div>
+  </div>
+</div>`
+}
+
+export interface InvitationMailInput {
+  kind: 'create-org' | 'join-org'
+  link: string
+  token: string
+  orgName?: string
+  role?: 'admin' | 'member'
+  team?: string
+  invitedBy: string
+  expiresAt: string
+  note?: string
+}
+
+/** The invitation itself: what it is for, the link, and the token to paste. */
+export function invitationMail(input: InvitationMailInput): MailMessage {
+  const what = input.kind === 'create-org'
+    ? 'create an organisation on the Adhar platform'
+    : `join ${input.orgName ?? 'an organisation'} on the Adhar platform as ${input.role === 'admin' ? 'an admin' : 'a member'}${input.team ? ` (team ${input.team})` : ''}`
+  const expires = new Date(input.expiresAt).toUTCString()
+  const text = [
+    'Hi,',
+    '',
+    `${input.invitedBy} invited you to ${what}.`,
+    ...(input.note ? ['', `"${input.note}"`] : []),
+    '',
+    `Accept: ${input.link}`,
+    '',
+    'If the link does not open, sign up or sign in, then paste this invitation token when the console asks for it:',
+    `  ${input.token}`,
+    '',
+    `The invitation expires ${expires}. If you were not expecting it, ignore this email.`,
+    '',
+    '— Adhar',
+  ].join('\n')
+  const html = frame(
+    input.kind === 'create-org' ? 'You are invited to Adhar' : `Join ${input.orgName ?? 'an organisation'}`,
+    `from ${input.invitedBy}`,
+    `<p style="margin:0 0 12px">${escapeHtml(input.invitedBy)} invited you to ${escapeHtml(what)}.</p>${
+      input.note ? `<p style="margin:0 0 12px;color:#6b7280">“${escapeHtml(input.note)}”</p>` : ''
+    }<p style="margin:0 0 8px">If the button does not work, sign up or sign in and paste this invitation token when the console asks for it:</p><pre style="background:#f3f4f6;border-radius:8px;padding:10px;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all">${escapeHtml(input.token)}</pre><p style="margin:12px 0 0;color:#6b7280;font-size:12px">Expires ${escapeHtml(expires)}. If you were not expecting this, ignore it.</p>`,
+    { href: input.link, label: input.kind === 'create-org' ? 'Create your organisation' : 'Accept the invitation' },
+  )
+  return {
+    to: '',
+    subject: input.kind === 'create-org' ? 'Your invitation to create an organisation on Adhar' : `Invitation to join ${input.orgName ?? 'an organisation'} on Adhar`,
+    text,
+    html,
+  }
+}
+
+/** A routed notification (notify.ts): its title, description and link. */
+export function notificationMail(input: { title: string; description?: string; href?: string; orgName?: string; consoleUrl: string }): MailMessage {
+  const link = input.href
+    ? /^https?:\/\//.test(input.href) ? input.href : `${input.consoleUrl.replace(/\/$/, '')}${input.href.startsWith('/') ? '' : '/'}${input.href}`
+    : input.consoleUrl
+  const text = [input.title, ...(input.description ? ['', input.description] : []), '', `Open: ${link}`, '', '— Adhar'].join('\n')
+  return {
+    to: '',
+    subject: `[Adhar${input.orgName ? ` · ${input.orgName}` : ''}] ${input.title}`.slice(0, 200),
+    text,
+    html: frame(input.title, input.orgName ?? 'Adhar', input.description ? `<p style="margin:0">${escapeHtml(input.description)}</p>` : '', {
+      href: link,
+      label: 'Open in the console',
+    }),
+  }
+}
+
+/** The "it works" message Settings → Email sends. */
+export function testMail(input: { sentBy: string; consoleUrl: string }): MailMessage {
+  return {
+    to: '',
+    subject: 'Adhar test email',
+    text: `This is a test email from the Adhar console, sent by ${input.sentBy}.\n\nIf you can read it, outgoing email works.\n\n${input.consoleUrl}`,
+    html: frame('Outgoing email works', 'Adhar console', `<p style="margin:0">This is a test email sent by ${escapeHtml(input.sentBy)}. If you can read it, the console can send email.</p>`),
+  }
 }

@@ -76,7 +76,7 @@ permissions **by name**, never by re-typing the strings.
 | `projectsCreate` / `projectsUpdate` / `projectsDelete` † | `create`/`update`/`delete workspace-projects` | `/api/workspace/projects` |
 | `tokensCreate` / `tokensRevoke` † | `create`/`delete workspace-tokens` | `/api/workspace/tokens` |
 | `approvalsDecide` † | `approve workspace-approvals` | `POST /api/workspace/approvals/:id/{approve,reject}` |
-| `orgCreate` | `create organizations` | `POST /api/organizations` |
+| `orgCreate` | `create organizations` | `POST /api/organizations` — a coarse switch only: since 2026-12-02 a caller who is not platform staff also needs a valid **create-org invitation** (see [ONBOARDING.md](ONBOARDING.md)), at most `ADHAR_ORG_CREATE_LIMIT` (default 3) organisations, and failed token attempts are rate limited |
 | `orgUpdate` † | `update organizations` | `PUT /api/workspace/org`, `PATCH /api/organizations/:id` |
 | `orgDelete` † | `delete organizations` | `DELETE /api/workspace/org` (`DELETE /api/organizations/:id` now LEAVES an organisation) |
 | `auditView` † | `get audit` | `GET /api/workspace/audit[/facets]` |
@@ -187,7 +187,7 @@ Shipped in the platform repo at
 | --- | --- |
 | `oidc:platform-admin`, `oidc:platform-engineer` | everything (they hold `cluster-admin`, whose `*` covers `console.adhar.io`) |
 | `oidc:super-admin` | everything (`adhar-console-admin`) |
-| `system:authenticated` (every signed-in user) | `adhar-console-member`: `update scorecards`; `create scan-waivers`; `create, update ai-knowledge`; `create applications, organizations` — what every member could do before these checks existed (its `get billing, audit` no longer matters: those are organisation-scoped) |
+| `system:authenticated` (every signed-in user) | `adhar-console-member`: `update scorecards`; `create scan-waivers`; `create, update ai-knowledge`; `create applications, organizations` (an organisation additionally needs a create-org invitation — the grant alone no longer creates one) — what every member could do before these checks existed (its `get billing, audit` no longer matters: those are organisation-scoped) |
 | `oidc:application-admin` | `create resilience-runs`, `delete applications` |
 | `oidc:application-admin` | also `update application-scaling` (every namespace) |
 | `admin` (aggregated; bound per team namespace) | `create resilience-runs`, `update application-scaling` in that namespace |

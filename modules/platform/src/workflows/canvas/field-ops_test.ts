@@ -133,8 +133,8 @@ Deno.test('the keymap: letters only outside text, save and test run everywhere',
   assert(isTextTarget({ tagName: 'input' }))
   assert(isTextTarget({ tagName: 'DIV', closest: (s: string) => (s === '.monaco-editor' ? {} : null) }))
   assert(!isTextTarget({ tagName: 'BUTTON', closest: () => null }))
-  // Every documented key does something (eleven bound here, plus Monaco's own way out of the YAML editor).
-  assertEquals(KEYMAP.length, 12)
+  // Every documented key does something (keys_test.ts presses each row), plus Monaco's own way out of the YAML editor.
+  assertEquals(KEYMAP.length, 24)
   // Tab indents in the YAML editor: the help must say how to leave it with the keyboard.
   assert(KEYMAP.some((k) => /Ctrl\+M/.test(k.keys) && /Tab move focus/.test(k.does)))
 })

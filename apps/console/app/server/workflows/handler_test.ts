@@ -31,7 +31,11 @@ interface World {
   lokiFails?: boolean
   argo: Call[]
   k8s: Call[]
-  loki: Array<{ query: string; startMs: number; endMs: number; limit: number }>
+  loki: Array<{ query: string; startMs: number; endMs: number; limit: number; tenant?: string }>
+  /** The caller's Loki / Mimir tenant (observability-tenant.ts); default `acme`, null = none. */
+  obsTenant?: string | null
+  /** Tenants the engine metrics were read as. */
+  promTenants?: string[]
   patches: Array<{ ns: string; name: string; patch: unknown }>
   records: Array<{ action: string; outcome: string; meta: Record<string, unknown> }>
   argoAnswer?: (c: Call) => Response | undefined
@@ -182,12 +186,16 @@ function deps(w: World): WorkflowsDeps {
       return Promise.resolve(true)
     },
     clusterKnown: (c) => !c || c === 'default',
-    loki: (query, startMs, endMs, limit) => {
-      w.loki.push({ query, startMs, endMs, limit })
+    loki: (query, startMs, endMs, limit, tenant) => {
+      w.loki.push({ query, startMs, endMs, limit, tenant })
       if (w.lokiFails) return Promise.reject(new Error('Loki HTTP 502'))
       return Promise.resolve(w.lokiLines ?? [])
     },
-    prom: (expr) => Promise.resolve(expr.includes('is_leader') ? [{ value: [0, '1'] as [number, string] }] : []),
+    prom: (expr, tenant) => {
+      ;(w.promTenants ??= []).push(tenant)
+      return Promise.resolve(expr.includes('is_leader') ? [{ value: [0, '1'] as [number, string] }] : [])
+    },
+    obsTenant: () => Promise.resolve(w.obsTenant === undefined ? 'acme' : w.obsTenant),
     artifactNamespaces: () => ['adhar-system'],
     record: (_t, _a, action, _target, _req, meta, outcome) => {
       w.records.push({ action, outcome, meta })
@@ -788,4 +796,27 @@ Deno.test('test run: a body that is not one WorkflowTemplate for this namespace 
   assertEquals((await call(draftWorld(), 'GET', '/drafts/shop-dev/test-run')).status, 405)
   assertEquals((await call(draftWorld(), 'POST', '/drafts/Shop_Dev/test-run', { yaml: DRAFT_YAML })).status, 400)
   assertEquals((await call(draftWorld({ signedIn: false }), 'POST', '/drafts/shop-dev/test-run', { yaml: DRAFT_YAML })).status, 401)
+})
+
+/* ── Loki and Mimir are read as the CALLER's organisation (observability-tenant.ts) ── */
+
+Deno.test('workflow logs are read from Loki as the caller\'s organisation\'s tenant, never the platform\'s', async () => {
+  const w = world({ lokiLines: [['1764061200000000000', 'x']], obsTenant: 'acme' })
+  w.runs.set('shop/nightly', podRun(true))
+  assertEquals((await call(w, 'GET', `/runs/shop/nightly/logs?node=${NODE}`)).status, 200)
+  assertEquals(w.loki.map((c) => c.tenant), ['acme'])
+})
+
+Deno.test('a caller with no organisation reads no workflow logs from Loki', async () => {
+  const w = world({ lokiLines: [['1764061200000000000', 'x']], obsTenant: null })
+  w.runs.set('shop/nightly', podRun(true))
+  const res = await call(w, 'GET', `/runs/shop/nightly/logs?node=${NODE}`)
+  assertEquals(res.status, 503)
+  assertEquals(w.loki.length, 0, 'Loki was not asked at all')
+})
+
+Deno.test('engine metrics are read from Mimir as the caller\'s tenant (staff: the federated list)', async () => {
+  const w = world({ obsTenant: 'adhar|fake|acme' })
+  assertEquals((await call(w, 'GET', '/engine')).status, 200)
+  assert((w.promTenants ?? []).length > 0 && (w.promTenants ?? []).every((t) => t === 'adhar|fake|acme'))
 })

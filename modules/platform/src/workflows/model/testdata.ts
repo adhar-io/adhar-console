@@ -21,3 +21,36 @@ export function platformCatalogue(): CatalogueStep[] {
   }
   return catalogueSteps(cwts)
 }
+
+/** 20 layers × 10 tasks; each task after the first layer depends on two in the layer before. */
+export function syntheticDag(layers = 20, width = 10): string {
+  const tasks: string[] = []
+  for (let l = 0; l < layers; l++) {
+    for (let i = 0; i < width; i++) {
+      const name = `t${l}-${i}`.replace(/^t/, 'task-')
+      const deps = l === 0 ? '' : `\n            depends: "task-${l - 1}-${i} && task-${l - 1}-${(i + 1) % width}"`
+      tasks.push(`          - name: ${name}${deps}\n            template: step`)
+    }
+  }
+  return `apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: big
+spec:
+  entrypoint: main
+  activeDeadlineSeconds: 3600
+  templates:
+    - name: main
+      dag:
+        tasks:
+${tasks.join('\n')}
+    - name: step
+      container:
+        image: docker.io/library/busybox:1.37
+        command: [sh, -c]
+        args: ["true"]
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 50m, memory: 32Mi}
+`
+}

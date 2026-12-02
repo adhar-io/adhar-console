@@ -90,7 +90,14 @@ const STORED_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const isNewOrgSlug = (slug: string): boolean => NEW_SLUG_RE.test(slug) && !slug.endsWith('-admin')
-export const isNewTeamSlug = (slug: string): boolean => NEW_SLUG_RE.test(slug)
+/**
+ * Team slugs every organisation's Gitea already uses: `owners` (Gitea's own
+ * Owners team, the organisation's admins), `members` (every member) and
+ * `delivery` (the organisation's delivery bot). The Team composition refuses
+ * them; the console refuses them first, with a sentence.
+ */
+export const RESERVED_TEAM_SLUGS: ReadonlySet<string> = new Set(['owners', 'members', 'delivery'])
+export const isNewTeamSlug = (slug: string): boolean => NEW_SLUG_RE.test(slug) && !RESERVED_TEAM_SLUGS.has(slug.toLowerCase())
 export const isStoredSlug = (slug: unknown): slug is string => typeof slug === 'string' && STORED_SLUG_RE.test(slug)
 
 /**

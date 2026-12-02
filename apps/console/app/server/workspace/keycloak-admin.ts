@@ -63,6 +63,12 @@ export type KcErrorCode =
   | 'email_failed'
 
 /** What went wrong talking to Keycloak. `status` is Keycloak's HTTP status (0 = no answer). */
+export interface RealmMailState {
+  smtpHost: string | null
+  verifyEmail: boolean
+  resetPasswordAllowed: boolean
+}
+
 export class KcError extends Error {
   constructor(readonly code: KcErrorCode, readonly status: number, readonly detail: string) {
     super(detail)
@@ -104,6 +110,12 @@ export interface IdentityDirectory {
   executeActionsEmail(id: string, opts?: { lifespan?: number; clientId?: string; redirectUri?: string }): Promise<void>
   /** Whether the realm has an SMTP server, i.e. whether Keycloak can send email at all. */
   emailConfigured(): Promise<boolean>
+  /**
+   * The realm's mail state as Keycloak holds it NOW (not cached): whether
+   * smtpServer has a host and whether verifyEmail is on — what Settings →
+   * Email shows beside the Secret it writes (view-realm).
+   */
+  realmMailState?(): Promise<RealmMailState>
   ensureOrgGroups(slug: string): Promise<void>
 }
 
@@ -519,6 +531,17 @@ export class KeycloakAdmin implements IdentityDirectory {
     if (res.status === 500) {
       throw new KcError('email_failed', 500, `Keycloak could not send the email${keycloakMessage(res.data) ? `: ${keycloakMessage(res.data)}` : ''} — check the realm's SMTP settings.`)
     }
+  }
+
+  async realmMailState(): Promise<RealmMailState> {
+    const res = await this.#call<{ smtpServer?: Record<string, unknown>; verifyEmail?: boolean; resetPasswordAllowed?: boolean }>('GET', '', {
+      role: 'view-realm',
+    })
+    const host = res.data?.smtpServer?.host
+    const smtpHost = typeof host === 'string' && host.trim() ? host.trim() : null
+    // The answer is fresh, so the cached "can Keycloak email?" follows it.
+    this.#email = { at: this.#now(), value: smtpHost !== null }
+    return { smtpHost, verifyEmail: res.data?.verifyEmail === true, resetPasswordAllowed: res.data?.resetPasswordAllowed === true }
   }
 
   async emailConfigured(): Promise<boolean> {

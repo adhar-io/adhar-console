@@ -1,5 +1,6 @@
 import { CONSOLE_PERMISSIONS, type ConsolePermission } from '@adhar/auth/server'
-import { getRequestUser, unauthorized } from './request-user.ts'
+import type { User } from '@adhar/auth'
+import { getRequestContext, getRequestUser, unauthorized } from './request-user.ts'
 import { requirePermission } from './k8s/access.ts'
 
 /**
@@ -68,6 +69,29 @@ const GUARDED_KIND_WRITES: Record<string, Partial<Record<'POST' | 'PUT' | 'DELET
     PUT: CONSOLE_PERMISSIONS.orgUpdate,
     DELETE: CONSOLE_PERMISSIONS.orgUpdate,
   },
+}
+
+/**
+ * The permission a write to `kind` needs, or undefined when any member may.
+ *
+ * Every other `workspace.*` kind is an ORGANISATION SETTING — notification
+ * routing, webhooks, SSO and security policy, IP allow-list, cloud
+ * connections, environments, branding, feature flags — and its Settings page
+ * is an admin page. Until 2026-11-29 only the page said so: any member could
+ * PUT `workspace.notification-routing` (or point a webhook at their own
+ * server) through `/api/store` directly. Those writes are now organisation
+ * admin (`orgUpdate`), the same right that renames the organisation.
+ *
+ * A personal tenant has nobody else in it, so its owner keeps writing their
+ * own settings; the explicitly guarded kinds above keep their own rule.
+ */
+export function writeGuard(kind: string, method: string, personal: boolean): ConsolePermission | undefined {
+  const m = method.toUpperCase()
+  if (m !== 'POST' && m !== 'PUT' && m !== 'DELETE') return undefined
+  const explicit = GUARDED_KIND_WRITES[kind]?.[m]
+  if (explicit) return explicit
+  if (!personal && kind.startsWith('workspace.')) return CONSOLE_PERMISSIONS.orgUpdate
+  return undefined
 }
 
 /** True for a document kind `/api/store` must refuse. */
@@ -143,10 +167,21 @@ export async function handlePreferences(req: Request, scope: string): Promise<Re
  * data is shared across the tenant's members and persists in Postgres. Returns
  * 503 when no DB is configured — callers must surface that, not silently stub.
  */
+/** What handleDocuments asks before it writes; replaced in tests. */
+export interface DocumentDeps {
+  context: (req: Request) => Promise<
+    { activeTenant: string; personal: boolean; refreshedCookie?: string; user: User } | null
+  >
+  requirePermission: (req: Request, perm: ConsolePermission) => Promise<Response | null>
+}
+
+const defaultDocumentDeps: DocumentDeps = { context: getRequestContext, requirePermission: (req, perm) => requirePermission(req, perm) }
+
 export async function handleDocuments(
   req: Request,
   kind: string,
   id?: string,
+  deps: DocumentDeps = defaultDocumentDeps,
 ): Promise<Response> {
   if (!KIND_RE.test(kind)) return Response.json({ error: 'invalid_kind' }, { status: 400 })
   // Server-owned collections: scan waivers carry approvals the CI enforces, so
@@ -158,13 +193,13 @@ export async function handleDocuments(
   if (id !== undefined && !ID_RE.test(id)) {
     return Response.json({ error: 'invalid_id' }, { status: 400 })
   }
-  const auth = await getRequestUser(req)
+  const auth = await deps.context(req)
   if (!auth) return unauthorized()
   const method = req.method.toUpperCase()
   const tenant = auth.activeTenant
-  const guard = GUARDED_KIND_WRITES[kind]?.[method as 'POST' | 'PUT' | 'DELETE']
+  const guard = writeGuard(kind, method, auth.personal)
   if (guard) {
-    const denied = await requirePermission(req, guard)
+    const denied = await deps.requirePermission(req, guard)
     if (denied) return withCookie(denied, auth.refreshedCookie)
   }
 

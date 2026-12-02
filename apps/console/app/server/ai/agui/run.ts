@@ -1,3 +1,4 @@
+import type { GitCaller } from '../git-tools.ts'
 import { RunAgentInputSchema } from '@ag-ui/core'
 import { getAiConfig, streamChat, type ChatMessage } from '../provider.ts'
 import { executeTool } from '../tools.ts'
@@ -189,6 +190,8 @@ const MAX_CONTEXT_ITEMS = 32
 
 export interface RunOptions {
   identity: K8sIdentity | string
+  /** The caller's organisation for the source tools (git-tools.ts); absent → they refuse. */
+  source?: GitCaller
   signal?: AbortSignal
   /** Called once with the assistant's final text, for notifications/telemetry. */
   onComplete?(summary: { text: string; findings: RunState['findings']; agent: AgentDef }): void
@@ -403,7 +406,7 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
 
             // Only the tools THIS agent was offered. The model can name any
             // tool it has heard of; an agent without source access must not
-            // reach the git tools (admin Gitea credentials) by asking for them.
+            // reach the git tools (Gitea, read as the caller) by asking for them.
             if (!tools.some((t) => t.function.name === toolName)) {
               const refused = JSON.stringify({ error: `tool ${toolName} is not available to this agent` })
               stream.toolResult(tc.id, refused)
@@ -427,7 +430,7 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
               continue
             }
 
-            const result = await executeTool(toolName, tc.function.arguments, opts.identity)
+            const result = await executeTool(toolName, tc.function.arguments, opts.identity, opts.source)
             stream.toolResult(tc.id, result.content)
 
             if (result.proposal) {

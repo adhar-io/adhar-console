@@ -98,7 +98,7 @@ export const WORKSPACE_ERROR_MESSAGE: Record<string, string> = {
   reauth_required: 'Your session does not carry this membership yet. Sign out and sign back in.',
   setup_not_pending: 'That person has already set a password, so there is no set-password email to send.',
   email_unverified:
-    "Keycloak has not verified that this account's email address belongs to whoever created it, so it cannot be added on the email alone. Ask the person to verify their email, or ask a platform admin to add them.",
+    "Keycloak has not verified that this account's email address belongs to whoever created it, so it cannot be added on the email alone. Send them an invitation instead (Settings → Invitations), or ask a platform admin to add them.",
   conflict: 'Keycloak reported a conflict with an existing account or group.',
   // 410
   invitations_removed: 'Invitations were removed. Add people from Settings → Members → Add people.',
@@ -130,6 +130,28 @@ export const WORKSPACE_ERROR_MESSAGE: Record<string, string> = {
   cannot_decide_own_request: 'You cannot approve or reject your own request.',
   confirmation_mismatch: 'The confirmation text does not match the organization name.',
   already_decided: 'This request has already been decided.',
+  // Invitations (/api/invitations, /api/organizations, /api/organizations/join).
+  invitation_required: 'Creating an organization needs an invitation from the platform team. Paste the invitation token you were sent.',
+  invalid_invitation: 'That invitation token is not valid. Check that you copied all of it, or ask for a new one.',
+  invitation_expired: 'That invitation has expired. Ask whoever sent it for a new one.',
+  invitation_revoked: 'That invitation was withdrawn. Ask whoever sent it for a new one.',
+  invitation_used: 'That invitation has already been used.',
+  invitation_wrong_kind: 'That invitation is for something else.',
+  invitation_email_mismatch: 'That invitation was sent to a different email address than the one you are signed in with.',
+  invitation_email_unverified: 'That invitation is for your email address, but your account has not verified it yet. Verify your email, sign in again, and use it then.',
+  org_limit_reached: 'You have created as many organizations as one account may. Ask the platform team if you need another.',
+  organisation_gone: 'The organization this invitation is for no longer exists.',
+  organisation_in_use: 'Other people are in this organization, so it cannot be given back. Remove them first, or delete it from Settings → Danger zone.',
+  not_creator: 'Only the person who created this organization can give it back.',
+  requires_platform_admin: 'Only platform admins can do this.',
+  invalid_kind: 'That is not a kind of invitation the console knows.',
+  invalid_max_uses: 'Choose how many times the invitation may be used (an invitation for one email address is single-use).',
+  // Projects (Settings → Projects).
+  invalid_environment: 'Environments are dev, test and prod.',
+  no_team: 'Create a team first — a project belongs to a team.',
+  project_name_taken: 'That project name is taken on the platform. Choose another slug.',
+  name_retired: 'An organization of that name existed before and its data is still held under the name. Choose another name, or ask a platform admin to purge the old one.',
+  reserved_team_slug: 'Owners, members and delivery are reserved team names in every organization. Choose another name.',
 }
 
 /** Codes whose `detail` says something the message cannot: which role, which team, what failed. */
@@ -141,7 +163,7 @@ const DETAIL_ADDS_CONTEXT = new Set(['keycloak_denied', 'keycloak_unavailable', 
  * INSTEAD (a `not_found` "That account has already been set up" is not "it
  * may have been deleted").
  */
-const DETAIL_REPLACES = new Set(['not_found', 'conflict', 'invalid_request'])
+const DETAIL_REPLACES = new Set(['not_found', 'conflict', 'invalid_request', 'email_unverified'])
 
 export interface WorkspaceErrorBody {
   status: number

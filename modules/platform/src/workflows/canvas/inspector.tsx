@@ -11,7 +11,7 @@ import type { DesignerGraph, DesignerNode } from '../model/project.ts'
 import { allNodes, findNode } from '../model/project.ts'
 import type { Diagnostic } from '../model/validate.ts'
 import type { Action } from './designer-state.ts'
-import { display, isArgument, readField } from './field-ops.ts'
+import { display, fieldProblems, isArgument, readField } from './field-ops.ts'
 import { KindTile } from './glyph.tsx'
 import { KIND_LOOK } from './kind-look.ts'
 
@@ -73,10 +73,14 @@ const PLACEHOLDERS: Partial<Record<string, string>> = {
   'template-picker': 'library/template',
 }
 
-export const FieldInput = memo(function FieldInput({ field, value, disabled, onCommit }: { field: InspectorField; value: string | boolean; disabled?: boolean; onCommit(raw: unknown): void }) {
+export const FieldInput = memo(function FieldInput({ field, value, disabled, onCommit, problems, error }: { field: InspectorField; value: string | boolean; disabled?: boolean; onCommit(raw: unknown): void; problems?: readonly string[]; error?: string }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   const label = `${field.label}${field.required ? ' (required)' : ''}`
+  // The refusal of the last edit, then what validation says about the value: read with the field (aria-describedby).
+  const notes = [...(error ? [error] : []), ...(problems ?? [])]
+  const noteId = `wf-field-${field.id.replace(/[^A-Za-z0-9_-]/g, '_')}-notes`
+  const a11y = notes.length ? { 'aria-invalid': true, 'aria-describedby': noteId } : {}
   const commit = () => {
     if (draft !== value) onCommit(draft)
   }
@@ -87,6 +91,7 @@ export const FieldInput = memo(function FieldInput({ field, value, disabled, onC
     control = (
       <Select
         aria-label={label}
+        {...a11y}
         disabled={disabled}
         value={String(draft)}
         onChange={(e) => onCommit(e.currentTarget.value)}
@@ -97,6 +102,7 @@ export const FieldInput = memo(function FieldInput({ field, value, disabled, onC
     control = (
       <textarea
         aria-label={label}
+        {...a11y}
         disabled={disabled}
         value={String(draft)}
         rows={field.control === 'code' || field.control === 'yaml' ? 8 : 3}
@@ -104,13 +110,14 @@ export const FieldInput = memo(function FieldInput({ field, value, disabled, onC
         placeholder={field.placeholder ?? PLACEHOLDERS[field.control]}
         onChange={(e) => setDraft(e.currentTarget.value)}
         onBlur={commit}
-        className="w-full rounded-lg border border-edge-default bg-surface-raised px-2 py-1.5 font-mono text-xs text-content focus:border-brand-500 focus:outline-none disabled:opacity-60"
+        className={cn('w-full rounded-lg border bg-surface-raised px-2 py-1.5 font-mono text-xs text-content focus:border-brand-500 focus:outline-none disabled:opacity-60', notes.length ? 'border-rose-500/60' : 'border-edge-default')}
       />
     )
   } else {
     control = (
       <input
         aria-label={label}
+        {...a11y}
         disabled={disabled}
         value={String(draft)}
         inputMode={field.control === 'number' ? 'numeric' : undefined}
@@ -121,7 +128,7 @@ export const FieldInput = memo(function FieldInput({ field, value, disabled, onC
           if (e.key === 'Enter') commit()
           if (e.key === 'Escape') setDraft(value)
         }}
-        className="h-8 w-full rounded-lg border border-edge-default bg-surface-raised px-2 text-[13px] text-content focus:border-brand-500 focus:outline-none disabled:opacity-60"
+        className={cn('h-8 w-full rounded-lg border bg-surface-raised px-2 text-[13px] text-content focus:border-brand-500 focus:outline-none disabled:opacity-60', notes.length ? 'border-rose-500/60' : 'border-edge-default')}
       />
     )
   }
@@ -134,6 +141,13 @@ export const FieldInput = memo(function FieldInput({ field, value, disabled, onC
         </div>
       ) : null}
       {control}
+      {notes.length
+        ? (
+          <ul id={noteId} className="space-y-0.5">
+            {notes.map((n, i) => <li key={i} role={i === 0 && error ? 'alert' : undefined} className="text-[11px] text-rose-700 dark:text-rose-300">{n}</li>)}
+          </ul>
+        )
+        : null}
       {field.help ? <p className="text-[11px] text-content-subtle">{field.help}</p> : null}
     </div>
   )
@@ -200,6 +214,8 @@ export interface InspectorProps {
   palette: readonly PaletteEntry[]
   diagnostics: readonly Diagnostic[]
   dispatch(a: Action): void
+  /** The last inspector edit the model refused, shown under its field. */
+  fieldError?: { node: string | null; field: string; text: string }
   className?: string
 }
 
@@ -220,7 +236,7 @@ export function Inspector(props: InspectorProps) {
   )
 }
 
-function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, dispatch, node }: InspectorProps & { node: DesignerNode }) {
+function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, dispatch, fieldError, node }: InspectorProps & { node: DesignerNode }) {
   const look = KIND_LOOK[node.kind]
   const editable = !frozen && (node.lane === 'main' ? graph.editable : Boolean(graph.exitLane?.editable))
   const fields = useMemo(() => fieldsFor(node.kind, node.template.ref, catalogue, node.template.local !== undefined), [node.kind, node.template.ref, node.template.local, catalogue])
@@ -231,6 +247,11 @@ function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, di
   useEffect(() => setName(node.id), [node.id])
   const entry = entryFor(node, palette)
   const mine = diagnostics.filter((d) => d.task?.uid === node.uid || (node.template.local !== undefined && !d.task && d.template === node.template.local))
+  // Problems about a field sit under that field; the rest stay in the list above the tabs.
+  const problems = useMemo(() => fieldProblems(doc, graph, node, fields, mine), [doc, graph, node, fields, mine])
+  const general = problems.rest.map((i) => mine[i])
+  const refused = fieldError && fieldError.node === node.uid ? fieldError.field : undefined
+  const tabProblems = (t: InspectorTab) => groups.find((g) => g.tab === t)?.fields.reduce((n, f) => n + (problems.byField.get(f.id)?.length ?? 0) + (f.id === refused ? 1 : 0), 0) ?? 0
   const commitName = () => {
     if (name && name !== node.id) dispatch({ type: 'rename', node: node.uid, to: name })
   }
@@ -264,9 +285,15 @@ function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, di
           {entry.guardrails.map((g) => <li key={g}>{g}</li>)}
         </ul>
       ) : null}
-      {mine.length ? (
+      {node.group && !node.group.recursive ? (
+        <div className="space-y-1.5 rounded-md bg-surface-sunken px-2 py-1.5 text-[11px] text-content-muted">
+          <p>{node.group.nodes.length ? `${node.group.nodes.length} step${node.group.nodes.length === 1 ? '' : 's'} inside.` : 'Nothing inside yet.'} Open it to add, connect and arrange its steps on the canvas; drop a step onto this card to add it inside.</p>
+          <Button size="xs" variant="secondary" onClick={() => dispatch({ type: 'open', scope: node.group!.template })}>Open the sub-flow</Button>
+        </div>
+      ) : null}
+      {general.length ? (
         <ul className="space-y-1" aria-label="Problems with this step">
-          {mine.map((d, i) => (
+          {general.map((d, i) => (
             <li key={i} className={cn('rounded-md px-2 py-1 text-[11px]', d.level === 'error' ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : d.level === 'warning' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-surface-sunken text-content-muted')}>{d.message}</li>
           ))}
         </ul>
@@ -275,6 +302,7 @@ function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, di
         {groups.map((g) => (
           <button key={g.tab} type="button" role="tab" aria-selected={active === g.tab} onClick={() => setTab(g.tab)} className={cn('rounded-md px-2 py-0.5 text-[12px]', active === g.tab ? 'bg-surface-sunken font-medium text-content' : 'text-content-muted hover:text-content')}>
             {TAB_LABELS[g.tab]}
+            {tabProblems(g.tab) ? <span className="ml-1 rounded-full bg-rose-500/15 px-1 text-[10px] font-semibold text-rose-700 dark:text-rose-300" aria-label={`${tabProblems(g.tab)} problems`}>{tabProblems(g.tab)}</span> : null}
           </button>
         ))}
       </div>
@@ -286,6 +314,8 @@ function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, di
             disabled={!editable || (f.target === 'template' && !node.templatePath)}
             value={display(f, readField(doc, graph, node, f))}
             onCommit={(raw) => dispatch({ type: 'field', node: node.uid, field: f, raw })}
+            problems={problems.byField.get(f.id)}
+            error={fieldError && fieldError.node === node.uid && fieldError.field === f.id ? fieldError.text : undefined}
           />
         ))}
         {active === 'conditions' ? <RunsAfter graph={graph} node={node} disabled={!editable} dispatch={dispatch} /> : null}

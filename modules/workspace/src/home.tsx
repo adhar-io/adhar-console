@@ -33,6 +33,8 @@ import { BrandingLocale } from './views/branding.tsx'
 import { WorkspaceDefaults } from './views/defaults.tsx'
 import { NotificationRouting } from './views/notification-routing.tsx'
 import { FeatureFlags } from './views/feature-flags.tsx'
+import { Invitations } from './views/invitations.tsx'
+import { EmailSettings } from './views/email.tsx'
 import { RoleBadge } from './components/role-gate.tsx'
 import { useWorkspaceMe } from './data/client.ts'
 
@@ -43,6 +45,8 @@ type Section =
   | 'notifications'
   | 'features'
   | 'members'
+  | 'invitations'
+  | 'email'
   | 'teams'
   | 'roles'
   | 'sso'
@@ -94,6 +98,7 @@ const GROUP_DEFS: Group[] = [
       { id: 'organization', label: 'General', description: 'Name, domain, region, SSO realm', icon: <IconOrg /> },
       { id: 'branding', label: 'Branding & locale', description: 'Logo, brand color, timezone', icon: <IconBrush /> },
       { id: 'members', label: 'Members', description: 'People & lifecycle', icon: <IconUsers /> },
+      { id: 'invitations', label: 'Invitations', description: 'Invite people to join, or to create an organization', icon: <IconMail /> },
       { id: 'teams', label: 'Teams', description: 'Group people for access grants', icon: <IconTeam /> },
       { id: 'roles', label: 'Roles & permissions', description: 'Built-in + custom RBAC matrix', icon: <IconShield /> },
     ],
@@ -135,6 +140,7 @@ const GROUP_DEFS: Group[] = [
       { id: 'tokens', label: 'API tokens', description: 'Org tokens for CI', icon: <IconTokens /> },
       { id: 'webhooks', label: 'Webhooks', description: 'Outbound events', icon: <IconWebhook /> },
       { id: 'notifications', label: 'Notification routing', description: 'Where org events go', icon: <IconBell /> },
+      { id: 'email', label: 'Email', description: 'The platform\'s mail server (platform admins)', icon: <IconMail /> },
     ],
   },
   {
@@ -345,6 +351,8 @@ function SectionBody({ section }: { section: Section }) {
     case 'notifications': return <NotificationRouting />
     case 'features': return <FeatureFlags />
     case 'members': return <Members />
+    case 'invitations': return <Invitations />
+    case 'email': return <EmailSettings />
     case 'teams': return <Teams />
     case 'roles': return <RolesPermissions />
     case 'sso': return <Sso />
@@ -401,5 +409,6 @@ function IconPalette() { return <svg className={ic} viewBox="0 0 24 24" fill="no
 function IconAlert() { return <svg className={ic} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> }
 function IconBrush() { return <svg className={ic} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/></svg> }
 function IconSliders() { return <svg className={ic} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg> }
+function IconMail() { return <svg className={ic} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg> }
 function IconBell() { return <svg className={ic} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg> }
 function IconFlag() { return <svg className={ic} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> }

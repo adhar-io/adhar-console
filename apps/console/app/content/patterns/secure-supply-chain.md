@@ -13,21 +13,29 @@ An attacker who can push an image — or swap a base layer — owns your cluster
 - **Build** in Tekton from a Git commit; push to **Harbor**.
 - **Scan** with Trivy (Harbor scans on push); results under [Deliver → Scans](/deliver?section=scans).
 - **Sign** with Cosign, keyed by the pipeline.
-- **Enforce** with a Kyverno `verifyImages` policy: unsigned images, or images from other registries, are rejected at admission.
+- **Enforce** with a Kyverno `ImageValidatingPolicy`: unsigned images, or images from other registries, are rejected at admission. (Kyverno 1.20 runs only the CEL policy types; a `kyverno.io` ClusterPolicy with `verifyImages` enforces nothing there.)
 
 ## Use it
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata: { name: require-signed-images }
 spec:
-  validationFailureAction: Enforce
-  rules:
-    - name: verify
-      match: { any: [{ resources: { kinds: [Pod], namespaces: ["*-prod"] } }] }
-      verifyImages:
-        - imageReferences: ["harbor.example.com/*"]
-          attestors: [{ entries: [{ keys: { publicKey: "<cosign.pub>" } }] }]
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  matchConditions:
+    - name: prod-namespaces
+      expression: request.namespace.endsWith('-prod')
+  matchImageReferences: [{ glob: "harbor.example.com/*" }]
+  attestors:
+    - name: pipeline
+      cosign: { key: { data: "<cosign.pub>" } }
+  validations:
+    - expression: >-
+        images.all(c, images[c].all(i, verifyImageSignatures(i, [attestors.pipeline]) > 0))
+      message: image is not signed by the pipeline's cosign key
 ```
 
 ## Watch out

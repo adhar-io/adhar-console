@@ -18,10 +18,18 @@ import {
   backfillXrs,
   deleteConsoleXr,
   listTeamXrs,
+  projectManifest,
+  projectXrName,
   teamManifest,
   type TeamXrSummary,
   type XrManifest,
 } from '../control-plane.ts'
+import { DEFAULT_ENVIRONMENTS, DEFAULT_TEAM_NAME, DEFAULT_TEAM_SLUG, isEnvironmentName } from '../tenancy/defaults.ts'
+import {
+  ensureGiteaOrgMembership,
+  type GiteaMembershipResult,
+  removeGiteaOrgMembership,
+} from '../tenancy/gitea-membership.ts'
 import { type DirectoryEntry, DirectoryUnavailable, getOrgDirectory, type OrgDirectory } from '../tenancy/directory.ts'
 import { type LiveGroups, sharedLiveGroups } from '../tenancy/entitlement.ts'
 import {
@@ -38,6 +46,7 @@ import {
   orgMemberGroup,
   type OrgRole,
   PLATFORM_ORG_SLUG,
+  RESERVED_TEAM_SLUGS,
   teamGroup,
   teamSlugFromName,
   teamsOf,
@@ -103,6 +112,9 @@ export interface WorkspaceDeps {
   consoleUrl(): string | undefined
   /** The console's OIDC client id, for that redirect. */
   clientId(): string | undefined
+  /** Gitea organisation membership follows Keycloak membership (tenancy/gitea-membership.ts). */
+  ensureGitea(input: { org: string; role: OrgRole; email?: string; username?: string }): Promise<GiteaMembershipResult>
+  removeGitea(input: { org: string; email?: string; username?: string }): Promise<GiteaMembershipResult>
 }
 
 const DEFAULT_DEPS: WorkspaceDeps = {
@@ -119,6 +131,8 @@ const DEFAULT_DEPS: WorkspaceDeps = {
   teamXrs: () => listTeamXrs(),
   consoleUrl: () => (env('AUTH_PUBLIC_URL') ?? env('ADHAR_CONSOLE_URL'))?.replace(/\/$/, '') || undefined,
   clientId: () => getServerAuthConfig()?.clientId,
+  ensureGitea: (input) => ensureGiteaOrgMembership(input),
+  removeGitea: (input) => removeGiteaOrgMembership(input),
 }
 
 interface Ctx {
@@ -670,17 +684,30 @@ async function addMember(ctx: Ctx): Promise<Response> {
   // any address without proving it. Adding an unverified account trusts an
   // address nobody checked — it may be someone else's sign-up with your
   // colleague's email. Only a platform admin may vouch for one, explicitly.
+  //
+  // With email configured, the realm makes everyone verify their address
+  // before they can sign in (verifyEmail follows the adhar-smtp Secret), so an
+  // unverified account is one that never finished signing up. Either way the
+  // way forward is an INVITATION: the token goes to the address, and whoever
+  // redeems it proves they hold that inbox (and, bound to the address, that
+  // their account's verified email is it).
   if (target.emailVerified !== true) {
     const vouched = body.allowUnverifiedEmail === true && isPlatformAdmin((await ctx.deps.liveGroups.get(ctx.user.id, 0)) ?? [])
     if (!vouched) {
+      const canEmail = await kc.emailConfigured().catch(() => false)
       return conflict(
         'email_unverified',
-        `Keycloak has not verified that ${target.email ?? target.username} belongs to whoever created this account, so it cannot be added on the email alone. Ask them to verify their email, or ask a platform admin to add them.`,
+        canEmail
+          ? `${target.email ?? target.username} has not verified their email yet, so they cannot be added on the email alone. Send them an invitation instead (Settings → Invitations): they join when they accept it, after verifying their address.`
+          : `Keycloak has not verified that ${target.email ?? target.username} belongs to whoever created this account, and this platform cannot send verification emails (no email server). Send them an invitation link instead (Settings → Invitations), or ask a platform admin to add them.`,
+        { suggest: 'invitation' },
       )
     }
   }
   await addToGroups(kc, userId, groupsFor(ctx.org.slug, role, teams))
   touched(ctx, userId)
+  // They can push to the organisation's repositories (pending until their Gitea account exists).
+  void ctx.deps.ensureGitea({ org: ctx.org.slug, role, email: target.email, username: target.username }).catch(() => {})
   await writeAudit(
     ctx.store,
     ctx.user,
@@ -747,6 +774,12 @@ async function patchMember(ctx: Ctx, userId: string): Promise<Response> {
   }
   touched(ctx, userId)
   if (previous !== role) {
+    // Owners in Gitea follow admins here; a demoted admin leaves Owners.
+    const who = { org: slug, email: target.email, username: target.username }
+    void (async () => {
+      if (role === 'member') await ctx.deps.removeGitea(who)
+      await ctx.deps.ensureGitea({ ...who, role })
+    })().catch(() => {})
     await writeAudit(
       ctx.store,
       ctx.user,
@@ -811,6 +844,9 @@ async function removeMember(ctx: Ctx, userId: string): Promise<Response> {
     throw e
   }
   touched(ctx, userId)
+  // Someone removed keeps no write access to the organisation's code.
+  const gitea = await ctx.deps.removeGitea({ org: slug, email: target.email, username: target.username }).catch(() => null)
+  if (gitea?.status === 'failed') console.warn(`[workspace] removing a member from Gitea org ${slug} failed: ${gitea.detail}`)
   await writeAudit(
     ctx.store,
     ctx.user,
@@ -1129,9 +1165,10 @@ async function teamView(ctx: Ctx, doc: StoredDoc<TeamDoc>): Promise<TeamView> {
 async function ensureDefaultTeam(ctx: Ctx): Promise<void> {
   const existing = await ctx.store.list<TeamDoc>(KIND.team)
   if (existing.length > 0) return
+  // `core`, never `platform` — see tenancy/defaults.ts.
   const doc: TeamDoc = {
-    slug: 'platform',
-    name: 'Platform Team',
+    slug: DEFAULT_TEAM_SLUG,
+    name: DEFAULT_TEAM_NAME,
     description: 'The organization’s first team. Rename it, or add more in Workspace → Teams.',
     createdAt: new Date().toISOString(),
   }
@@ -1172,6 +1209,12 @@ async function createTeam(ctx: Ctx): Promise<Response> {
   // never refused over a slug nobody saw ("2026 Platform", a long name).
   const typed = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : ''
   const slug = typed || teamSlugFromName(name)
+  if (RESERVED_TEAM_SLUGS.has(slug.toLowerCase())) {
+    return badRequest(
+      'reserved_team_slug',
+      `"${slug}" is reserved in every organisation's Gitea (owners = its admins, members = all its members, delivery = its delivery bot). Choose another name.`,
+    )
+  }
   if (!isNewTeamSlug(slug)) {
     return badRequest(
       'invalid_slug',
@@ -1347,6 +1390,18 @@ async function listProjects(ctx: Ctx): Promise<Response> {
   return json({ items: docs.map(toProject) })
 }
 
+/**
+ * A project of THIS organisation, declared to the control plane as a Project
+ * XR (ADR-0026) — its namespaces, quotas, environments, Argo CD AppProject and
+ * Kargo project are composed from it, never written by the console.
+ *
+ * Everything it is named by is the organisation's: the Gitea organisation and
+ * the Harbor project are the organisation's SLUG (they used to be the console
+ * tenant id, `acme-x1y2z`, which names nothing on the platform), and the XR —
+ * whose name is also the project's namespace — is `<org>-<project>`, so two
+ * organisations can both have a project called `web`. The owning teams must
+ * be teams of this organisation; the first one owns it on the cluster.
+ */
 async function createProject(ctx: Ctx): Promise<Response> {
   const denied = await gateWrite(ctx, CONSOLE_PERMISSIONS.projectsCreate)
   if (denied) return denied
@@ -1354,24 +1409,49 @@ async function createProject(ctx: Ctx): Promise<Response> {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   if (!name) return badRequest('missing_name')
   const slug = slugify(typeof body?.slug === 'string' && body.slug.trim() ? body.slug : name)
+  if (!/^[a-z]([-a-z0-9]*[a-z0-9])?$/.test(slug)) {
+    return badRequest('invalid_slug', 'A project slug starts with a letter and has lowercase letters, digits and hyphens.')
+  }
   const existing = await ctx.store.list<ProjectDoc>(KIND.project)
   if (existing.some((p) => p.data.slug === slug)) return badRequest('slug_taken')
 
+  const known = new Set((await teamDocs(ctx)).map((t) => t.data.slug))
+  const asked = Array.isArray(body?.teams) ? (body.teams as unknown[]).filter((t): t is string => typeof t === 'string') : []
+  const unknown = asked.filter((t) => !known.has(t))
+  if (unknown.length) return badRequest('unknown_team', `Not a team of this organisation: ${unknown.slice(0, 5).join(', ')}.`)
+  const teams = asked.length ? asked : known.has(DEFAULT_TEAM_SLUG) ? [DEFAULT_TEAM_SLUG] : [...known].slice(0, 1)
+  if (teams.length === 0) return badRequest('no_team', 'Create a team first — a project belongs to a team.')
+
+  const askedEnvs = Array.isArray(body?.environments) ? (body.environments as unknown[]) : []
+  const badEnv = askedEnvs.filter((e) => !isEnvironmentName(e))
+  if (badEnv.length) return badRequest('invalid_environment', 'Environments are dev, test and prod.')
+  const environments = askedEnvs.length ? [...new Set(askedEnvs as Array<'dev' | 'test' | 'prod'>)] : [...DEFAULT_ENVIRONMENTS]
+
+  const org = ctx.org.slug
+  const xrName = projectXrName(org, slug)
+  const description = typeof body?.description === 'string' ? body.description.trim() || undefined : undefined
   const doc: ProjectDoc = {
     slug,
     name,
-    description: typeof body?.description === 'string' ? body.description.trim() || undefined : undefined,
+    description,
     tenantId: ctx.tenant,
-    teams: Array.isArray(body?.teams) ? (body.teams as string[]).filter((t) => typeof t === 'string') : [],
+    teams,
     primaryRepo: typeof body?.primaryRepo === 'string' ? body.primaryRepo.trim() || undefined : undefined,
-    giteaOrg: ctx.tenant,
-    argoProject: `${ctx.tenant}-${slug}`,
-    harborProject: ctx.tenant,
-    environments: Array.isArray(body?.environments) && (body.environments as string[]).length
-      ? (body.environments as string[]).filter((e) => typeof e === 'string')
-      : ['dev', 'staging', 'prod'],
+    giteaOrg: org,
+    argoProject: xrName,
+    harborProject: org,
+    xrName,
+    environments,
     createdAt: new Date().toISOString(),
   }
+  const controlPlane = await ctx.deps.applyXr(
+    projectManifest({ name: xrName, organisation: org, team: teams[0], displayName: name, description, environments }),
+  )
+  // Refused by the control plane (a name another organisation holds): nothing is recorded.
+  if (!controlPlane.ok && controlPlane.status === 409) {
+    return conflict('project_name_taken', `The project name ${xrName} is taken on the platform. Choose another slug.`)
+  }
+  if (!controlPlane.ok) console.warn(`[control-plane] Project ${xrName}: ${controlPlane.detail}`)
   const id = crypto.randomUUID()
   const saved = await ctx.store.put(KIND.project, id, doc, ctx.user.id)
   await writeAudit(
@@ -1380,9 +1460,9 @@ async function createProject(ctx: Ctx): Promise<Response> {
     'project.create',
     { type: 'project', id, label: name },
     ctx.req,
-    { slug },
+    { slug, xr: xrName, teams, environments, controlPlaneSynced: controlPlane.ok },
   )
-  return json({ item: toProject(saved) }, 201)
+  return json({ item: toProject(saved), controlPlaneSynced: controlPlane.ok }, 201)
 }
 
 async function patchProject(ctx: Ctx, id: string): Promise<Response> {
@@ -1424,6 +1504,14 @@ async function deleteProject(ctx: Ctx, id: string): Promise<Response> {
   if (denied) return denied
   const doc = await ctx.store.get<ProjectDoc>(KIND.project, id)
   if (!doc) return notFound()
+  // Its Project XR goes too — only one the console declared for THIS
+  // organisation (deleteConsoleXr checks both), and only for a project that
+  // has one (`xrName`; projects recorded before had none).
+  const xrName = typeof doc.data.xrName === 'string' ? doc.data.xrName : null
+  const controlPlane = xrName
+    ? await ctx.deps.deleteConsoleXr(projectManifest({ name: xrName, organisation: ctx.org.slug, team: doc.data.teams?.[0] || DEFAULT_TEAM_SLUG }))
+    : { ok: true, status: 0, detail: 'no Project XR' }
+  if (!controlPlane.ok) console.warn(`[control-plane] deleting Project ${xrName}: ${controlPlane.detail}`)
   await ctx.store.remove(KIND.project, id)
   await writeAudit(
     ctx.store,
@@ -1431,9 +1519,9 @@ async function deleteProject(ctx: Ctx, id: string): Promise<Response> {
     'project.delete',
     { type: 'project', id, label: doc.data.name },
     ctx.req,
-    { slug: doc.data.slug },
+    { slug: doc.data.slug, controlPlaneSynced: controlPlane.ok },
   )
-  return json({ ok: true })
+  return json({ ok: true, controlPlaneSynced: controlPlane.ok, ...(controlPlane.ok ? {} : { controlPlaneDetail: 'The Project resource was left in place; a platform admin can remove it.' }) })
 }
 
 /* ─────────────────── API tokens ─────────────────── */

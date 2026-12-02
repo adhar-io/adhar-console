@@ -56,6 +56,8 @@ import { startMembershipMigration } from './app/server/tenancy/migrate-membershi
 import { handleGraph } from './app/server/graph/handlers.ts'
 import { handleBilling } from './app/server/billing/handlers.ts'
 import { handleOrganizations } from './app/server/organizations.ts'
+import { handleInvitations } from './app/server/invitations-api.ts'
+import { handleSmtpSettings } from './app/server/smtp-settings.ts'
 import { handleStatus } from './app/server/status.ts'
 import { handlePromBatch } from './app/server/prom-batch.ts'
 import { handleBatchHistory } from './app/server/batch-history.ts'
@@ -201,8 +203,8 @@ async function readyz(): Promise<Response> {
 // this one never gained giteaOrg/argocdProject/docsBaseUrl/publicBaseDomain,
 // so a real install got `null` for all of them, and it hardcoded a bogus
 // '0.2.0' version fallback.
-function apiConfig(): Promise<Response> {
-  return publicConfigResponse()
+function apiConfig(req: Request): Promise<Response> {
+  return publicConfigResponse(req)
 }
 
 /**
@@ -364,7 +366,7 @@ async function route(req: Request): Promise<Response> {
   // Health/config (dependency-light).
   if (path === '/healthz') return healthz()
   if (path === '/readyz') return readyz()
-  if (path === '/api/config') return apiConfig()
+  if (path === '/api/config') return apiConfig(req)
   if (path === '/api/diagnostics') return diagnostics(req)
   if (path === '/api/status') return handleStatus(req)
   // Many PromQL queries in one request (Overview and other panels coalesce here).
@@ -534,6 +536,17 @@ async function route(req: Request): Promise<Response> {
   // switch (re-signs the session's activeTenant), rename, delete.
   const orgs = path.match(/^\/api\/organizations(?:\/(.*))?$/)
   if (orgs) return handleOrganizations(req, orgs[1] ?? '')
+
+  // Invitation tokens: create-org (platform staff) and join-org (org admins)
+  // — issue, list, revoke, inspect. Redeemed by POST /api/organizations
+  // (create) and POST /api/organizations/join. See app/server/invitations-api.ts.
+  const inv = path.match(/^\/api\/invitations(?:\/(.*))?$/)
+  if (inv) return handleInvitations(req, inv[1] ?? '')
+
+  // Settings → Email: the platform's SMTP server (platform admins), stored in
+  // the adhar-system/adhar-smtp Secret Keycloak's realm follows too.
+  const smtp = path.match(/^\/api\/settings\/smtp(?:\/(.*))?$/)
+  if (smtp) return handleSmtpSettings(req, smtp[1] ?? '')
 
   // Unknown API path → 404 JSON (don't fall through to the SPA).
   if (path.startsWith('/api/')) {

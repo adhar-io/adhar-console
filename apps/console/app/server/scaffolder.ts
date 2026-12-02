@@ -1,5 +1,5 @@
 import { env } from '@adhar/utils'
-import { getRequestUser, unauthorized } from './request-user.ts'
+import { getRequestContext, getRequestUser, unauthorized } from './request-user.ts'
 import { getTool } from './tool-registry.ts'
 import { giteaConn, giteaFetcher } from './gitea-auth.ts'
 import { apiServerFetch, resolveIdentity } from './k8s/gateway.ts'
@@ -19,9 +19,10 @@ import {
   applyApplication,
   dashboardTypeOf,
   type DashboardType,
-  DEFAULT_PROJECT,
   type Workload,
 } from './control-plane.ts'
+import { clusterScaffoldScopeDeps, type ScaffoldScopeDeps, scaffoldScope } from './tenancy/scaffold-scope.ts'
+import { isPlatformAdmin } from './tenancy/org-access.ts'
 
 /**
  * Component scaffolder — the real GitOps engine behind Catalog → Create.
@@ -133,10 +134,26 @@ type OnStep = (s: StepResult) => void
  * Nothing here is simulated — an event is emitted when a real backend call has
  * returned, so a slow step looks slow and a fast one looks fast.
  */
-export async function handleScaffold(req: Request): Promise<Response> {
+/** What the scaffolder asks before it writes; replaced in tests. */
+export interface ScaffoldDeps {
+  /** The caller's organisation (the console's validated answer for this request). */
+  organisation: (req: Request) => Promise<string | null>
+  requirePermission: (req: Request) => Promise<Response | null>
+  scope: ScaffoldScopeDeps
+  applyApplication: typeof applyApplication
+}
+
+const defaultScaffoldDeps: ScaffoldDeps = {
+  organisation: async (req) => (await getRequestContext(req))?.org?.slug ?? null,
+  requirePermission: (req) => requirePermission(req, CONSOLE_PERMISSIONS.applicationsCreate),
+  scope: clusterScaffoldScopeDeps,
+  applyApplication: (m) => applyApplication(m),
+}
+
+export async function handleScaffold(req: Request, deps: ScaffoldDeps = defaultScaffoldDeps): Promise<Response> {
   const wantsStream = req.headers.get('accept')?.includes('text/event-stream') ||
     new URL(req.url).searchParams.get('stream') === '1'
-  if (!wantsStream) return scaffold(req, () => {})
+  if (!wantsStream) return scaffold(req, () => {}, undefined, deps)
 
   // Resolve the session once, out here, so the streaming response can carry a
   // rotated cookie in its headers — they are sent before the body starts, and
@@ -160,7 +177,7 @@ export async function handleScaffold(req: Request): Promise<Response> {
       void (async () => {
         send({ type: 'start', at: Date.now() })
         try {
-          const res = await scaffold(req, (s) => send({ type: 'step', step: s, at: Date.now() }), auth)
+          const res = await scaffold(req, (s) => send({ type: 'step', step: s, at: Date.now() }), auth, deps)
           const payload = await res.json().catch(() => ({}))
           send({ type: 'result', status: res.status, ok: res.ok, payload })
         } catch (e) {
@@ -197,7 +214,8 @@ export async function handleScaffold(req: Request): Promise<Response> {
 async function scaffold(
   req: Request,
   onStep: OnStep,
-  preAuth?: Awaited<ReturnType<typeof getRequestUser>>,
+  preAuth: Awaited<ReturnType<typeof getRequestUser>> | undefined,
+  deps: ScaffoldDeps,
 ): Promise<Response> {
   if (req.method.toUpperCase() !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 })
@@ -207,7 +225,7 @@ async function scaffold(
   // The repository is created and committed with the console's Gitea
   // credentials, so creating an application is RBAC
   // `create applications.console.adhar.io` (every signed-in user by default).
-  const denied = await requirePermission(req, CONSOLE_PERMISSIONS.applicationsCreate)
+  const denied = await deps.requirePermission(req)
   if (denied) return denied
 
   let body: ScaffoldRequest
@@ -241,7 +259,6 @@ async function scaffold(
   }
   const gitea_api = giteaFetcher(conn)
 
-  const org = env('GITEA_ORG') ?? 'adhar'
   const sc = body.scaffold ?? {}
   const catalogInfoPath = sc.catalogInfoPath || 'catalog-info.yaml'
   const manifestPath = sc.manifestPath || 'deploy'
@@ -283,6 +300,24 @@ async function scaffold(
     goldenPath: sc.goldenPath,
     templatesPath: location.path,
   })
+
+  /* ── 0. where this caller may write (tenancy/scaffold-scope.ts) ── */
+  // Decided before anything is created: a refusal leaves no repository behind.
+  const scope = await scaffoldScope({
+    staff: isPlatformAdmin(auth.user.groups ?? []),
+    org: await deps.organisation(req),
+    requestedProject: typeof body.params?.project === 'string' ? body.params.project : undefined,
+    gitops: Boolean(sc.gitops),
+    appName: name,
+    installGiteaOrg: env('GITEA_ORG') ?? 'adhar',
+    templatesRepo: sc.templatesRepo,
+    platformTemplatesRepo: `${location.org}/${location.repo}`,
+  }, deps.scope)
+  if (!scope.ok) {
+    return withCookie(Response.json({ error: scope.error, detail: scope.detail, steps }, { status: scope.status }), auth.refreshedCookie)
+  }
+  // The caller's organisation's Gitea org — the only one its AppProjects admit.
+  const org = scope.giteaOrg
 
   /* ── 1. create the (empty) repo ── */
   let repoRes: Response
@@ -635,12 +670,12 @@ async function scaffold(
     // The wizard's values: `params` only exists inside the skeleton branch above,
     // and referencing it here threw "params is not defined" AFTER the repository
     // was created, so no scaffolded app ever got its Application (2026-10-18).
-    const requested = (body.params ?? {}) as Record<string, unknown>
-    const project = typeof requested.project === 'string' && requested.project.trim() ? requested.project.trim() : DEFAULT_PROJECT
+    // Checked above: a project the caller's organisation owns (scaffold-scope.ts).
+    const project = scope.project
     // A frontend / fullstack template's app is `type: web`, a function
     // template's `type: function` + adhar.io/workload (applicationTypeOf).
     workload = scaffoldWorkload(templateDoc, body)
-    const outcome = await applyApplication(applicationManifest({ name, project, repoUrl: cloneUrl, workload, path: manifestPath, dashboardType }))
+    const outcome = await deps.applyApplication(applicationManifest({ name, project, repoUrl: cloneUrl, workload, path: manifestPath, dashboardType }))
     appName = outcome.ok ? name : undefined
     step({
       name: 'gitops-app',

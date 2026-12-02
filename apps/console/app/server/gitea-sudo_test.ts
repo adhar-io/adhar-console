@@ -162,6 +162,10 @@ function withFetch(handler: (url: string) => Response, fn: () => Promise<void>) 
 }
 
 const authed = (email?: string) => ({ authConfigured: () => true, getUser: () => Promise.resolve(user(email)) })
+const staffAuthed = () => {
+  const u = user()!
+  return { authConfigured: () => true, getUser: () => Promise.resolve({ ...u, user: { ...u.user, groups: ['platform-admin'] } } as typeof u) }
+}
 
 Deno.test('guard: a write gets the session user as sudo and client sudo is dropped', withFetch(
   (url) => url.includes('/admin/emails/search') ? Response.json([{ email: 'jane@acme.io', username: 'jane' }]) : new Response('', { status: 500 }),
@@ -180,14 +184,49 @@ Deno.test('guard: a write gets the session user as sudo and client sudo is dropp
   },
 ))
 
-Deno.test('guard: a read stays on the admin identity but still loses client sudo', async () => {
+Deno.test('guard: a platform-staff read stays on the admin identity but still loses client sudo', async () => {
   const req = new Request('http://console/api/svc/gitea/api/v1/orgs/adhar/repos?sudo=root&limit=50', { headers: { Sudo: 'root' } })
   const headers = new Headers(req.headers)
-  const out = await guardGitea(def, req, 'GET', '/api/v1/orgs/adhar/repos', undefined, headers, authed())
+  const out = await guardGitea(def, req, 'GET', '/api/v1/orgs/adhar/repos', undefined, headers, staffAuthed())
   assert(!(out instanceof Response))
   assertEquals(out.search, '?limit=50')
   assertEquals(out.write, undefined)
+  assertEquals(out.readAs, undefined)
   assertFalse(headers.has('sudo'))
+})
+
+// Reads as the admin handed every organisation's private repositories to any
+// signed-in user (2026-11-29): everyone but platform staff reads as themselves.
+Deno.test('guard: a member\'s read runs as the member, never as the admin', withFetch(
+  (url) => url.includes('/admin/emails/search') ? Response.json([{ email: 'jane@acme.io', username: 'jane' }]) : new Response('', { status: 500 }),
+  async () => {
+    invalidateGiteaIdentity()
+    const req = new Request('http://console/api/svc/gitea/api/v1/repos/globex/private/contents/README.md?sudo=root', { headers: { Sudo: 'root' } })
+    const headers = new Headers(req.headers)
+    const out = await guardGitea(def, req, 'GET', '/api/v1/repos/globex/private/contents/README.md', undefined, headers, authed())
+    assert(!(out instanceof Response))
+    assertEquals(out.readAs, 'jane')
+    assertEquals(out.write, undefined)
+    assertFalse(headers.has('sudo'))
+  },
+))
+
+Deno.test('guard: a member with no Gitea account cannot read as the admin instead', withFetch(
+  (url) => url.includes('/admin/emails/search') ? Response.json([]) : new Response('', { status: 500 }),
+  async () => {
+    invalidateGiteaIdentity()
+    const req = new Request('http://console/api/svc/gitea/api/v1/repos/globex/private')
+    const out = await guardGitea(def, req, 'GET', '/api/v1/repos/globex/private', undefined, new Headers(), authed('new@acme.io'))
+    assert(out instanceof Response)
+    assertEquals(out.status, 403)
+  },
+))
+
+Deno.test('guard: a member cannot read outside the REST API, where Sudo does not apply', async () => {
+  const req = new Request('http://console/api/svc/gitea/globex/private/raw/branch/main/secrets.env')
+  const out = await guardGitea(def, req, 'GET', '/globex/private/raw/branch/main/secrets.env', undefined, new Headers(), authed())
+  assert(out instanceof Response)
+  assertEquals(out.status, 403)
 })
 
 Deno.test('guard: no session is refused, reads included', async () => {

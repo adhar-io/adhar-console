@@ -1,42 +1,84 @@
-import { env } from '@adhar/utils'
 import { apiServerFetch } from './k8s/gateway.ts'
 import { getK8sServiceToken, getTool } from './tool-registry.ts'
 import { giteaConn, giteaFetcher } from './gitea-auth.ts'
-import { getKeycloakAdmin } from './workspace/keycloak-admin.ts'
-import { applyXr, organisationManifest } from './control-plane.ts'
-import { orgAdminGroup, orgMemberGroup } from './tenancy/org-access.ts'
+import { getKeycloakAdmin, type IdentityDirectory } from './workspace/keycloak-admin.ts'
+import {
+  type ApplyOutcome,
+  applyXr,
+  failureCount,
+  organisationManifest,
+  projectManifest,
+  readXr,
+  teamManifest,
+  type XrManifest,
+  type XrReadiness,
+} from './control-plane.ts'
+import { orgAdminGroup, orgMemberGroup, teamGroup } from './tenancy/org-access.ts'
+import { DEFAULT_ENVIRONMENTS, DEFAULT_TEAM_NAME, DEFAULT_TEAM_SLUG } from './tenancy/defaults.ts'
+import { ensureGiteaOrgMembership, type GiteaMembershipResult } from './tenancy/gitea-membership.ts'
+import { KIND, openStore, type ProjectDoc, type Store, type TeamDoc } from './workspace/store.ts'
 
 /**
- * Tenant provisioner — turns a logical organization into a real, isolated tenant
- * across the platform's systems when the console has the credentials to do so:
+ * Tenant provisioner — turns a new organisation into a real, isolated tenant,
+ * and reports each part as the system that owns it says it is.
  *
- *   • **Keycloak**   — the identity groups `org-<slug>` (members) and
- *                      `org-<slug>-admin` (admins), with the creator in both:
- *                      they ARE the organisation's membership (org-access.ts).
- *   • **Kubernetes** — a namespace `<slug>` labelled for the tenant, with the
- *                      admin group bound to the namespaced `admin` ClusterRole
- *                      and the member group to `view` — the isolation boundary,
- *                      exactly what the Organisation composition grants.
- *   • **ArgoCD**     — an AppProject `<slug>` whose destinations are restricted
- *                      to the tenant namespace, so GitOps can only deploy there.
- *   • **Gitea**      — an org `<slug>` to hold the tenant's repositories.
- *   • **Grafana**    — a folder for the tenant's dashboards, plus a team named
- *                      for its Keycloak group, granted edit on that folder.
- *   • **Harbor**     — a private project `<slug>` to push images to, with the
- *                      tenant's group added as a developer.
+ * Through the control plane (ADR-0026), which is the normal path:
  *
- * Every step is **best-effort and independent**: the organization record is
- * already persisted before this runs and is never rolled back. Each step reports
- * `done` / `skipped` (credentials/URL absent) / `failed` (with a short detail),
- * so onboarding can show an honest per-system result instead of pretending.
- * Privileged calls use the console's own service-account token — not the
- * signed-in user's — because tenant creation is a platform operation.
+ *   • **Identity**      — Keycloak groups `org-<slug>` / `org-<slug>-admin`, the
+ *                         creator in both (the console's: Keycloak is the only
+ *                         user store, and the composition only BINDS them).
+ *   • **Organisation**  — the Organisation XR. Its composition makes the home
+ *                         namespace, quota and RBAC, the Gitea organisation,
+ *                         the private Harbor project `<slug>`, and the
+ *                         organisation's OWN delivery credentials (a Gitea bot,
+ *                         a Harbor robot, an object-store user and a RabbitMQ
+ *                         vhost) behind its credential store `tenant-<slug>`.
+ *   • **Default team**  — `core`: its Keycloak group `ws-team-<slug>.core` (the
+ *                         creator in it) and the Team XR (its Gitea team).
+ *   • **Default project** — the Project XR `<slug>`: environments dev, test and
+ *                         prod, their namespaces, quotas and network policy,
+ *                         the Argo CD AppProject and the Kargo project.
+ *   • **Gitea access**  — the creator in the Gitea organisation's Owners team,
+ *                         so they can push (tenancy/gitea-membership.ts).
+ *   • **Grafana**       — a folder and team (the console's; nothing composes it).
+ *
+ * Every XR step is reported from its CONDITIONS — `done` only once Ready=True
+ * (and TenancyReady for the project), `failed` when the composition refused
+ * it (Synced=False: a reserved name, a namespace someone else holds) — never
+ * because the console applied it. Applying is idempotent (server-side apply),
+ * so the whole run can be retried.
+ *
+ * Without a control plane (the Organisation CRD absent, or no ServiceAccount)
+ * the console provisions directly: namespace and RBAC, the Gitea and Harbor
+ * organisations — never an Argo CD AppProject (see below). A control plane that
+ * REFUSES the Organisation is not "absent": that refusal is reported and
+ * nothing is provisioned around it.
  */
 
+export type StepStatus = 'pending' | 'running' | 'waiting' | 'done' | 'deferred' | 'skipped' | 'failed'
+
+export type ProvisionSystem =
+  | 'keycloak'
+  | 'controlplane'
+  | 'credentials'
+  | 'team'
+  | 'project'
+  | 'gitea-access'
+  | 'grafana'
+  // the direct (no control plane) path
+  | 'namespace'
+  | 'gitea'
+  | 'harbor'
+
 export interface ProvisionStepResult {
-  system: 'controlplane' | 'keycloak' | 'namespace' | 'argocd' | 'gitea' | 'grafana' | 'harbor'
+  system: ProvisionSystem
   label: string
-  status: 'done' | 'skipped' | 'failed'
+  /**
+   * `waiting`  — accepted, the control plane is still converging
+   * `deferred` — completes by itself later (e.g. Gitea access at the person's
+   *              first Gitea sign-in); not a failure
+   */
+  status: StepStatus
   detail?: string
 }
 
@@ -47,6 +89,10 @@ export interface ProvisionInput {
   userRef?: string
   /** What the organisation is for, as typed during onboarding. */
   description?: string
+  /** The console tenant id holding the organisation's documents. */
+  tenant?: string
+  /** The creator, for their Gitea access. */
+  user?: { id: string; name: string; email: string }
 }
 
 /** The organisation's member group — the name Grafana and Harbor are given for it. */
@@ -144,43 +190,14 @@ async function provisionNamespace(input: ProvisionInput): Promise<ProvisionStepR
   }
 }
 
-/* ── ArgoCD AppProject scoped to the tenant namespace ── */
-async function provisionArgoProject(input: ProvisionInput): Promise<ProvisionStepResult> {
-  const label = `ArgoCD project ${input.slug}`
-  const token = getK8sServiceToken()
-  if (!token) return { system: 'argocd', label, status: 'skipped', detail: 'no service-account token' }
-  const argocdNs = env('ARGOCD_NAMESPACE') ?? 'argocd'
-  try {
-    const res = await k8sApply(
-      token,
-      `/apis/argoproj.io/v1alpha1/namespaces/${argocdNs}/appprojects`,
-      {
-        apiVersion: 'argoproj.io/v1alpha1',
-        kind: 'AppProject',
-        metadata: {
-          name: input.slug,
-          namespace: argocdNs,
-          labels: { 'adhar.io/tenant': input.slug },
-        },
-        spec: {
-          description: `Tenant ${input.name}`,
-          sourceRepos: ['*'],
-          destinations: [{ namespace: input.slug, server: 'https://kubernetes.default.svc' }],
-          namespaceResourceWhitelist: [{ group: '*', kind: '*' }],
-        },
-      },
-    )
-    if (res.status === 404) {
-      return { system: 'argocd', label, status: 'skipped', detail: `AppProject CRD not found in ${argocdNs} (set ARGOCD_NAMESPACE)` }
-    }
-    if (!ok(res.status) && res.status !== 409) {
-      return { system: 'argocd', label, status: 'failed', detail: `appproject ${res.status}` }
-    }
-    return { system: 'argocd', label, status: 'done', detail: `deploys restricted to namespace ${input.slug}` }
-  } catch (e) {
-    return { system: 'argocd', label, status: 'failed', detail: (e as Error).message }
-  }
-}
+/*
+ * No Argo CD AppProject — on ANY path. The Project composition composes the
+ * AppProject `<project>` (the default project is `<slug>`) and refuses to take
+ * an AppProject of that name it did not make; one the console made first
+ * would hold the organisation's own default project unready forever. With no
+ * control plane there is no Project either, and nothing deploys through an
+ * AppProject the console invents. Pinned by tenant_provisioner_test.ts.
+ */
 
 /* ── Gitea org for the tenant's repositories ── */
 async function provisionGitea(input: ProvisionInput): Promise<ProvisionStepResult> {
@@ -359,52 +376,339 @@ async function provisionHarbor(input: ProvisionInput): Promise<ProvisionStepResu
   }
 }
 
-/**
- * Provision a tenant across all systems. Runs Keycloak → Namespace/RBAC first
- * (identity + isolation), then ArgoCD + Gitea in parallel. Never throws — always
- * resolves with one result per system.
- */
-/* ── the control plane: the Organisation XR ── */
-async function provisionControlPlane(input: ProvisionInput): Promise<ProvisionStepResult> {
-  const out = await applyXr(organisationManifest({ slug: input.slug, name: input.name, description: input.description }))
+
+/* ───────────────────────── the journey ───────────────────────── */
+
+/** What one provisioning run talks to — the seam tests replace. */
+export interface ProvisionDeps {
+  kc(): IdentityDirectory | null
+  applyXr(m: XrManifest): Promise<ApplyOutcome>
+  /** Null when the cluster cannot be asked (not the same as "not ready"). */
+  readXr(m: XrManifest): Promise<XrReadiness | null>
+  openStore(tenant: string): Promise<Store | null>
+  ensureGitea(input: { org: string; role: 'admin'; email?: string; username?: string }): Promise<GiteaMembershipResult>
+  identity(input: ProvisionInput): Promise<ProvisionStepResult>
+  grafana(input: ProvisionInput): Promise<ProvisionStepResult>
+  /** The direct path, for a platform without a control plane. */
+  direct: {
+    namespace(input: ProvisionInput): Promise<ProvisionStepResult>
+    gitea(input: ProvisionInput): Promise<ProvisionStepResult>
+    harbor(input: ProvisionInput): Promise<ProvisionStepResult>
+  }
+  sleep(ms: number): Promise<void>
+  now(): number
+}
+
+export const DEFAULT_PROVISION_DEPS: ProvisionDeps = {
+  kc: getKeycloakAdmin,
+  applyXr: (m) => applyXr(m),
+  readXr: (m) => readXr(m),
+  openStore,
+  ensureGitea: (input) => ensureGiteaOrgMembership(input),
+  identity: provisionKeycloak,
+  grafana: provisionGrafana,
+  direct: { namespace: provisionNamespace, gitea: provisionGitea, harbor: provisionHarbor },
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  now: () => Date.now(),
+}
+
+export interface ProvisionOptions {
+  /** How long the run waits for the control plane before it reports what is still converging. */
+  deadlineMs?: number
+  pollMs?: number
+}
+
+/** The XRs of the journey, by step. */
+export function journeyManifests(input: ProvisionInput): { organisation: XrManifest; team: XrManifest; project: XrManifest } {
   return {
-    system: 'controlplane',
-    label: 'Organisation resource',
-    status: out.ok ? 'done' : 'failed',
-    detail: out.ok ? out.detail : `${out.detail} — falling back to direct provisioning`,
+    organisation: organisationManifest({ slug: input.slug, name: input.name, description: input.description }),
+    team: teamManifest({ slug: DEFAULT_TEAM_SLUG, name: DEFAULT_TEAM_NAME, description: `The first team of ${input.name}.` }, input.slug),
+    project: projectManifest({
+      name: input.slug,
+      organisation: input.slug,
+      team: DEFAULT_TEAM_SLUG,
+      description: input.description || `The default project of ${input.name}.`,
+    }),
   }
 }
 
-export async function provisionTenant(input: ProvisionInput): Promise<ProvisionStepResult[]> {
-  const results: ProvisionStepResult[] = []
-  // Identity stays the console's: the Organisation composition BINDS the
-  // `org-<slug>` groups, it does not create them.
-  results.push(await provisionKeycloak(input))
-  // Declare the organisation to the control plane. Its composition creates the
-  // home namespace, quota and role bindings and the Gitea organisation, so
-  // when it is accepted those two steps are not repeated here — two writers
-  // for one namespace is how drift starts. If the platform has no control
-  // plane (or refuses the write) the direct path below still provisions.
-  const cp = await provisionControlPlane(input)
-  results.push(cp)
-  if (cp.status === 'done') {
-    const via = 'via the control plane (Organisation XR)'
-    results.push({ system: 'namespace', label: 'Namespace & RBAC', status: 'done', detail: via })
-    const rest = await Promise.all([provisionArgoProject(input), provisionGrafana(input), provisionHarbor(input)])
-    results.push(...rest)
-    results.push({ system: 'gitea', label: 'Git organization', status: 'done', detail: via })
-    return results
+/** The steps a run reports, before any has run — what the progress screen shows first. */
+export function plannedSteps(input: Pick<ProvisionInput, 'slug' | 'name'>): ProvisionStepResult[] {
+  return [
+    { system: 'keycloak', label: `Identity groups ${orgMemberGroup(input.slug)} and ${orgAdminGroup(input.slug)}`, status: 'pending' },
+    { system: 'controlplane', label: `Organisation ${input.slug}: namespace, quota and access`, status: 'pending' },
+    { system: 'credentials', label: 'Gitea organisation, private Harbor project, delivery credentials, object storage and messaging', status: 'pending' },
+    { system: 'team', label: `Default team "${DEFAULT_TEAM_NAME}" (${teamGroup(input.slug, DEFAULT_TEAM_SLUG)})`, status: 'pending' },
+    { system: 'project', label: `Default project ${input.slug}: ${DEFAULT_ENVIRONMENTS.join(', ')} environments, Argo CD and Kargo`, status: 'pending' },
+    { system: 'gitea-access', label: `Your admin access to the Gitea organisation ${input.slug}`, status: 'pending' },
+    { system: 'grafana', label: `Grafana folder and team for ${input.name}`, status: 'pending' },
+  ]
+}
+
+const TERMINAL: ReadonlySet<StepStatus> = new Set(['done', 'deferred', 'skipped', 'failed'])
+
+function fromReadiness(r: XrReadiness | null, prev: ProvisionStepResult): ProvisionStepResult {
+  if (!r) return { ...prev, status: 'waiting', detail: 'The control plane could not be asked just now; trying again.' }
+  if (r.state === 'ready') return { ...prev, status: 'done', detail: r.detail }
+  if (r.state === 'failed') return { ...prev, status: 'failed', detail: r.detail }
+  if (r.state === 'missing') return { ...prev, status: 'waiting', detail: r.detail }
+  return { ...prev, status: 'waiting', detail: r.detail }
+}
+
+/**
+ * The organisation's delivery set-up, from its `CredentialsReady` condition
+ * (Provisioning → Retrying with the setup Job's failure count → Provisioned),
+ * or — on a control plane older than that condition — `status.phase`.
+ */
+export function credentialsFrom(r: XrReadiness | null, prev: ProvisionStepResult): ProvisionStepResult {
+  if (!r || r.state === 'missing') return { ...prev, status: 'waiting', detail: 'Waiting for the organisation resource.' }
+  if (r.state === 'failed') return { ...prev, status: 'failed', detail: 'The organisation resource was refused, so nothing was set up for it.' }
+  const c = r.conditions.find((x) => x.type === 'CredentialsReady')
+  if (c) {
+    if (c.status === 'True') return { ...prev, status: 'done', detail: c.message || 'ready' }
+    const n = failureCount(c)
+    return {
+      ...prev,
+      status: 'waiting',
+      detail: n !== null
+        ? `Retrying — the setup job has failed ${n} time${n === 1 ? '' : 's'} so far and keeps trying${c.message ? ` (${c.message})` : ''}`
+        : c.message || 'The organisation set-up job is creating them (Gitea, Harbor, object storage, messaging).',
+    }
   }
-  results.push(await provisionNamespace(input))
-  // The rest are independent of each other and of the order they finish in, so
-  // they run together — provisioning an organization should not take as long as
-  // the sum of every tool's latency.
-  const rest = await Promise.all([
-    provisionArgoProject(input),
-    provisionGitea(input),
-    provisionGrafana(input),
-    provisionHarbor(input),
-  ])
-  results.push(...rest)
-  return results
+  const phase = typeof r.status.phase === 'string' ? r.status.phase : ''
+  const store = typeof r.status.deliveryStore === 'string' ? r.status.deliveryStore : ''
+  if (phase === 'Provisioned' || r.state === 'ready') {
+    return { ...prev, status: 'done', detail: store ? `ready; credentials served by store ${store}` : 'ready' }
+  }
+  return { ...prev, status: 'waiting', detail: 'The organisation set-up job is creating them (Gitea, Harbor, object storage, messaging).' }
+}
+
+/**
+ * One provisioning run: apply everything (idempotently), then follow the
+ * control plane until every part is ready, refused, or the deadline passes.
+ * `onUpdate` receives the steps each time any of them changes. Never throws.
+ */
+export async function runProvisioning(
+  input: ProvisionInput,
+  deps: ProvisionDeps = DEFAULT_PROVISION_DEPS,
+  onUpdate: (steps: ProvisionStepResult[]) => Promise<void> | void = () => {},
+  opts: ProvisionOptions = {},
+): Promise<ProvisionStepResult[]> {
+  const deadlineMs = opts.deadlineMs ?? 15 * 60_000
+  const pollMs = opts.pollMs ?? 5_000
+  let steps = plannedSteps(input)
+  const at = (sys: ProvisionSystem) => steps.find((s) => s.system === sys)!
+  let last = ''
+  const set = async (sys: ProvisionSystem, next: Partial<ProvisionStepResult>) => {
+    steps = steps.map((s) => (s.system === sys ? { ...s, ...next } : s))
+    const now = JSON.stringify(steps)
+    if (now !== last) {
+      last = now
+      try {
+        await onUpdate(steps)
+      } catch {
+        // a progress write failing must not stop the provisioning
+      }
+    }
+  }
+  const xrs = journeyManifests(input)
+
+  // 1. Identity — first, because everything else binds these groups.
+  await set('keycloak', { status: 'running' })
+  const identity = await deps.identity(input).catch((e) => ({ system: 'keycloak' as const, label: at('keycloak').label, status: 'failed' as const, detail: String(e) }))
+  await set('keycloak', { status: identity.status, detail: identity.detail })
+
+  // 2. The Organisation XR.
+  await set('controlplane', { status: 'running', detail: undefined })
+  const applied = await deps.applyXr(xrs.organisation)
+  const noControlPlane = !applied.ok && (applied.status === 404 || /ServiceAccount token unavailable/.test(applied.detail))
+  if (noControlPlane) {
+    // The platform has no control plane: provision directly, as the console always did.
+    await set('controlplane', { status: 'skipped', detail: `no control plane on this platform (${applied.detail}); provisioning directly` })
+    const direct = await Promise.all([
+      deps.direct.namespace(input),
+      deps.direct.gitea(input),
+      deps.direct.harbor(input),
+    ])
+    await set('credentials', {
+      status: direct.some((d) => d.status === 'failed') ? 'failed' : 'done',
+      detail: direct.map((d) => `${d.label}: ${d.status}${d.detail ? ` (${d.detail})` : ''}`).join('; '),
+    })
+    await set('team', { status: 'skipped', detail: 'teams need the control plane' })
+    await set('project', { status: 'skipped', detail: 'projects need the control plane' })
+  } else if (!applied.ok) {
+    // Refused (a name another organisation's XR holds, an invalid object):
+    // reported, and nothing is provisioned around the refusal.
+    await set('controlplane', { status: 'failed', detail: applied.detail })
+    await set('credentials', { status: 'failed', detail: 'not set up: the organisation resource was refused' })
+    await set('team', { status: 'skipped', detail: 'not created: the organisation resource was refused' })
+    await set('project', { status: 'skipped', detail: 'not created: the organisation resource was refused' })
+  } else {
+    await set('controlplane', { status: 'waiting', detail: applied.detail })
+    // 3. The default team: its Keycloak group (the creator in it), its console
+    //    record, its Team XR. The control plane holds the project until both exist.
+    await set('team', { status: 'running' })
+    const teamPrep = await prepareTeam(input, deps)
+    if (teamPrep) await set('team', { status: 'failed', detail: teamPrep.detail })
+    else {
+      const teamOut = await deps.applyXr(xrs.team)
+      await set('team', teamOut.ok ? { status: 'waiting', detail: teamOut.detail } : { status: 'failed', detail: teamOut.detail })
+    }
+    // 4. The default project.
+    await set('project', { status: 'running' })
+    await prepareProject(input, deps)
+    const projOut = await deps.applyXr(xrs.project)
+    await set('project', projOut.ok ? { status: 'waiting', detail: projOut.detail } : { status: 'failed', detail: projOut.detail })
+  }
+
+  // 5. Grafana — the console's own, independent of everything above.
+  await set('grafana', { status: 'running' })
+  const graf = await deps.grafana(input).catch((e) => ({ status: 'failed' as const, detail: String(e) }))
+  await set('grafana', { status: graf.status, detail: graf.detail })
+
+  // 6. Follow the control plane until done, refused or out of time.
+  const started = deps.now()
+  let giteaTriedAt = -Infinity
+  for (;;) {
+    if (!noControlPlane && applied.ok) {
+      const [org, team, project] = await Promise.all([
+        deps.readXr(xrs.organisation),
+        at('team').status === 'failed' ? Promise.resolve(null) : deps.readXr(xrs.team),
+        at('project').status === 'failed' ? Promise.resolve(null) : deps.readXr(xrs.project),
+      ])
+      await set('controlplane', fromReadiness(org, at('controlplane')))
+      await set('credentials', credentialsFrom(org, at('credentials')))
+      if (at('team').status !== 'failed') await set('team', fromReadiness(team, at('team')))
+      if (at('project').status !== 'failed') await set('project', fromReadiness(project, at('project')))
+    }
+    // Gitea access once the Gitea organisation can exist; retried every 30 s.
+    const giteaUp = noControlPlane || at('credentials').status === 'done' || at('controlplane').status === 'done'
+    if (!TERMINAL.has(at('gitea-access').status) || at('gitea-access').status === 'deferred') {
+      if (at('controlplane').status === 'failed') {
+        await set('gitea-access', { status: 'skipped', detail: 'no Gitea organisation: the organisation resource was refused' })
+      } else if (giteaUp && deps.now() - giteaTriedAt >= 30_000 && input.user) {
+        giteaTriedAt = deps.now()
+        const g = await deps.ensureGitea({ org: input.slug, role: 'admin', email: input.user.email, username: input.user.name })
+        await set('gitea-access', {
+          status: g.status === 'pending' ? 'deferred' : g.status,
+          detail: g.detail,
+        })
+      } else if (!input.user) {
+        await set('gitea-access', { status: 'skipped', detail: 'no creator to add' })
+      } else if (at('gitea-access').status === 'pending') {
+        await set('gitea-access', { status: 'waiting', detail: 'Waiting for the Gitea organisation.' })
+      }
+    }
+    const open = steps.filter((s) => !TERMINAL.has(s.status))
+    const giteaStillTrying = at('gitea-access').status === 'deferred' && open.length > 0
+    if (open.length === 0 && !giteaStillTrying) break
+    if (deps.now() - started >= deadlineMs) {
+      // Out of time: say what is still converging rather than calling it failed.
+      for (const s of open) {
+        await set(s.system, { status: 'waiting', detail: `${s.detail ?? 'still converging'} — still in progress after ${Math.round(deadlineMs / 60_000)} min; it finishes on its own, or retry provisioning.` })
+      }
+      break
+    }
+    await deps.sleep(pollMs)
+  }
+  return steps
+}
+
+/** The overall outcome of a run's steps. */
+export function jobStatusOf(steps: ProvisionStepResult[]): 'succeeded' | 'partial' | 'failed' {
+  const failed = steps.filter((s) => s.status === 'failed')
+  const open = steps.filter((s) => !TERMINAL.has(s.status))
+  if (failed.length > 0 && failed.length + steps.filter((s) => s.status === 'skipped').length === steps.length) return 'failed'
+  if (failed.length > 0 || open.length > 0) return 'partial'
+  return 'succeeded'
+}
+
+/**
+ * The default team, before its XR: the Keycloak group the Team XR publishes
+ * (`ws-team-<org>.core`) with the creator in it, and the console's team record
+ * (Settings → Teams). Null when done; the failure otherwise.
+ */
+async function prepareTeam(input: ProvisionInput, deps: ProvisionDeps): Promise<{ detail: string } | null> {
+  const kc = deps.kc()
+  const group = teamGroup(input.slug, DEFAULT_TEAM_SLUG)
+  try {
+    if (kc) {
+      await kc.ensureGroup(group)
+      if (input.userRef) await kc.addUserToGroup(input.userRef, group)
+    }
+    const store = input.tenant ? await deps.openStore(input.tenant) : null
+    if (store) {
+      const teams = await store.list<TeamDoc>(KIND.team)
+      if (!teams.some((t) => t.data.slug === DEFAULT_TEAM_SLUG)) {
+        const doc: TeamDoc = {
+          slug: DEFAULT_TEAM_SLUG,
+          name: DEFAULT_TEAM_NAME,
+          description: `The first team of ${input.name}. Rename it, or add more in Settings → Teams.`,
+          createdAt: new Date(deps.now()).toISOString(),
+        }
+        await store.put(KIND.team, crypto.randomUUID(), doc, input.userRef ?? 'system')
+      }
+    }
+    return null
+  } catch (e) {
+    return { detail: `team ${group}: ${e instanceof Error ? e.message : String(e)}` }
+  }
+}
+
+/** The console's record of the default project (Settings → Projects). Best-effort. */
+async function prepareProject(input: ProvisionInput, deps: ProvisionDeps): Promise<void> {
+  const store = input.tenant ? await deps.openStore(input.tenant).catch(() => null) : null
+  if (!store) return
+  try {
+    const projects = await store.list<ProjectDoc>(KIND.project)
+    if (projects.some((p) => p.data.slug === input.slug)) return
+    const doc: ProjectDoc = {
+      slug: input.slug,
+      name: input.name,
+      description: input.description || `The default project of ${input.name}.`,
+      tenantId: input.tenant!,
+      teams: [DEFAULT_TEAM_SLUG],
+      giteaOrg: input.slug,
+      argoProject: input.slug,
+      harborProject: input.slug,
+      xrName: input.slug,
+      environments: [...DEFAULT_ENVIRONMENTS],
+      createdAt: new Date(deps.now()).toISOString(),
+    }
+    await store.put(KIND.project, crypto.randomUUID(), doc, input.userRef ?? 'system')
+  } catch (e) {
+    console.warn('[provisioning] could not record the default project:', e instanceof Error ? e.message : e)
+  }
+}
+
+/**
+ * Re-read the control plane for a finished or orphaned run's steps (a job left
+ * `running` by a console that restarted, or `partial` because it timed out)
+ * and say what is true now. Applies nothing.
+ */
+export async function refreshSteps(
+  input: ProvisionInput,
+  steps: ProvisionStepResult[],
+  deps: Pick<ProvisionDeps, 'readXr'> = DEFAULT_PROVISION_DEPS,
+): Promise<ProvisionStepResult[]> {
+  const xrs = journeyManifests(input)
+  const by = (sys: ProvisionSystem) => steps.find((s) => s.system === sys)
+  const org = by('controlplane')
+  if (!org || org.status === 'skipped') return steps
+  const [o, t, p] = await Promise.all([deps.readXr(xrs.organisation), deps.readXr(xrs.team), deps.readXr(xrs.project)])
+  return steps.map((s) => {
+    if (s.status === 'failed' && s.system !== 'controlplane' && s.system !== 'team' && s.system !== 'project') return s
+    switch (s.system) {
+      case 'controlplane':
+        return fromReadiness(o, s)
+      case 'credentials':
+        return credentialsFrom(o, s)
+      case 'team':
+        return fromReadiness(t, s)
+      case 'project':
+        return fromReadiness(p, s)
+      default:
+        return s
+    }
+  })
 }

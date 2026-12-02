@@ -23,6 +23,9 @@ export interface ToolbarProps {
   onUndo(): void
   onRedo(): void
   onLayout(): void
+  /** "Tidy (ELK layered)" (design 0029 §9 #5); absent: not offered. */
+  onTidy?(): void
+  tidying?: boolean
   onFit(): void
   onZoomIn(): void
   onZoomOut(): void
@@ -31,6 +34,10 @@ export interface ToolbarProps {
   onSave(): void
   onTestRun(): void
   onHelp(): void
+  /** The minimap toggle (design 0029 §9 #7). */
+  minimap?: { on: boolean; onToggle(): void }
+  /** Full screen: the workbench fills the window (§9 #13). */
+  fullscreen?: { on: boolean; onToggle(): void }
 }
 
 function Tool({ label, keys, onClick, disabled, active, children, className }: { label: string; keys?: string; onClick(): void; disabled?: boolean; active?: boolean; children: ReactNode; className?: string }) {
@@ -63,9 +70,12 @@ export function Toolbar(p: ToolbarProps) {
       <Tool label="Redo" keys="⇧⌘Z" onClick={p.onRedo} disabled={!p.canRedo}>{I('m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3')}</Tool>
       <span aria-hidden className="mx-1 h-5 w-px bg-edge-subtle" />
       <Tool label="Auto-layout" keys="l" onClick={p.onLayout} disabled={!p.editable}>{I('M4 4h6v6H4zM14 14h6v6h-6zM10 7h4a3 3 0 0 1 3 3v4')}<span className="hidden lg:inline">Layout</span></Tool>
+      {p.onTidy ? <Tool label="Tidy (ELK layered)" keys="t" onClick={p.onTidy} disabled={!p.editable || p.tidying}>{I('M4 6h4v4H4zM16 4h4v4h-4zM16 14h4v4h-4zM8 8l8-2M8 8l8 8')}<span className="hidden xl:inline">{p.tidying ? 'Tidying…' : 'Tidy'}</span></Tool> : null}
       <Tool label="Fit" keys="f" onClick={p.onFit}>{I('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')}</Tool>
-      <Tool label="Zoom in" onClick={p.onZoomIn}>{I('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6M11 8v6')}</Tool>
-      <Tool label="Zoom out" onClick={p.onZoomOut}>{I('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6')}</Tool>
+      <Tool label="Zoom in" keys="+" onClick={p.onZoomIn}>{I('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6M11 8v6')}</Tool>
+      <Tool label="Zoom out" keys="−" onClick={p.onZoomOut}>{I('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6')}</Tool>
+      {p.minimap ? <Tool label="Minimap" onClick={p.minimap.onToggle} active={p.minimap.on}>{I('M3 5h18v14H3zM13 11h6v6h-6z')}</Tool> : null}
+      {p.fullscreen ? <Tool label={p.fullscreen.on ? 'Exit full screen' : 'Full screen'} onClick={p.fullscreen.onToggle} active={p.fullscreen.on}>{I(p.fullscreen.on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')}</Tool> : null}
       <span aria-hidden className="mx-1 h-5 w-px bg-edge-subtle" />
       <Tool label={`Validate${problems ? `: ${p.problems.errors} errors, ${p.problems.warnings} warnings` : ''}`} onClick={p.onValidate} disabled={p.validating}>
         {I('m5 12 5 5 9-10')}
@@ -74,7 +84,7 @@ export function Toolbar(p: ToolbarProps) {
       </Tool>
       <Tool label="YAML" onClick={p.onToggleYaml} active={p.yamlOpen}>{I('m8 6-6 6 6 6M16 6l6 6-6 6')}<span>YAML</span></Tool>
       {p.repair ? <Tool label={p.repair.label} onClick={p.repair.onClick} className="text-brand-700 dark:text-brand-300">{p.repair.label}</Tool> : null}
-      <Tool label="Keyboard shortcuts" onClick={p.onHelp}>{I('M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8')}</Tool>
+      <Tool label="Keyboard shortcuts" keys="?" onClick={p.onHelp}>{I('M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8')}</Tool>
       <span className="flex-1" />
       <Tool label={p.save.label} keys="⌘S" onClick={p.onSave} disabled={p.save.disabled}>{I('M5 3h11l3 3v15H5zM8 3v5h8V3M8 21v-7h8v7')}<span className="hidden md:inline">{p.save.label}</span></Tool>
       <button

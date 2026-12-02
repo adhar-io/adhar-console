@@ -2,6 +2,7 @@ import type { AccessCheck } from '@adhar/auth/server'
 import { authorize, permissionDenied } from '../k8s/access.ts'
 import { apiServerFetch, audit, type K8sIdentity, resolveClusterBase, resolveIdentity } from '../k8s/gateway.ts'
 import { getRequestUser } from '../request-user.ts'
+import { NoTelemetryTenant, obsCallerOf, type Signal, tenantFor, withTenant } from '../observability-tenant.ts'
 import { getTool } from '../tool-registry.ts'
 import { openStore, writeAudit } from '../workspace/store.ts'
 import { argoClient, ArgoUnavailable, argoErrorText, argoPath, type ArgoMode } from './argo-server.ts'
@@ -84,8 +85,12 @@ export interface WorkflowsDeps {
   patchAsArgo(namespace: string, name: string, patch: unknown): Promise<boolean>
   /** Does `cluster` name a configured cluster? */
   clusterKnown(cluster?: string): boolean
-  loki: LogDeps['loki']
-  prom(expr: string): Promise<PromSample[]>
+  /** Loki as `tenant` (the caller's organisation's; observability-tenant.ts). */
+  loki(query: string, startMs: number, endMs: number, limit: number, tenant: string): ReturnType<LogDeps['loki']>
+  /** Prometheus/Mimir as `tenant`. */
+  prom(expr: string, tenant: string): Promise<PromSample[]>
+  /** The caller's Loki / Mimir tenant: their organisation's, or the federated list for platform staff; null = none. */
+  obsTenant(req: Request, signal: Signal): Promise<string | null>
   /** Namespaces argo-server keeps artifacts for (D-12: adhar-system until W5). */
   artifactNamespaces(): string[]
   record(tenant: string, actor: { id: string; name: string }, action: string, target: { type: string; id: string; label: string }, req: Request, meta: Record<string, unknown>, outcome: 'success' | 'failure'): Promise<void>
@@ -137,11 +142,11 @@ const realDeps: WorkflowsDeps = {
     return Boolean(res?.ok)
   },
   clusterKnown: (cluster) => resolveClusterBase(cluster) !== null,
-  loki: async (query, startMs, endMs, limit) => {
+  loki: async (query, startMs, endMs, limit, tenant) => {
     const t = lokiTool()
     if (!t) throw new Error('Loki is not configured (LOKI_URL)')
     const q = new URLSearchParams({ query, start: `${startMs}000000`, end: `${endMs}000000`, limit: String(limit), direction: 'backward' })
-    const res = await fetch(`${t.baseUrl}/loki/api/v1/query_range?${q}`, { headers: t.headers, signal: AbortSignal.timeout(15_000) })
+    const res = await fetch(`${t.baseUrl}/loki/api/v1/query_range?${q}`, { headers: withTenant(t.headers, tenant), signal: AbortSignal.timeout(15_000) })
     if (!res.ok) {
       await res.body?.cancel()
       throw new Error(`Loki HTTP ${res.status}`)
@@ -149,16 +154,20 @@ const realDeps: WorkflowsDeps = {
     const body = (await res.json()) as { data?: { result?: Array<{ values?: Array<[string, string]> }> } }
     return (body.data?.result ?? []).flatMap((s) => s.values ?? [])
   },
-  prom: async (expr) => {
+  prom: async (expr, tenant) => {
     const t = promTool()
     if (!t) throw new Error('Prometheus is not configured (PROMETHEUS_URL or MIMIR_URL)')
-    const res = await fetch(`${t.baseUrl}/api/v1/query${qs({ query: expr })}`, { headers: t.headers, signal: AbortSignal.timeout(10_000) })
+    const res = await fetch(`${t.baseUrl}/api/v1/query${qs({ query: expr })}`, { headers: withTenant(t.headers, tenant), signal: AbortSignal.timeout(10_000) })
     if (!res.ok) {
       await res.body?.cancel()
       throw new Error(`Prometheus HTTP ${res.status}`)
     }
     const body = (await res.json()) as { data?: { result?: PromSample[] } }
     return body.data?.result ?? []
+  },
+  obsTenant: async (req, signal) => {
+    const caller = await obsCallerOf(req)
+    return caller ? await tenantFor(signal, caller) : null
   },
   artifactNamespaces: () =>
     (Deno.env.get('ARGO_ARTIFACT_NAMESPACES') ?? 'adhar-system').split(',').map((s) => s.trim()).filter(isNamespace),
@@ -539,7 +548,13 @@ function logDeps(ctx: Ctx): LogDeps {
       const wf = (await res.json()) as WfObject
       return wf.metadata?.namespace === ns ? wf : null
     },
-    loki: ctx.deps.loki,
+    // Loki as the CALLER's organisation's tenant: a member reads their own
+    // organisation's workflow logs and never another's; staff federate.
+    loki: async (query, startMs, endMs, limit) => {
+      const tenant = await ctx.deps.obsTenant(ctx.req, 'loki')
+      if (!tenant) throw new NoTelemetryTenant()
+      return await ctx.deps.loki(query, startMs, endMs, limit, tenant)
+    },
     now: ctx.deps.now,
   }
 }
@@ -823,9 +838,11 @@ export { ENGINE_QUERIES }
 async function engineGet(ctx: Ctx): Promise<Response> {
   const problems: string[] = []
   const metrics: Record<string, number | null> = {}
+  const mimirTenant = await ctx.deps.obsTenant(ctx.req, 'mimir').catch(() => null)
   await Promise.all(Object.entries(ENGINE_QUERIES).map(async ([k, expr]) => {
     try {
-      const r = await ctx.deps.prom(expr)
+      if (!mimirTenant) throw new NoTelemetryTenant()
+      const r = await ctx.deps.prom(expr, mimirTenant)
       const v = Number(r[0]?.value?.[1])
       metrics[k] = r.length && Number.isFinite(v) ? v : null
     } catch (e) {

@@ -1,3 +1,5 @@
+// Before anything builds: Vite 7 needs `crypto.hash`, which the image's Deno lacks.
+import './node-compat.ts'
 import { defineConfig, type UserConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { federation } from '@module-federation/vite'

@@ -11,7 +11,6 @@ import {
   inspectInvitation,
   type InvitationPreview,
   joinOrganization,
-  type JoinResult,
   latestProvisioningJob,
   type ProvisioningJob,
   type ProvisionStepResult,
@@ -87,7 +86,7 @@ const STEPS: StepDef[] = [
     eyebrow: 'Invitation',
     title: 'Your invitation',
     description:
-      'Organisations on this platform are created and joined by invitation. Paste the token you were sent, or open the invite link from your email.',
+      'Paste the invitation link or code you were sent. It tells us whether you are joining an organization or creating one.',
   },
   {
     id: 2,
@@ -226,7 +225,6 @@ function OnboardingWizard() {
   const [step, setStep] = useState<Step>(watching.current ? 4 : resumed.current?.step ?? 0)
   const [state, setState] = useState<State>(resumed.current?.state ?? DEFAULT)
   const [preview, setPreview] = useState<InvitationPreview | null>(null)
-  const [joined, setJoined] = useState<JoinResult | null>(null)
 
   // An invite link: the token goes into the wizard (and out of the URL).
   useEffect(() => {
@@ -309,14 +307,6 @@ function OnboardingWizard() {
     setSession(getDemoSession())
     setStep(1)
   }
-  function skipOnboarding() {
-    try {
-      localStorage.setItem('adhar.onboarding.completed', new Date().toISOString())
-    } catch {
-      /* private mode — non-fatal */
-    }
-    nav({ to: '/' })
-  }
 
   const current = step === 0 ? { ...STEPS[0], ...accountHeading(session, configured) } : STEPS[step]
   const progressPct = ((step + 1) / STEPS.length) * 100
@@ -324,7 +314,7 @@ function OnboardingWizard() {
   const accountGate = step === 0 && !session
   // On the invitation step a JOIN invitation has its own button; the footer's
   // Continue is for creating.
-  const joinPath = step === 1 && (preview?.kind === 'join-org' || joined !== null)
+  const joinPath = step === 1 && preview?.kind === 'join-org'
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-surface-app">
@@ -357,18 +347,10 @@ function OnboardingWizard() {
 
       <div className="relative mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
         <header className="mb-8 flex items-center justify-between gap-3">
-          <AdharLogo symbolSize={34} subtitle="Console" />
+          <a href="/" aria-label="Adhar Console home" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+            <AdharLogo symbolSize={34} subtitle="Console" />
+          </a>
           <div className="flex items-center gap-3">
-            {provisioning ? null : (
-              <button
-                type="button"
-                onClick={skipOnboarding}
-                title="Go to the console now — you can finish this later"
-                className="text-xs font-medium text-content-subtle underline-offset-4 transition-colors hover:text-content hover:underline"
-              >
-                Skip for now
-              </button>
-            )}
             {session ? (
               <div className="inline-flex h-10 items-center gap-2.5 rounded-full border border-edge-default bg-surface-raised/80 py-1 pl-1.5 pr-3.5 shadow-sm backdrop-blur">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-linear-to-br from-brand-500 to-accent-500 text-[11px] font-semibold text-white">
@@ -478,8 +460,6 @@ function OnboardingWizard() {
                   signedIn={authed === true}
                   preview={preview}
                   setPreview={setPreview}
-                  joined={joined}
-                  onJoined={setJoined}
                   onSignIn={() => {
                     saveResume(1, state)
                     reauthenticate('/onboarding')
@@ -501,20 +481,13 @@ function OnboardingWizard() {
             {!provisioning ? (
               <div className="flex flex-col-reverse items-stretch gap-2 border-t border-edge-subtle bg-surface-sunken/60 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-10">
                 <div>
-                  {step > 0 && !joined ? (
+                  {step > 0 ? (
                     <Button variant="ghost" size="md" onClick={back} leading={<IconArrowLeft />}>
                       Back
                     </Button>
                   ) : null}
                 </div>
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-                  <button
-                    type="button"
-                    onClick={skipOnboarding}
-                    className="text-center text-xs font-medium text-content-muted hover:text-content"
-                  >
-                    I'll finish later
-                  </button>
                   {accountGate || joinPath ? null : (
                     <Button
                       variant="primary"
@@ -920,11 +893,11 @@ function StepOrg({
 /**
  * Step 1 — the invitation.
  *
- * The token is checked as soon as it is pasted (it consumes nothing) and the
- * card says what it is for. A JOIN invitation is redeemed right here: one
- * button, and the person is in the organisation (and its team) and goes
- * straight into the console — there is nothing to name or provision. A CREATE
- * invitation unlocks the rest of the wizard. Platform staff may skip it.
+ * One field. The link or code is checked as soon as it is whole (checking
+ * consumes nothing), and one line says what it is for:
+ *   - a JOIN invitation has one button that joins and opens the organization;
+ *   - a CREATE invitation unlocks Continue, which goes on to naming it.
+ * Platform staff need no invitation to create one.
  */
 function StepInvitation({
   state,
@@ -933,8 +906,6 @@ function StepInvitation({
   signedIn,
   preview,
   setPreview,
-  joined,
-  onJoined,
   onSignIn,
 }: {
   state: State
@@ -943,8 +914,6 @@ function StepInvitation({
   signedIn: boolean
   preview: InvitationPreview | null
   setPreview: (p: InvitationPreview | null) => void
-  joined: JoinResult | null
-  onJoined: (r: JoinResult) => void
   onSignIn: () => void
 }) {
   const [checking, setChecking] = useState(false)
@@ -952,7 +921,7 @@ function StepInvitation({
   const [joining, setJoining] = useState(false)
   const token = tokenFrom(state.invitation)
 
-  // Check the token whenever a whole one is there.
+  // Check the invitation whenever a whole one is there.
   useEffect(() => {
     if (!token || !signedIn) {
       setPreview(null)
@@ -976,133 +945,108 @@ function StepInvitation({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, signedIn])
 
+  // Join and go straight in. A full load: the session cookie now points at the
+  // organization.
   async function join() {
     if (!token) return
     setJoining(true)
     setError(null)
     const r = await joinOrganization(token)
-    setJoining(false)
-    if (r.ok) onJoined(r.data)
-    else setError(r.detail)
-  }
-
-  function openConsole() {
-    try {
-      localStorage.setItem('adhar.onboarding.completed', new Date().toISOString())
-    } catch {
-      /* private mode — non-fatal */
+    if (r.ok) {
+      globalThis.location.assign('/')
+      return
     }
-    // A full load: the session cookie now points at the organisation.
-    globalThis.location.assign('/')
+    setJoining(false)
+    setError(r.detail)
   }
 
-  if (joined) {
-    return (
-      <div className="max-w-2xl space-y-4">
-        <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-100">
-          <IconCheckCircle />
-          <div className="min-w-0 text-[13px] leading-relaxed">
-            <div className="text-[15px] font-semibold">
-              {joined.joined ? `You joined ${joined.organization.name}` : `You are already in ${joined.organization.name}`}
-            </div>
-            <div className="mt-1">
-              As {joined.organization.role === 'admin' ? 'an admin' : 'a member'}
-              {joined.team ? <> of team <span className="font-semibold">{joined.team}</span></> : null}. Its
-              namespaces, repositories and dashboards are open to you now.
-            </div>
-            {joined.gitea?.status === 'pending' ? (
-              <div className="mt-2 text-[12px] opacity-80">
-                Gitea: your account there is created for you within five minutes, and you are added to the organisation with it.
-              </div>
-            ) : null}
-          </div>
-        </div>
-        <Button variant="primary" size="lg" block onClick={openConsole} trailing={<IconArrowRight />}>
-          Open {joined.organization.name}
-        </Button>
-      </div>
-    )
-  }
+  const hint = error
+    ? error
+    : checking
+      ? 'Checking…'
+      : state.invitation && !token
+        ? 'That looks incomplete. Paste the whole link or code.'
+        : null
 
   return (
     <div className="max-w-2xl space-y-5">
       {!signedIn ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-[13px] text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100">
           <IconShieldMini />
-          <span className="min-w-0 flex-1">Sign in first — an invitation is checked against your account.</span>
+          <span className="min-w-0 flex-1">Sign in first. Your invitation is checked against your account.</span>
           <Button size="sm" variant="primary" onClick={onSignIn}>Sign in</Button>
         </div>
       ) : null}
 
       <label className="block">
-        <span className="block text-xs font-semibold uppercase tracking-[0.06em] text-content-subtle">Invitation token</span>
+        <span className="block text-xs font-semibold uppercase tracking-[0.06em] text-content-subtle">
+          Invitation link or code
+        </span>
         <input
           autoFocus
           value={state.invitation}
           onChange={(e) => setState((s) => ({ ...s, invitation: e.target.value }))}
-          placeholder="adhinv_… or the invite link from your email"
+          placeholder="Paste the link from your email, or the adhinv_… code"
           spellCheck={false}
           autoComplete="off"
+          aria-invalid={error ? true : undefined}
           className={cn(
             'mt-1.5 w-full rounded-lg border bg-surface-raised px-3 py-2.5 font-mono text-[13px] text-content shadow-sm focus:outline-none focus-visible:ring-2',
             error ? 'border-rose-300 focus-visible:ring-rose-500/20' : 'border-edge-default focus-visible:border-brand-400 focus-visible:ring-brand-500/40',
           )}
         />
-        <span className={cn('mt-1 block text-[11px]', error ? 'text-rose-600' : 'text-content-subtle')}>
-          {error ?? (checking ? 'Checking…' : state.invitation && !token ? 'That does not look like a whole invitation token yet.' : 'Paste the token, or the whole link — either works.')}
-        </span>
+        {hint ? (
+          <span role={error ? 'alert' : undefined} className={cn('mt-1 block text-[11px]', error ? 'text-rose-600' : 'text-content-subtle')}>
+            {hint}
+          </span>
+        ) : null}
       </label>
 
       {preview ? (
         <div className="rounded-2xl border border-edge-default bg-surface-raised p-5 shadow-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-content-subtle">
-            Invitation from {preview.invitedBy}
-          </div>
           {preview.kind === 'create-org' ? (
             <>
-              <div className="mt-1 text-[15px] font-semibold text-content">Create an organization</div>
+              <div className="text-[15px] font-semibold text-content">Create a new organization</div>
               <p className="mt-1 text-[12px] text-content-muted">
-                Continue to name it. You become its admin; we provision everything it needs.
+                You become its admin. Press Continue to name it.
               </p>
             </>
           ) : (
             <>
-              <div className="mt-1 text-[15px] font-semibold text-content">
+              <div className="text-[15px] font-semibold text-content">
                 Join {preview.orgName ?? preview.orgSlug} as {preview.role === 'admin' ? 'an admin' : 'a member'}
                 {preview.team ? ` (team ${preview.team})` : ''}
               </div>
-              <p className="mt-1 text-[12px] text-content-muted">
-                Nothing to set up: you are added to the organisation and go straight in.
-              </p>
+              <p className="mt-1 text-[12px] text-content-muted">Nothing to set up. You go straight in.</p>
               <div className="mt-4">
-                <Button variant="primary" size="md" onClick={() => void join()} loading={joining} trailing={joining ? undefined : <IconArrowRight />}>
-                  Join {preview.orgName ?? 'the organization'}
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => void join()}
+                  loading={joining}
+                  trailing={joining ? undefined : <IconArrowRight />}
+                >
+                  {joining ? 'Joining…' : `Join ${preview.orgName ?? 'the organization'}`}
                 </Button>
               </div>
             </>
           )}
           {preview.note ? <p className="mt-3 text-[12px] italic text-content-muted">“{preview.note}”</p> : null}
-          <p className="mt-3 text-[11px] text-content-subtle">Valid until {new Date(preview.expiresAt).toLocaleString()}.</p>
+          <p className="mt-3 text-[11px] text-content-subtle">
+            From {preview.invitedBy} · valid until {new Date(preview.expiresAt).toLocaleString()}
+          </p>
         </div>
-      ) : null}
-
-      {isStaff && !preview ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-edge-default px-4 py-3 text-[12px] leading-relaxed text-content-muted">
+      ) : isStaff ? (
+        <p className="flex items-start gap-2.5 text-[12px] leading-relaxed text-content-muted">
           <IconInfo />
-          <span>
-            <span className="font-medium text-content">You are platform staff</span> — you can create an organization
-            without an invitation. Continue to name it.
-          </span>
-        </div>
-      ) : !preview ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-edge-default px-4 py-3 text-[12px] leading-relaxed text-content-muted">
+          <span>You are platform staff, so you can create an organization without an invitation. Press Continue.</span>
+        </p>
+      ) : (
+        <p className="flex items-start gap-2.5 text-[12px] leading-relaxed text-content-muted">
           <IconInfo />
-          <span>
-            No invitation? Ask an admin of the organization you want to join to invite you (Settings → Invitations), or ask
-            the platform team for an invitation to create a new organization.
-          </span>
-        </div>
-      ) : null}
+          <span>No invitation yet? Ask an organization admin to invite you, or ask your platform team.</span>
+        </p>
+      )}
     </div>
   )
 }

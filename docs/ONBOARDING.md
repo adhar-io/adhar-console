@@ -19,7 +19,8 @@ what the console and the platform each do on the way. Written 2026-12-02.
      organisation's Keycloak groups (`org-<slug>`, plus `org-<slug>-admin` for
      an admin invitation, plus `ws-team-<slug>.<team>` when it names a team), to
      its Gitea organisation, and the session moves into it
-     (`POST /api/organizations/join`). Done — nothing to provision.
+     (`POST /api/organizations/join`), and the console opens in it. Done —
+     nothing to provision.
    - **Create invitation** → the wizard continues.
    - **Platform staff** (`platform-admin`, `platform-engineer`, `super-admin`)
      need no invitation.

@@ -67,7 +67,7 @@ export async function giteaAsUser(
       ok: false,
       detail: r.reason === 'lookup_failed'
         ? `your Gitea account could not be looked up (${r.detail})`
-        : 'you have no Gitea account yet — open Gitea once to create it, then try again',
+        : 'your Gitea account is still being created (within five minutes of sign-up) — try again shortly, or open Gitea once to create it now',
     }
   }
   const username = r.username

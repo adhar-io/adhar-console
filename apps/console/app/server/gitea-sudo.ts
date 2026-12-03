@@ -200,7 +200,9 @@ export function accountMissing(publicGiteaUrl: string): Response {
   return userError(
     403,
     'gitea_account_missing',
-    `You don't have a Gitea account yet — sign in to Gitea once${where} to create it, then try again.`,
+    // The platform creates every Keycloak person's Gitea account within five
+    // minutes (keycloak package, gitea-team-map); signing in to Gitea creates it at once.
+    `Your Gitea account is still being created — the platform makes one for everyone within five minutes of sign-up. Try again shortly, or sign in to Gitea once${where} to create it now.`,
     publicGiteaUrl ? { giteaUrl: publicGiteaUrl } : undefined,
   )
 }

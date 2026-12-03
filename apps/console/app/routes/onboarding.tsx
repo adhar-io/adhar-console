@@ -1012,7 +1012,7 @@ function StepInvitation({
             </div>
             {joined.gitea?.status === 'pending' ? (
               <div className="mt-2 text-[12px] opacity-80">
-                Gitea: open Gitea once to create your account there — you are added to the organisation right after.
+                Gitea: your account there is created for you within five minutes, and you are added to the organisation with it.
               </div>
             ) : null}
           </div>

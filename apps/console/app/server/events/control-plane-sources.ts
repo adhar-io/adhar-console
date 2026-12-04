@@ -53,6 +53,7 @@ export const XR_KINDS: ReadonlyArray<{ kind: string; plural: string }> = [
   { kind: 'Logging', plural: 'loggings' },
   { kind: 'Messaging', plural: 'messagings' },
   { kind: 'Metrics', plural: 'metrics' },
+  { kind: 'Model', plural: 'models' },
   { kind: 'Network', plural: 'networks' },
   { kind: 'NoSqlDatabase', plural: 'nosqldatabases' },
   { kind: 'Organisation', plural: 'organisations' },

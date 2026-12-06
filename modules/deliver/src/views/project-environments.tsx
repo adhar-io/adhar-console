@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, Field, Modal, Select, Spinner, StatusBadge, type StatusKind, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Modal, Select, Spinner, StatusBadge, type StatusKind, useAssistAction, useAssistReadable, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { kargo } from '@adhar/api-clients'
 import { useAbortPromotion, usePromote } from '../data/delivery.ts'
 import { useKargoProjectAccess } from '../data/access.ts'
 import { useAnalysisRun, useProjectEnvironmentsData } from '../data/project-environments.ts'
+import { findMatrixCell, projectMatrixFacts, promoteRisk, promoteSummary, resolveFreight } from '../data/assist-facts.ts'
 
 /**
  * **Project environments** — the top of Deliver → Environments.
@@ -100,6 +101,95 @@ export function ProjectEnvironments() {
       : m?.shape === 'mixed'
         ? 'moving to one shared chain — some apps still use their own stages'
         : 'no Kargo stages yet'
+
+  /* ── Adhar AI: the matrix on screen, and promote / abort for ONE app in ONE env ── */
+  const promote = usePromote()
+  const abort = useAbortPromotion()
+  const toast = useToast()
+  const canAct = { promote: access.canPromote, abort: access.canAbort }
+  // Registered only where this user may do it somewhere on the matrix — RBAC per Kargo project.
+  const cells = m ? m.rows.flatMap((r) => r.cells) : []
+  const anyPromote = cells.some((c) => c.stage && access.canPromote(c.stage.stage.project))
+  const anyAbort = cells.some((c) => c.stage?.promotion && access.canAbort(c.stage.stage.project))
+  useAssistReadable(
+    'Project environments on Deliver → Environments: per application, what each environment runs, its health, and whether it can be promoted',
+    m && d.active ? projectMatrixFacts(m, canAct) : undefined,
+  )
+  /** The cell and the freight a promote call means; an error string when there is none. */
+  const promoteTarget = (app: string, env: string, ref?: string) => {
+    const cell = m ? findMatrixCell(m, app, env) : undefined
+    const view = cell?.stage
+    if (!cell || !view) return `${app} has no Kargo stage in ${env}`
+    if (view.promotion) return `${cell.app} is already being promoted in ${cell.env} (${view.promotion})`
+    if (view.busyWithOther) return `another application's promotion is running in ${view.stage.name}`
+    const candidates = kargo.promotableFreightForApp(view, d.freight)
+    const freight = ref ? resolveFreight(candidates, ref, kargo.freightDisplayName) : candidates[0]
+    if (!freight) return ref ? `"${ref}" is not freight eligible for ${cell.app} in ${cell.env}` : `no ${cell.app} freight is eligible for ${cell.env} yet`
+    return { cell, view, freight }
+  }
+  useAssistAction<{ app: string; env: string; freight?: string }>({
+    name: 'promote_app_in_env',
+    title: 'Promote application',
+    description: `Promote ONE application of project ${m?.project ?? ''} into one environment through Kargo (what "Promote…" does on this page). freight is optional: omitted, the newest eligible freight (verified upstream) — the dialog's default.`,
+    parameters: {
+      type: 'object',
+      properties: {
+        app: { type: 'string', description: 'Application name, as in the readable' },
+        env: { type: 'string', description: 'Environment name, e.g. test or prod' },
+        freight: { type: 'string', description: 'Freight id, name or image tag (optional)' },
+      },
+      required: ['app', 'env'],
+    },
+    risk: 'write',
+    riskFor: ({ env }) => promoteRisk(String(env)),
+    summarize: ({ app, env, freight }) => {
+      const t = promoteTarget(String(app), String(env), freight)
+      if (typeof t === 'string') return `Promote ${app} in ${env} — ${t}.`
+      return promoteSummary({ what: kargo.freightDisplayName(t.freight), stage: t.view.stage.name, project: t.view.stage.project, env: t.cell.env, running: t.cell.version?.label, shared: t.view.shape === 'shared' })
+    },
+    handler: async ({ app, env, freight }) => {
+      const t = promoteTarget(String(app), String(env), freight)
+      if (typeof t === 'string') return { error: t }
+      if (!access.canPromote(t.view.stage.project)) return { error: `not allowed to promote in Kargo project ${t.view.stage.project}` }
+      try {
+        await promote.mutateAsync({ stage: t.view.stage.name, freight: t.freight.id, project: t.view.stage.project })
+        toast.success(`Promoting ${t.cell.app} in ${t.cell.env}`)
+        return { ok: true, app: t.cell.app, env: t.cell.env, stage: t.view.stage.name, freight: t.freight.id }
+      } catch (e) {
+        const msg = actionError(`Promote ${t.cell.app}`, e)
+        toast.error(msg)
+        return { error: msg }
+      }
+    },
+  }, anyPromote)
+  useAssistAction<{ app: string; env: string }>({
+    name: 'abort_app_promotion',
+    title: 'Abort promotion',
+    description: `Abort the Kargo promotion running for ONE application of project ${m?.project ?? ''} in one environment.`,
+    parameters: { type: 'object', properties: { app: { type: 'string' }, env: { type: 'string' } }, required: ['app', 'env'] },
+    risk: 'write',
+    summarize: ({ app, env }) => {
+      const cell = m ? findMatrixCell(m, app, env) : undefined
+      return cell?.stage?.promotion
+        ? `Stop ${cell.stage.promotion} promoting ${cell.app} into ${cell.stage.stage.project}/${cell.stage.stage.name}; ${cell.env} keeps running ${cell.version?.label ?? 'what it has'}.`
+        : `Abort ${app}'s promotion in ${env} — none is running.`
+    },
+    handler: async ({ app, env }) => {
+      const cell = m ? findMatrixCell(m, app, env) : undefined
+      const view = cell?.stage
+      if (!cell || !view?.promotion) return { error: `no promotion of ${app} is running in ${env}` }
+      if (!access.canAbort(view.stage.project)) return { error: `not allowed to abort promotions in Kargo project ${view.stage.project}` }
+      try {
+        await abort.mutateAsync({ promotion: view.promotion, project: view.stage.project })
+        toast.success(`Abort requested for ${cell.app} in ${cell.env}`)
+        return { ok: true, aborted: view.promotion }
+      } catch (e) {
+        const msg = actionError(`Abort ${view.promotion}`, e)
+        toast.error(msg)
+        return { error: msg }
+      }
+    },
+  }, anyAbort)
 
   return (
     <section className='space-y-3'>

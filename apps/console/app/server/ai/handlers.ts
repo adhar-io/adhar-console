@@ -10,6 +10,11 @@ import { emitNotification } from '../notify.ts'
 import { runAgent } from './agui/run.ts'
 import { AGENTS, DEFAULT_AGENT } from './agui/agents.ts'
 import { giteaConn } from '../gitea-auth.ts'
+import { handleThreads } from './threads.ts'
+import { availableModels } from './models.ts'
+import { handleRuntimeTask } from './runtime-tasks.ts'
+import { handleAiAudit, observeRun } from './audit.ts'
+import { handleMcp } from './mcp/handlers.ts'
 import {
   adharAiAddNote,
   adharAiFeedback,
@@ -25,7 +30,7 @@ import {
  * Adhar AI endpoints (`/api/ai/*`) — an AG-UI (Agent-User Interaction Protocol)
  * server.
  *
- *   GET  /api/ai/config  → { configured, model, protocol, agents }
+ *   GET  /api/ai/config  → { configured, model, models, protocol, agents }
  *   GET  /api/ai/agents  → the agent roster (id, name, description, starters)
  *   POST /api/ai/run     → RunAgentInput in, AG-UI SSE event stream out
  *
@@ -44,6 +49,9 @@ export async function handleAi(req: Request, name: string): Promise<Response> {
     return Response.json({
       configured: isAiConfigured(),
       model: cfg?.model,
+      // What the model picker may offer (AI_MODELS, else just AI_MODEL). A run
+      // naming anything else runs on the default — see models.ts.
+      models: availableModels(),
       protocol: 'ag-ui',
       defaultAgent: DEFAULT_AGENT,
       // Reported separately from `configured`: the console's own agents and the
@@ -191,6 +199,21 @@ export async function handleAi(req: Request, name: string): Promise<Response> {
     return res.ok ? Response.json(res.data) : Response.json({ error: 'adhar_ai_unavailable', detail: res.error }, { status: 502 })
   }
 
+  /*
+   * Conversation history (per user, server-side) and the AI audit trail.
+   * See threads.ts and audit.ts for scoping, bounds and who may read what.
+   */
+  if (name === 'threads' || name.startsWith('threads/')) {
+    return handleThreads(req, name.slice('threads'.length))
+  }
+  if (name === 'audit') return handleAiAudit(req)
+  // Governed MCP: registry, health and per-tool policy (mcp/handlers.ts).
+  if (name === 'mcp' || name.startsWith('mcp/')) return handleMcp(req, name.slice('mcp'.length))
+
+  // adhar-ai's approval gate: read a paused task, approve or decline its plan —
+  // always as the caller (runtime-tasks.ts).
+  if (name.startsWith('tasks/')) return handleRuntimeTask(req, name.slice('tasks/'.length))
+
   if (name !== 'run') {
     return Response.json({ error: 'unknown_ai_endpoint', endpoint: name }, { status: 404 })
   }
@@ -226,6 +249,7 @@ export async function handleAi(req: Request, name: string): Promise<Response> {
   const res = runAgent(input, {
     identity,
     source,
+    auditCaller: runAuditMeta(req, input, identity, ctx).caller,
     signal: req.signal,
     onComplete: ({ findings, agent }) => {
       // A run that reached a real conclusion is worth a notification — the
@@ -258,12 +282,41 @@ export async function handleAi(req: Request, name: string): Promise<Response> {
     },
   })
 
-  if (identity.refreshedCookie && res.body) {
-    const headers = new Headers(res.headers)
+  // Audit: run.started now, run.finished from the run's own event stream
+  // (audit.ts). Only a run that actually streams is recorded; a rejected input
+  // never started one.
+  const audited = res.ok && res.body && res.headers.get('content-type')?.startsWith('text/event-stream')
+    ? new Response(observeRun(res.body, runAuditMeta(req, input, identity, ctx)), { status: res.status, headers: res.headers })
+    : res
+
+  if (identity.refreshedCookie && audited.body) {
+    const headers = new Headers(audited.headers)
     headers.append('set-cookie', identity.refreshedCookie)
-    return new Response(res.body, { status: res.status, headers })
+    return new Response(audited.body, { status: audited.status, headers })
   }
-  return res
+  return audited
+}
+
+/** Who ran what, for the audit trail — identity from the session, never the body. */
+function runAuditMeta(
+  req: Request,
+  input: unknown,
+  identity: { user: { id: string; name: string; email: string } },
+  ctx: { user: { id: string; name?: string; email?: string }; activeTenant: string; org: { slug: string } | null } | null,
+) {
+  const i = (input ?? {}) as { threadId?: unknown; runId?: unknown; forwardedProps?: Record<string, unknown> }
+  const props = i.forwardedProps ?? {}
+  const model = typeof props.model === 'string' && props.model ? props.model : getAiConfig()?.model
+  return {
+    caller: ctx
+      ? { id: ctx.user.id, email: ctx.user.email ?? '', name: ctx.user.name ?? '', tenant: ctx.activeTenant, org: ctx.org?.slug ?? null }
+      : { id: identity.user.id, email: identity.user.email, name: identity.user.name, tenant: '', org: null },
+    req,
+    threadId: typeof i.threadId === 'string' ? i.threadId.slice(0, 128) : '',
+    runId: typeof i.runId === 'string' ? i.runId.slice(0, 128) : '',
+    requestedAgent: typeof props.agent === 'string' ? props.agent.slice(0, 64) : undefined,
+    ...(model ? { model: String(model).slice(0, 128) } : {}),
+  }
 }
 
 function publicAgent(a: (typeof AGENTS)[number]) {

@@ -7,6 +7,7 @@ import type { CommandItem } from './nav.ts'
 import { toolDomain } from './tool-label.ts'
 import { IconActivity, IconBook, IconCanvas, IconCompass, IconDot, IconReturn, IconSearch, IconServer } from './icons.tsx'
 import { accentDot } from './accent.ts'
+import { IconPlug, McpPanel } from './mcp-panel.tsx'
 
 /**
  * The inspector — everything about the conversation that is not the
@@ -23,7 +24,7 @@ import { accentDot } from './accent.ts'
  * the eye is drawn there without being dragged there.
  */
 
-export type InspectorTab = 'run' | 'knowledge' | 'tools' | 'canvas' | 'navigate'
+export type InspectorTab = 'run' | 'knowledge' | 'tools' | 'mcp' | 'canvas' | 'navigate'
 
 export function Inspector({
   tab,
@@ -50,6 +51,8 @@ export function Inspector({
     { id: 'run', label: 'Run', icon: <IconActivity size={12} />, live: busy },
     { id: 'knowledge', label: 'Knowledge', icon: <IconBook size={12} />, badge: knowledge.hits.length ? knowledge.hits.length : undefined },
     { id: 'tools', label: 'Tools', icon: <IconServer size={12} />, badge: runtime?.tools?.length || undefined },
+    // Governed MCP for the console's own agents: servers, health, tool policy.
+    { id: 'mcp', label: 'MCP', icon: <IconPlug size={12} /> },
     { id: 'canvas', label: 'Canvas', icon: <IconCanvas size={12} />, badge: canvasBlocks.length || undefined },
     { id: 'navigate', label: 'Go to', icon: <IconCompass size={12} />, badge: nav.query.trim() ? nav.results.length : undefined },
   ]
@@ -83,6 +86,7 @@ export function Inspector({
         {tab === 'run' ? <RunTab /> : null}
         {tab === 'knowledge' ? <KnowledgeTab onAskAbout={onAskAbout} /> : null}
         {tab === 'tools' ? <ToolsTab /> : null}
+        {tab === 'mcp' ? <McpPanel /> : null}
         {tab === 'canvas' ? <CanvasTab blocks={canvasBlocks} /> : null}
         {tab === 'navigate' ? <NavTab {...nav} /> : null}
       </div>
@@ -496,7 +500,7 @@ function ToolGroup({ domain, tools }: { domain: string; tools: string[] }) {
 /* ─────────────────────────────── Canvas ─────────────────────────────── */
 
 function CanvasTab({ blocks }: { blocks: UiBlock[] }) {
-  if (!blocks.length) return <p className="px-1 text-[11px] leading-relaxed text-content-subtle">Charts, tables and diagrams the agent renders collect here — and the Canvas button in the header lays them out side by side.</p>
+  if (!blocks.length) return <p className="px-1 text-[11px] leading-relaxed text-content-subtle">Charts, tables and diagrams the agent renders collect here. Pin them to the canvas (/canvas) to arrange, annotate and export them.</p>
   return (
     <div className="space-y-2.5">
       {blocks.map((b) => <GenerativeBlock key={b.id} block={b} />)}

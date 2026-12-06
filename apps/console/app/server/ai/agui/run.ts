@@ -1,12 +1,18 @@
 import type { GitCaller } from '../git-tools.ts'
-import { RunAgentInputSchema } from '@ag-ui/core'
-import { getAiConfig, streamChat, type ChatMessage } from '../provider.ts'
+import { RunAgentInputSchema } from '@ag-ui/core/schemas'
+import { getAiConfig, streamChat, type ChatMessage, type StreamDelta } from '../provider.ts'
 import { executeTool } from '../tools.ts'
 import type { K8sIdentity } from '../../k8s/gateway.ts'
 import { AguiStream, type PatchOp } from './protocol.ts'
 import { getAgent, isServerTool, toolsForAgent, uiForToolResult, type AgentDef } from './agents.ts'
 import { delegateToAdharAi } from './delegate.ts'
 import { AUTONOMY_LADDER } from '../adhar-ai.ts'
+import { resolveModel } from '../models.ts'
+import { startRunTrace, toolResultError } from '../telemetry/langfuse.ts'
+import { closeDanglingToolCalls, prepareMcpRun } from '../mcp/runtime.ts'
+
+/** Generative-UI components only the server may emit (see `render_ui`). */
+export const SERVER_ONLY_COMPONENTS = new Set(['runtime-approval'])
 
 /**
  * The AG-UI run loop.
@@ -159,6 +165,10 @@ function runAgenticTool(
     case 'render_ui': {
       const component = String(args.component ?? '')
       if (!component) return JSON.stringify({ error: 'component is required' })
+      // Cards that carry a decision are drawn only from what the RUNTIME said
+      // (delegate.ts), never from model-authored props: a model must not be
+      // able to put an Approve button on a task id of its choosing.
+      if (SERVER_ONLY_COMPONENTS.has(component)) return JSON.stringify({ error: `${component} cannot be rendered by the model` })
       stream.ui({
         id: stream.id('ui'),
         component,
@@ -192,6 +202,8 @@ export interface RunOptions {
   identity: K8sIdentity | string
   /** The caller's organisation for the source tools (git-tools.ts); absent → they refuse. */
   source?: GitCaller
+  /** Who MCP calls and approval decisions are audited as (handlers.ts runAuditMeta). */
+  auditCaller?: { id: string; email: string; name: string; tenant: string; org: string | null }
   signal?: AbortSignal
   /** Called once with the assistant's final text, for notifications/telemetry. */
   onComplete?(summary: { text: string; findings: RunState['findings']; agent: AgentDef }): void
@@ -237,10 +249,17 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
   // same token already authorizes this run's cluster reads (opts.identity, used for
   // tool execution below), so the LLM call is metered and authorized as the person
   // who asked — which is what ADR-0025 specifies.
-  const cfg = getAiConfig(typeof opts.identity === 'string' ? opts.identity : opts.identity.token)
-  if (!cfg) {
+  const baseCfg = getAiConfig(typeof opts.identity === 'string' ? opts.identity : opts.identity.token)
+  if (!baseCfg) {
     return Response.json({ error: 'ai_not_configured', hint: 'set AI_BASE_URL / AI_MODEL' }, { status: 503 })
   }
+  // The model the operator picked, checked against the platform's allowlist
+  // (AI_MODELS). Unknown → the default, never a 400: see models.ts. Only an
+  // explicit, allowed choice is forwarded to the delegated runtime, which
+  // otherwise keeps its own default.
+  const modelChoice = resolveModel(input.forwardedProps?.model)
+  const pickedModel = typeof input.forwardedProps?.model === 'string' && !modelChoice.ignored ? modelChoice.model : undefined
+  const cfg = { ...baseCfg, model: modelChoice.model }
 
   const agent = getAgent(input.forwardedProps?.agent as string | undefined)
   // The agent actually answering. Starts as the one asked for and changes only
@@ -270,6 +289,28 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
       stream.runStarted()
       stream.setState({ ...state })
 
+      // One Langfuse trace per run, the thread as its session. A no-op unless
+      // LANGFUSE_* / OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set; never throws.
+      const lastMsg = input.messages[input.messages.length - 1]
+      const question = [...input.messages].reverse().find((m) => m.role === 'user')
+      const trace = startRunTrace({
+        threadId: input.threadId,
+        runId: input.runId,
+        agentId: agent.id,
+        agentName: agent.name,
+        user: typeof opts.identity === 'string' ? undefined : opts.identity.user.email,
+        input: typeof question?.content === 'string' ? question.content : undefined,
+        resumedFrom: lastMsg?.role === 'tool'
+          ? { toolName: lastMsg.name, content: typeof lastMsg.content === 'string' ? lastMsg.content : undefined }
+          : undefined,
+      })
+      // Announced up front so the browser can link a run that later errors.
+      if (trace.traceId) stream.custom('adhar.trace', { traceId: trace.traceId, ...(trace.url ? { url: trace.url } : {}) })
+      const traced = trace.traceId ? { traceId: trace.traceId } : {}
+      let traceError: string | undefined
+      let traceAborted = false
+      let traceResult: Record<string, unknown> | undefined
+
       // System prompt + any UI-supplied context, then the conversation.
       const convo: ChatMessage[] = [{ role: 'system', content: agent.systemPrompt }]
       for (const c of input.context ?? []) {
@@ -293,6 +334,7 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
           const prompt = typeof last?.content === 'string' ? last.content.trim() : ''
           if (!prompt) {
             stream.runError('No user message to send to adhar-ai.', 'empty_prompt')
+            traceError = 'empty_prompt'
             stream.close()
             return
           }
@@ -311,6 +353,10 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
           // runtime's own default.
           const asked = typeof input.forwardedProps?.autonomy === 'string' ? input.forwardedProps.autonomy : ''
           const autonomy = AUTONOMY_LADDER.find((a) => a === asked)
+          const delegatedSpan = trace.agent('adhar-ai', {
+            input: context ? `${context}\n\n${prompt}` : prompt,
+            attributes: autonomy ? { 'langfuse.observation.metadata.autonomy': autonomy } : undefined,
+          })
           const delegated = await delegateToAdharAi(stream, {
             prompt: context ? `${context}\n\n${prompt}` : prompt,
             autonomy,
@@ -318,12 +364,19 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
             user: typeof opts.identity === 'string' ? undefined : opts.identity.user.email,
             session: input.threadId,
             signal: opts.signal,
+            model: pickedModel,
+            runId: input.runId,
           })
           const answered = !delegated.error && delegated.result?.kind !== 'error' && delegated.text.trim() !== ''
+          delegatedSpan.end({
+            output: delegated.text,
+            error: answered ? undefined : (delegated.error || delegated.result?.error || 'no answer'),
+          })
           if (answered) {
             finalText = delegated.text
             stream.patchState([{ op: 'replace', path: '/phase', value: 'done' }])
-            stream.runFinished({ text: finalText })
+            traceResult = { status: 'complete', delegated: true }
+            stream.runFinished({ text: finalText, ...traced })
             stream.close()
             opts.onComplete?.({ text: finalText, findings: state.findings, agent })
             return
@@ -337,6 +390,7 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
             ? ''
             : ` (${(delegated.error || delegated.result?.error || 'it returned no answer').replace(/\s+/g, ' ').slice(0, 300)})`
           active = getAgent(FALLBACK_AGENT)
+          trace.event('fallback', { input: { from: agent.id, to: active.id }, output: reason.trim() || undefined, level: 'WARNING' })
           tools = [...toolsForAgent(active), ...clientTools]
           convo[0] = { role: 'system', content: active.systemPrompt }
           state.agent = { id: active.id, name: active.name, accent: active.accent, icon: active.icon }
@@ -354,6 +408,17 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
           ])
         }
 
+        // MCP tools for the agent now answering (ai/mcp/runtime.ts): listed
+        // as the caller, filtered by admin policy, capped per run. A resumed
+        // run may carry the operator's decision on a paused MCP call; it is
+        // verified against its signed token and the call as it stands here,
+        // and applied before the model sees the conversation again.
+        const mcp = await prepareMcpRun({ agentId: active.id, identity: opts.identity, threadId: input.threadId, auditCaller: opts.auditCaller, signal: opts.signal, trace })
+        tools = [...tools, ...mcp.tools]
+        const decided = await mcp.resume(convo, input.forwardedProps?.mcpApproval)
+        if (decided) stream.toolResult(decided.toolCallId, decided.content)
+        closeDanglingToolCalls(convo)
+
         for (let step = 0; step < MAX_STEPS; step++) {
           const stepName = `step-${step + 1}`
           stream.stepStarted(stepName)
@@ -366,10 +431,19 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
           let opened = false
           let content = ''
           let toolCalls: NonNullable<ChatMessage['tool_calls']> = []
+          let last: StreamDelta = {}
 
-          for await (const delta of streamChat(cfg, convo, { tools, signal: opts.signal })) {
+          const gen = trace.generation(stepName, {
+            model: cfg.model,
+            messages: convo,
+            temperature: 0.2,
+            tools: tools.map((t) => t.function.name),
+          })
+          // Usage is requested only while traced: see includeUsage in provider.ts.
+          for await (const delta of streamChat(cfg, convo, { tools, signal: opts.signal, includeUsage: !!trace.traceId })) {
             if (delta.content) {
               if (!opened) {
+                gen.firstToken()
                 stream.textStart(messageId)
                 opened = true
               }
@@ -377,7 +451,9 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
               stream.textDelta(messageId, delta.content)
             }
             if (delta.toolCalls) toolCalls = delta.toolCalls
+            if (delta.finishReason || delta.usage || delta.model) last = delta
           }
+          gen.end({ output: content, toolCalls, usage: last.usage, finishReason: last.finishReason, responseModel: last.model })
           if (opened) stream.textEnd(messageId)
           if (content.trim()) finalText = content
 
@@ -388,7 +464,7 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
 
           convo.push({ role: 'assistant', content: content || null, tool_calls: toolCalls })
 
-          let awaitingClient: { toolCallId: string; toolName: string } | null = null
+          let awaitingClient: { toolCallId: string; toolName: string; approval?: unknown } | null = null
           for (const tc of toolCalls) {
             const toolName = tc.function.name
             const args = safeParse(tc.function.arguments)
@@ -401,6 +477,7 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
             // run here and let the client execute it and come back.
             if (!isServerTool(toolName)) {
               awaitingClient = { toolCallId: tc.id, toolName }
+              trace.event('browser-tool.pause', { input: { tool: toolName, toolCallId: tc.id, arguments: tc.function.arguments } })
               break
             }
 
@@ -409,6 +486,7 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
             // reach the git tools (Gitea, read as the caller) by asking for them.
             if (!tools.some((t) => t.function.name === toolName)) {
               const refused = JSON.stringify({ error: `tool ${toolName} is not available to this agent` })
+              trace.event('tool.refused', { input: { tool: toolName, toolCallId: tc.id }, level: 'WARNING' })
               stream.toolResult(tc.id, refused)
               convo.push({ role: 'tool', tool_call_id: tc.id, name: toolName, content: refused })
               continue
@@ -422,18 +500,35 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
             }
             stream.patchState(patch)
 
+            // MCP: `auto` runs now, as the caller; `approval` pauses the run
+            // with a signed approval the operator must return (mcp/runtime.ts).
+            if (mcp.has(toolName)) {
+              const out = await mcp.call(tc.id, toolName, tc.function.arguments)
+              if (out.kind === 'approval') {
+                awaitingClient = { toolCallId: tc.id, toolName, approval: out.approval }
+                break
+              }
+              stream.toolResult(tc.id, out.content)
+              convo.push({ role: 'tool', tool_call_id: tc.id, name: toolName, content: out.content })
+              continue
+            }
+
             // Agentic tools first (they render UI / mutate state), then cluster tools.
             const agentic = runAgenticTool(toolName, args, stream, state, tc.id)
             if (agentic !== null) {
+              trace.tool(toolName, { toolCallId: tc.id, args: tc.function.arguments, location: 'agentic' }).end({ output: agentic })
               stream.toolResult(tc.id, agentic)
               convo.push({ role: 'tool', tool_call_id: tc.id, name: toolName, content: agentic })
               continue
             }
 
+            const toolSpan = trace.tool(toolName, { toolCallId: tc.id, args: tc.function.arguments, location: 'server' })
             const result = await executeTool(toolName, tc.function.arguments, opts.identity, opts.source)
+            toolSpan.end({ output: result.content, error: toolResultError(result.content) })
             stream.toolResult(tc.id, result.content)
 
             if (result.proposal) {
+              trace.event('approval.proposed', { input: { tool: toolName, toolCallId: tc.id }, output: result.proposal.summary })
               // Human-in-the-loop: a change the operator reviews and applies.
               stream.ui({
                 id: stream.id('ui'),
@@ -455,7 +550,8 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
           if (awaitingClient) {
             state.phase = 'awaiting-input'
             stream.patchState([{ op: 'replace', path: '/phase', value: 'awaiting-input' }])
-            stream.runFinished({ status: 'awaiting_tool_result', ...awaitingClient })
+            traceResult = { status: 'awaiting_tool_result', awaiting_tool: awaitingClient.toolName }
+            stream.runFinished({ status: 'awaiting_tool_result', ...awaitingClient, ...traced })
             opts.onComplete?.({ text: finalText, findings: state.findings, agent: active })
             stream.close()
             return
@@ -464,7 +560,8 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
 
         state.phase = 'done'
         stream.patchState([{ op: 'replace', path: '/phase', value: 'done' }])
-        stream.runFinished({ status: 'complete', findings: state.findings.length, toolCalls: state.tools.called })
+        traceResult = { status: 'complete', findings: state.findings.length, tool_calls: state.tools.called }
+        stream.runFinished({ status: 'complete', findings: state.findings.length, toolCalls: state.tools.called, ...traced })
         opts.onComplete?.({ text: finalText, findings: state.findings, agent: active })
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e)
@@ -473,9 +570,13 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
           state.phase = 'error'
           stream.patchState([{ op: 'replace', path: '/phase', value: 'error' }])
           stream.runError(message)
+          traceError = message
+        } else {
+          traceAborted = true
         }
       } finally {
         stream.close()
+        trace.end({ output: finalText, error: traceError, aborted: traceAborted, result: { ...traceResult, answered_by: active.id } })
       }
     },
   })

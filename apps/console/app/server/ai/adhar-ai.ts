@@ -163,7 +163,7 @@ async function call<T>(
     }
     return { ok: true, data: (text ? JSON.parse(text) : {}) as T }
   } catch (e) {
-    const aborted = (e as Error)?.name === 'AbortError'
+    const aborted = (e as Error)?.name === 'AbortError' || (e as Error)?.name === 'TimeoutError'
     return {
       ok: false,
       status: 0,
@@ -185,6 +185,181 @@ export function adharAiChat(
     bearer: opts.bearer,
     signal: opts.signal,
     timeoutMs: RUN_TIMEOUT_MS,
+  })
+}
+
+/* ─────────────────────────── streaming (AG-UI) ─────────────────────────── */
+
+/**
+ * The runtime's streaming surface: `POST /agui`, an AG-UI `RunAgentInput` in
+ * and AG-UI events out over SSE — the same governed run as `/chat`, with
+ * steps, tool calls and tokens as they happen. Older runtimes do not have it;
+ * a 404/405 is remembered for a while so every turn does not pay a failed
+ * round trip before falling back to `/chat`.
+ */
+const CAPABILITY_TTL_MS = 10 * 60_000
+let aguiUnsupportedUntil = 0
+
+/** Forget what was learned about the runtime's endpoints (tests; a rollout). */
+export function resetAdharAiCapabilities(): void {
+  aguiUnsupportedUntil = 0
+}
+
+export interface AdharAiRunInput {
+  threadId: string
+  runId: string
+  messages: Array<{ id: string; role: 'user'; content: string }>
+  forwardedProps: { autonomy?: Autonomy; model?: string; agent?: string; user?: string }
+}
+
+export type AdharAiEvent = { type: string; [k: string]: unknown }
+
+export type AdharAiStreamOpen =
+  | { ok: true; events: AsyncGenerator<AdharAiEvent> }
+  | { ok: false; status: number; error: string; unsupported?: boolean }
+
+/**
+ * Open a streamed run. `timeoutMs` caps the WHOLE run, not the time to first
+ * byte: a stream that keeps sending is still bounded, exactly as the `/chat`
+ * request was.
+ */
+export async function adharAiStream(
+  input: AdharAiRunInput,
+  opts: { bearer?: string; signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<AdharAiStreamOpen> {
+  const base = baseUrl()
+  if (!base) return { ok: false, status: 0, error: 'adhar-ai is not configured (ADHAR_AI_URL)' }
+  if (Date.now() < aguiUnsupportedUntil) {
+    return { ok: false, status: 404, unsupported: true, error: 'adhar-ai has no streaming endpoint' }
+  }
+
+  const ctrl = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, opts.timeoutMs ?? RUN_TIMEOUT_MS)
+  const onAbort = () => ctrl.abort()
+  opts.signal?.addEventListener('abort', onAbort, { once: true })
+  const cleanup = () => {
+    clearTimeout(timer)
+    opts.signal?.removeEventListener('abort', onAbort)
+  }
+
+  let res: Response
+  try {
+    res = await fetch(`${base}/agui`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        accept: 'text/event-stream',
+        'content-type': 'application/json',
+        ...(opts.bearer ? { authorization: `Bearer ${opts.bearer}` } : {}),
+      },
+      body: JSON.stringify({ ...input, state: {}, tools: [], context: [] }),
+    })
+  } catch (e) {
+    cleanup()
+    return {
+      ok: false,
+      status: 0,
+      error: timedOut ? 'adhar-ai did not answer in time' : `adhar-ai unreachable: ${(e as Error).message}`,
+    }
+  }
+
+  if (res.status === 404 || res.status === 405) {
+    cleanup()
+    await res.body?.cancel().catch(() => {})
+    aguiUnsupportedUntil = Date.now() + CAPABILITY_TTL_MS
+    return { ok: false, status: res.status, unsupported: true, error: 'adhar-ai has no streaming endpoint' }
+  }
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => '')
+    cleanup()
+    let detail = text.slice(0, 400)
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown }
+      if (parsed.detail) detail = typeof parsed.detail === 'string' ? parsed.detail : JSON.stringify(parsed.detail)
+    } catch { /* not JSON */ }
+    return { ok: false, status: res.status, error: detail || `HTTP ${res.status}` }
+  }
+
+  const body = res.body
+  async function* read(): AsyncGenerator<AdharAiEvent> {
+    const reader = body.pipeThrough(new TextDecoderStream()).getReader()
+    let buf = ''
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += value
+        let at: number
+        while ((at = buf.indexOf('\n\n')) >= 0) {
+          const frame = buf.slice(0, at)
+          buf = buf.slice(at + 2)
+          // `: keepalive` comments and anything else without data are skipped.
+          const data = frame.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n')
+          if (!data) continue
+          try {
+            const event = JSON.parse(data) as AdharAiEvent
+            if (event && typeof event.type === 'string') yield event
+          } catch { /* a malformed frame is dropped, not fatal */ }
+        }
+      }
+    } catch (e) {
+      if (timedOut) throw new Error('adhar-ai did not finish in time')
+      throw e
+    } finally {
+      cleanup()
+      // A consumer that stops early (or a run that ended) must not leave the
+      // runtime streaming into a socket nobody reads: it cancels its run when
+      // the connection closes.
+      reader.cancel().catch(() => {})
+      if (!ctrl.signal.aborted) ctrl.abort()
+    }
+  }
+  return { ok: true, events: read() }
+}
+
+/* ─────────────────────────── tasks / approvals ─────────────────────────── */
+
+/** A task as the runtime reports it (`Task.as_dict()`). */
+export interface AdharAiTask {
+  id: string
+  state: string
+  agent?: string
+  autonomy?: string
+  prompt?: string
+  result?: string
+  error?: string
+  waiting_on?: string
+  plan?: Array<{ description: string; done?: boolean }>
+  artifacts?: AdharAiPullRequest[]
+  [k: string]: unknown
+}
+
+/** Task ids are `task-<hex>`; anything else never reaches the runtime's URL. */
+export const TASK_ID = /^task-[a-z0-9]{4,64}$/
+
+/** Read one task — how an approved plan's progress is followed. */
+export function adharAiTask(id: string, opts: { bearer?: string } = {}) {
+  return call<AdharAiTask>(`/tasks/${encodeURIComponent(id)}`, { method: 'GET', bearer: opts.bearer })
+}
+
+/**
+ * Approve or decline a plan a task is waiting on. The CALLER's bearer, always:
+ * the runtime releases a plan only for a write-capable principal, and that
+ * decision must be about the person who clicked, never about the console.
+ */
+export function adharAiDecideTask(
+  id: string,
+  body: { approve: boolean; note?: string },
+  opts: { bearer?: string } = {},
+) {
+  return call<AdharAiTask>(`/tasks/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ approve: body.approve, note: (body.note ?? '').slice(0, 500) }),
+    bearer: opts.bearer,
   })
 }
 

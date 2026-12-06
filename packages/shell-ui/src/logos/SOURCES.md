@@ -66,6 +66,7 @@ symbol (`AdharSymbol`) instead.
 | `kubernetes` | `kubernetes.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/kubernetes/icon/color/kubernetes-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |
 | `kubescape` | `kubescape.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/kubescape/icon/color/kubescape-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |
 | `kyverno` | `kyverno.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/kyverno/icon/color/kyverno-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |
+| `langfuse` | `langfuse.svg` | <https://raw.githubusercontent.com/langfuse/langfuse/main/web/public/icon.svg> | Project-published artwork; trademark of its owner | added 2026-12-06; width/height dropped, viewBox tightened to the mark |
 | `libredb-studio` | `libredb-studio.svg` | <https://raw.githubusercontent.com/libredb/libredb-studio/HEAD/public/logo.svg> | Project-published artwork; trademark of its owner |  |
 | `litmus` | `litmus.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/litmus/icon/color/litmus-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |
 | `llm-d` | `llm-d.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/llm-d/icon/color/llm-d-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |

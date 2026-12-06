@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, EmptyState, Skeleton, useCan, useOverlayDismiss, useToast, DrawerWidenButton, useDrawerWidth } from '@adhar/shell-ui'
+import { Button, EmptyState, Skeleton, useAssistAction, useAssistReadable, useCan, useOverlayDismiss, useToast, DrawerWidenButton, useDrawerWidth } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useAbortRollout, usePromoteRollout, useRetryRollout } from '../data/delivery.ts'
 import { rolloutControlChecks } from '../data/access.ts'
+import { rolloutFacts, rolloutPromoteRisk, rolloutPromoteSummary } from '../data/assist-facts.ts'
 import { attentionNote, envLabel, type RolloutApp, type RolloutEnv } from '../data/rollout-apps.ts'
 import {
   type ArgoHistoryLike,
@@ -141,10 +142,18 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
   const [confirm, setConfirm] = useState<Pending>(null)
   const target = { namespace: env.namespace, name: env.name }
 
-  const run = (label: string, p: Promise<unknown>, done: string) =>
+  /** Resolves to the error message, or null when it worked (the assistant reads it). */
+  const run = (label: string, p: Promise<unknown>, done: string): Promise<string | null> =>
     p.then(
-      () => toast.success(done),
-      (e) => toast.error(`${label} failed`, { description: e instanceof Error ? e.message : String(e) }),
+      () => {
+        toast.success(done)
+        return null
+      },
+      (e) => {
+        const msg = e instanceof Error ? e.message : String(e)
+        toast.error(`${label} failed`, { description: msg })
+        return `${label} failed: ${msg}`
+      },
     ).finally(() => setConfirm(null))
 
   const busy = promote.isPending || abort.isPending || retry.isPending
@@ -152,6 +161,48 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
   const canControl = useCan(rolloutControlChecks(env.namespace, env.name))
   // Open the conditions only when they are the explanation: a degraded rollout.
   const failing = r.phase === 'Degraded' ? env.conditions.filter((c) => c.status !== 'True' && c.message) : []
+
+  // Adhar AI — exactly the controls shown above, under the same rules.
+  const ref = `${env.namespace}/${env.name}`
+  useAssistReadable('The Argo Rollout shown as "Current rollout" in the Deliver → Rollouts drawer', { ...rolloutFacts(env), canControl })
+  useAssistAction<{ full?: boolean }>({
+    name: 'promote_rollout',
+    title: 'Promote rollout',
+    description: `Promote the Argo Rollout ${ref} (${env.env}): ${r.strategy === 'blueGreen' ? 'switch live traffic to the new version' : 'advance to the next canary step'}. full=true skips every remaining step and analysis and sends all traffic to the new version${r.canPromoteFull ? '' : ' (not available right now)'}.`,
+    parameters: { type: 'object', properties: { full: { type: 'boolean', description: 'Skip the remaining steps and analysis (Promote full)' } } },
+    risk: 'write',
+    riskFor: ({ full }) => rolloutPromoteRisk(full),
+    summarize: ({ full }) => rolloutPromoteSummary(env, full),
+    handler: async ({ full }) => {
+      if (full ? !r.canPromoteFull : !r.canPromote) return { error: `${ref} cannot be ${full ? 'fully promoted' : 'promoted'} in its current state (${r.phase})` }
+      const err = full
+        ? await run('Promote full', promote.mutateAsync({ ...target, full: true }), 'Promoted to 100%')
+        : await run('Promote', promote.mutateAsync({ ...target, full: false }), r.strategy === 'blueGreen' ? 'Promoted' : 'Promoted to the next step')
+      return err ? { error: err } : { ok: true, rollout: ref, full: Boolean(full) }
+    },
+  }, canControl && (r.canPromote || r.canPromoteFull))
+  useAssistAction({
+    name: 'abort_rollout',
+    title: 'Abort rollout',
+    description: `Abort the Argo Rollout ${ref} (${env.env}): traffic goes back to the stable version and the canary is scaled down.`,
+    risk: 'destructive',
+    summarize: () => `Abort ${ref}: ${env.env} traffic goes back to the stable version and${env.tag ? ` ${env.tag}` : ' the new version'} is scaled down. Retry restarts it from the first step.`,
+    handler: async () => {
+      const err = await run('Abort', abort.mutateAsync(target), 'Rollout aborted — traffic is back on stable')
+      return err ? { error: err } : { ok: true, aborted: ref }
+    },
+  }, canControl && r.canAbort)
+  useAssistAction({
+    name: 'retry_rollout',
+    title: 'Retry rollout',
+    description: `Retry the aborted or degraded Argo Rollout ${ref} (${env.env}) from its first step.`,
+    risk: 'write',
+    summarize: () => `Restart ${ref}'s rollout of${env.tag ? ` ${env.tag}` : ' the new version'} in ${env.env} from the first step.`,
+    handler: async () => {
+      const err = await run('Retry', retry.mutateAsync(target), 'Rollout restarted')
+      return err ? { error: err } : { ok: true, retried: ref }
+    },
+  }, canControl && r.canRetry)
 
   return (
     <section aria-label="Current rollout" className="rounded-xl border border-edge-default bg-surface-raised shadow-sm">

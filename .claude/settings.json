@@ -23,7 +23,15 @@
       "Bash(grep -rnoE \"[a-z0-9:\\\\[\\\\]-]*pointer-coarse:[^ \\\\\"'\\\\`]+\" apps modules packages --include=\"*.tsx\" --include=\"*.ts\")",
       "Bash(awk -F: '{f=$1; sub\\(/^[^:]+:[0-9]+:/,\"\"\\); c[f\" \"$0]++} END{for\\(k in c\\) print c[k], k}')",
       "Bash(sort -k2)",
-      "Bash(docker run *)"
+      "Bash(docker run *)",
+      "Bash(deno lint *)",
+      "Bash(npm view *)",
+      "Bash(deno install *)",
+      "Bash(deno test *)",
+      "Bash(grep -n \"runFinished\\\\|custom\\(\\\\|runError\\\\|close\\(\\)\\\\|export class\\\\|  [a-zA-Z]*\\(.*{$\" ai/agui/protocol.ts)",
+      "WebFetch(domain:langfuse.com)",
+      "Bash(grep -n \"sendGroundingFeedback,\\\\|^import { findPageAction\\\\|^function persist\\\\|saveHistory\\(history\\)$\\\\|  decideApproval\\(approved: boolean\\) {\\\\|  deleteThread\\(id: string\\) {\\\\|  clearHistory\\(\\) {\\\\|set\\({ configured: c.configured\\\\|// Not awaited: what the operators\" store.ts)",
+      "Bash(deno fmt *)"
     ]
   }
 }

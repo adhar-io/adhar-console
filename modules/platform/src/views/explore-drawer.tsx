@@ -15,6 +15,8 @@ import {
   useDrawerWidth,
   canResource,
   useAccessReview,
+  useAssistAction,
+  useAssistReadable,
   useCan,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
@@ -33,6 +35,7 @@ import {
 import { AccessDenied } from '../components/role-gate.tsx'
 import { EventsTimeline } from './events-timeline.tsx'
 import { PodYamlPanel } from './pod-yaml.tsx'
+import { exploreDeleteSummary, exploreFacts } from '../data/assist-facts.ts'
 
 /**
  * Detail drawer for any object the Explore page lists. Overview shows what is
@@ -132,6 +135,29 @@ export function ExploreDrawer({ kind, kinds, live, target, printer, onClose, onO
     name: target.name,
   }
   const where = ns ? ` in namespace ${ns}` : ''
+
+  // Adhar AI — what is open (metadata and status only; never a Secret's values)
+  // and the drawer's own Delete, behind the same RBAC answer.
+  const objRef = `${kind.kind} ${ns ? `${ns}/` : ''}${target.name}`
+  useAssistReadable(
+    'The Kubernetes object open in the Explore drawer (kind, status, conditions, owners, labels)',
+    obj ? { ...exploreFacts(obj, kind, printer), canDelete } : undefined,
+  )
+  useAssistAction({
+    name: 'delete_explored_object',
+    title: `Delete ${kind.kind}`,
+    description: `Delete ${objRef} (open in the Explore drawer) with foreground propagation, like its Delete button: objects it owns are removed first.`,
+    risk: 'destructive',
+    summarize: () => (obj ? exploreDeleteSummary(obj, kind) : `Delete ${objRef}. This cannot be undone.`),
+    handler: async () => {
+      try {
+        await del.mutateAsync()
+        return { ok: true, deleted: objRef }
+      } catch (e) {
+        return { error: e instanceof Error ? e.message : String(e) }
+      }
+    },
+  }, canDelete && Boolean(obj))
 
   if (typeof document === 'undefined') return null
   return createPortal(

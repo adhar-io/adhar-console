@@ -20,6 +20,7 @@ export {
   type Finding,
   type Grounding,
   type PendingAsk,
+  type PendingApproval,
   type PlanStep,
   type RunState,
   type Thread,
@@ -27,6 +28,13 @@ export {
   type UiBlock,
 } from './agui/store.ts'
 export { GenerativeBlock, GENERATIVE_COMPONENTS } from './agui/generative.tsx'
+export {
+  useAssistAction,
+  useAssistReadable,
+  type ActionRisk,
+  type AssistAction,
+  type AssistReadable,
+} from './agui/page-actions.ts'
 export { getAiConfig, runAgent as runAguiAgent, AgentRunError, type AguiEvent, type AguiMessage } from './agui/client.ts'
 export { AppShell } from './app-shell.tsx'
 export { Sidebar } from './sidebar.tsx'

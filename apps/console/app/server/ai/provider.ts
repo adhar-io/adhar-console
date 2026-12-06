@@ -56,10 +56,20 @@ export interface ToolDef {
   function: { name: string; description: string; parameters: Record<string, unknown> }
 }
 
+export interface StreamUsage {
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+}
+
 export interface StreamDelta {
   content?: string
   toolCalls?: ToolCall[]
   finishReason?: string
+  /** Token counts, on the final delta, when the endpoint reported them. */
+  usage?: StreamUsage
+  /** The model the endpoint says answered (a router may resolve an alias). */
+  model?: string
 }
 
 /**
@@ -69,7 +79,18 @@ export interface StreamDelta {
 export async function* streamChat(
   cfg: AiConfig,
   messages: ChatMessage[],
-  opts: { tools?: ToolDef[]; temperature?: number; signal?: AbortSignal } = {},
+  opts: {
+    tools?: ToolDef[]
+    temperature?: number
+    signal?: AbortSignal
+    /**
+     * Ask for a trailing usage chunk (`stream_options.include_usage`). Opt-in,
+     * set only while tracing: it is OpenAI-standard, but an older
+     * OpenAI-compatible server may reject the unknown field, and nothing else
+     * needs the counts.
+     */
+    includeUsage?: boolean
+  } = {},
 ): AsyncGenerator<StreamDelta> {
   const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
     method: 'POST',
@@ -84,6 +105,7 @@ export async function* streamChat(
       stream: true,
       temperature: opts.temperature ?? 0.2,
       ...(opts.tools?.length ? { tools: opts.tools, tool_choice: 'auto' } : {}),
+      ...(opts.includeUsage ? { stream_options: { include_usage: true } } : {}),
     }),
   })
   if (!res.ok || !res.body) {
@@ -96,6 +118,8 @@ export async function* streamChat(
   // Accumulate streamed tool_calls by index (OpenAI streams them piecemeal).
   const toolAcc: Record<number, { id: string; name: string; args: string }> = {}
   let finishReason: string | undefined
+  let usage: StreamUsage | undefined
+  let model: string | undefined
 
   for (;;) {
     const { value, done } = await reader.read()
@@ -109,6 +133,8 @@ export async function* streamChat(
       const payload = line.slice(5).trim()
       if (payload === '[DONE]') continue
       let json: {
+        model?: string
+        usage?: StreamUsage | null
         choices?: Array<{
           delta?: { content?: string; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> }
           finish_reason?: string
@@ -119,6 +145,9 @@ export async function* streamChat(
       } catch {
         continue
       }
+      // Before the choice check: the usage chunk arrives with `choices: []`.
+      if (json.usage && typeof json.usage === 'object') usage = json.usage
+      if (typeof json.model === 'string' && json.model) model = json.model
       const choice = json.choices?.[0]
       if (!choice) continue
       if (choice.delta?.content) yield { content: choice.delta.content }
@@ -135,7 +164,7 @@ export async function* streamChat(
   const toolCalls = Object.values(toolAcc)
     .filter((t) => t.name)
     .map((t) => ({ id: t.id || cryptoId(), type: 'function' as const, function: { name: t.name, arguments: t.args || '{}' } }))
-  yield { toolCalls: toolCalls.length ? toolCalls : undefined, finishReason }
+  yield { toolCalls: toolCalls.length ? toolCalls : undefined, finishReason, usage, model }
 }
 
 function cryptoId(): string {

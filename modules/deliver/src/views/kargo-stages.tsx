@@ -9,6 +9,8 @@ import {
   Modal,
   Spinner,
   StatusBadge,
+  useAssistAction,
+  useAssistReadable,
   useCan,
   useToast,
   type StatusKind,
@@ -45,6 +47,7 @@ import {
 } from '../data/delivery.ts'
 import { stageStatus } from '../data/stage-order.ts'
 import { kargoAbortCheck, kargoApproveCheck, kargoPromoteChecks, kargoRefreshStageCheck, kargoRefreshWarehouseCheck } from '../data/access.ts'
+import { afterRender, heldFreight, kargoStageFacts, promoteRisk, promoteSummary, resolveFreight, stageFreightChoices } from '../data/assist-facts.ts'
 
 const HEALTH_KIND: Record<string, StatusKind> = {
   Healthy: 'healthy',
@@ -93,15 +96,6 @@ function verificationKind(phase?: string): StatusKind {
  */
 function isBusy(s: kargo.Stage): boolean {
   return stageStatus(s).kind === 'progressing' || !!s.currentPromotion
-}
-
-/**
- * Every freight a stage holds. A project's SHARED stage holds one per
- * application (keyed by origin warehouse); a per-app stage holds one.
- */
-function heldFreight(s: kargo.Stage): string[] {
-  if (s.freightByOrigin && Object.keys(s.freightByOrigin).length) return Object.values(s.freightByOrigin)
-  return s.currentFreight ? [s.currentFreight] : []
 }
 
 /** A shared stage carrying more than one application's freight — shown per app, never as one "current" freight. */
@@ -364,6 +358,112 @@ export function KargoStages() {
 
   const doRefresh = (s: kargo.Stage) => act(`Refresh requested for ${s.name}.`, () => refreshStage.mutateAsync({ stage: s.name, project: s.project }))
   const doAbort = (promotion: string, project?: string) => act(`Abort requested for ${promotion}.`, () => abort.mutateAsync({ promotion, project }))
+
+  /* ── Adhar AI: the pipeline, the open stage, and the panel's own actions ── */
+  /** Like `act`, but the outcome goes back to the assistant too. */
+  const actFor = async (label: string, fn: () => Promise<unknown>, ok: Record<string, unknown>) => {
+    try {
+      await fn()
+      toast.success(label)
+      return { ok: true, ...ok }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : `${label} failed`
+      toast.error(msg)
+      return { error: msg }
+    }
+  }
+  const envOf = (s: kargo.Stage) => s.labels?.['adhar.io/environment'] ?? s.name
+  const detailChoices = useMemo(() => (detail ? stageFreightChoices(detail, freightList) : []), [detail, freightList])
+  const pickFreight = (ref: string | undefined) =>
+    ref
+      ? resolveFreight(detailChoices.map((c) => c.freight), ref, kargo.freightDisplayName)
+      : (detailChoices.find((c) => c.eligible) ?? detailChoices[0])?.freight
+  const runningName = (s: kargo.Stage) => heldFreight(s).map((id) => freightName(freightList, id)).join(', ') || undefined
+  useAssistReadable(
+    `Kargo promotion pipeline for project ${activeProject ?? '—'} (Deliver → Stages)`,
+    stages.data
+      ? {
+        kargoProject: activeProject,
+        stages: stageList.map((s) => ({
+          stage: s.name,
+          status: stageStatus(s).label,
+          upstream: s.upstream ?? [],
+          holds: runningName(s),
+          promoting: s.currentPromotion,
+        })),
+        failedPromotions: promotionList.filter((p) => p.phase === 'Failed' || p.phase === 'Errored').slice(0, 5).map((p) => ({ promotion: p.name, stage: p.stage, message: p.message })),
+      }
+      : undefined,
+  )
+  useAssistReadable(
+    'The Kargo stage open in the side panel (what it holds, its verification, and the freight the Promote dialog offers)',
+    detail ? { ...kargoStageFacts(detail, detailChoices, freightList, kargo.freightDisplayName), canPromote, canApprove, canAbort } : undefined,
+  )
+  useAssistAction<{ stage: string }>({
+    name: 'open_kargo_stage',
+    title: 'Open stage',
+    description: `Open one Kargo stage of project ${activeProject ?? ''} in the side panel, by name. The panel then offers promote / approve / abort for that stage.`,
+    parameters: { type: 'object', properties: { stage: { type: 'string' } }, required: ['stage'] },
+    risk: 'read',
+    handler: async ({ stage }) => {
+      const hit = stageList.find((s) => s.name === stage) ?? stageList.find((s) => s.name.toLowerCase() === String(stage).toLowerCase())
+      if (!hit) return { error: `no stage "${stage}" in Kargo project ${activeProject}` }
+      setSelected(hit.name)
+      await afterRender()
+      return { ok: true, opened: hit.name }
+    },
+  }, stageList.length > 0)
+  useAssistAction<{ freight?: string }>({
+    name: 'promote_kargo_stage',
+    title: 'Promote stage',
+    description: `Promote freight into the Kargo stage "${detail?.name ?? ''}" (project ${detail?.project ?? ''}), open in the side panel. freight is an id or name from the readable's "promotable" list; omitted, the first eligible one (what the Promote dialog preselects).`,
+    parameters: { type: 'object', properties: { freight: { type: 'string', description: 'Freight id, id prefix, name or image tag' } } },
+    risk: 'write',
+    riskFor: () => promoteRisk(detail ? envOf(detail) : undefined),
+    summarize: ({ freight: ref }) => {
+      const f = pickFreight(ref)
+      if (!detail || !f) return `Promote ${ref ?? 'freight'} into ${detail?.name ?? 'the open stage'} — no such freight is offered for it.`
+      const eligible = detailChoices.find((c) => c.freight.id === f.id)?.eligible
+      return promoteSummary({ what: kargo.freightDisplayName(f), stage: detail.name, project: detail.project, env: envOf(detail), running: runningName(detail), shared: multiApp(detail) }) +
+        (eligible ? '' : ' It is not verified upstream yet; Kargo may refuse it.')
+    },
+    handler: ({ freight: ref }) => {
+      if (!detail) return { error: 'no stage is open' }
+      const f = pickFreight(ref)
+      if (!f) return { error: ref ? `"${ref}" is not freight the Promote dialog offers for ${detail.name}` : `nothing to promote into ${detail.name}` }
+      return actFor(`Promotion of ${kargo.freightDisplayName(f)} to ${detail.name} requested.`, () => promote.mutateAsync({ stage: detail.name, freight: f.id, project: detail.project }), { stage: detail.name, freight: f.id })
+    },
+  }, canPromote && !!detail)
+  useAssistAction<{ stage: string }>({
+    name: 'approve_kargo_freight',
+    title: 'Approve freight',
+    description: `Manually approve the freight that Kargo stage "${detail?.name ?? ''}" holds now for another stage (like \`kargo approve\`), so it can be promoted there without being verified upstream.`,
+    parameters: { type: 'object', properties: { stage: { type: 'string', description: 'Stage to approve it for' } }, required: ['stage'] },
+    risk: 'write',
+    riskFor: ({ stage }) => promoteRisk(envOf(stageList.find((s) => s.name === stage) ?? ({ name: String(stage) } as kargo.Stage))),
+    summarize: ({ stage }) => {
+      const current = freightList.find((f) => f.id === detail?.currentFreight)
+      return `Approve ${current ? kargo.freightDisplayName(current) : 'the current freight'} for ${stage}, letting it skip verification in ${(stageList.find((s) => s.name === stage)?.upstream ?? []).join(' / ') || 'upstream stages'}.`
+    },
+    handler: ({ stage }) => {
+      const current = freightList.find((f) => f.id === detail?.currentFreight)
+      if (!detail || !current) return { error: 'the open stage holds no freight to approve' }
+      if (!stageList.some((s) => s.name === stage)) return { error: `no stage "${stage}" in Kargo project ${activeProject}` }
+      if ((current.approvedFor ?? []).includes(stage) || (current.verifiedIn ?? []).includes(stage)) return { error: `${kargo.freightDisplayName(current)} is already verified or approved for ${stage}` }
+      return actFor(`${kargo.freightDisplayName(current)} approved for ${stage}.`, () => approve.mutateAsync({ freight: current.id, stage, project: current.project }), { freight: current.id, stage })
+    },
+  }, canApprove && !!detail?.currentFreight)
+  useAssistAction({
+    name: 'abort_kargo_promotion',
+    title: 'Abort promotion',
+    description: `Abort the promotion ${detail?.currentPromotion ?? ''} running into Kargo stage "${detail?.name ?? ''}".`,
+    risk: 'write',
+    summarize: () => `Stop ${detail?.currentPromotion} promoting into ${detail?.name}; the stage keeps ${detail ? runningName(detail) ?? 'what it holds' : 'what it holds'}.`,
+    handler: () => {
+      if (!detail?.currentPromotion) return { error: 'no promotion is running in the open stage' }
+      return actFor(`Abort requested for ${detail.currentPromotion}.`, () => abort.mutateAsync({ promotion: detail.currentPromotion!, project: detail.project }), { aborted: detail.currentPromotion })
+    },
+  }, canAbort && !!detail?.currentPromotion)
 
   if (stages.isLoading || freight.isLoading) {
     return (
@@ -1276,13 +1376,13 @@ function PromoteModal({
   // Freight that is already verified in an upstream stage (or approved for
   // this one) is what Kargo would normally allow; show it first, but let the
   // operator pick anything — Kargo enforces its own rules on the Promotion.
-  const eligible = (f: kargo.Freight) => (stage.upstream ?? []).some((u) => (f.verifiedIn ?? []).includes(u)) || (f.approvedFor ?? []).includes(stage.name) || !(stage.upstream?.length)
   // Only freight the stage requests (its origin warehouses — one per app in a
   // shared stage), and not what it already holds for that app.
-  const held = new Set(heldFreight(stage))
-  const requested = (f: kargo.Freight) => !stage.origins?.length || !f.warehouse || stage.origins.includes(f.warehouse)
+  const choices = stageFreightChoices(stage, freight)
+  const ordered = choices.map((c) => c.freight)
+  const eligibleIds = new Set(choices.filter((c) => c.eligible).map((c) => c.freight.id))
+  const eligible = (f: kargo.Freight) => eligibleIds.has(f.id)
   const shared = multiApp(stage)
-  const ordered = freight.filter((f) => requested(f) && !held.has(f.id)).sort((a, b) => Number(eligible(b)) - Number(eligible(a)))
   const [picked, setPicked] = useState<string>(ordered.find(eligible)?.id ?? ordered[0]?.id ?? '')
   if (typeof document === 'undefined') return null
 

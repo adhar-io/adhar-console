@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql, type SQL } from 'drizzle-orm'
 import type { Db } from './client.ts'
 import { documents, notificationState, userPreferences, users } from './schema.ts'
 import type { DocumentRow } from './schema.ts'
@@ -290,6 +290,78 @@ export async function putDocument(
     })
     .returning()
   return toStored(rows[0])
+}
+
+export interface DocumentSummary {
+  id: string
+  createdAt: string
+  updatedAt: string
+  /** The requested top-level `data` keys, as stored (absent keys are null). */
+  fields: Record<string, unknown>
+}
+
+/**
+ * The newest documents of a kind WITHOUT their bodies — id, timestamps and a
+ * handful of top-level `data` keys — newest `updated_at` first. For kinds whose
+ * documents are large (an AI conversation carries its whole transcript), where
+ * a listing must not pull every body out of Postgres.
+ */
+export async function listDocumentSummaries(
+  db: Db,
+  tenant: string,
+  kind: string,
+  opts: { fields: string[]; limit: number },
+): Promise<DocumentSummary[]> {
+  const pairs = opts.fields.map((f) => sql`${f}::text, ${documents.data}->(${f}::text)`)
+  const picked = pairs.length
+    ? sql<Record<string, unknown>>`jsonb_build_object(${sql.join(pairs, sql`, `)})`
+    : sql<Record<string, unknown>>`'{}'::jsonb`
+  const rows = await db
+    .select({ id: documents.id, createdAt: documents.createdAt, updatedAt: documents.updatedAt, fields: picked })
+    .from(documents)
+    .where(and(eq(documents.tenant, tenant), eq(documents.kind, kind)))
+    .orderBy(desc(documents.updatedAt))
+    .limit(opts.limit)
+  return rows.map((r) => ({
+    id: r.id,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    fields: r.fields ?? {},
+  }))
+}
+
+/** Delete several documents of one kind. Returns how many rows went. */
+export async function deleteDocuments(
+  db: Db,
+  tenant: string,
+  kind: string,
+  ids: string[],
+): Promise<number> {
+  if (ids.length === 0) return 0
+  const rows = await db
+    .delete(documents)
+    .where(and(eq(documents.tenant, tenant), eq(documents.kind, kind), inArray(documents.id, ids)))
+    .returning({ id: documents.id })
+  return rows.length
+}
+
+/**
+ * Retention sweep: delete every document of a kind last written (`updated`)
+ * or created (`created`) before `before`. Returns how many rows went.
+ */
+export async function deleteDocumentsBefore(
+  db: Db,
+  tenant: string,
+  kind: string,
+  before: Date,
+  column: 'created' | 'updated' = 'updated',
+): Promise<number> {
+  const col = column === 'created' ? documents.createdAt : documents.updatedAt
+  const rows = await db
+    .delete(documents)
+    .where(and(eq(documents.tenant, tenant), eq(documents.kind, kind), lt(col, before)))
+    .returning({ id: documents.id })
+  return rows.length
 }
 
 /** Delete a document. Returns true when a row was removed. */

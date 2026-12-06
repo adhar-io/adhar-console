@@ -1,7 +1,8 @@
-import { Component, useState, type ErrorInfo, type ReactNode } from 'react'
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { cn, GENERATIVE_COMPONENT_IDS } from '@adhar/utils'
 import { AreaChart, DonutGauge, HeatMap, Sparkline } from '../charts.tsx'
 import { assistStore, useAssist, type UiBlock } from './store.ts'
+import { decideRuntimeTask, getRuntimeTask, type RuntimeTask } from './client.ts'
 
 /**
  * Generative UI — the component registry Adhar AI renders into.
@@ -499,6 +500,164 @@ function ManifestProposal({ props: p }: { props: Props }) {
         {msg ? <span className={cn('text-[11px]', phase === 'error' ? TONE_TEXT.bad : TONE_TEXT.ok)}>{msg}</span> : null}
       </div>
       <p className="mt-2 text-[11px] text-amber-900/80 dark:text-amber-200/80">Nothing happens until you review and apply.</p>
+    </div>
+  )
+}
+
+/* ─────────────────── human-in-the-loop: runtime approval ─────────────────── */
+
+/** Task states after which nothing more will happen. */
+const SETTLED = new Set(['done', 'failed', 'cancelled'])
+const POLL_MS = 3_000
+const POLL_FOR_MS = 10 * 60_000
+
+/**
+ * adhar-ai wrote a plan and is holding the task until a person decides.
+ *
+ * Drawn only from what the runtime reported (delegate.ts) — the model cannot
+ * render this card (run.ts refuses it in `render_ui`). Approve and Decline go
+ * to `/api/ai/tasks/:id/*` with the signed-in user's own token, and the
+ * runtime decides whether that person may release it. After approval the card
+ * follows the task to its result, because the run continues in the runtime's
+ * queue rather than in this conversation.
+ *
+ * The card re-reads the task when it mounts: a transcript reopened tomorrow
+ * must show "approved, done" rather than offering the buttons again.
+ */
+function RuntimeApproval({ props: p }: { props: Props }) {
+  const taskId = str(p.taskId)
+  const plan = strArr(p.plan).slice(0, 20)
+  const [task, setTask] = useState<RuntimeTask | null>(null)
+  const [phase, setPhase] = useState<'idle' | 'sending' | 'following' | 'settled'>('idle')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!taskId) return
+    let cancelled = false
+    void getRuntimeTask(taskId).then((r) => {
+      if (cancelled || !r.ok) return
+      setTask(r.task)
+      if (SETTLED.has(r.task.state)) setPhase('settled')
+      else if (r.task.state !== 'awaiting_approval') setPhase('following')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [taskId])
+
+  // Follow an approved task until it settles (bounded, so an abandoned tab
+  // stops asking).
+  useEffect(() => {
+    if (phase !== 'following' || !taskId) return
+    const until = Date.now() + POLL_FOR_MS
+    const timer = setInterval(() => {
+      if (Date.now() > until) {
+        clearInterval(timer)
+        return
+      }
+      void getRuntimeTask(taskId).then((r) => {
+        if (!r.ok) return
+        setTask(r.task)
+        if (SETTLED.has(r.task.state)) {
+          setPhase('settled')
+          clearInterval(timer)
+        }
+      })
+    }, POLL_MS)
+    return () => clearInterval(timer)
+  }, [phase, taskId])
+
+  const decide = async (approve: boolean) => {
+    setPhase('sending')
+    setError('')
+    const r = await decideRuntimeTask(taskId, approve)
+    if (!r.ok) {
+      setError(r.error)
+      setPhase('idle')
+      return
+    }
+    setTask(r.task)
+    setPhase(SETTLED.has(r.task.state) ? 'settled' : 'following')
+  }
+
+  const state = task?.state ?? 'awaiting_approval'
+  const waiting = state === 'awaiting_approval' && phase !== 'following'
+  const t: Tone = state === 'done' ? 'ok' : state === 'failed' ? 'bad' : state === 'cancelled' ? 'muted' : 'warn'
+  const label =
+    state === 'awaiting_approval' ? 'Waiting for your approval'
+    : state === 'cancelled' ? 'Declined'
+    : state === 'done' ? 'Approved · finished'
+    : state === 'failed' ? 'Approved · failed'
+    : 'Approved · running'
+  const prs = (task?.artifacts ?? []).filter((a) => a.url)
+
+  return (
+    <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3.5 dark:border-violet-500/25 dark:bg-violet-500/10">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">Plan awaiting approval</div>
+        <Chip t={t}>{label}</Chip>
+      </div>
+      {str(p.prompt) ? <div className="mt-1 line-clamp-2 text-[13px] font-medium leading-snug text-content">{str(p.prompt)}</div> : null}
+      {plan.length ? (
+        <ol className="mt-2 space-y-1">
+          {plan.map((step, i) => (
+            <li key={i} className="flex gap-2 text-[12px] leading-snug text-content">
+              <span className="w-4 shrink-0 text-right font-mono text-[11px] text-content-subtle">{i + 1}</span>
+              <span className="min-w-0">{step.replace(/^\s*\d+[.)]\s*/, '')}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <Empty text={str(p.message, 'The runtime is holding this task for a decision.')} />
+      )}
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-content-muted">
+        {str(p.agent) ? <span>Agent <span className="font-medium text-content">{str(p.agent)}</span></span> : null}
+        {str(p.autonomy) ? <span>Autonomy <span className="font-medium text-content">{str(p.autonomy)}</span></span> : null}
+        <span className="font-mono text-content-subtle">{taskId}</span>
+      </div>
+
+      {waiting ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={phase === 'sending' || !taskId}
+            onClick={() => void decide(true)}
+            className="inline-flex h-8 items-center rounded-lg bg-violet-600 px-3 text-[12px] font-semibold text-white shadow-sm shadow-violet-600/25 transition-colors hover:bg-violet-700 disabled:opacity-50"
+          >
+            {phase === 'sending' ? 'Sending…' : 'Approve and run'}
+          </button>
+          <button
+            type="button"
+            disabled={phase === 'sending' || !taskId}
+            onClick={() => void decide(false)}
+            className="inline-flex h-8 items-center rounded-lg border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content transition-colors hover:border-edge-strong disabled:opacity-50"
+          >
+            Decline
+          </button>
+        </div>
+      ) : null}
+      {error ? <p className={cn('mt-2 text-[11px]', TONE_TEXT.bad)}>{error}</p> : null}
+
+      {phase === 'settled' && task?.result && state !== 'cancelled' ? (
+        <p className="mt-2.5 line-clamp-6 whitespace-pre-wrap text-[12px] leading-snug text-content">{task.result}</p>
+      ) : null}
+      {phase === 'settled' && task?.error ? <p className={cn('mt-2 text-[11px]', TONE_TEXT.bad)}>{task.error}</p> : null}
+      {prs.length ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {prs.map((pr) => (
+            <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" className="text-[12px] font-medium text-violet-700 underline-offset-2 hover:underline dark:text-violet-300">
+              {pr.title ?? 'Pull request'} ↗
+            </a>
+          ))}
+        </div>
+      ) : null}
+      <p className="mt-2.5 text-[11px] leading-snug text-content-muted">
+        {waiting
+          ? 'Nothing has run yet. Approving releases this plan to the runtime as you; it still changes the platform only through pull requests.'
+          : phase === 'following'
+            ? 'Running in the runtime’s queue — this card updates when it finishes.'
+            : 'Decision recorded on the task.'}
+      </p>
     </div>
   )
 }
@@ -1044,6 +1203,7 @@ const REGISTRY: Record<string, (p: { props: Props }) => ReactNode> = {
   'resource-list': ResourceList,
   'resource-summary': ResourceSummary,
   proposal: Proposal,
+  'runtime-approval': RuntimeApproval,
   table: DataTable,
   metrics: Metrics,
   timeline: Timeline,
@@ -1079,7 +1239,7 @@ if (UNRENDERABLE_CATALOG_IDS.length > 0) {
 }
 
 /**
- * Render one generative-UI block. A `proposal` and a `callout` carry their own
+ * Render one generative-UI block. A `proposal`, a `runtime-approval` and a `callout` carry their own
  * chrome; everything else is wrapped in a titled panel.
  */
 export function GenerativeBlock({
@@ -1091,8 +1251,8 @@ export function GenerativeBlock({
   block: UiBlock
   /** Turn this block into the next question — the host fills the composer. */
   onAsk?(prompt: string): void
-  /** Lift this block onto the canvas board. */
-  onCanvas?(): void
+  /** Lift this block onto the canvas board (pins it there). */
+  onCanvas?(block: UiBlock): void
   /** Entrance motion for blocks arriving live; off for re-renders of history. */
   animate?: boolean
 }) {
@@ -1110,7 +1270,7 @@ export function GenerativeBlock({
         </button>
       ) : null}
       {onCanvas ? (
-        <button type="button" onClick={onCanvas} title="Open on the canvas" className="rounded px-1.5 py-0.5 text-[10px] font-medium normal-case tracking-normal text-content-muted hover:bg-surface-raised hover:text-content">
+        <button type="button" onClick={() => onCanvas(block)} title="Pin to the canvas" className="rounded px-1.5 py-0.5 text-[10px] font-medium normal-case tracking-normal text-content-muted hover:bg-surface-raised hover:text-content">
           Canvas
         </button>
       ) : null}
@@ -1125,7 +1285,7 @@ export function GenerativeBlock({
       </Panel>,
     )
   }
-  if (block.component === 'proposal' || block.component === 'callout') {
+  if (block.component === 'proposal' || block.component === 'callout' || block.component === 'runtime-approval') {
     return wrap(<BlockBoundary><Component props={block.props ?? {}} /></BlockBoundary>)
   }
   const t: Tone | undefined = block.component === 'events-scan' ? 'warn' : undefined

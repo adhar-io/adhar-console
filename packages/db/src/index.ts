@@ -6,10 +6,13 @@ export { getDb, getMigratedDb, ensureMigrated, isDbConfigured, pingDb, type Db }
 export { INIT_DDL, runInitDdl } from './migrate.ts'
 export {
   deleteDocument,
+  deleteDocuments,
+  deleteDocumentsBefore,
   getDocument,
   getNotificationState,
   getPreferences,
   listDocuments,
+  listDocumentSummaries,
   listPreferencesByScope,
   listTenantsWithKinds,
   putDocument,
@@ -19,6 +22,7 @@ export {
   setPreferences,
   touchUser,
   type DocumentPage,
+  type DocumentSummary,
   type DocumentQuery,
   type NotificationStateEntry,
   type StoredDocument,

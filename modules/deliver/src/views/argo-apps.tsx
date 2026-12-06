@@ -10,6 +10,8 @@ import {
   Spinner,
   StatusBadge,
   useAccessReview,
+  useAssistAction,
+  useAssistReadable,
   useCan,
   useToast,
   type StatusKind,
@@ -36,6 +38,7 @@ import {
 import { shortRepo, sourceRef } from '../data/source-ref.ts'
 import { argoAppCheck } from '../data/access.ts'
 import { categoryTally, matchesCategory } from '../data/app-category.ts'
+import { afterRender, argoAppFacts, argoRefreshRisk, argoRefreshSummary, argoSyncRisk, argoSyncSummary } from '../data/assist-facts.ts'
 
 const HEALTH_KIND: Record<string, StatusKind> = {
   Healthy: 'healthy',
@@ -297,6 +300,38 @@ export function ArgoApps() {
       toast.error(e instanceof Error ? e.message : label + ' failed')
     }
   }
+
+  // Adhar AI: the fleet at a glance, and a way to open one app — its drawer
+  // then offers sync / refresh / rollback for exactly that app.
+  useAssistReadable(
+    'Argo CD applications on the Deliver → Applications page (counts, and the apps that need attention)',
+    q.data
+      ? {
+        total: all.length,
+        ...stats,
+        attention: [...all]
+          .filter((a) => attentionRank(a) < 4)
+          .sort((x, y) => attentionRank(x) - attentionRank(y))
+          .slice(0, 20)
+          .map((a) => ({ name: a.metadata.name, sync: a.status.sync.status, health: a.status.health.status, operation: a.status.operationState?.phase })),
+        open: openName ?? undefined,
+      }
+      : undefined,
+  )
+  useAssistAction<{ name: string }>({
+    name: 'open_argocd_app',
+    title: 'Open application',
+    description: 'Open the detail drawer of one Argo CD application on this page, by its exact name. Its drawer then offers sync, refresh, rollback and the deployment history.',
+    parameters: { type: 'object', properties: { name: { type: 'string', description: 'Argo CD Application name' } }, required: ['name'] },
+    risk: 'read',
+    handler: async ({ name }) => {
+      const hit = all.find((a) => a.metadata.name === name) ?? all.find((a) => a.metadata.name.toLowerCase() === String(name).toLowerCase())
+      if (!hit) return { error: `no Argo CD application named "${name}" on this page` }
+      setOpenName(hit.metadata.name)
+      await afterRender()
+      return { ok: true, opened: hit.metadata.name }
+    },
+  }, Boolean(q.data))
 
   if (q.isLoading) {
     return (
@@ -895,18 +930,109 @@ function AppDetail({ app: a, onClose }: { app: argocd.Application; onClose(): vo
   const [opts, setOpts] = useState<SyncOptions>({ prune: false, dryRun: false, force: false })
   const [confirmDelete, setConfirmDelete] = useState<null | { cascade: boolean }>(null)
   const running = a.status.operationState?.phase === 'Running'
-  const run = async (label: string, fn: () => Promise<unknown>, after?: () => void) => {
+  /** Runs one action with its toast; resolves to the error message, or null when it worked. */
+  const run = async (label: string, fn: () => Promise<unknown>, after?: () => void): Promise<string | null> => {
     try {
       await fn()
       toast.success(label)
       after?.()
+      return null
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : `${label} failed`)
+      const msg = e instanceof Error ? e.message : `${label} failed`
+      toast.error(msg)
+      return msg
     }
   }
 
   // Esc via the shared overlay stack: only the topmost overlay closes, and the page behind stops scrolling.
   useOverlayDismiss(true, onClose)
+
+  // Adhar AI — the same buttons as this drawer, behind the same RBAC answers.
+  useAssistReadable('The Argo CD application open in the Deliver drawer (sync, health, source, last operation, deployment history)', {
+    ...argoAppFacts(a, history.data),
+    canSync: canPatch,
+    canDelete,
+  })
+  useAssistAction<{ prune?: boolean; dryRun?: boolean; force?: boolean }>({
+    name: 'sync_argocd_app',
+    title: 'Sync application',
+    description: `Sync the Argo CD application "${name}" (open in the drawer) to its target revision ${a.spec.source.targetRevision || 'HEAD'}. Options as in the drawer's Sync panel: prune deletes resources no longer in Git, dryRun applies nothing, force replaces resources that fail to apply.`,
+    parameters: {
+      type: 'object',
+      properties: {
+        prune: { type: 'boolean', description: 'Delete managed resources that are no longer in Git' },
+        dryRun: { type: 'boolean', description: 'Preview only; apply nothing' },
+        force: { type: 'boolean', description: 'Delete and re-create resources that fail to apply' },
+      },
+    },
+    risk: 'write',
+    riskFor: (o) => argoSyncRisk(o),
+    summarize: (o) => argoSyncSummary(a, o),
+    handler: async (o) => {
+      const options: SyncOptions = { prune: Boolean(o.prune), dryRun: Boolean(o.dryRun), force: Boolean(o.force) }
+      const err = await run(options.dryRun ? 'Dry-run completed — no changes applied.' : 'Sync requested.', () => sync.mutateAsync({ name, options }))
+      return err ? { error: err } : { ok: true, application: name, ...options }
+    },
+  }, canPatch)
+  useAssistAction<{ hard?: boolean }>({
+    name: 'refresh_argocd_app',
+    title: 'Refresh application',
+    description: `Refresh the Argo CD application "${name}": re-compare it with Git. hard=true also drops Argo CD's cached manifests (use when a change in Git is not being picked up).`,
+    parameters: { type: 'object', properties: { hard: { type: 'boolean', description: 'Hard refresh — drop the manifest cache' } } },
+    risk: argoRefreshRisk(a),
+    summarize: ({ hard }) => argoRefreshSummary(a, Boolean(hard)),
+    handler: async ({ hard }) => {
+      const err = await run(hard ? 'Hard refresh requested — manifest cache dropped.' : 'Refresh requested.', () => refresh.mutateAsync({ name, hard: Boolean(hard) }))
+      return err ? { error: err } : { ok: true, application: name, hard: Boolean(hard) }
+    },
+  }, canPatch)
+  useAssistAction({
+    name: 'terminate_argocd_operation',
+    title: 'Terminate operation',
+    description: `Terminate the sync/rollback operation running on the Argo CD application "${name}".`,
+    risk: 'write',
+    summarize: () => `Stop the ${a.status.operationState?.revision ? `sync to ${a.status.operationState.revision.slice(0, 8)}` : 'operation'} running on ${name}; resources already applied stay as they are.`,
+    handler: async () => {
+      const err = await run('Operation terminated.', () => terminate.mutateAsync({ name }))
+      return err ? { error: err } : { ok: true, application: name }
+    },
+  }, canPatch && running)
+  useAssistAction<{ id: number }>({
+    name: 'rollback_argocd_app',
+    title: 'Roll back application',
+    description: `Roll the Argo CD application "${name}" back to an earlier entry of its deployment history (the readable lists the ids).`,
+    parameters: { type: 'object', properties: { id: { type: 'integer', description: 'Deployment history id' } }, required: ['id'] },
+    risk: 'write',
+    summarize: ({ id }) => {
+      const h = history.data?.find((x) => x.id === Number(id))
+      const rev = h ? `${h.revision.slice(0, 10)}${h.deployedAt ? `, deployed ${formatRelative(h.deployedAt)}` : ''}` : `history entry ${id}`
+      return `Roll ${name} back to ${rev}.${a.spec.syncPolicy.automated ? ' It auto-syncs, so Argo CD may refuse until auto-sync is turned off.' : ''}`
+    },
+    handler: async ({ id }) => {
+      const h = history.data?.find((x) => x.id === Number(id))
+      if (!h) return { error: `no deployment history entry ${id} for ${name}` }
+      if (h.current) return { error: `entry ${id} is what ${name} runs now` }
+      const err = await run(`Rollback to ${h.revision.slice(0, 10)} requested.`, () => rollback.mutateAsync({ name, id: h.id }))
+      return err ? { error: err } : { ok: true, application: name, rolledBackTo: h.revision }
+    },
+  }, canPatch)
+  useAssistAction<{ cascade?: boolean }>({
+    name: 'delete_argocd_app',
+    title: 'Delete application',
+    description: `Delete the Argo CD application "${name}". cascade (default true) also deletes every resource it manages; cascade=false removes only the Application and leaves the resources running, orphaned.`,
+    parameters: { type: 'object', properties: { cascade: { type: 'boolean', description: 'Also delete the managed resources (default true)' } } },
+    risk: 'destructive',
+    summarize: ({ cascade }) =>
+      cascade === false
+        ? `Delete the Application ${name}; its ${a.status.resources.total} resources in ${a.spec.destination.namespace || 'the cluster'} stay, no longer managed.`
+        : `Delete ${name} and the ${a.status.resources.total} resources it manages in ${a.spec.destination.namespace || 'the cluster'}.`,
+    handler: async ({ cascade }) => {
+      const c = cascade !== false
+      const err = await run(`Deleting ${name}…`, () => del.mutateAsync({ name, cascade: c }), onClose)
+      return err ? { error: err } : { ok: true, deleted: name, cascade: c }
+    },
+  }, canDelete)
+
   if (typeof document === 'undefined') return null
 
   const nodes = resources.data ?? []

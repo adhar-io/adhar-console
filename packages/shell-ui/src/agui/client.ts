@@ -94,6 +94,8 @@ export interface AgentInfo {
 export interface AiConfig {
   configured: boolean
   model?: string
+  /** Models the platform lets a person pick (`AI_MODELS`); one entry → no picker. */
+  models?: string[]
   protocol?: string
   defaultAgent?: string
   agents?: AgentInfo[]
@@ -241,6 +243,174 @@ export async function sendGroundingFeedback(chunkIds: number[], helpful: boolean
   } catch {
     return false
   }
+}
+
+/* ─────────────────────── conversation history + audit ─────────────────────── */
+
+/** One stored conversation, without its transcript (`GET /api/ai/threads`). */
+export interface ServerThreadSummary {
+  id: string
+  title: string
+  agentId: string
+  createdAt: string
+  updatedAt: string
+  messageCount: number
+  savedAt: string
+}
+
+export interface ServerThreadList {
+  /** Opaque id of the signed-in user's history — changes when someone else signs in. */
+  owner: string
+  threads: ServerThreadSummary[]
+}
+
+const JSON_HEADERS = { 'content-type': 'application/json', accept: 'application/json' }
+
+/**
+ * The signed-in user's stored conversations, or null when the server cannot
+ * keep history (no database, offline, signed out) — the caller then keeps
+ * working from its local copy and never discards it.
+ */
+export async function listServerThreads(): Promise<ServerThreadList | null> {
+  try {
+    const res = await fetch('/api/ai/threads', { credentials: 'include', headers: { accept: 'application/json' } })
+    if (!res.ok) return null
+    const body = (await res.json()) as Partial<ServerThreadList>
+    if (typeof body.owner !== 'string' || !Array.isArray(body.threads)) return null
+    return { owner: body.owner, threads: body.threads }
+  } catch {
+    return null
+  }
+}
+
+export async function getServerThread<T>(id: string): Promise<T | null> {
+  try {
+    const res = await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, { credentials: 'include', headers: { accept: 'application/json' } })
+    if (!res.ok) return null
+    return ((await res.json()) as { thread?: T }).thread ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Store one conversation. False when it was not kept (it stays local and is retried on the next sync). */
+export async function putServerThread(thread: { id: string }): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/ai/threads/${encodeURIComponent(thread.id)}`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ thread }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/** Delete one conversation. True when it is gone (including "was never there"). */
+export async function deleteServerThread(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'include', headers: JSON_HEADERS })
+    return res.ok || res.status === 404
+  } catch {
+    return false
+  }
+}
+
+export async function clearServerThreads(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/ai/threads', { method: 'DELETE', credentials: 'include', headers: JSON_HEADERS })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * An operator's decision on a page action, for the AI audit trail. Who decided
+ * and when is attached by the server from the session — not sent from here.
+ */
+export interface ApprovalAuditEvent {
+  threadId: string
+  toolCallId?: string
+  action: string
+  title?: string
+  risk?: 'read' | 'write' | 'destructive'
+  args?: Record<string, unknown>
+  approved: boolean
+}
+
+export async function postApprovalAudit(e: ApprovalAuditEvent): Promise<boolean> {
+  try {
+    const body = JSON.stringify({ type: 'approval.decided', ...e })
+    const res = await fetch('/api/ai/audit', {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      // Survives the panel closing straight after the click (browsers cap
+      // keepalive bodies at 64 KB; the server bounds args far below that).
+      keepalive: body.length < 60_000,
+      body,
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/* ─────────────────────── runtime approvals ─────────────────────── */
+
+/** A task adhar-ai is holding, as `/api/ai/tasks/:id` reports it. */
+export interface RuntimeTask {
+  id: string
+  state: string
+  agent?: string
+  autonomy?: string
+  result?: string
+  error?: string
+  waiting_on?: string
+  plan?: Array<{ description: string; done?: boolean }>
+  artifacts?: Array<{ url?: string; title?: string; repo?: string }>
+}
+
+export type RuntimeTaskResult = { ok: true; task: RuntimeTask } | { ok: false; status: number; error: string }
+
+async function runtimeTaskCall(path: string, init?: RequestInit): Promise<RuntimeTaskResult> {
+  try {
+    const res = await fetch(`/api/ai/tasks/${path}`, {
+      credentials: 'include',
+      ...init,
+      headers: { accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}) },
+    })
+    const body = (await res.json().catch(() => ({}))) as RuntimeTask & { error?: string; detail?: string }
+    if (!res.ok) {
+      const error = res.status === 403
+        ? 'Approving this plan needs a write-capable role (platform-admin).'
+        : res.status === 409
+          ? 'This plan is no longer waiting for a decision.'
+          : res.status === 404
+            ? 'The runtime no longer has this task.'
+            : body.detail || body.error || `Request failed (${res.status})`
+      return { ok: false, status: res.status, error }
+    }
+    return { ok: true, task: body }
+  } catch (err) {
+    return { ok: false, status: 0, error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** Approve or decline a plan the runtime paused on. Sent as the signed-in user. */
+export function decideRuntimeTask(taskId: string, approve: boolean, note = ''): Promise<RuntimeTaskResult> {
+  return runtimeTaskCall(`${encodeURIComponent(taskId)}/${approve ? 'approve' : 'decline'}`, {
+    method: 'POST',
+    body: JSON.stringify({ note }),
+  })
+}
+
+/** Read a task — how the card follows an approved plan to its result. */
+export function getRuntimeTask(taskId: string): Promise<RuntimeTaskResult> {
+  return runtimeTaskCall(encodeURIComponent(taskId))
 }
 
 export class AgentRunError extends Error {

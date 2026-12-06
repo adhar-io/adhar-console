@@ -74,6 +74,7 @@ export const TOOL_LOGOS: Readonly<Record<string, ToolLogoMeta>> = {
   kubernetes: svg('Kubernetes'),
   kubescape: svg('Kubescape'),
   kyverno: svg('Kyverno'),
+  langfuse: svg('Langfuse'),
   'libredb-studio': svg('LibreDB Studio'),
   litmus: svg('LitmusChaos'),
   'llm-d': svg('llm-d', 'light'),

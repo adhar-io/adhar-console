@@ -1,6 +1,10 @@
 import { GENERATIVE_COMPONENT_IDS, catalogEnumDescription, catalogPropsDescription } from '@adhar/utils'
 import type { ToolDef } from '../provider.ts'
 import { TOOL_DEFS } from '../tools.ts'
+import { OBSERVE_TOOL_AGENTS } from '../tools-observe.ts'
+import { DELIVERY_TOOL_AGENTS } from '../tools-delivery.ts'
+import { PLATFORM_TOOL_AGENTS } from '../tools-platform.ts'
+import { isMcpToolName } from '../mcp/names.ts'
 
 /**
  * The agent roster behind Adhar AI.
@@ -307,6 +311,23 @@ export const AGENTS: AgentDef[] = [
   },
 ]
 
+/*
+ * Domain tools each module assigns to agents (tools-observe/-delivery/-platform
+ * `*_TOOL_AGENTS`). Merged here, once, so an agent's `tools` stays the single
+ * list everything downstream reads (toolsForAgent, the MCP client's per-agent
+ * policy, the bots' agent catalogue) and a module adding a tool needs no edit
+ * to this file.
+ */
+for (const map of [OBSERVE_TOOL_AGENTS, DELIVERY_TOOL_AGENTS, PLATFORM_TOOL_AGENTS]) {
+  for (const [tool, agentIds] of Object.entries(map)) {
+    for (const id of agentIds) {
+      const agent = AGENTS.find((a) => a.id === id)
+      // Never onto a delegated agent (adhar-ai runs its own tool contract).
+      if (agent && !agent.delegateTo && !agent.tools.includes(tool)) agent.tools.push(tool)
+    }
+  }
+}
+
 export const DEFAULT_AGENT: AgentId = 'sre'
 
 export function getAgent(id: string | undefined): AgentDef {
@@ -434,6 +455,10 @@ export function toolsForAgent(agent: AgentDef): ToolDef[] {
 
 /** True when the name is something the SERVER executes (vs a browser tool). */
 export function isServerTool(name: string): boolean {
+  // `mcp__*` is reserved for MCP tools the server runs (ai/mcp/): a browser
+  // may never declare one, and a model naming one it was not offered is
+  // refused server-side instead of being handed to the browser.
+  if (isMcpToolName(name)) return true
   return [...TOOL_DEFS, ...AGENTIC_TOOL_DEFS].some((t) => t.function.name === name)
 }
 

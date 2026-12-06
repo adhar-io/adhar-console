@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@adhar/utils'
-import { assistStore, useAssist, type ChatEntry, type RunState, type ToolCallView } from '../agui/store.ts'
+import { assistStore, useAssist, type ChatEntry, type RunState, type ToolCallView, type UiBlock } from '../agui/store.ts'
 import { GenerativeBlock } from '../agui/generative.tsx'
 import { useToast } from '../toast.tsx'
 import { useCan } from '../can.tsx'
@@ -38,13 +38,13 @@ export function Transcript({
   /** Put text in the composer (a question about a block, a source, …). */
   onAsk(prompt: string): void
   /** Open the canvas board. */
-  onCanvas(): void
+  onCanvas(block?: UiBlock): void
   /** Send a follow-up immediately. */
   onSend(prompt: string): void
 }) {
-  const { pendingAsk } = useAssist()
+  const { pendingAsk, pendingApproval } = useAssist()
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
-  const showWorking = busy && !pendingAsk
+  const showWorking = busy && !pendingAsk && !pendingApproval
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 pb-4">
       {messages.map((m, i) => (
@@ -62,6 +62,7 @@ export function Transcript({
         />
       ))}
       {pendingAsk ? <AskCard /> : null}
+      {pendingApproval ? <ApprovalCard /> : null}
       {showWorking ? <WorkingCard run={run} entry={lastAssistant?.streaming ? lastAssistant : undefined} /> : null}
     </div>
   )
@@ -87,7 +88,7 @@ function Turn({
   busy: boolean
   previousUser?: ChatEntry
   onAsk(prompt: string): void
-  onCanvas(): void
+  onCanvas(block?: UiBlock): void
   onSend(prompt: string): void
 }) {
   if (entry.role === 'user') {
@@ -264,6 +265,17 @@ function TurnFooter({ entry, isLast, busy, question }: { entry: ChatEntry; isLas
         ) : null}
         {isLast && !busy ? (
           <FooterBtn onClick={() => assistStore.regenerate()} title="Run the last question again"><IconRefresh size={12} /> Regenerate</FooterBtn>
+        ) : null}
+        {entry.trace ? (
+          <a
+            href={entry.trace.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open this run's trace in Langfuse: every model step and tool call, with timings and tokens"
+            className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-content-muted transition-colors hover:bg-surface-sunken hover:text-content"
+          >
+            <IconTool size={12} /> Trace
+          </a>
         ) : null}
       </div>
       {sourcesOpen && g ? (
@@ -577,6 +589,74 @@ export function AskCard() {
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * Human-in-the-loop for page actions: the agent wants to run something the page
+ * on screen offers (scale, restart…). Nothing happens until the operator says so,
+ * and a decline goes back to the agent as a decline, not an error.
+ */
+export function ApprovalCard() {
+  const { pendingApproval: p } = useAssist()
+  if (!p) return null
+  const danger = p.risk === 'destructive'
+  const args = Object.entries(p.args).filter(([, v]) => v !== undefined && v !== '')
+  return (
+    <div
+      role="alertdialog"
+      aria-label={`Approve ${p.title}`}
+      className={cn(
+        'rise-in ml-10 rounded-2xl border p-3.5',
+        danger
+          ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
+          : 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10',
+      )}
+    >
+      <div className={cn('text-[10px] font-semibold uppercase tracking-wider', danger ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300')}>
+        Approve to run · {p.title}
+      </div>
+      {p.mcp ? (
+        // Which server and which real tool will run, as you — the model-facing
+        // name is namespaced and says less than this does.
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-content-muted">
+          <span className="rounded bg-surface-sunken px-1.5 py-px font-medium text-content">MCP · {p.mcp.server.name}</span>
+          <span className="font-mono">{p.mcp.tool}</span>
+          <span className="text-content-subtle">· runs as you{p.risk === 'destructive' ? ' · destructive' : ''}</span>
+        </div>
+      ) : null}
+      <p className="mt-1 text-[13px] leading-relaxed text-content">{p.summary}</p>
+      {args.length ? (
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11px]">
+          {args.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-content-subtle">{k}</dt>
+              <dd className="truncate font-mono text-content-muted">{typeof v === 'string' ? v : JSON.stringify(v)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      <div className="mt-3 flex justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={() => assistStore.decideApproval(false)}
+          className="h-8 rounded-lg border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content transition-colors hover:bg-surface-sunken"
+        >
+          Decline
+        </button>
+        <button
+          type="button"
+          autoFocus
+          onClick={() => assistStore.decideApproval(true)}
+          className={cn(
+            'h-8 rounded-lg px-3 text-[12px] font-semibold text-white',
+            danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-600 hover:bg-brand-700',
+          )}
+        >
+          Approve
+        </button>
+      </div>
     </div>
   )
 }

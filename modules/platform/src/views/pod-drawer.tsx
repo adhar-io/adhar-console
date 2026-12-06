@@ -8,6 +8,8 @@ import {
   StatusBadge,
   Tabs,
   useAccessReview,
+  useAssistAction,
+  useAssistReadable,
   useCan,
   POLL_FLOOR_MS,
   useLiveRefetch,
@@ -29,6 +31,7 @@ import { PodYamlPanel } from './pod-yaml.tsx'
 import { PodMetricsPanel } from './pod-metrics.tsx'
 import { WorkloadOpsPanel } from './workload-ops.tsx'
 import { AccessDenied } from '../components/role-gate.tsx'
+import { afterRender, podController, podDeleteRisk, podDeleteSummary, podFacts } from '../data/assist-facts.ts'
 
 type Sub = 'overview' | 'operations' | 'metrics' | 'logs' | 'shell' | 'yaml' | 'events'
 const TABS: readonly TabDef<Sub>[] = [
@@ -83,21 +86,93 @@ export function PodDrawer({ namespace, name, onClose }: Props) {
   )
 
   const [confirm, setConfirm] = useState<null | 'restart' | 'delete'>(null)
+  const [tab, setTab] = useState<Sub>('overview')
+  // Which container (and instance) the Logs tab opens on; bumping `n` remounts it.
+  const [logsAt, setLogsAt] = useState<{ container?: string; previous?: boolean; n: number }>({ n: 0 })
 
+  // Restart and Delete are the same request; the mode only words the outcome.
   const deleteMutation = useMutation({
-    mutationFn: () => client.deletePod(cluster, namespace, name),
-    onSuccess: () => {
-      toast.success(confirm === 'restart' ? `Restarting ${name}` : `Deleted ${name}`, {
-        description: confirm === 'restart' ? 'Its controller will recreate the pod.' : undefined,
+    mutationFn: (_mode: 'restart' | 'delete') => client.deletePod(cluster, namespace, name),
+    onSuccess: (_data, mode) => {
+      toast.success(mode === 'restart' ? `Restarting ${name}` : `Deleted ${name}`, {
+        description: mode === 'restart' ? 'Its controller will recreate the pod.' : undefined,
       })
       qc.invalidateQueries({ queryKey: ['k8s', 'pods'] })
       onClose()
     },
-    onError: (e) =>
-      toast.error(confirm === 'restart' ? 'Restart failed' : 'Delete failed', {
+    onError: (e, mode) =>
+      toast.error(mode === 'restart' ? 'Restart failed' : 'Delete failed', {
         description: e instanceof Error ? e.message : String(e),
       }),
   })
+
+  /* ── Adhar AI: this pod, and the drawer's own buttons ── */
+  const p = pod.data
+  const ref = `${namespace}/${name}`
+  const owned = Boolean(p && podController(p))
+  const removePod = async (mode: 'restart' | 'delete') => {
+    try {
+      await deleteMutation.mutateAsync(mode)
+      return { ok: true, pod: ref, [mode === 'restart' ? 'restarted' : 'deleted']: true }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+  useAssistReadable(
+    'The pod open in the Platform pod drawer (phase, containers and restarts, node, failing conditions)',
+    p ? { ...podFacts(p), openTab: tab, canDelete, canReadLogs: !logsDenied, canExec: !execDenied } : undefined,
+  )
+  useAssistAction({
+    name: 'restart_pod',
+    title: 'Restart pod',
+    description: `Restart pod ${ref} by deleting it so its controller re-creates it (the drawer's Restart button). Only for a pod a controller owns.`,
+    risk: 'write',
+    riskFor: () => (p ? podDeleteRisk(p) : 'destructive'),
+    summarize: () => (p ? podDeleteSummary(p, 'restart') : `Restart pod ${ref}.`),
+    handler: () => removePod('restart'),
+  }, canDelete && owned)
+  useAssistAction({
+    name: 'delete_pod',
+    title: 'Delete pod',
+    description: `Delete pod ${ref} (the drawer's Delete button). A controller-owned pod is replaced; a standalone pod is gone for good.`,
+    risk: 'destructive',
+    summarize: () => (p ? podDeleteSummary(p, 'delete') : `Delete pod ${ref}.`),
+    handler: () => removePod('delete'),
+  }, canDelete && Boolean(p))
+  useAssistAction<{ container?: string; previous?: boolean }>({
+    name: 'show_pod_logs',
+    title: 'Show pod logs',
+    description: `Open the Logs tab of pod ${ref} for the operator to read. container defaults to the first; previous=true shows the last terminated instance (after a crash/restart).`,
+    parameters: {
+      type: 'object',
+      properties: {
+        container: { type: 'string', description: `One of: ${(p?.spec.containers ?? []).map((c) => c.name).join(', ')}` },
+        previous: { type: 'boolean', description: 'Logs of the previous, terminated instance' },
+      },
+    },
+    risk: 'read',
+    handler: async ({ container, previous }) => {
+      const names = p?.spec.containers.map((c) => c.name) ?? []
+      if (container && !names.includes(container)) return { error: `pod ${ref} has no container "${container}" (it has ${names.join(', ')})` }
+      setLogsAt((x) => ({ container, previous: Boolean(previous), n: x.n + 1 }))
+      setTab('logs')
+      await afterRender()
+      return { ok: true, showing: 'logs', container: container ?? names[0], previous: Boolean(previous) }
+    },
+  }, Boolean(p) && !logsDenied)
+  useAssistAction<{ tab: Sub }>({
+    name: 'show_pod_tab',
+    title: 'Switch pod tab',
+    description: `Switch the pod drawer for ${ref} to another tab: overview, operations (its controller's scale / rollout restart / pause), metrics, yaml or events.`,
+    parameters: { type: 'object', properties: { tab: { type: 'string', enum: ['overview', 'operations', 'metrics', 'yaml', 'events'] } }, required: ['tab'] },
+    risk: 'read',
+    handler: async ({ tab: next }) => {
+      if (!['overview', 'operations', 'metrics', 'yaml', 'events'].includes(next)) return { error: `unknown tab "${next}"` }
+      setTab(next)
+      await afterRender()
+      return { ok: true, showing: next }
+    },
+  }, Boolean(p))
 
   // Esc (topmost overlay only — the confirm dialog takes it first), page
   // scroll lock, and focus moved in / restored to the row that opened it.
@@ -181,11 +256,11 @@ export function PodDrawer({ namespace, name, onClose }: Props) {
             namespace={namespace}
             isPending={deleteMutation.isPending}
             onCancel={() => setConfirm(null)}
-            onConfirm={() => deleteMutation.mutate()}
+            onConfirm={() => deleteMutation.mutate(confirm)}
           />
         ) : null}
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          <Tabs<Sub> tabs={tabs} defaultValue="overview" ariaLabel="Pod sections">
+          <Tabs<Sub> tabs={tabs} value={tab} onChange={setTab} ariaLabel="Pod sections">
             {(active) => (
               <>
                 {active === 'overview' && <Overview pod={pod.data} loading={pod.isLoading} />}
@@ -205,9 +280,12 @@ export function PodDrawer({ namespace, name, onClose }: Props) {
                 {active === 'logs' && pod.data ? (
                   !logsDenied ? (
                     <PodLogsPanel
+                      key={logsAt.n}
                       namespace={namespace}
                       podName={name}
                       containers={pod.data.spec.containers.map((c) => c.name)}
+                      initialContainer={logsAt.container}
+                      initialPrevious={logsAt.previous}
                     />
                   ) : (
                     <AccessDenied what="this pod's logs" check={logsCheck} />

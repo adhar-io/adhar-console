@@ -19,6 +19,8 @@ import {
   useDrawerWidth,
   canResource,
   useAccessReview,
+  useAssistAction,
+  useAssistReadable,
   useCan,
   useOverlayDismiss,
 } from '@adhar/shell-ui';
@@ -37,6 +39,7 @@ import { DrawerSection, DrawerStatusTile, Row } from './resource-drawer.tsx';
 import { ScanGateSection } from './scan-gate.tsx';
 import { ListShell, matchesSearch } from './list-shell.tsx';
 import { readRunParam } from '../data/run-param.ts';
+import { afterRender } from '../data/assist-facts.ts';
 
 /**
  * Tekton CI/CD surface — PipelineRuns (with a task DAG / service map, per-step
@@ -1712,6 +1715,96 @@ function PipelineRunDrawer(
   const results = run.status?.results ?? [];
   const workspaces = run.spec?.workspaces ?? [];
   const selectedTr = selectedTask ? trByTask.get(selectedTask) : undefined;
+
+  /* ── Adhar AI: this run, and the action bar's Cancel / Re-run / Delete ── */
+  const ref = `${ns ?? 'cluster'}/${name}`;
+  const pipelineTasks = [...(spec?.tasks ?? []), ...(spec?.finally ?? [])]
+    .map((t) => t.name)
+    .filter((t): t is string => Boolean(t));
+  const taskStates = pipelineTasks.map((t) => ({ task: t, status: statusFor(t).label, kind: statusFor(t).kind }));
+  useAssistReadable(
+    'The Tekton PipelineRun open in the CI drawer (status, per-task progress, params, results)',
+    deleted ? undefined : {
+      pipelineRun: ref,
+      pipeline: run.spec?.pipelineRef?.name ?? run.metadata?.labels?.['tekton.dev/pipeline'],
+      trigger: runTrigger(run),
+      status: label,
+      reason: primary?.reason,
+      message: primary?.message && primary.message.length > 300 ? `${primary.message.slice(0, 299)}…` : primary?.message,
+      running,
+      tasksDone: runProgress(run),
+      duration: duration(run.status?.startTime, run.status?.completionTime),
+      tasks: taskStates.slice(0, 40).map(({ task, status }) => ({ task, status })),
+      failedTasks: taskStates.filter((t) => t.kind === 'failed').map((t) => t.task),
+      params: params.slice(0, 30).map((p) => ({ name: p.name, value: formatValue(p.value) })),
+      results: results.slice(0, 20).map((r) => ({ name: r.name, value: formatValue(r.value) })),
+      selectedTask,
+      can: { cancel: canCancel && running, rerun: canRerun, delete: canDelete },
+    },
+  );
+  useAssistAction<{ task: string }>({
+    name: 'show_pipeline_task',
+    title: 'Show task console',
+    description: `Open the console (steps and logs) of one task of PipelineRun ${ref} in the drawer, for the operator to read.`,
+    parameters: { type: 'object', properties: { task: { type: 'string', description: `One of: ${pipelineTasks.join(', ')}` } }, required: ['task'] },
+    risk: 'read',
+    handler: async ({ task }) => {
+      if (!pipelineTasks.includes(task)) return { error: `PipelineRun ${ref} has no task "${task}"` };
+      setSelectedTask(task);
+      await afterRender();
+      return { ok: true, showing: task, status: statusFor(task).label };
+    },
+  }, pipelineTasks.length > 0 && !deleted);
+  useAssistAction({
+    name: 'cancel_pipelinerun',
+    title: 'Cancel PipelineRun',
+    description: `Cancel the running Tekton PipelineRun ${ref} (sets spec.status=Cancelled, like the Cancel button).`,
+    risk: 'write',
+    summarize: () =>
+      `Cancel ${ref} at ${runProgress(run)} tasks done — its running TaskRuns are stopped and its finally tasks do not run.`,
+    handler: async () => {
+      try {
+        await cancelMut.mutateAsync();
+        return { ok: true, cancelled: ref };
+      } catch (e) {
+        return { error: describeErr(e, 'Cancel failed') };
+      }
+    },
+  }, canCancel && running && !deleted);
+  useAssistAction({
+    name: 'rerun_pipelinerun',
+    title: 'Re-run PipelineRun',
+    description: `Start a new PipelineRun from the spec of ${ref} (same pipeline, params and workspaces), like the Re-run button. The drawer then follows the new run.`,
+    risk: 'write',
+    summarize: () => {
+      const shown = params.slice(0, 4).map((p) => `${p.name}=${formatValue(p.value)}`).join(', ');
+      const more = params.length > 4 ? ` +${params.length - 4} more` : '';
+      return `Start a new run of ${runTrigger(run)} in ${ns ?? 'the cluster'} with the same spec as ${name}${shown ? ` (${shown}${more})` : ''}.${running ? ' This run is still going; both will run.' : ''}`;
+    },
+    handler: async () => {
+      try {
+        const created = await rerunMut.mutateAsync();
+        return { ok: true, newPipelineRun: created?.metadata?.name, from: ref };
+      } catch (e) {
+        return { error: describeErr(e, 'Re-run failed') };
+      }
+    },
+  }, canRerun);
+  useAssistAction({
+    name: 'delete_pipelinerun',
+    title: 'Delete PipelineRun',
+    description: `Delete the Tekton PipelineRun ${ref} with its TaskRuns and logs, like the Delete button.`,
+    risk: 'destructive',
+    summarize: () => `Delete ${ref} and its TaskRuns and logs${running ? ' — it is still running and stops' : ''}. This cannot be undone.`,
+    handler: async () => {
+      try {
+        await deleteMut.mutateAsync();
+        return { ok: true, deleted: ref };
+      } catch (e) {
+        return { error: describeErr(e, 'Delete failed') };
+      }
+    },
+  }, canDelete && !deleted);
 
   if (typeof document === 'undefined') return null;
   return createPortal(

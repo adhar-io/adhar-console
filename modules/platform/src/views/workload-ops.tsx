@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, canResource, POLL_FLOOR_MS, Spinner, StatusBadge, useCan, useLiveRefetch, useToast } from '@adhar/shell-ui'
+import {
+  Button,
+  canResource,
+  POLL_FLOOR_MS,
+  Spinner,
+  StatusBadge,
+  useAssistAction,
+  useAssistReadable,
+  useCan,
+  useLiveRefetch,
+  useToast,
+} from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { kube } from '@adhar/api-clients/k8s'
 import { client, clusterParam, useActiveCluster } from '../data/client.ts'
@@ -261,6 +272,68 @@ function WorkloadOps({
     onError: (e, paused) => toast.error(`Could not ${paused ? 'pause' : 'resume'} rollout: ${(e as Error).message}`),
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
   })
+
+  // ── Adhar AI: what is open, and what it may do here (with the operator's OK) ──
+  const live = q.data
+  const ref = `${kind} ${namespace}/${name}`
+  useAssistReadable(
+    'The workload open in the Platform drawer (its scale/restart/pause controls are on screen)',
+    live
+      ? {
+        kind,
+        namespace,
+        name,
+        replicas: live.spec?.replicas,
+        ready: live.status?.readyReplicas ?? live.status?.numberReady,
+        updated: live.status?.updatedReplicas ?? live.status?.updatedNumberScheduled,
+        paused: live.spec?.paused ?? false,
+        images: live.spec?.template?.spec?.containers?.map((c) => c.image).filter(Boolean),
+        canChange: canPatch,
+      }
+      : undefined,
+  )
+  useAssistAction<{ replicas: number }>({
+    name: 'scale_workload',
+    title: 'Scale workload',
+    description: `Set the replica count of ${ref}, the workload the operator has open.`,
+    parameters: {
+      type: 'object',
+      properties: { replicas: { type: 'integer', minimum: 0, maximum: 500, description: 'Desired replicas' } },
+      required: ['replicas'],
+    },
+    risk: 'write',
+    riskFor: ({ replicas }) => (Number(replicas) === 0 ? 'destructive' : 'write'),
+    summarize: ({ replicas }) => `Scale ${ref} from ${live?.spec?.replicas ?? '?'} to ${replicas} replica${replicas === 1 ? '' : 's'}.`,
+    handler: async ({ replicas }) => {
+      const n = Number(replicas)
+      if (!Number.isInteger(n) || n < 0 || n > 500) return { error: 'replicas must be an integer from 0 to 500' }
+      await scaleMut.mutateAsync(n)
+      return { ok: true, scaled: ref, replicas: n }
+    },
+  }, canPatch && SCALABLE.includes(kind))
+  useAssistAction({
+    name: 'restart_workload',
+    title: 'Rolling restart',
+    description: `Rolling-restart ${ref} (stamps kubectl.kubernetes.io/restartedAt on its pod template, like kubectl rollout restart).`,
+    risk: 'write',
+    summarize: () => `Restart every pod of ${ref}, a few at a time.`,
+    handler: async () => {
+      await restartMut.mutateAsync()
+      return { ok: true, restarting: ref }
+    },
+  }, canPatch && RESTARTABLE.includes(kind))
+  useAssistAction<{ paused: boolean }>({
+    name: 'set_rollout_paused',
+    title: 'Pause or resume rollout',
+    description: `Pause (true) or resume (false) the rollout of ${ref}.`,
+    parameters: { type: 'object', properties: { paused: { type: 'boolean' } }, required: ['paused'] },
+    risk: 'write',
+    summarize: ({ paused }) => `${paused ? 'Pause' : 'Resume'} the rollout of ${ref}.`,
+    handler: async ({ paused }) => {
+      await pauseMut.mutateAsync(Boolean(paused))
+      return { ok: true, paused: Boolean(paused), workload: ref }
+    },
+  }, canPatch && kind === 'Deployment')
 
   if (q.isLoading) {
     return (

@@ -91,13 +91,35 @@ export function AssistHost({ variant, onClose, items, sections = DEFAULT_NAV }: 
       if (variant === 'overlay') onClose?.()
       return JSON.stringify({ ok: true, navigated: path, note: 'The operator is now on this page.' })
     })
-    assistStore.setFrontendHandler('open_resource', (args) => {
-      globalThis.dispatchEvent(new CustomEvent('adhar:ai:open-resource', { detail: args }))
-      return JSON.stringify({ ok: true, opened: `${String(args.kind)}/${String(args.name)}` })
-    })
+    // Opens the object in Platform → Explore, which deep-links any kind
+    // (`?section=explore&kind=Deployment&obj=ns/name`) and resolves a bare kind
+    // name the way kubectl does. It used to fire `adhar:ai:open-resource`, which
+    // nothing listened for: the agent was told "opened" and nothing opened.
+    const openResource = (args: Record<string, unknown>): string => {
+      const kind = String(args.kind ?? '').trim()
+      const name = String(args.name ?? '').trim()
+      const namespace = String(args.namespace ?? '').trim()
+      if (!kind || !name) return JSON.stringify({ error: 'kind and name are required' })
+      const obj = namespace ? `${namespace}/${name}` : name
+      navigate({ to: '/platform', search: { section: 'explore', kind, obj } as never })
+      // Explore keeps kind/obj in its own state and re-reads the URL on
+      // popstate. If it is already on screen, nudge it once the router has
+      // written the new URL (the router notifies before it writes).
+      setTimeout(() => globalThis.dispatchEvent(new PopStateEvent('popstate', { state: globalThis.history?.state })), 0)
+      if (variant === 'overlay') onClose?.()
+      return JSON.stringify({ ok: true, opened: `${kind}/${obj}`, note: 'The operator now has its detail drawer open in Platform → Explore.' })
+    }
+    assistStore.setFrontendHandler('open_resource', openResource)
+    // The same door for the "open" buttons on generative cards (agui/generative.tsx).
+    const onOpenResource = (e: Event) => {
+      const detail = (e as CustomEvent<Record<string, unknown>>).detail
+      if (detail) openResource(detail)
+    }
+    globalThis.addEventListener('adhar:ai:open-resource', onOpenResource)
     return () => {
       assistStore.setFrontendHandler('navigate_to', null)
       assistStore.setFrontendHandler('open_resource', null)
+      globalThis.removeEventListener('adhar:ai:open-resource', onOpenResource)
     }
   }, [navigate, onClose, variant])
 

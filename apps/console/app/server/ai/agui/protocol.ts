@@ -1,4 +1,6 @@
-import { EventSchemas, EventType } from '@ag-ui/core'
+import { EventType } from '@ag-ui/core'
+// AG-UI 1.0 keeps the zod validators off the main entry.
+import { EventSchemas } from '@ag-ui/core/schemas'
 import { env } from '@adhar/utils'
 
 /**

@@ -334,6 +334,21 @@ export const DEFAULT_APP_LINKS: AppLink[] = [
     icon: logo('pyroscope'),
   },
   {
+    // Langfuse (observability/langfuse): LLM traces of the platform's AI
+    // traffic, prompts and evals. Without this entry it came from route
+    // discovery as a generic Kubernetes-icon tile. Sign-in is Keycloak twice
+    // over, both silent on an existing session: the edge oauth2-proxy (client
+    // `langfuse`, platform-admin / platform-engineer only) and then Langfuse's
+    // own NextAuth Keycloak provider (client `langfuse-app`); password login is
+    // off. The tile opens the bare origin so both run in that order.
+    id: 'langfuse',
+    name: 'Langfuse',
+    description: 'LLM traces, prompts & evals',
+    url: 'https://langfuse.adhar.localtest.me:8443',
+    category: 'Observe',
+    icon: logo('langfuse'),
+  },
+  {
     id: 'oncall',
     name: 'Grafana OnCall',
     description: 'On-call schedules & escalations',

@@ -36,19 +36,27 @@ export function PodLogsPanel({
   namespace,
   podName,
   containers,
+  initialContainer,
+  initialPrevious = false,
 }: {
   namespace: string
   podName: string
   containers: string[]
+  /** Open on this container (when it exists) instead of the first. */
+  initialContainer?: string
+  /** Open on the previous (last-terminated) instance — after a crash. */
+  initialPrevious?: boolean
 }) {
   const { cluster } = useActiveCluster()
   const logsCheck = canResource(GVRS.pods, 'get', { namespace, name: podName, subresource: 'log' })
   const logsAccess = useAccessReview(logsCheck)
-  const [container, setContainer] = useState<string>(containers[0] ?? '')
+  const [container, setContainer] = useState<string>(
+    initialContainer && containers.includes(initialContainer) ? initialContainer : containers[0] ?? '',
+  )
   const [tailLines, setTailLines] = useState<number>(500)
   const [since, setSince] = useState<SinceLabel>('all')
   const [follow, setFollow] = useState(true)
-  const [previous, setPrevious] = useState(false)
+  const [previous, setPrevious] = useState(initialPrevious)
   const [shown, setShown] = useState<Record<Severity, boolean>>({
     error: true,
     warn: true,

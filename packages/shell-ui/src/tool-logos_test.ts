@@ -70,7 +70,7 @@ Deno.test('every ApplicationSet package name resolves to a logo', () => {
     'external-dns', 'external-secrets', 'falco', 'faro', 'fluent-bit', 'gpu-operator', 'harbor', 'headlamp',
     'hubble', 'jupyterhub', 'k6', 'k8sgpt', 'kafka-operator', 'kafka-ui', 'kamaji', 'kargo', 'karmada',
     'kata-containers', 'keda', 'keycloak', 'knative', 'kube-prometheus', 'kubeflow', 'kubescape', 'kyverno',
-    'libredb-studio', 'litmus', 'llm-d', 'llm-d-cpu', 'llm-d-gpu', 'loki', 'loki-stack', 'mariadb-operator',
+    'langfuse', 'libredb-studio', 'litmus', 'llm-d', 'llm-d-cpu', 'llm-d-gpu', 'loki', 'loki-stack', 'mariadb-operator',
     'metabase', 'metrics-server', 'mimir', 'minio', 'mlflow', 'mongodb', 'mysql-operator', 'n8n', 'neo4j',
     'nexus', 'oncall', 'open-function', 'open-metadata', 'openbao', 'opencost', 'opensearch', 'penpot', 'pixie',
     'plane', 'posthog', 'prefect', 'pyroscope', 'rabbitmq', 'redis', 'rustfs', 'spark-operator', 'strapi',

@@ -25,6 +25,8 @@ const KIND_RE = /^[a-z0-9][a-z0-9.-]{0,63}$/
  *   - `console.*`     notifications and provisioning jobs;
  *   - `security.*`    scan waivers the CI enforces (scan-waivers.ts);
  *   - `resilience.*`  chaos run evidence for promotions (resilience-reports.ts);
+ *   - `ai.*`          per-user AI conversations and the AI audit trail
+ *                     (ai/threads.ts, ai/audit.ts) — bounded and owner-scoped there;
  *   - the workspace API's own records — `workspace.member` carried the caller's
  *     ROLE (a member PUTting `{role:'owner'}` became owner) and is what the
  *     Keycloak membership migration replays, `workspace.invitation` the
@@ -35,7 +37,7 @@ const KIND_RE = /^[a-z0-9][a-z0-9.-]{0,63}$/
  * Other `workspace.*` kinds (settings pages: theme, webhooks, roles, …) are
  * client-owned documents and stay available.
  */
-const RESERVED_KIND = /^(auth|billing|console|security|resilience)\./
+const RESERVED_KIND = /^(ai|auth|billing|console|security|resilience)\./
 const RESERVED_WORKSPACE_KINDS = new Set([
   'workspace.org',
   'workspace.member',

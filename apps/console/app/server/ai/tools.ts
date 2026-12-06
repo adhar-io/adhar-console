@@ -4,6 +4,9 @@ import type { K8sIdentity } from '../k8s/gateway.ts'
 import type { ToolDef } from './provider.ts'
 import { executeGitTool, type GitCaller, GIT_TOOL_DEFS } from './git-tools.ts'
 import { executeGraphTool, GRAPH_TOOL_DEFS } from './graph-tools.ts'
+import { executeObserveTool, OBSERVE_TOOL_DEFS } from './tools-observe.ts'
+import { DELIVERY_TOOL_DEFS, executeDeliveryTool } from './tools-delivery.ts'
+import { executePlatformTool, PLATFORM_TOOL_DEFS } from './tools-platform.ts'
 
 /**
  * Read-only Kubernetes tools exposed to the model. Every tool runs against the
@@ -197,6 +200,12 @@ export const TOOL_DEFS: ToolDef[] = [
   // Knowledge-graph tools. They answer relationship questions the k8s tools
   // above cannot, and answer context questions far more cheaply.
   ...GRAPH_TOOL_DEFS,
+  // Domain tools (Dec 2026): metrics/logs/traces/alerts/cost, delivery & CI,
+  // and security/access/capacity. All read-only, all as the caller, each
+  // module scoping itself the way the console's own pages do.
+  ...OBSERVE_TOOL_DEFS,
+  ...DELIVERY_TOOL_DEFS,
+  ...PLATFORM_TOOL_DEFS,
 ]
 
 function root(group: string, version: string): string {
@@ -236,6 +245,16 @@ export async function executeTool(
     const graphResult = await executeGraphTool(name, args, token)
     if (graphResult !== null) return { content: graphResult }
 
+    // Domain modules — each returns null for names it does not own. Observe
+    // needs the caller's organisation (the same one the git tools get) to pick
+    // the Loki/Mimir/Tempo tenant and the namespaces a tenant may query.
+    const observed = await executeObserveTool(name, args, token, source)
+    if (observed !== null) return { content: observed }
+    const delivery = await executeDeliveryTool(name, args, token)
+    if (delivery !== null) return { content: delivery }
+    const platform = await executePlatformTool(name, args, token)
+    if (platform !== null) return { content: platform }
+
     switch (name) {
       case 'k8s_list': {
         const { group = '', version, resource, namespace, labelSelector, fieldSelector } = args as Record<string, string>
@@ -245,6 +264,7 @@ export async function executeTool(
         if (fieldSelector) q.set('fieldSelector', fieldSelector)
         q.set('limit', '200')
         const res = await apiServerFetch(token, `${root(group, version)}${ns}/${resource}`, { search: `?${q}` })
+        if (!res.ok) return { content: await apiError(res, `list ${resource}${namespace ? ` in ${namespace}` : ''}`) }
         const body = await res.json()
         const items = (body.items ?? []).map((o: KObj) => summarize(o))
         return { content: JSON.stringify({ count: items.length, items }) }
@@ -253,6 +273,7 @@ export async function executeTool(
         const { group = '', version, resource, namespace, name: n } = args as Record<string, string>
         const ns = namespace ? `/namespaces/${namespace}` : ''
         const res = await apiServerFetch(token, `${root(group, version)}${ns}/${resource}/${n}`)
+        if (!res.ok) return { content: await apiError(res, `get ${resource}/${n}`) }
         const body = await res.json()
         return { content: JSON.stringify(trim(body)) }
       }
@@ -265,6 +286,7 @@ export async function executeTool(
         if (container) q.set('container', String(container))
         if (previous) q.set('previous', 'true')
         const res = await apiServerFetch(token, `/api/v1/namespaces/${namespace}/pods/${pod}/log`, { search: `?${q}` })
+        if (!res.ok) return { content: await apiError(res, `logs of pod ${namespace}/${pod}`) }
         const text = await res.text()
         return { content: text.slice(-8000) || '(no logs)' }
       }
@@ -277,6 +299,7 @@ export async function executeTool(
         if (kind) sel.push(`involvedObject.kind=${kind}`)
         if (sel.length) q.set('fieldSelector', sel.join(','))
         const res = await apiServerFetch(token, `/api/v1${ns}/events`, { search: q.toString() ? `?${q}` : '' })
+        if (!res.ok) return { content: await apiError(res, `events${namespace ? ` in ${namespace}` : ''}`) }
         const body = await res.json()
         const events = (body.items ?? []).map((e: KEvent) => ({
           type: e.type,
@@ -424,6 +447,29 @@ export function redactSecret(o: KObj): KObj {
 }
 
 /* ─────────── diagnostic-tool helpers (all read-only) ─────────── */
+
+/**
+ * A failed apiserver read, as the `{error}` result the agent and the UI treat
+ * as a failure. Before this, `k8s_list`/`k8s_events` read a 403 Status body as
+ * an empty list and `k8s_get` returned the Status as if it were the object, so
+ * an agent told someone without access "there are no pods" — a confident,
+ * wrong answer instead of "you can't see them". The apiserver's own reason is
+ * kept (it names the verb, resource and identity that were denied).
+ */
+async function apiError(res: Response, what: string): Promise<string> {
+  let reason = ''
+  try {
+    const body = (await res.json()) as { message?: unknown; reason?: unknown }
+    reason = typeof body.message === 'string' ? body.message : typeof body.reason === 'string' ? body.reason : ''
+  } catch {
+    // Not a Status object (a proxy error page); the status code says enough.
+  }
+  const denied = res.status === 401 || res.status === 403
+  return JSON.stringify({
+    error: `${what} failed (HTTP ${res.status})${reason ? `: ${reason.slice(0, 300)}` : ''}`,
+    ...(denied ? { denied: true, hint: 'The caller lacks permission for this; say so rather than reporting it as empty.' } : {}),
+  })
+}
 
 async function fetchEvents(token: K8sIdentity | string, namespace?: string, name?: string, kind?: string): Promise<KEvent[]> {
   const ns = namespace ? `/namespaces/${namespace}` : ''

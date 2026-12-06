@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cn } from '@adhar/utils'
 import { speechLang } from './speech.ts'
-import { AUTONOMY_LEVELS, type AgentInfo, type Autonomy } from '../agui/store.ts'
+import { assistStore, AUTONOMY_LEVELS, useAssist, type AgentInfo, type Autonomy } from '../agui/store.ts'
 import type { CommandItem } from './nav.ts'
 import { IconAt, IconChevronDown, IconMic, IconPin, IconReturn, IconSlash, IconStop, IconX, SparkIcon } from './icons.tsx'
 import { accentDot } from './accent.ts'
@@ -134,6 +134,7 @@ export function Composer({
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <AgentMenu agents={agents} agentId={agentId} busy={busy} onPick={onAgent} />
           {agent?.delegated ? <AutonomyPicker value={autonomy} busy={busy} onPick={onAutonomy} /> : null}
+          <ModelPicker busy={busy} />
           <button
             type="button"
             aria-pressed={attachContext}
@@ -526,6 +527,36 @@ export function AutonomyPicker({ value, busy, onPick }: { value: Autonomy; busy:
         </button>
       ))}
     </span>
+  )
+}
+
+/* ───────────────────────────── model picker ───────────────────────────── */
+
+/**
+ * Which model answers. Only the platform's allowlist (`/api/ai/config` →
+ * `models`) is offered, and the server checks it again; with one model there
+ * is nothing to choose and nothing is drawn. Reads the store directly so the
+ * surfaces that host the composer need no new props. Applies to the console's
+ * own agents and is forwarded to the delegated runtime.
+ */
+export function ModelPicker({ busy }: { busy: boolean }) {
+  const { models, model, modelChoice } = useAssist()
+  if (models.length < 2) return null
+  const current = modelChoice || model || models[0]
+  return (
+    <label className="inline-flex h-7 items-center" title="Which model answers — chosen from what this platform offers">
+      <span className="sr-only">Model</span>
+      <select
+        value={current}
+        disabled={busy}
+        onChange={(e) => assistStore.setModel(e.target.value)}
+        className="h-7 max-w-[11rem] truncate rounded-md border border-edge-default bg-surface-raised pl-2 pr-6 text-[11px] font-medium text-content transition-colors hover:border-edge-strong disabled:opacity-50"
+      >
+        {models.map((m) => (
+          <option key={m} value={m}>{m === model ? `${m} (default)` : m}</option>
+        ))}
+      </select>
+    </label>
   )
 }
 

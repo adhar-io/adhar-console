@@ -47,6 +47,7 @@ import { startWorkflowRecorder } from './app/server/workflows/recorder.ts'
 import { handleScanSecurity } from './app/server/scan-waivers.ts'
 import { handleCoderExternalAuth, handleCoderIdentity, handleCoderIdeSession } from './app/server/coder-ide.ts'
 import { handleAlertmanagerWebhook } from './app/server/alertmanager.ts'
+import { handleBots } from './app/server/bots/handlers.ts'
 import { handleSupportApi } from './app/server/support/handlers.ts'
 import { handleListTeams } from './app/server/teams.ts'
 import { handleWorkspace } from './app/server/workspace/handlers.ts'
@@ -80,6 +81,7 @@ import { apiServerFetch, handleK8s, resolveIdentity } from './app/server/k8s/gat
 import { handleExec } from './app/server/k8s/exec.ts'
 import { handleLive, liveStats } from './app/server/live.ts'
 import { handleAi } from './app/server/ai/handlers.ts'
+import { handleMcp, handleMcpResourceMetadata } from './app/server/mcp/handler.ts'
 
 const PORT = Number(env('PORT') ?? 3000)
 const HOSTNAME = env('HOST') ?? '0.0.0.0'
@@ -356,6 +358,14 @@ async function route(req: Request): Promise<Response> {
   const path = url.pathname
   const method = req.method.toUpperCase()
 
+  // MCP server (Streamable HTTP) for external agents + its RFC 9728 metadata.
+  // Ahead of the CSRF gate on purpose: bearer-only (never the session cookie),
+  // with its own Origin policy and body cap. 404 unless MCP_SERVER_ENABLED=true.
+  if (path === '/api/mcp') return handleMcp(req)
+  if (path === '/.well-known/oauth-protected-resource' || path.startsWith('/.well-known/oauth-protected-resource/')) {
+    return handleMcpResourceMetadata(req)
+  }
+
   if (path.startsWith('/api/') && isMutating(method)) {
     // CSRF: see http-hardening.ts for why SameSite=Lax alone is not enough here.
     const csrf = csrfRejected(req)
@@ -468,6 +478,11 @@ async function route(req: Request): Promise<Response> {
   // for everyone. Bearer-token auth (Alertmanager is not a user) — see the
   // handler for why an unset token refuses rather than accepts.
   if (path === '/api/alerts/alertmanager') return handleAlertmanagerWebhook(req)
+
+  // Adhar AI from chat (Slack, Mattermost): signed provider webhooks, not a
+  // session. 404 unless the provider's secrets are set. See app/server/bots/.
+  const bots = path.match(/^\/api\/bots\/(.*)$/)
+  if (bots) return handleBots(req, bots[1])
 
   // Support tickets in Plane: open one by hand for a notification (the
   // platform watcher and Alertmanager open them automatically) and report

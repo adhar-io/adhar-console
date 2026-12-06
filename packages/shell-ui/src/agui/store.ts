@@ -10,6 +10,12 @@ import {
   runAgent,
   searchKnowledge,
   sendGroundingFeedback,
+  clearServerThreads,
+  deleteServerThread,
+  getServerThread,
+  listServerThreads,
+  postApprovalAudit,
+  putServerThread,
   type AgentInfo,
   type KnowledgeHit,
   type KnowledgeStats,
@@ -20,6 +26,10 @@ import {
   type FrontendTool,
 } from './client.ts'
 import { resolveInitialAgent, type RouteHint } from './agent-routing.ts'
+import { findPageAction, pageActionTools, pageContext, type ActionRisk } from './page-actions.ts'
+import { addTombstones, applySync, clearTombstones, loadSyncMeta, markSynced, saveSyncMeta, syncHistory } from './history-sync.ts'
+import { asMcpApproval, type McpApprovalDecision, type McpApprovalPause } from './mcp.ts'
+import { canvasStore } from '../canvas/store.ts'
 
 /**
  * Adhar AI — the AG-UI conversation store.
@@ -93,6 +103,8 @@ export interface ChatEntry {
   grounding?: Grounding
   /** Questions the agent thinks are worth asking next — one click each. */
   followups?: string[]
+  /** This turn's Langfuse trace, when tracing is on and its URL is known. */
+  trace?: { id: string; url: string }
   at: string
 }
 
@@ -129,7 +141,11 @@ export interface Finding {
  * find the run server-side.
  */
 export interface AdharAiRunInfo {
-  kind?: 'answer' | 'proposed' | 'budget_exhausted' | 'error'
+  kind?: 'answer' | 'proposed' | 'budget_exhausted' | 'error' | 'awaiting_approval'
+  /** The task holding a plan for approval, when `kind` is `awaiting_approval`. */
+  taskId?: string
+  /** The model the operator picked for this run, when they picked one. */
+  model?: string
   steps?: number
   auditId?: string
   autonomy?: string
@@ -162,6 +178,25 @@ export interface PendingAsk {
   allowFreeText: boolean
 }
 
+/**
+ * A page action the agent wants to run, held until the operator approves it.
+ * `summary` is the page's own one-line description of exactly what will happen.
+ */
+export interface PendingApproval {
+  toolCallId: string
+  action: string
+  title: string
+  summary: string
+  risk: ActionRisk
+  args: Record<string, unknown>
+  /**
+   * Set when the call is an MCP tool the SERVER will run once approved. The
+   * decision goes back on the resumed run with the server's signed token, and
+   * the server audits it — so the browser posts no audit of its own.
+   */
+  mcp?: { server: { id: string; name: string }; tool: string; expiresAt: string }
+}
+
 export interface AskOptions {
   mode?: 'chat' | 'diagnose' | 'explain' | 'generate'
   prompt?: string
@@ -173,7 +208,12 @@ export interface AskOptions {
 interface State {
   configured: boolean
   configLoaded: boolean
+  /** The platform's default model. */
   model?: string
+  /** Models the platform offers (`/api/ai/config`). One entry means there is nothing to pick. */
+  models: string[]
+  /** The model the operator picked, or '' for the platform default. Sent as `forwardedProps.model`. */
+  modelChoice: string
   agents: AgentInfo[]
   agentId: string
   thread: Thread
@@ -183,6 +223,8 @@ interface State {
   context?: AiContext
   canApply: boolean
   pendingAsk: PendingAsk | null
+  /** A page action waiting for the operator's go-ahead. */
+  pendingApproval: PendingApproval | null
   /** Autonomy to request for delegated (adhar-ai) runs. */
   autonomy: Autonomy
   /** What the runtime's operators noticed on their own. Empty when unavailable. */
@@ -279,6 +321,9 @@ const HISTORY_KEY = 'adhar.assist.threads.v2'
 const AGENT_KEY = 'adhar.assist.agent.v1'
 const AUTONOMY_KEY = 'adhar.assist.autonomy.v1'
 const HISTORY_MAX = 20
+/** The BFF's per-run ceilings (server/ai/agui/run.ts); beyond them it answers 413. */
+const MAX_RUN_TOOLS = 64
+const MAX_RUN_CONTEXT = 32
 
 let applyHandler: ApplyHandler | null = null
 const frontendHandlers = new Map<string, FrontendHandler>()
@@ -287,6 +332,8 @@ let abort: AbortController | null = null
 let knowledgeAbort: AbortController | null = null
 /** Resolver for the in-flight `ask_operator`. */
 let askResolver: ((answer: string) => void) | null = null
+/** Resolver for the page action awaiting approval. */
+let approvalResolver: ((approved: boolean) => void) | null = null
 const listeners = new Set<() => void>()
 
 function uid(prefix: string): string {
@@ -349,9 +396,26 @@ function storedAutonomy(): Autonomy {
   }
 }
 
+const MODEL_KEY = 'adhar.assist.model.v1'
+
+/**
+ * The remembered model, or '' (the platform default). Not validated here — the
+ * list arrives with `/api/ai/config` and `loadConfig` drops a stale choice; the
+ * server also ignores anything outside its allowlist.
+ */
+function storedModel(): string {
+  try {
+    return globalThis.localStorage?.getItem(MODEL_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
 let state: State = {
   configured: false,
   configLoaded: false,
+  models: [],
+  modelChoice: storedModel(),
   agents: [],
   // Before `/api/ai/config` lands the roster is unknown, so the route cannot
   // be honoured yet (it could name an agent this install does not offer).
@@ -364,6 +428,7 @@ let state: State = {
   run: null,
   canApply: false,
   pendingAsk: null,
+  pendingApproval: null,
   autonomy: storedAutonomy(),
   operatorFindings: [],
   runtime: null,
@@ -432,7 +497,7 @@ function applyPatch(root: Record<string, unknown>, ops: Array<{ op: string; path
 /* ─────────────────────── event reduction ─────────────────────── */
 
 /** Set while a run is paused on a frontend tool the browser must execute. */
-let awaitingTool: { toolCallId: string; toolName: string } | null = null
+let awaitingTool: { toolCallId: string; toolName: string; approval?: McpApprovalPause } | null = null
 
 function reduce(e: AguiEvent) {
   switch (e.type) {
@@ -514,6 +579,15 @@ function reduce(e: AguiEvent) {
         patchEntry(target, (m) => ({ ...m, grounding: { sources, chunkIds } }))
         break
       }
+      if (name === 'adhar.trace') {
+        // Sent right after RUN_STARTED, before any assistant message exists;
+        // attached to the turn when the run ends (RUN_FINISHED / RUN_ERROR).
+        const t = value as { traceId?: unknown; url?: unknown }
+        runTrace = typeof t.traceId === 'string' && typeof t.url === 'string' && /^https?:\/\//.test(t.url)
+          ? { id: t.traceId, url: t.url }
+          : null
+        break
+      }
       if (name === 'adhar.followups') {
         const f = value as { messageId?: string; items?: unknown }
         const items = Array.isArray(f.items) ? f.items.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 4) : []
@@ -525,16 +599,18 @@ function reduce(e: AguiEvent) {
       break
     }
     case EventType.RUN_FINISHED: {
-      const result = (e as { result?: { status?: string; toolCallId?: string; toolName?: string } }).result
+      const result = (e as { result?: { status?: string; toolCallId?: string; toolName?: string; approval?: unknown } }).result
       awaitingTool =
         result?.status === 'awaiting_tool_result' && result.toolCallId && result.toolName
-          ? { toolCallId: result.toolCallId, toolName: result.toolName }
+          ? { toolCallId: result.toolCallId, toolName: result.toolName, approval: asMcpApproval(result.approval) }
           : null
+      attachTrace()
       break
     }
     case EventType.RUN_ERROR: {
       const message = (e as { message: string }).message
       patchEntry(currentAssistantId(), (m) => ({ ...m, error: message, streaming: false }))
+      attachTrace()
       break
     }
     default:
@@ -542,6 +618,15 @@ function reduce(e: AguiEvent) {
       // adds later: nothing to render, the state object carries progress.
       break
   }
+}
+
+/** The current run's trace, from `adhar.trace`; moved onto the turn when the run ends. */
+let runTrace: { id: string; url: string } | null = null
+
+function attachTrace() {
+  const t = runTrace
+  runTrace = null
+  if (t) patchEntry(currentAssistantId(), (m) => ({ ...m, trace: t }))
 }
 
 function isErrorResult(content: string): boolean {
@@ -604,6 +689,49 @@ async function executeFrontendTool(name: string, argsJson: string, toolCallId: s
     return JSON.stringify({ answer })
   }
 
+  // An action the page on screen registered (agui/page-actions.ts).
+  const action = findPageAction(name)
+  if (action && !frontendHandlers.has(name)) {
+    let risk = action.risk
+    try {
+      risk = action.riskFor?.(args) ?? action.risk
+    } catch {
+      // Keep the declared risk.
+    }
+    if (risk !== 'read') {
+      let summary = ''
+      try {
+        summary = action.summarize?.(args) ?? ''
+      } catch {
+        // A summary that throws still asks; it just says less.
+      }
+      const approved = await new Promise<boolean>((resolve) => {
+        approvalResolver = resolve
+        set({
+          pendingApproval: {
+            toolCallId,
+            action: name,
+            title: action.title ?? name.replace(/_/g, ' '),
+            summary: summary || action.description,
+            risk,
+            args,
+          },
+        })
+      })
+      approvalResolver = null
+      set({ pendingApproval: null })
+      if (!approved) {
+        return JSON.stringify({ declined: true, message: 'The operator declined this action. Do not retry it unless they ask.' })
+      }
+    }
+    try {
+      const out = await action.handler(args)
+      return JSON.stringify(out === undefined ? { ok: true } : out)
+    } catch (err) {
+      return JSON.stringify({ error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   const handler = frontendHandlers.get(name)
   if (!handler) {
     return JSON.stringify({ error: `the console cannot run "${name}" in this context` })
@@ -613,6 +741,32 @@ async function executeFrontendTool(name: string, argsJson: string, toolCallId: s
   } catch (err) {
     return JSON.stringify({ error: err instanceof Error ? err.message : String(err) })
   }
+}
+
+/**
+ * Hold a paused MCP call for the operator. Nothing runs here: the decision is
+ * returned with the server's token and sent on the next hop, where the server
+ * verifies it against the call it proposed and runs it (once) as the caller.
+ */
+async function awaitMcpApproval(p: { toolCallId: string; toolName: string; approval: McpApprovalPause }): Promise<McpApprovalDecision> {
+  const a = p.approval
+  const approved = await new Promise<boolean>((resolve) => {
+    approvalResolver = resolve
+    set({
+      pendingApproval: {
+        toolCallId: p.toolCallId,
+        action: p.toolName,
+        title: a.tool.title || a.tool.name.replace(/[_.]/g, ' '),
+        summary: a.tool.description || `Run ${a.tool.name} on ${a.server.name}.`,
+        risk: a.risk,
+        args: a.args,
+        mcp: { server: a.server, tool: a.tool.name, expiresAt: a.expiresAt },
+      },
+    })
+  })
+  approvalResolver = null
+  set({ pendingApproval: null })
+  return { toolCallId: p.toolCallId, token: a.token, approved }
 }
 
 function titleFor(t: Thread): string {
@@ -631,6 +785,48 @@ function persist() {
   const history = [snapshot, ...state.history.filter((t) => t.id !== cur.id)].slice(0, HISTORY_MAX)
   saveHistory(history)
   set({ history, thread: { ...cur, title: snapshot.title } })
+  void pushThread(snapshot)
+}
+
+/* ───────────── server-side history (agui/history-sync.ts) ───────────── */
+
+/** Last `updatedAt` stored server-side per thread, so an unchanged thread is not re-sent. */
+const pushedAt = new Map<string, string>()
+let syncing: Promise<void> | null = null
+
+/**
+ * Store one thread server-side. Best effort: when it fails the thread is still
+ * in localStorage, unsynced, and the next sync pushes it.
+ */
+async function pushThread(t: Thread) {
+  if (pushedAt.get(t.id) === t.updatedAt) return
+  if (await putServerThread(t)) {
+    pushedAt.set(t.id, t.updatedAt)
+    saveSyncMeta(markSynced(loadSyncMeta(), [t.id]))
+  }
+}
+
+/** Reconcile the local cache with the server's copy of this user's history. */
+function syncServerHistory(): Promise<void> {
+  syncing ??= (async () => {
+    try {
+      const out = await syncHistory<Thread>(state.history, loadSyncMeta(), {
+        list: listServerThreads,
+        get: (id) => getServerThread<Thread>(id),
+        put: putServerThread,
+        del: deleteServerThread,
+      }, HISTORY_MAX)
+      if (!out) return
+      saveSyncMeta(out.meta)
+      for (const f of out.fetched) pushedAt.set(f.id, f.updatedAt)
+      const history = applySync(state.history, out.fetched, out.dropLocal, HISTORY_MAX)
+      saveHistory(history)
+      set({ history })
+    } finally {
+      syncing = null
+    }
+  })()
+  return syncing
 }
 
 /* ─────────────────────────── store ─────────────────────────── */
@@ -665,12 +861,19 @@ export const assistStore = {
       agents.map((a) => a.id),
       c.defaultAgent ?? agents[0]?.id ?? 'sre',
     )
-    set({ configured: c.configured, model: c.model, agents, agentId, configLoaded: true })
+    // A remembered model the platform no longer offers falls back to the
+    // default instead of following the browser around.
+    const models = Array.isArray(c.models) ? c.models.filter((m): m is string => typeof m === 'string' && !!m) : []
+    const modelChoice = models.includes(state.modelChoice) && state.modelChoice !== c.model ? state.modelChoice : ''
+    set({ configured: c.configured, model: c.model, models, modelChoice, agents, agentId, configLoaded: true })
     // A thread nobody has typed into yet should follow the resolved agent —
     // otherwise the first message goes to whoever the first paint guessed.
     if (!state.thread.messages.length && state.thread.agentId !== agentId) {
       set((s) => ({ thread: { ...s.thread, agentId } }))
     }
+    // History from the server (per user); the local copy shows meanwhile and
+    // stays when the server cannot keep history.
+    void syncServerHistory().catch(() => {})
     // Not awaited: what the operators noticed is worth showing, but nobody
     // should wait on the runtime to start typing a question.
     if (agents.some((a) => a.delegated)) {
@@ -768,6 +971,39 @@ export const assistStore = {
     set({ autonomy })
   },
 
+  /** Pick the model for the next runs; '' (or the default itself) means the platform default. */
+  setModel(model: string) {
+    const modelChoice = model && model !== state.model && state.models.includes(model) ? model : ''
+    try {
+      if (modelChoice) globalThis.localStorage?.setItem(MODEL_KEY, modelChoice)
+      else globalThis.localStorage?.removeItem(MODEL_KEY)
+    } catch {
+      // ignore
+    }
+    set({ modelChoice })
+  },
+
+  /** Approve or decline the page action the agent is waiting to run. */
+  decideApproval(approved: boolean) {
+    // Audit the decision (who and when are attached server-side). Only a
+    // decision on a card that is actually pending is reported.
+    const pending = state.pendingApproval
+    // MCP decisions are audited by the server when the resumed run redeems them.
+    if (pending && approvalResolver && !pending.mcp) {
+      void postApprovalAudit({
+        threadId: state.thread.id,
+        toolCallId: pending.toolCallId,
+        action: pending.action,
+        title: pending.title,
+        risk: pending.risk,
+        args: pending.args,
+        approved,
+      })
+    }
+    approvalResolver?.(approved)
+    approvalResolver = null
+  },
+
   /** Answer the agent's pending `ask_operator` question. */
   answerAsk(answer: string) {
     askResolver?.(answer)
@@ -800,27 +1036,43 @@ export const assistStore = {
     set({ busy: true, run: null })
 
     const ctx = state.context
-    const context = ctx
-      ? [
-          {
-            description: 'The operator is currently looking at this object',
-            value: `${ctx.kind ?? ctx.resource} "${ctx.name ?? ''}"${ctx.namespace ? ` in namespace ${ctx.namespace}` : ''} (group="${ctx.group ?? ''}" version="${ctx.version}" resource="${ctx.resource}")`,
-          },
-        ]
-      : []
+    const route = currentRoute()
+    const context = [
+      ...(ctx
+        ? [
+            {
+              description: 'The operator is currently looking at this object',
+              value: `${ctx.kind ?? ctx.resource} "${ctx.name ?? ''}"${ctx.namespace ? ` in namespace ${ctx.namespace}` : ''} (group="${ctx.group ?? ''}" version="${ctx.version}" resource="${ctx.resource}")`,
+            },
+          ]
+        : []),
+      { description: 'The console page the operator has open', value: route.section ? `${route.path}?section=${route.section}` : route.path },
+    ]
 
     try {
       // Resume loop: each pass is one server run; a pass that ends on a
       // frontend tool executes it here and runs again on the same thread.
-      for (let hop = 0; hop < 6; hop++) {
+      // The operator's decision on a paused MCP call, sent once on the next hop.
+      let mcpDecision: McpApprovalDecision | null = null
+      // 12, not 6: page actions, canvas edits and MCP approvals all resume here.
+      for (let hop = 0; hop < 12; hop++) {
         awaitingTool = null
+        const decision = mcpDecision
+        mcpDecision = null
         for await (const event of runAgent({
           threadId: state.thread.id,
           runId: uid('run'),
           messages: protocolMessages(state.thread),
-          tools: FRONTEND_TOOLS,
-          context,
-          forwardedProps: { agent: state.agentId, autonomy: state.autonomy },
+          // Re-read every hop: the agent may have navigated, and the new page
+          // brings its own facts and actions.
+          tools: [...FRONTEND_TOOLS, ...pageActionTools(MAX_RUN_TOOLS - FRONTEND_TOOLS.length)],
+          context: [...context, ...pageContext(MAX_RUN_CONTEXT - context.length)],
+          forwardedProps: {
+            agent: state.agentId,
+            autonomy: state.autonomy,
+            ...(state.modelChoice ? { model: state.modelChoice } : {}),
+            ...(decision ? { mcpApproval: decision } : {}),
+          },
           signal: ac.signal,
         })) {
           reduce(event)
@@ -829,8 +1081,15 @@ export const assistStore = {
         // Re-read through a cast: `awaitingTool` is set by `reduce` inside the
         // loop above, which TypeScript's narrowing can't see (it keeps the
         // `= null` from before the loop and types `pending` as never).
-        const pending = awaitingTool as { toolCallId: string; toolName: string } | null
+        const pending = awaitingTool as { toolCallId: string; toolName: string; approval?: McpApprovalPause } | null
         if (!pending) break
+        // An MCP call the server will run once approved: ask, then resume
+        // with the decision (the server streams the result back).
+        if (pending.approval) {
+          mcpDecision = await awaitMcpApproval({ ...pending, approval: pending.approval })
+          if (ac.signal.aborted) break
+          continue
+        }
         const call = state.thread.messages.flatMap((m) => m.toolCalls).find((c) => c.id === pending.toolCallId)
         const result = await executeFrontendTool(pending.toolName, call?.args ?? '{}', pending.toolCallId)
         patchThread((t) => ({
@@ -852,8 +1111,9 @@ export const assistStore = {
     } finally {
       if (abort === ac) abort = null
       patchThread((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, streaming: false })) }))
-      set({ busy: false, pendingAsk: null })
+      set({ busy: false, pendingAsk: null, pendingApproval: null })
       askResolver = null
+      approvalResolver = null
       persist()
     }
   },
@@ -862,13 +1122,19 @@ export const assistStore = {
     abort?.abort()
     abort = null
     askResolver = null
+    // Stopping is a decline: an approval card must never outlive its run.
+    // Through decideApproval so the decline is audited like a clicked one.
+    assistStore.decideApproval(false)
+    approvalResolver = null
     patchThread((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, streaming: false })) }))
-    set({ busy: false, pendingAsk: null })
+    set({ busy: false, pendingAsk: null, pendingApproval: null })
   },
 
   newThread() {
     abort?.abort()
     abort = null
+    assistStore.decideApproval(false)
+    approvalResolver = null
     persist()
     set((s) => ({ thread: newThread(s.agentId), busy: false, run: null, pendingAsk: null }))
   },
@@ -876,19 +1142,36 @@ export const assistStore = {
   openThread(id: string) {
     const t = state.history.find((x) => x.id === id)
     if (!t) return
+    assistStore.decideApproval(false)
+    approvalResolver = null
     persist()
-    set({ thread: { ...t, messages: t.messages.map((m) => ({ ...m })) }, busy: false, run: null, agentId: t.agentId || state.agentId })
+    set({ pendingApproval: null, thread: { ...t, messages: t.messages.map((m) => ({ ...m })) }, busy: false, run: null, agentId: t.agentId || state.agentId })
   },
 
   deleteThread(id: string) {
     const history = state.history.filter((t) => t.id !== id)
     saveHistory(history)
     set((s) => ({ history, thread: s.thread.id === id ? newThread(s.agentId) : s.thread }))
+    // Tombstone first: if the server cannot be told now, the next sync replays it.
+    saveSyncMeta(addTombstones(loadSyncMeta(), [id]))
+    pushedAt.delete(id)
+    // A deleted conversation takes its canvas with it.
+    void canvasStore.forget(id)
+    void deleteServerThread(id).then((ok) => ok && saveSyncMeta(clearTombstones(loadSyncMeta(), [id])))
   },
 
   clearHistory() {
+    const ids = state.history.map((t) => t.id)
     saveHistory([])
     set({ history: [] })
+    saveSyncMeta(addTombstones(loadSyncMeta(), ids))
+    pushedAt.clear()
+    void clearServerThreads().then((ok) => ok && saveSyncMeta(clearTombstones(loadSyncMeta(), ids)))
+  },
+
+  /** Re-read this user's history from the server (e.g. after signing in again). */
+  syncHistory(): Promise<void> {
+    return syncServerHistory().catch(() => {})
   },
 
   /** Drop the last assistant turn and re-run the last user message. */

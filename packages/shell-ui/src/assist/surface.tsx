@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@adhar/utils'
 import { assistStore, useAssist, type UiBlock } from '../agui/store.ts'
-import { GenerativeBlock } from '../agui/generative.tsx'
+import { pinOps, useCanvasAssist } from '../canvas/assist.ts'
+import { canvasStore, useCanvas } from '../canvas/store.ts'
+import { EmptyState } from '../empty-state.tsx'
+import { ErrorBoundary } from '../error-boundary.tsx'
+import { useToast } from '../toast.tsx'
 import { DEFAULT_NAV, type NavSection } from '../nav-tree.tsx'
 import { useElementWidth } from '../use-element-size.ts'
 import { useMediaQuery } from '../use-media-query.ts'
@@ -13,6 +17,13 @@ import { Welcome } from './welcome.tsx'
 import { filterItems, flattenNav, looksLikeNavigation, type CommandItem } from './nav.ts'
 import { IconCanvas, IconExpand, IconKeyboard, IconPanelRight, IconShrink, IconSidebar, IconX } from './icons.tsx'
 import { AdharAiMark } from './mark.tsx'
+
+/*
+ * The canvas board is React Flow; it loads on first open so the ⌘K palette
+ * never pays for it. The canvas STORE and its page actions are small and load
+ * with the surface, so the agent can work the canvas while it is closed.
+ */
+const CanvasBoard = lazy(() => import('../canvas/board.tsx'))
 
 /**
  * Adhar AI — the surface.
@@ -179,8 +190,8 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
   // A run underway or a question pending is worth showing — on a laptop. On a
   // phone the answer is what you are watching; the rail stays out of the way.
   useEffect(() => {
-    if (state.busy || state.pendingAsk) setTab('run')
-  }, [state.busy, state.pendingAsk])
+    if (state.busy || state.pendingAsk || state.pendingApproval) setTab('run')
+  }, [state.busy, state.pendingAsk, state.pendingApproval])
 
   // Asking something new means you want the answer, not the board.
   useEffect(() => {
@@ -233,6 +244,34 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
     [state.thread.messages],
   )
 
+  /*
+   * The canvas: every visual in the thread (proposals included) can be pinned,
+   * and the latest run's findings feed the incident map. Its page actions are
+   * registered for as long as the surface is mounted.
+   */
+  const threadId = state.thread.id
+  const allBlocks = useMemo<UiBlock[]>(() => state.thread.messages.flatMap((m) => m.ui), [state.thread.messages])
+  const findings = useMemo(() => state.run?.findings ?? [], [state.run])
+  const board = useCanvas(threadId)
+  const onBoard = board.doc.nodes.filter((n) => n.kind !== 'frame').length
+  const toast = useToast()
+  const canvasOpen = useRef(canvas)
+  canvasOpen.current = canvas
+  useCanvasAssist({
+    threadId,
+    blocks: allBlocks,
+    findings,
+    onAgentEdit: (what) => {
+      // One toast per burst of edits, updated in place — not one per sticky note.
+      if (!canvasOpen.current) toast.info('Adhar AI updated the canvas', { id: 'adhar-canvas-agent', description: what, action: { label: 'Open canvas', onClick: () => setCanvas(true) } })
+    },
+  })
+  /** The transcript's "Canvas" action: pin that block (when it says which) and open the board. */
+  const openCanvas = (block?: UiBlock) => {
+    if (block) canvasStore.dispatch(threadId, pinOps(canvasStore.get(threadId).doc, [block], 'operator').ops)
+    setCanvas(true)
+  }
+
   const runItem = useCallback((item: CommandItem) => {
     if (item.onSelect) item.onSelect()
     else if (item.to) onNavigate(item.to, item.search)
@@ -262,7 +301,7 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
       else return '@'
     } },
     { cmd: '/knowledge', hint: 'Search what the platform knows — /knowledge gateway', run: (rest) => { openInspector('knowledge'); void assistStore.searchKnowledge(rest) } },
-    { cmd: '/canvas', hint: 'Lay out every visual from this conversation', run: () => { if (canvasBlocks.length) setCanvas(true) } },
+    { cmd: '/canvas', hint: 'Open this conversation\'s canvas — pin visuals, map the incident, add notes', run: () => { setCanvas(true) } },
     { cmd: '/tools', hint: 'What the runtime can actually do', run: () => openInspector('tools') },
     { cmd: '/readonly', hint: 'Autonomy: investigate only', run: () => assistStore.setAutonomy('read-only') },
     { cmd: '/suggest', hint: 'Autonomy: describe the change it would make', run: () => assistStore.setAutonomy('suggest') },
@@ -367,9 +406,9 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
         </div>
 
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
-          {canvasBlocks.length ? (
-            <HeaderBtn onClick={() => setCanvas((v) => !v)} title={canvas ? 'Back to the conversation' : `Lay out all ${canvasBlocks.length} visuals side by side`} active={canvas}>
-              <IconCanvas /> <span className="hidden sm:inline">Canvas</span> <span className="tabular-nums opacity-60">{canvasBlocks.length}</span>
+          {allBlocks.length || onBoard ? (
+            <HeaderBtn onClick={() => setCanvas((v) => !v)} title={canvas ? 'Back to the conversation' : onBoard ? `Open the canvas (${onBoard} on it)` : 'Open the canvas'} active={canvas}>
+              <IconCanvas /> <span className="hidden sm:inline">Canvas</span> {onBoard ? <span className="tabular-nums opacity-60">{onBoard}</span> : null}
             </HeaderBtn>
           ) : null}
           <IconToggle on={railOn('inspector')} onClick={() => toggleRail('inspector')} title="Inspector (⌘])"><IconPanelRight /></IconToggle>
@@ -400,6 +439,29 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
         {asColumn('threads') ? <div className="min-h-0 overflow-hidden">{threadsRail}</div> : null}
 
         <section className="flex min-h-0 flex-col">
+          {canvas ? (
+            <ErrorBoundary resetKey={threadId} fallback={(_, reset) => (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <EmptyState
+                  tone="error"
+                  title="The canvas could not load"
+                  description="Its saved content is safe. Try again, or go back to the conversation."
+                  action={<><button type="button" onClick={reset} className="h-9 rounded-lg bg-brand-600 px-3.5 text-[13px] font-medium text-white hover:bg-brand-700">Try again</button><button type="button" onClick={() => setCanvas(false)} className="h-9 rounded-lg border border-edge-default bg-surface-raised px-3.5 text-[13px] font-medium text-content">Back to the conversation</button></>}
+                />
+              </div>
+            )}>
+              <Suspense fallback={<div className="flex-1" aria-busy="true" />}>
+                <CanvasBoard
+                  threadId={threadId}
+                  title={state.thread.title}
+                  blocks={allBlocks}
+                  findings={findings}
+                  onAsk={askInComposer}
+                  onClose={() => setCanvas(false)}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : (
           <div
             ref={threadRef}
             onScroll={(e) => { const el = e.currentTarget; stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 }}
@@ -408,9 +470,7 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
               'flex flex-col',
             )}
           >
-            {canvas && canvasBlocks.length ? (
-              <CanvasBoard blocks={canvasBlocks} />
-            ) : !hasThread ? (
+            {!hasThread ? (
               // `flex-1` so the landing owns the whole scroll area rather than
               // just the height of its own content: its ambient field is
               // positioned against this box, and a field that stops where the
@@ -433,11 +493,12 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
                 agentName={agent?.name}
                 accent={agent?.accent}
                 onAsk={askInComposer}
-                onCanvas={() => setCanvas(true)}
+                onCanvas={openCanvas}
                 onSend={(text) => send(text)}
               />
             )}
           </div>
+          )}
 
           <Composer
             value={input}
@@ -513,31 +574,6 @@ function Sheet({ side, label, onClose, children }: { side: 'left' | 'right'; lab
       <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={onClose} className="fade-in absolute inset-0 bg-scrim/40 backdrop-blur-[2px]" />
       <div className={cn('rise-in relative flex h-full w-[min(88vw,360px)] flex-col overflow-hidden bg-surface-app shadow-2xl', side === 'left' ? 'mr-auto border-r border-edge-default' : 'ml-auto border-l border-edge-default')}>
         {children}
-      </div>
-    </div>
-  )
-}
-
-/**
- * Every visual in the thread, laid out as a board. The transcript is the
- * right place to READ an answer and the wrong place to COMPARE two of them —
- * by the third chart the first has scrolled away. Same blocks, same fidelity,
- * newest first.
- */
-function CanvasBoard({ blocks }: { blocks: UiBlock[] }) {
-  const WIDE = new Set(['topology', 'diff', 'time-series', 'table', 'log-viewer', 'heatmap', 'events-scan'])
-  return (
-    <div className="mx-auto max-w-6xl">
-      <div className="mb-3 flex items-baseline justify-between px-0.5">
-        <h2 className="text-[13px] font-semibold text-content">Canvas</h2>
-        <span className="text-[11px] text-content-subtle">{blocks.length} visual{blocks.length === 1 ? '' : 's'} from this conversation</span>
-      </div>
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {blocks.map((b) => (
-          <div key={b.id} className={cn('min-w-0', WIDE.has(b.component) ? 'lg:col-span-2' : '')}>
-            <GenerativeBlock block={b} />
-          </div>
-        ))}
       </div>
     </div>
   )

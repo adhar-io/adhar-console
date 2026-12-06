@@ -4,6 +4,20 @@ import type { ReleaseNote } from './types.ts'
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    "version": "0.1.199",
+    "date": "2026-12-06",
+    "changes": [
+      {
+        "type": "change",
+        "text": "Temporal workflow engine"
+      },
+      {
+        "type": "fix",
+        "text": "Temporal dashboard and other fixes"
+      }
+    ]
+  },
+  {
     "version": "0.1.198",
     "date": "2026-12-06",
     "changes": [
@@ -410,16 +424,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       {
         "type": "fix",
         "text": "Perf center and chaos fixes"
-      }
-    ]
-  },
-  {
-    "version": "0.1.159",
-    "date": "2026-10-25",
-    "changes": [
-      {
-        "type": "change",
-        "text": "Functions support added for adhar platform"
       }
     ]
   }

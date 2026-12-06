@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.198] - 2026-12-06
+
+### Improved
+
+- Enhance adhar ui and mcp tools
+
 ## [0.1.197] - 2026-12-04
 
 ### Added

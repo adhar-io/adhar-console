@@ -4,8 +4,18 @@ import type { ReleaseNote } from './types.ts'
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    "version": "0.1.198",
+    "date": "2026-12-06",
+    "changes": [
+      {
+        "type": "improvement",
+        "text": "Enhance adhar ui and mcp tools"
+      }
+    ]
+  },
+  {
     "version": "0.1.197",
-    "date": "2026-12-04",
+    "date": "2026-12-05",
     "changes": [
       {
         "type": "feature",
@@ -410,16 +420,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       {
         "type": "change",
         "text": "Functions support added for adhar platform"
-      }
-    ]
-  },
-  {
-    "version": "0.1.158",
-    "date": "2026-10-24",
-    "changes": [
-      {
-        "type": "change",
-        "text": "Optimize API calls"
       }
     ]
   }

@@ -51,4 +51,7 @@ Deno.test('an app says it has a UI the way the composition picks its dashboard',
   assertEquals(appHasUi({ labels: { 'adhar.io/dashboard-type': 'constructor' } }), undefined)
   assertEquals(appHasUi({ type: 'Web' }), true)
   assertEquals(appHasUi({}), undefined)
+  // A batch job and a Temporal worker have no pages, whatever their type says.
+  assertEquals(appHasUi({ type: 'web', labels: { 'adhar.io/dashboard-type': 'batch-jvm' } }), false)
+  assertEquals(appHasUi({ type: 'service', labels: { 'adhar.io/dashboard-type': 'temporal-jvm' } }), false)
 })

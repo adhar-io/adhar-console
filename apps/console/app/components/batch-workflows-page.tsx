@@ -54,6 +54,8 @@ export function BatchWorkflowsPage({ section }: { section: string }) {
           <div className='pt-4'>
             {page?.owner === 'batch'
               ? <RemoteModule key='batch' loader={loadBatch} label='Batch' fallback={<BodyLoading />} componentProps={{ section }} />
+              : page?.owner === 'durable'
+              ? <RemoteModule key='durable' loader={loadDurableWorkers} label='Durable workers' fallback={<BodyLoading />} componentProps={{ section }} />
               : <RemoteModule key='workflows' loader={loadWorkflows} label='Workflows' fallback={<BodyLoading />} componentProps={{ section }} />}
           </div>
         )}
@@ -73,6 +75,10 @@ function BodyLoading() {
 // Stable loader references: RemoteModule memoises its lazy component on them.
 function loadBatch(): Promise<{ default: React.ComponentType }> {
   return import('develop/Batch') as Promise<{ default: React.ComponentType }>
+}
+
+function loadDurableWorkers(): Promise<{ default: React.ComponentType }> {
+  return import('develop/DurableWorkers') as Promise<{ default: React.ComponentType }>
 }
 
 function loadWorkflows(): Promise<{ default: React.ComponentType }> {

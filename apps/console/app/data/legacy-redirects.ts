@@ -35,5 +35,8 @@ export function legacyRedirect(phase: string, search: Record<string, unknown>): 
     const { view, ...rest } = search
     return { to: '/platform', search: { ...rest, section: batchSectionOfView(view) } }
   }
+  // Durable workers moved from Develop into Platform → Batch & Workflows
+  // (deep-link params kept: ns, worker).
+  if (phase === 'develop' && section === 'workers') return { to: '/platform', search: { ...search, section: 'temporal-workers' } }
   return null
 }

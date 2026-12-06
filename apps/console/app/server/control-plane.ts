@@ -177,7 +177,7 @@ export const DEFAULT_PROJECT = 'adhar'
  * console never writes those itself.
  */
 /** Dashboard templates the Application composition knows (apps.xrd.yaml enum). */
-export const DASHBOARD_TYPES = ['backend-jvm', 'backend-generic', 'frontend', 'fullstack', 'batch-jvm'] as const
+export const DASHBOARD_TYPES = ['backend-jvm', 'backend-generic', 'frontend', 'fullstack', 'batch-jvm', 'temporal-jvm'] as const
 export type DashboardType = (typeof DASHBOARD_TYPES)[number]
 
 /**
@@ -207,18 +207,25 @@ export function dashboardTypeOf(templateDoc: unknown): DashboardType | undefined
  * `deploy/envs/<env>` (Knative, scale-to-zero) instead of a Rollout. A batch
  * template's app is `batch`: the same overlays, deploying a BatchJob. No
  * Rollout and no Service: the job's scheduling and runs are the BatchJob's.
+ *
+ * A durable worker's app is `worker` (design 0029 §6.5): a Temporal worker
+ * Deployment that serves no traffic, beside the DurableWorker its overlays
+ * declare. `worker` is in every Application XRD's enum, so no older control
+ * plane refuses it; the adhar.io/workload: durable-worker label is what the
+ * composition branches on (temporal-jvm dashboard, §10.4 verification).
  */
 export function applicationTypeOf(
   dashboardType: DashboardType | undefined,
   workload?: Workload,
-): 'web' | 'function' | 'batch' | undefined {
+): 'web' | 'function' | 'batch' | 'worker' | undefined {
   if (workload === 'function') return 'function'
   if (workload === 'batch') return 'batch'
+  if (workload === 'durable-worker') return 'worker'
   return dashboardType === 'frontend' || dashboardType === 'fullstack' ? 'web' : undefined
 }
 
 /** What a scaffolded application deploys, when it is not an ordinary container service. */
-export type Workload = 'function' | 'batch'
+export type Workload = 'function' | 'batch' | 'durable-worker'
 
 /**
  * Says what an Application deploys (`function`, `batch`), so lists — Develop →

@@ -1,6 +1,7 @@
 /**
- * Platform → Batch & Workflows: a sidebar group with two rows, Workflows and
- * Batch, each opening one page whose tabs are that row's pages.
+ * Platform → Batch & Workflows: a sidebar group with three rows — Workflows,
+ * Batch and Durable workers — each opening one page whose tabs are that row's
+ * pages.
  *
  * Argo Workflows and Spring Batch are both "run this, on a schedule or on
  * demand, and show me how it went", so they share a group. Their pages come
@@ -14,7 +15,7 @@
  * `/develop?section=batch&view=…` (legacy-redirects.ts maps those over).
  */
 
-export type BatchWorkflowsOwner = 'workflows' | 'batch'
+export type BatchWorkflowsOwner = 'workflows' | 'batch' | 'durable'
 
 export interface BatchWorkflowsPage {
   id: string
@@ -37,6 +38,9 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   { id: 'batch-tonight', label: 'Tonight', owner: 'batch', description: 'The batch runs due in the next 24 hours, calendars applied.' },
   { id: 'batch-history', label: 'History', owner: 'batch', description: 'Batch runs past their retention, from the event history.' },
   { id: 'batch-queues', label: 'Queues', owner: 'batch', description: 'Volcano queues: capacity, what is running and what is waiting.' },
+  // Durable workflows (Temporal, design 0029): the teams' workers, their runs and approvals.
+  // The Develop module's view (its worker data layer stays there), like Batch.
+  { id: 'temporal-workers', label: 'Workers', owner: 'durable', description: 'Temporal workers across environments: their identity on the platform’s Temporal, runs, and the approvals taken on them.' },
 ]
 
 /**
@@ -50,6 +54,7 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
 export const BATCH_WORKFLOWS_GROUPS: ReadonlyArray<{ id: BatchWorkflowsOwner; label: string; pages: readonly BatchWorkflowsPage[]; aliases: readonly string[] }> = [
   { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows'), aliases: ['workflow-schedules', 'workflow-triggers'] },
   { id: 'batch', label: 'Batch', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'batch'), aliases: [] },
+  { id: 'durable', label: 'Durable workers', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'durable'), aliases: [] },
 ]
 
 const BY_ID = new Map(BATCH_WORKFLOWS_PAGES.map((p) => [p.id, p]))

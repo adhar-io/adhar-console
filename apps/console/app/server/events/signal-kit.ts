@@ -147,4 +147,6 @@ export const links = {
   nodes: () => '/platform?section=nodes',
   events: (ns: string) => `/platform?section=events&namespace=${enc(ns)}`,
   projectEnvironments: (project: string) => `/deliver?section=environments&project=${enc(project)}`,
+  /** Develop → Durable workers, on one namespace's workers, runs and approvals (design 0029 §6.5). */
+  durableWorkers: (ns: string) => `/platform?section=temporal-workers&ns=${enc(ns)}`,
 }

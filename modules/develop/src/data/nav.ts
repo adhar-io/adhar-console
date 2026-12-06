@@ -32,7 +32,8 @@ export type DevelopSection =
   | 'performance'
   | 'content'
   | 'functions'
-  | 'batch';
+  | 'batch'
+  | 'workers';
 
 export interface DevelopParams {
   /** Repository name (bare, within the configured org). */
@@ -66,9 +67,13 @@ export interface DevelopParams {
   job?: string;
   /** Batch: the open run drawer's tab, beside the job drawer's `tab` so closing a run returns to where it was opened. */
   runTab?: string;
+  /** Durable workers: the open worker (`<namespace>/<name>`). */
+  worker?: string;
+  /** Durable workers: show the workers of one namespace (a notification's link); one worker there opens. */
+  ns?: string;
 }
 
-const KEYS = ['repo', 'tab', 'pr', 'issue', 'sha', 'branch', 'state', 'conn', 'view', 'suite', 'run', 'report', 'app', 'fn', 'job', 'runTab'] as const;
+const KEYS = ['repo', 'tab', 'pr', 'issue', 'sha', 'branch', 'state', 'conn', 'view', 'suite', 'run', 'report', 'app', 'fn', 'job', 'runTab', 'worker', 'ns'] as const;
 
 function clean(o: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -185,14 +190,16 @@ export function useSetDevelopParams() {
 }
 
 /** Sections of the Develop module that the console shows under another phase. */
-const HOSTED_ELSEWHERE: Partial<Record<DevelopSection, string>> = { performance: '/deliver', batch: '/platform' };
+const HOSTED_ELSEWHERE: Partial<Record<DevelopSection, string>> = { performance: '/deliver', batch: '/platform', workers: '/platform' };
+/** A hosted section whose `?section=` value differs there. */
+const SECTION_THERE: Partial<Record<DevelopSection, string>> = { workers: 'temporal-workers' };
 
 /** Go to another Develop section, optionally straight to one item. */
 export function useGoDevelop() {
   const router = useRouter({ warn: false });
   return useCallback(
     (section: DevelopSection, params: DevelopParams = {}) => {
-      const search = clean({ section, ...params });
+      const search = clean({ section: SECTION_THERE[section] ?? section, ...params });
       const to = HOSTED_ELSEWHERE[section] ?? '/develop';
       if (router) {
         void router.navigate({ to, search: search as never });

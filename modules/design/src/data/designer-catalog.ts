@@ -107,7 +107,7 @@ export function notEditableReason(repo: RepoFacts): string | null {
 }
 
 /** The per-application dashboard templates (apps.xrd.yaml `dashboard.type`): does that kind of app have a browser UI? */
-const DASHBOARD_HAS_UI = new Map([['frontend', true], ['fullstack', true], ['backend-jvm', false], ['backend-generic', false]])
+const DASHBOARD_HAS_UI = new Map([['frontend', true], ['fullstack', true], ['backend-jvm', false], ['backend-generic', false], ['batch-jvm', false], ['temporal-jvm', false]])
 /** Application types with no page to design. Not `service`: that is the XRD's default, so it says nothing. */
 const NON_UI_TYPES = new Set(['worker', 'data', 'ai'])
 

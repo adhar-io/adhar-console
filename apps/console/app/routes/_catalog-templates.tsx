@@ -1706,6 +1706,8 @@ function ScaffoldWizard({
             batchHref={template.family === 'batch'
               ? `/platform?section=batch&app=${encodeURIComponent(registered.metadata.name)}`
               : undefined}
+            // A Temporal worker (design 0029 §6.5): the server's isDurableWorkerTemplate name rule.
+            workersHref={/(^|-)temporal-worker(-|$)/.test(template.id) ? '/platform?section=temporal-workers' : undefined}
           />
         )}
       </div>
@@ -2353,12 +2355,15 @@ function SuccessStep({
   onOpenCatalog,
   functionsHref,
   batchHref,
+  workersHref,
 }: {
   entity: Entity
   onOpenCatalog(): void
   /** A function template: where its Functions are managed once it deploys. */
   functionsHref?: string
   batchHref?: string
+  /** A Temporal worker template: Develop → Durable workers. */
+  workersHref?: string
 }) {
   const ann = entity.metadata.annotations ?? {}
   const repoUrl = ann['adhar.io/git-repo']
@@ -2394,6 +2399,7 @@ function SuccessStep({
             ) : null}
             {functionsHref ? <OutputLink href={functionsHref} label="Manage in Functions" /> : null}
             {batchHref ? <OutputLink href={batchHref} label="Manage in Batch" /> : null}
+            {workersHref ? <OutputLink href={workersHref} label="Manage in Durable workers" /> : null}
             <button
               type="button"
               onClick={onOpenCatalog}

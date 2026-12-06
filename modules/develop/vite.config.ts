@@ -12,5 +12,7 @@ export default defineRemoteConfig({
     './Performance': './src/performance-entry.tsx',
     // Rendered as the batch tabs of Platform → Batch & Workflows; see src/batch-entry.tsx.
     './Batch': './src/batch-entry.tsx',
+    // Rendered as Platform → Batch & Workflows → Durable workers; see src/durable-workers-entry.tsx.
+    './DurableWorkers': './src/durable-workers-entry.tsx',
   },
 })

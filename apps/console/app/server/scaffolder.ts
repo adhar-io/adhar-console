@@ -8,7 +8,7 @@ import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
 import { defaultImage, generateGoldenPathFiles, isGoldenPathFamily } from './golden-paths.ts'
 import type { GoldenPathFamily } from './golden-paths.ts'
 import { parseYaml } from './yaml-lite.ts'
-import { inferFamily, templateFamilyOf, templatesLocation } from './templates.ts'
+import { inferFamily, isDurableWorkerTemplate, templateFamilyOf, templatesLocation } from './templates.ts'
 import { computeValues, renderContent, renderPath, skeletonDir } from './template-render.ts'
 import { platformDomain, toolPublicUrl, toPublicToolUrl } from './domain.ts'
 import { platformRouteHost, routeHostnames, SCAFFOLD_ENVIRONMENT } from './scaffold-hosts.ts'
@@ -685,6 +685,8 @@ async function scaffold(
           ? `Application ${name} (function) in project ${project}: a Function in each environment from ${manifestPath}/envs/<env>, scale-to-zero; dev → test promote automatically, prod on release`
           : workload === 'batch'
           ? `Application ${name} (batch) in project ${project}: a BatchJob in each environment from ${manifestPath}/envs/<env>; dev → test promote automatically, prod on release`
+          : workload === 'durable-worker'
+          ? `Application ${name} (durable worker) in project ${project}: a Temporal worker and its DurableWorker in each environment from ${manifestPath}/envs/<env>; dev → test promote automatically, prod on release`
           : `Application ${name} in project ${project}: dev → test promote automatically, prod on release`
         : `Application ${name}: ${outcome.detail ?? 'control plane refused the write'}`,
     })
@@ -770,7 +772,11 @@ export async function templateTree(
  * `function`, or named `function-*`) becomes an Application of type
  * `function`, which the control plane deploys as a Function per environment;
  * a batch template (`isBatchTemplate`) becomes one of type `batch`, deployed as
- * a BatchJob per environment.
+ * a BatchJob per environment. A Temporal worker template
+ * (`isDurableWorkerTemplate`: labelled `adhar.io/workload: durable-worker`)
+ * becomes a `worker` labelled durable-worker (design 0029 §6.5): it deploys
+ * like a service, and the control plane gives it the temporal-jvm dashboard
+ * and the worker's delivery checks (§10.4).
  *
  * The template's own `template.yaml` decides. The wizard's copy of it (the
  * request's templateId + tags) is only consulted when the template could not
@@ -783,7 +789,12 @@ export function scaffoldWorkload(
 ): Workload | undefined {
   const family = (templateDoc ? templateFamilyOf(templateDoc) : undefined) ??
     inferFamily(request.templateId ?? '', Array.isArray(request.tags) ? request.tags.map(String) : [])
-  return family === 'function' || family === 'batch' ? family : undefined
+  if (family === 'function' || family === 'batch') return family
+  const meta = (templateDoc as { metadata?: { name?: unknown; labels?: Record<string, unknown> } } | null)?.metadata
+  const worker = typeof meta?.name === 'string'
+    ? isDurableWorkerTemplate(meta.name, meta.labels ?? {})
+    : isDurableWorkerTemplate(request.templateId ?? '')
+  return worker ? 'durable-worker' : undefined
 }
 
 /* ─────────────── the template's performance test ─────────────── */

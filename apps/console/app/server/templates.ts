@@ -90,6 +90,17 @@ export function isBatchTemplate(name: string, tags: readonly string[], labels: R
 }
 
 /**
+ * A template that scaffolds a Temporal worker (design 0029 §10.3): labelled
+ * `adhar.io/workload: durable-worker`, or named `*temporal-worker*` (the
+ * wizard's fallback, when only the template id is known). Its app deploys like
+ * a service, so its family stays `service`; what differs is the Application it
+ * registers (`scaffoldWorkload`).
+ */
+export function isDurableWorkerTemplate(name: string, labels: Readonly<Record<string, unknown>> = {}): boolean {
+  return labels[WORKLOAD_LABEL] === 'durable-worker' || /(^|-)temporal-worker(-|$)/.test(name.trim().toLowerCase())
+}
+
+/**
  * Infer a template family from its name + tags (all are `spec.type: service`).
  * What a template DECLARES comes first: its `adhar.io/workload` label beats
  * anything its name happens to say.

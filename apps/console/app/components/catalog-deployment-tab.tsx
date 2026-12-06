@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { workloadNameOf } from '../data/workload-name.ts'
 import { useNavigate } from '@tanstack/react-router'
 import {
   Button,
@@ -1771,7 +1772,7 @@ function MonitoringSection({
   const grafana = useToolPublicUrl('grafana')
   const a = entity.metadata.annotations ?? {}
   const name = entity.metadata.name
-  const workload = a['adhar.io/workload'] ?? name
+  const workload = workloadNameOf(a, name)
   const composed = rows.some((r) => r.app?.metadata.labels['adhar.io/application'])
   // Annotations are author-controlled (catalog-info.yaml) and go straight
   // into hrefs: only plain web links survive.

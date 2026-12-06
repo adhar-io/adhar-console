@@ -15,7 +15,7 @@ const home = await Deno.readTextFile(new URL('../../../modules/platform/src/home
 
 const row = nav.slice(nav.indexOf("id: 'platform-workflows'"), nav.indexOf("id: 'platform-resources'"))
 
-Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resources, with a Workflows and a Batch row', () => {
+Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resources, with a Workflows, a Batch and a Durable workers row', () => {
   const level1 = [...nav.matchAll(/\n {6}\{\n(?: {8}\/\/.*\n)* {8}id: '([a-z-]+)'/g)].map((m) => m[1])
   const at = level1.indexOf('platform-workflows')
   assert(at > 0, 'no platform-workflows row')
@@ -25,7 +25,7 @@ Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resourc
   assert(/roles: LIFECYCLE_ROLES/.test(row))
   assert(/children: BATCH_WORKFLOWS_GROUPS\.map/.test(row), 'one row per group')
   assert(/alsoActiveFor: \[\.\.\.g\.pages\.slice\(1\)/.test(row), 'a row stays lit on every tab of its page')
-  assertEquals(BATCH_WORKFLOWS_GROUPS.map((g) => g.label), ['Workflows', 'Batch'])
+  assertEquals(BATCH_WORKFLOWS_GROUPS.map((g) => g.label), ['Workflows', 'Batch', 'Durable workers'])
   for (const g of BATCH_WORKFLOWS_GROUPS) assert(g.pages.every((p) => p.owner === g.id), g.id)
 })
 
@@ -38,4 +38,19 @@ Deno.test('every workflow section the Workflows area serves is a tab, and the fr
   assert(BATCH_WORKFLOWS_PAGES.find((p) => p.id === 'workflow-engine')?.ops, 'Engine is for platform staff')
   assert(/section === 'workflows' \|\| Boolean\(section\?\.startsWith\('workflow-'\)\)/.test(home))
   assert(!/WorkflowsView/.test(home), 'the dead Temporal XR page is gone')
+})
+
+Deno.test('Durable workers live in Platform → Batch & Workflows, not in Develop, and old links follow them', async () => {
+  const page = BATCH_WORKFLOWS_PAGES.find((p) => p.id === 'temporal-workers')
+  assert(page && page.owner === 'durable', 'temporal-workers is a Batch & Workflows tab')
+  assert(isBatchWorkflowsSection('temporal-workers'))
+  assert(!/develop\.workers/.test(nav), 'no Durable workers row left under Develop')
+  assert(/g\.id === 'durable' \? BUILDER_ROLES|g\.id === 'batch' \|\| g\.id === 'durable' \? BUILDER_ROLES/.test(row), 'a builders\' row, like Batch')
+  const frame = await Deno.readTextFile(new URL('../../../apps/console/app/components/batch-workflows-page.tsx', import.meta.url))
+  assert(/page\?\.owner === 'durable'[\s\S]*loadDurableWorkers/.test(frame), 'the frame renders the durable tab')
+  assert(/import\('develop\/DurableWorkers'\)/.test(frame))
+  const vite = await Deno.readTextFile(new URL('../../../modules/develop/vite.config.ts', import.meta.url))
+  assert(/'\.\/DurableWorkers': '\.\/src\/durable-workers-entry\.tsx'/.test(vite), 'develop exposes the entry')
+  const redirects = await Deno.readTextFile(new URL('../../../apps/console/app/data/legacy-redirects.ts', import.meta.url))
+  assert(/section === 'workers'\) return \{ to: '\/platform', search: \{ \.\.\.search, section: 'temporal-workers' \} \}/.test(redirects), 'old /develop?section=workers links redirect')
 })

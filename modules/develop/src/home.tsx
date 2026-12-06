@@ -10,6 +10,7 @@ import { Pipelines } from './views/pipelines.tsx'
 import { Performance } from './views/performance.tsx'
 import { Content } from './views/content.tsx'
 import { Functions } from './views/functions.tsx'
+import { Workers } from './views/workers.tsx'
 
 type Section =
   | 'dashboard'
@@ -23,6 +24,7 @@ type Section =
   | 'performance'
   | 'content'
   | 'functions'
+  | 'workers'
 
 const SECTIONS: Record<Section, { label: string; description: string }> = {
   dashboard: {
@@ -71,10 +73,15 @@ const SECTIONS: Record<Section, { label: string; description: string }> = {
     description:
       'Every serverless Function across environments — status, revisions, scale, logs, metrics, builds, delivery and invoke. New functions come from templates.',
   },
+  workers: {
+    label: 'Durable workers',
+    description:
+      'Temporal workers across environments — their identity on the platform’s Temporal, runs, and the approvals taken on them. New workers come from templates.',
+  },
 }
 
 /** Views that render their own PageHeader — they put a repo picker or actions in it. */
-const SELF_HEADED = new Set<Section>(['repos', 'branches', 'environments', 'commits', 'prs', 'issues', 'pipelines', 'performance', 'functions'])
+const SELF_HEADED = new Set<Section>(['repos', 'branches', 'environments', 'commits', 'prs', 'issues', 'pipelines', 'performance', 'functions', 'workers'])
 
 export default function DevelopHome({ section }: { section?: string } = {}) {
   const active = (SECTIONS[section as Section] ? (section as Section) : 'dashboard') as Section
@@ -93,6 +100,7 @@ export default function DevelopHome({ section }: { section?: string } = {}) {
       {active === 'performance' && <Performance />}
       {active === 'content' && <Content />}
       {active === 'functions' && <Functions />}
+      {active === 'workers' && <Workers />}
     </div>
   )
 }

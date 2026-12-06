@@ -10,6 +10,7 @@ import { runWatch, type WatchSpec } from '../k8s/sa-watch.ts'
 import { condition, get, type KubeObject, labelsOf, links, nameOf, nsOf, type Signal, type SignalContext, type Source } from './signal-kit.ts'
 import { argoDisplay, DELIVERY_SOURCES, freightAliasOf } from './delivery-sources.ts'
 import { CONTROL_PLANE_SOURCES } from './control-plane-sources.ts'
+import { DURABLE_SOURCES } from './durable-sources.ts'
 
 /**
  * Platform events → notifications, with nobody pressing a button.
@@ -274,6 +275,7 @@ export const SOURCES: Source[] = [
 
   ...DELIVERY_SOURCES,
   ...CONTROL_PLANE_SOURCES,
+  ...DURABLE_SOURCES,
 ]
 
 /* ─────────────────────── namespace → tenant ─────────────────────── */

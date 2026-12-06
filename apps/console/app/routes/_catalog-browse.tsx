@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { workloadNameOf } from '../data/workload-name.ts'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { PENDING_USER, useOptionalSession } from '@adhar/auth'
@@ -2789,7 +2790,7 @@ function EntityCard({
   const links = entity.metadata.links ?? []
   // "Monitor" — the workload's Grafana dashboard, alongside Source/Docs.
   const { url: monitorUrl } = useGrafanaMonitorUrl(
-    { name: entityAnnotations(entity)['adhar.io/workload'] ?? entity.metadata.name, namespace: (entityAnnotations(entity)['adhar.io/namespace'] ?? '').trim() || undefined },
+    { name: workloadNameOf(entityAnnotations(entity), entity.metadata.name), namespace: (entityAnnotations(entity)['adhar.io/namespace'] ?? '').trim() || undefined },
     entityAnnotations(entity)['adhar.io/grafana-dashboard'],
   )
   const ageLabel = relativeTime(entity.metadata.updatedAt ?? entity.metadata.createdAt)
@@ -3678,7 +3679,7 @@ function EntityDrawer({
   const metricTarget = useMemo(() => {
     if (entity.kind !== 'Component' && entity.kind !== 'Resource') return null
     const ann = entityAnnotations(entity)
-    const name = ann['adhar.io/workload'] ?? entity.metadata.name
+    const name = workloadNameOf(ann, entity.metadata.name)
     // Argo CD's managed resources say where the workload really runs; the
     // annotation and the destination are fallbacks (the destination is only a
     // default, and scaffolded services pin their own namespace).

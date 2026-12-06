@@ -454,7 +454,7 @@ export const DEFAULT_NAV: NavSection[] = [
           alsoActiveFor: [...g.pages.slice(1).map((p) => p.id), ...g.aliases],
           pages: g.pages,
           // Batch was a builders' row in Develop and stays one.
-          roles: g.id === 'batch' ? BUILDER_ROLES : undefined,
+          roles: g.id === 'batch' || g.id === 'durable' ? BUILDER_ROLES : undefined,
         })),
       },
       {

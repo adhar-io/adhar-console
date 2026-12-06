@@ -400,7 +400,7 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
               </span>
             ) : null}
           </div>
-          <div className="hidden truncate text-[11px] text-content-subtle sm:block">
+          <div className="hidden truncate text-[11px] text-content-subtle sm:block" title={state.configured ? undefined : state.notConfiguredReason}>
             {state.configured ? runtimeLine || 'reads with your RBAC · changes become pull requests' : 'AI not configured — search & navigate still work'}
           </div>
         </div>
@@ -507,6 +507,7 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
             onStop={() => assistStore.stop()}
             busy={state.busy}
             configured={state.configured}
+            notConfiguredReason={state.notConfiguredReason}
             runtime={runtime}
             agents={state.agents}
             agentId={state.agentId}

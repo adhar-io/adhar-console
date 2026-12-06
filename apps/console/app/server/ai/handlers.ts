@@ -1,7 +1,7 @@
 import { resolveIdentity } from '../k8s/gateway.ts'
 import { requirePermission } from '../k8s/access.ts'
 import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
-import { getAiConfig, isAiConfigured } from './provider.ts'
+import { aiNotConfiguredReason, getAiConfig, isAiConfigured } from './provider.ts'
 import { getRequestContext, getRequestUser } from '../request-user.ts'
 import { isPlatformAdmin } from '../tenancy/org-access.ts'
 import { sharedLiveGroups } from '../tenancy/entitlement.ts'
@@ -11,7 +11,7 @@ import { runAgent } from './agui/run.ts'
 import { AGENTS, DEFAULT_AGENT } from './agui/agents.ts'
 import { giteaConn } from '../gitea-auth.ts'
 import { handleThreads } from './threads.ts'
-import { availableModels } from './models.ts'
+import { availableModels, secondaryModel } from './models.ts'
 import { handleRuntimeTask } from './runtime-tasks.ts'
 import { handleAiAudit, observeRun } from './audit.ts'
 import { handleMcp } from './mcp/handlers.ts'
@@ -46,9 +46,14 @@ import {
 export async function handleAi(req: Request, name: string): Promise<Response> {
   if (name === 'config') {
     const cfg = getAiConfig()
+    const reason = aiNotConfiguredReason()
     return Response.json({
-      configured: isAiConfigured(),
+      configured: cfg !== null,
+      // Why not, when it is not: the chat shows this instead of a dead panel.
+      ...(cfg === null && reason ? { reason } : {}),
       model: cfg?.model,
+      // The model a failed completion falls over to (AI_SECONDARY_MODEL).
+      ...(cfg && secondaryModel(cfg.model) ? { secondaryModel: secondaryModel(cfg.model) } : {}),
       // What the model picker may offer (AI_MODELS, else just AI_MODEL). A run
       // naming anything else runs on the default — see models.ts.
       models: availableModels(),
@@ -221,7 +226,7 @@ export async function handleAi(req: Request, name: string): Promise<Response> {
     return Response.json({ error: 'method_not_allowed' }, { status: 405 })
   }
   if (!isAiConfigured()) {
-    return Response.json({ error: 'ai_not_configured', hint: 'set AI_BASE_URL / AI_MODEL' }, { status: 503 })
+    return Response.json({ error: 'ai_not_configured', hint: aiNotConfiguredReason() ?? 'set AI_BASE_URL / AI_MODEL' }, { status: 503 })
   }
 
   const identity = await resolveIdentity(req)

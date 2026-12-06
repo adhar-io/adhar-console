@@ -190,7 +190,10 @@ function sse(chunks: unknown[]): Response {
 
 async function runWithFakeModel(): Promise<Array<Record<string, unknown>>> {
   const prevBase = Deno.env.get('AI_BASE_URL')
+  const prevModel = Deno.env.get('AI_MODEL')
   Deno.env.set('AI_BASE_URL', 'http://llm.test/v1')
+  // A model must be named: the console no longer invents `default` (models.ts).
+  Deno.env.set('AI_MODEL', 'qwen3')
   const realFetch = globalThis.fetch
   let call = 0
   const sent: Array<Record<string, unknown>> = []
@@ -223,6 +226,8 @@ async function runWithFakeModel(): Promise<Array<Record<string, unknown>>> {
     globalThis.fetch = realFetch
     if (prevBase === undefined) Deno.env.delete('AI_BASE_URL')
     else Deno.env.set('AI_BASE_URL', prevBase)
+    if (prevModel === undefined) Deno.env.delete('AI_MODEL')
+    else Deno.env.set('AI_MODEL', prevModel)
   }
 }
 

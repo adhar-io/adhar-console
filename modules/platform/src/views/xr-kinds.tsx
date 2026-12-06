@@ -1,7 +1,10 @@
-import { EmptyState, Spinner } from '@adhar/shell-ui'
-import { XrList, type XrKindConfig } from './xr-list.tsx'
+import { EmptyState, Spinner, type Column, type XrFamily } from '@adhar/shell-ui'
+import { XrList, type XR, type XrKindConfig } from './xr-list.tsx'
 import { ResourcePlaybooks } from '../components/resource-playbooks.tsx'
 import { useXrds, type XrdInfo } from '../data/xrds.ts'
+import { isManaged } from '../data/managed-kinds.ts'
+import { age } from '../data/format.ts'
+import { columnsFor, columnValue, formatColumnValue, sectionForXrd, type XrColumn } from '../data/xr-registry.ts'
 
 /**
  * Schema-driven registration for every Adhar Platform Crossplane composite.
@@ -9,16 +12,19 @@ import { useXrds, type XrdInfo } from '../data/xrds.ts'
  * The create form's field set **and** the apply payload are generated from the
  * live CompositeResourceDefinition on the cluster (see `../data/xrds.ts`), so
  * they can never drift from the real XRD — which is what caused server-side
- * apply to fail with `field not declared in schema`. All this file supplies is a
- * small **curation** map (family, glyph, connection-secret convention, nicer
- * label) per known kind for presentation; the field authorship is gone.
+ * apply to fail with `field not declared in schema`. Category, label and
+ * description come from shell-ui's `XR_SECTIONS` (via `sectionForXrd`, which
+ * derives them for a kind the registry does not name) and the list's extra
+ * columns from `columnsFor` (curated, else the XRD's printer columns). All this
+ * file adds is a glyph and the connection-secret convention per kind.
  *
  * `XrListForKind` resolves a kind against the live XRDs and hands a fully
  * schema-derived {@link XrKindConfig} to the generic `<XrList/>`. The section
  * views below are thin wrappers over it, keyed by the XR's plural resource.
  */
 
-export type FamilyId = 'compute' | 'data' | 'connectivity' | 'observability' | 'governance'
+/** An Adhar Resources category — the sidebar's, so the catalog and the pages agree. */
+export type FamilyId = XrFamily
 
 /** Glyph id — mapped to an SVG in `catalog.tsx`. */
 export type GlyphId =
@@ -46,211 +52,104 @@ export type GlyphId =
   | 'cluster'
 
 export interface Curation {
-  family: FamilyId
   icon: GlyphId
-  /** Presentation label override (defaults to the humanized kind). */
-  label?: string
-  description?: string
   /** How to locate the claim's connection Secret (see XrKindConfig). */
   connectionSecret?: { nameFromSpec?: string; nameTemplate?: string }
 }
 
 /**
- * Per-kind presentation curation. Field sets are NOT here — they come from the
- * live XRD schema. Unknown/newly-added kinds fall back to a derived family +
- * generic glyph, so the catalog still registers them.
+ * Per-kind glyph and connection-Secret convention. Field sets are NOT here —
+ * they come from the live XRD schema — and neither are category, label or
+ * description (shell-ui `XR_SECTIONS`). A kind not listed gets the generic
+ * glyph and no connection Secret.
  */
 export const CURATION: Record<string, Curation> = {
-  Application: {
-    family: 'compute',
-    icon: 'app',
-    description: 'End-to-end service claims composed through Crossplane.',
-  },
-  Service: { family: 'compute', icon: 'app', description: 'Kubernetes service workloads.' },
-  Pipeline: {
-    family: 'compute',
-    icon: 'git',
-    description: 'CI/CD pipelines — Tekton composed into reusable pipelines.',
-  },
-  GitOps: {
-    family: 'compute',
-    icon: 'git',
-    description: 'GitOps delivery wiring — Argo CD applications and projects.',
-  },
-  Scale: {
-    family: 'compute',
-    icon: 'gauge',
-    description: 'Autoscaling policies — HPA-backed scaling for workloads.',
-  },
-  Webhook: {
-    family: 'compute',
-    icon: 'bolt',
-    description: 'Webhook endpoints wired into cluster events.',
-  },
+  Application: { icon: 'app' },
+  Service: { icon: 'app' },
+  Pipeline: { icon: 'git' },
+  GitOps: { icon: 'git' },
+  Release: { icon: 'route' },
+  Scale: { icon: 'gauge' },
+  Function: { icon: 'bolt' },
+  Webhook: { icon: 'bolt' },
+  BatchJob: { icon: 'layers' },
+  DurableWorker: { icon: 'bolt' },
+  TemporalNamespace: { icon: 'layers' },
+  Model: { icon: 'zap' },
+  AgentWorkload: { icon: 'app' },
   Database: {
-    family: 'data',
     icon: 'database',
-    description: 'Managed databases — PostgreSQL / MySQL / Redis / Valkey via Crossplane providers.',
     connectionSecret: { nameFromSpec: 'writeConnectionSecretToRef.name', nameTemplate: '<name>-conn' },
   },
-  Cache: {
-    family: 'data',
-    icon: 'zap',
-    description: 'A team Valkey instance — operator-managed, with its exporter and ServiceMonitor.',
-    connectionSecret: { nameTemplate: '<name>-cache' },
-  },
-  Bucket: {
-    family: 'data',
-    icon: 'archive',
-    description: 'An S3 bucket on the platform object store, with versioning, quota and lifecycle.',
-    connectionSecret: { nameTemplate: '<name>-bucket' },
-  },
-  Table: {
-    family: 'data',
-    icon: 'layers',
-    description: 'An Iceberg table in the platform lakehouse, queryable through Trino.',
-    connectionSecret: { nameTemplate: '<name>-table' },
-  },
-  Topic: {
-    family: 'data',
-    icon: 'radio',
-    description: 'A Kafka topic on the shared Strimzi cluster.',
-    connectionSecret: { nameTemplate: '<name>-topic' },
-  },
-  Queue: {
-    family: 'data',
-    icon: 'waves',
-    description: 'A RabbitMQ queue with its exchange binding and dead-letter queue.',
-    connectionSecret: { nameTemplate: '<name>-queue' },
-  },
-  Repository: {
-    family: 'compute',
-    icon: 'git',
-    description: 'A Gitea repository with its Harbor project and Nexus package repositories.',
-    connectionSecret: { nameTemplate: '<name>-repository' },
-  },
+  NoSqlDatabase: { icon: 'database' },
+  GraphDatabase: { icon: 'database' },
+  Cache: { icon: 'zap', connectionSecret: { nameTemplate: '<name>-cache' } },
+  Bucket: { icon: 'archive', connectionSecret: { nameTemplate: '<name>-bucket' } },
+  Table: { icon: 'layers', connectionSecret: { nameTemplate: '<name>-table' } },
+  Topic: { icon: 'radio', connectionSecret: { nameTemplate: '<name>-topic' } },
+  Queue: { icon: 'waves', connectionSecret: { nameTemplate: '<name>-queue' } },
+  Repository: { icon: 'git', connectionSecret: { nameTemplate: '<name>-repository' } },
   Storage: {
-    family: 'data',
     icon: 'archive',
-    description: 'Object / block / file storage claims — S3, MinIO, PVs.',
     connectionSecret: { nameFromSpec: 'writeConnectionSecretToRef.name', nameTemplate: '<name>-conn' },
   },
   Messaging: {
-    family: 'data',
     icon: 'radio',
-    description: 'Event streaming — Kafka / Strimzi topics with retention and partitions.',
     connectionSecret: { nameFromSpec: 'writeConnectionSecretToRef.name', nameTemplate: '<name>-conn' },
   },
-  Search: {
-    family: 'data',
-    icon: 'compass',
-    description:
-      'Search clusters — an OpenSearch cluster of your own, with generated credentials, index lifecycle and daily snapshots.',
-    connectionSecret: { nameTemplate: '<name>-admin-credentials' },
-  },
-  Vector: {
-    family: 'data',
-    icon: 'layers',
-    description:
-      'Vector databases — Qdrant for embeddings, RAG and semantic search, with a generated API key and your declared collections.',
-    connectionSecret: { nameTemplate: '<name>-api-key' },
-  },
-  Secret: {
-    family: 'data',
-    icon: 'key',
-    description: 'Synced secrets — External Secrets backed material.',
-  },
-  SecretRotation: {
-    family: 'data',
-    icon: 'key',
-    description: 'Automated secret rotation policies.',
-  },
-  BackupPolicy: {
-    family: 'data',
-    icon: 'archive',
-    description: 'Backup policies — Velero schedules and retention.',
-  },
-  Restore: {
-    family: 'data',
-    icon: 'archive',
-    description: 'Restore operations from backups.',
-  },
-  Network: {
-    family: 'connectivity',
-    icon: 'network',
-    description: 'Networks — VPC / VNet provisioned across clouds.',
-  },
-  Health: {
-    family: 'observability',
-    icon: 'eye',
-    description: 'Health probes and synthetic checks across targets.',
-  },
-  Metrics: {
-    family: 'observability',
-    icon: 'gauge',
-    description: 'Metrics pipelines — Prometheus scrape + rules.',
-  },
-  Logging: {
-    family: 'observability',
-    icon: 'waves',
-    description: 'Log aggregation — Loki stacks.',
-  },
-  Trace: {
-    family: 'observability',
-    icon: 'waves',
-    description: 'Distributed tracing — Jaeger pipelines.',
-  },
-  CostTracker: {
-    family: 'observability',
-    icon: 'coins',
-    description: 'Cost tracking — OpenCost integration.',
-  },
-  Environment: {
-    family: 'governance',
-    icon: 'shield',
-    description: 'Namespace blueprints — RBAC, quotas, NetworkPolicy composed as one unit.',
-  },
-  Project: {
-    family: 'governance',
-    icon: 'shield',
-    description: 'Project scaffolding — namespaces, teams, and defaults.',
-  },
-  Cluster: {
-    family: 'governance',
-    icon: 'cluster',
-    description: 'Managed clusters — EKS / AKS / GKE / K3s provisioned via Crossplane.',
-  },
-  PlatformConfig: {
-    family: 'governance',
-    icon: 'file',
-    description: 'Platform-wide configuration bundles.',
-  },
-  CompliancePolicy: {
-    family: 'governance',
-    icon: 'shield',
-    description: 'Compliance policies — Kyverno / Gatekeeper rule sets.',
-  },
-  AuthStack: {
-    family: 'governance',
-    icon: 'key',
-    description: 'Authentication stacks — Keycloak realms and clients.',
-  },
-}
-
-/** Derive a family from the kind name when it isn't explicitly curated. */
-function deriveFamily(kind: string): FamilyId {
-  const k = kind.toLowerCase()
-  if (/(database|storage|messaging|secret|backup|restore|cache|bucket|topic|queue)/.test(k)) return 'data'
-  if (/(network|route|domain|ingress|gateway|dns|loadbalancer)/.test(k)) return 'connectivity'
-  if (/(health|metric|log|trace|observ|cost|monitor)/.test(k)) return 'observability'
-  if (/(environment|project|cluster|policy|compliance|auth|config|governance|rbac)/.test(k)) {
-    return 'governance'
-  }
-  return 'compute'
+  Search: { icon: 'compass', connectionSecret: { nameTemplate: '<name>-admin-credentials' } },
+  Vector: { icon: 'layers', connectionSecret: { nameTemplate: '<name>-api-key' } },
+  Secret: { icon: 'key' },
+  SecretRotation: { icon: 'key' },
+  BackupPolicy: { icon: 'archive' },
+  Restore: { icon: 'archive' },
+  Network: { icon: 'network' },
+  Health: { icon: 'eye' },
+  Metrics: { icon: 'gauge' },
+  Logging: { icon: 'waves' },
+  Trace: { icon: 'waves' },
+  CostTracker: { icon: 'coins' },
+  Environment: { icon: 'shield' },
+  Project: { icon: 'shield' },
+  Organisation: { icon: 'shield' },
+  Team: { icon: 'shield' },
+  Cluster: { icon: 'cluster' },
+  PlatformConfig: { icon: 'file' },
+  CompliancePolicy: { icon: 'shield' },
+  AuthStack: { icon: 'key' },
 }
 
 export function curationFor(kind: string): Curation {
-  return CURATION[kind] ?? { family: deriveFamily(kind), icon: 'file' }
+  return CURATION[kind] ?? { icon: 'file' }
+}
+
+/**
+ * A kind's extra list columns as table columns — {@link columnsFor} decides
+ * which (a Model's served names, engine, phase and node; any other kind's
+ * printer columns), this only renders them.
+ */
+export function extraColumnsFor(info: XrdInfo): Column<XR>[] {
+  return columnsFor(info).map((c: XrColumn): Column<XR> => ({
+    key: c.key,
+    header: c.header,
+    value: (r) => formatColumnValue(columnValue(r, c)),
+    cell: (r) => {
+      const v = columnValue(r, c)
+      const text = formatColumnValue(v)
+      if (!text) return <span className="text-content-subtle">—</span>
+      if (c.type === 'date' && typeof v === 'string') {
+        return <span className="text-xs text-content-muted" title={v}>{age(v)}</span>
+      }
+      return (
+        <span
+          className={c.mono ? 'block max-w-[18rem] truncate font-mono text-xs text-content-muted' : 'text-xs text-content'}
+          title={text}
+        >
+          {text}
+        </span>
+      )
+    },
+  }))
 }
 
 /**
@@ -275,9 +174,12 @@ export const PROJECT_MANAGED_FIELDS: Record<string, { keys: string[]; note: stri
 
 export function configFromXrd(info: XrdInfo): XrKindConfig {
   const cur = curationFor(info.kind)
+  // An operator's kind (CNPG `Cluster`, …) is not the XR of the same plural.
+  const managedKind = isManaged(info) ? info : undefined
+  const section = managedKind ? undefined : sectionForXrd(info)
   const managed = PROJECT_MANAGED_FIELDS[info.kind]
   const fields = managed ? info.fields.filter((f) => !managed.keys.includes(f.key)) : info.fields
-  const singular = cur.label ?? info.humanSingular
+  const singular = info.humanSingular
   const specFields = fields.slice(0, 12).map((f) => ({
     key: info.parametersMode ? `parameters.${f.key}` : f.key,
     label: f.label,
@@ -287,12 +189,13 @@ export function configFromXrd(info: XrdInfo): XrKindConfig {
     gvr: info.gvr,
     kind: info.kind,
     singular,
-    plural: cur.label ? `${cur.label}s` : info.humanPlural,
-    description: cur.description ?? `${info.kind} — provisioned via Crossplane composition.`,
+    plural: section?.label ?? info.humanPlural,
+    description: section?.description ?? managedKind?.managedDescription ?? `${info.kind} — operator-managed.`,
     docsHref: 'https://docs.adhar.io/platform',
     formFields: fields,
     ...(managed ? { preservedKeys: managed.keys, formNote: managed.note } : {}),
     specFields,
+    extraColumns: managedKind ? undefined : extraColumnsFor(info),
     connectionSecret: cur.connectionSecret,
     parametersMode: info.parametersMode,
     supportsCompositionSelector: info.supportsCompositionSelector,

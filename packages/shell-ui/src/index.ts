@@ -348,7 +348,18 @@ export {
   Badge,
   Spinner,
 } from './primitives.tsx'
-export { XR_FAMILIES, XR_SECTION_BY_ID, XR_SECTIONS, xrSectionsOf, type XrFamily, type XrSection } from './xr-sections.ts'
+export {
+  DYNAMIC_XR_SECTION_PREFIX,
+  dynamicXrPlural,
+  dynamicXrSectionId,
+  XR_FAMILIES,
+  XR_SECTION_BY_ID,
+  XR_SECTIONS,
+  xrFamilyFromHints,
+  xrSectionsOf,
+  type XrFamily,
+  type XrSection,
+} from './xr-sections.ts'
 export {
   BATCH_WORKFLOWS_GROUPS,
   BATCH_WORKFLOWS_PAGES,

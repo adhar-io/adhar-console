@@ -93,7 +93,11 @@ export interface AgentInfo {
 
 export interface AiConfig {
   configured: boolean
+  /** Why AI is off, when `configured` is false (e.g. no model published yet). */
+  reason?: string
   model?: string
+  /** The model a failed completion falls over to. */
+  secondaryModel?: string
   /** Models the platform lets a person pick (`AI_MODELS`); one entry → no picker. */
   models?: string[]
   protocol?: string

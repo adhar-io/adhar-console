@@ -18,19 +18,54 @@ import { env } from '@adhar/utils'
 
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/
 
-export function defaultModel(): string {
-  return env('AI_MODEL')?.trim() || 'default'
+/** Whether `name` may be sent to agentgateway as a model (a routing key). */
+export function isModelName(name: unknown): name is string {
+  return typeof name === 'string' && MODEL_NAME.test(name)
 }
 
-export function availableModels(): string[] {
-  const fallback = defaultModel()
+function listedModels(): string[] {
   const listed = (env('AI_MODELS') ?? '')
     .split(',')
     .map((m) => m.trim())
     .filter((m) => MODEL_NAME.test(m))
-  const unique = [...new Set(listed)]
+  return [...new Set(listed)]
+}
+
+/**
+ * The model an unpinned conversation runs on: `AI_MODEL`, else the first entry
+ * of `AI_MODELS`, else NONE.
+ *
+ * Never an invented name. This used to fall back to the literal `default`,
+ * and on a platform that string is a routing key like any other: agentgateway
+ * routed it to the external provider, which answered
+ *     AI provider error 400: default is not a valid model ID
+ * (GCP, 2026-12-06 — the console had started before ESO published
+ * `adhar-ai-llm`, so its `AI_MODEL` was empty). `null` makes the console say
+ * AI is not configured instead (provider.ts `aiNotConfiguredReason`).
+ */
+export function defaultModel(): string | null {
+  const pinned = env('AI_MODEL')?.trim()
+  if (pinned) return MODEL_NAME.test(pinned) ? pinned : null
+  return listedModels()[0] ?? null
+}
+
+export function availableModels(): string[] {
+  const fallback = defaultModel()
+  const unique = listedModels()
+  if (fallback === null) return unique
   if (!unique.length) return [fallback]
   return unique.includes(fallback) ? unique : [fallback, ...unique]
+}
+
+/**
+ * The model a completion falls over to when `primary` does not answer:
+ * `AI_SECONDARY_MODEL` (the platform's secondary, adhar-ai-llm SECONDARY_MODEL),
+ * when it is set, a valid model name and not the primary itself.
+ */
+export function secondaryModel(primary: string | null | undefined): string | null {
+  const s = env('AI_SECONDARY_MODEL')?.trim()
+  if (!s || !MODEL_NAME.test(s) || s === primary) return null
+  return s
 }
 
 /**
@@ -42,11 +77,15 @@ export function availableModels(): string[] {
  * running on the default is the recoverable behaviour, and the picker
  * re-reads the list and corrects itself on the next load. `requested` is
  * reported back as `ignored` so a caller can tell the difference.
+ *
+ * `null` when there is no default to fall back to and the request did not name
+ * an allowed model: AI is not configured, and nothing is sent.
  */
-export function resolveModel(requested: unknown): { model: string; ignored?: string } {
+export function resolveModel(requested: unknown): { model: string; ignored?: string } | null {
   const fallback = defaultModel()
-  if (typeof requested !== 'string' || !requested.trim()) return { model: fallback }
-  const asked = requested.trim()
-  if (availableModels().includes(asked)) return { model: asked }
+  const asked = typeof requested === 'string' ? requested.trim() : ''
+  if (asked && availableModels().includes(asked)) return { model: asked }
+  if (fallback === null) return null
+  if (!asked) return { model: fallback }
   return { model: fallback, ignored: asked.slice(0, 128) }
 }

@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1'
 import {
-  composedRefs,
+  composedRefs, compositionOf,
   attentionItems, changeLog, cloneManifest, cloneName, filterXrs, groupXrs, ownership, ownershipPatch,
   pausePatch, protectPatch, toCsv, toYamlBundle, validLabelValue, type XrLike, xrState,
 } from './xr-ops.ts'
@@ -122,4 +122,14 @@ Deno.test('composedRefs still honours the v1 status location and is empty when n
   }
   assertEquals(composedRefs(v1).map((r) => r.name), ['cm'])
   assertEquals(composedRefs({ metadata: { name: 'bare' } }), [])
+})
+
+Deno.test('compositionOf reads the Crossplane v2 location first, then v1', () => {
+  // A live Model on the v2 control plane: the ref is under spec.crossplane.
+  const v2 = xr('qwen4', {}, undefined, { crossplane: { compositionRef: { name: 'model-serving' } } })
+  assertEquals(compositionOf(v2), 'model-serving')
+  const v2sel = xr('s', {}, undefined, { crossplane: { compositionSelector: { matchLabels: { provider: 'local' } } } })
+  assertEquals(compositionOf(v2sel), 'provider=local')
+  assertEquals(compositionOf(xr('v1', {}, undefined, { compositionRef: { name: 'pg-small' } })), 'pg-small')
+  assertEquals(compositionOf(xr('none')), '')
 })

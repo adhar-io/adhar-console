@@ -8,11 +8,15 @@
  * Ids that clash with a Kubernetes page (`clusters`, `storage`, `metrics`,
  * `releases`) get a distinct one.
  *
- * Verified against the XRDs on a live install (39 kinds, 2026-10-11). A kind
- * missing from a given cluster renders an honest "not installed" page.
+ * Verified against the XRDs on a live install (44 kinds, 2026-12-06). A kind
+ * missing from a given cluster renders an honest "not installed" page; a kind
+ * the cluster has and this list does not is still shown, as a tab of the
+ * category {@link xrFamilyFromHints} derives for it (`?section=xrd-<plural>`).
+ * The platform repo's XRD directory is pinned against this list by
+ * modules/platform/src/data/xr-registry_test.ts.
  */
 
-export type XrFamily = 'compute' | 'data' | 'messaging' | 'infrastructure' | 'observability' | 'security' | 'tenancy'
+export type XrFamily = 'compute' | 'ai' | 'data' | 'messaging' | 'infrastructure' | 'observability' | 'security' | 'tenancy'
 
 export interface XrSection {
   id: string
@@ -24,10 +28,11 @@ export interface XrSection {
 
 /**
  * The categories — one sidebar row each. A category's page shows its kinds as
- * tabs, so the sidebar holds 7 rows instead of one per kind.
+ * tabs, so the sidebar holds one row per category instead of one per kind.
  */
 export const XR_FAMILIES: Array<{ id: XrFamily; label: string; caption: string }> = [
   { id: 'compute', label: 'Compute & delivery', caption: 'What runs your services and how they ship.' },
+  { id: 'ai', label: 'AI', caption: 'Self-hosted models and the agent workloads that call them.' },
   { id: 'data', label: 'Data', caption: 'Databases, caches, search and object storage.' },
   { id: 'messaging', label: 'Messaging', caption: 'Topics, queues and dedicated brokers.' },
   { id: 'infrastructure', label: 'Infrastructure', caption: 'Clusters, networks and environment blueprints.' },
@@ -40,7 +45,6 @@ export const XR_SECTIONS: XrSection[] = [
   // Compute & delivery
   { id: 'applications', plural: 'applications', label: 'Applications', family: 'compute', description: 'End-to-end services — image, runtime, routing and observability composed through Argo CD.' },
   { id: 'services', plural: 'services', label: 'Services', family: 'compute', description: 'Kubernetes service workloads with their Service and probes.' },
-  { id: 'agent-workloads', plural: 'agentworkloads', label: 'Agent Workloads', family: 'compute', description: 'AI agent workloads — models, tools, budget and network policy, per team and project.' },
   { id: 'pipelines', plural: 'pipelines', label: 'Pipelines', family: 'compute', description: 'CI/CD pipelines on Tekton, Argo Workflows or the local runner.' },
   { id: 'gitops', plural: 'gitops', label: 'GitOps', family: 'compute', description: 'Argo CD applications and projects wiring a repository to a cluster.' },
   { id: 'release-flows', plural: 'releases', label: 'Releases', family: 'compute', description: 'Kargo promotion flows — warehouses, stages and freight for a service.' },
@@ -48,6 +52,12 @@ export const XR_SECTIONS: XrSection[] = [
   { id: 'scaling', plural: 'scales', label: 'Scaling', family: 'compute', description: 'Autoscaling policies — HPA-backed scaling for workloads.' },
   { id: 'functions', plural: 'functions', label: 'Functions', family: 'compute', description: 'Serverless functions with Knative scale-to-zero and on-demand autoscaling.' },
   { id: 'webhooks', plural: 'webhooks', label: 'Webhooks', family: 'compute', description: 'Webhook endpoints — the events they receive, authentication and retry policy.' },
+  { id: 'batch-jobs', plural: 'batchjobs', label: 'Batch Jobs', family: 'compute', description: 'Spring Batch jobs declared in Git — schedule, runs, holds and their alerts.' },
+  { id: 'durable-workers', plural: 'durableworkers', label: 'Durable Workers', family: 'compute', description: "A team's Temporal worker, with its own identity on its project's Temporal namespace." },
+  { id: 'temporal-namespaces', plural: 'temporalnamespaces', label: 'Temporal Namespaces', family: 'compute', description: 'The Temporal side of a project namespace — composed by its Project, with the workflow interpreter.' },
+  // AI
+  { id: 'models', plural: 'models', label: 'Models', family: 'ai', description: 'Open-weights models served inside the platform — vLLM or llama.cpp, reachable by name through the AI gateway.' },
+  { id: 'agent-workloads', plural: 'agentworkloads', label: 'Agent Workloads', family: 'ai', description: 'AI agent workloads — models, tools, budget and network policy, per team and project.' },
   // Data
   { id: 'databases', plural: 'databases', label: 'Databases', family: 'data', description: 'Relational databases — CloudNativePG locally, RDS, Cloud SQL or Azure SQL in the cloud.' },
   { id: 'nosql-databases', plural: 'nosqldatabases', label: 'NoSQL Databases', family: 'data', description: 'Document databases (MongoDB) with users, backups and metrics.' },
@@ -91,4 +101,60 @@ export const XR_SECTION_BY_ID: Record<string, XrSection> = Object.fromEntries(XR
 /** A category's pages, in tab order. */
 export function xrSectionsOf(family: XrFamily): XrSection[] {
   return XR_SECTIONS.filter((s) => s.family === family)
+}
+
+/**
+ * Section ids of kinds the cluster defines and {@link XR_SECTIONS} does not
+ * name: `xrd-<plural>`. A distinct prefix, because `xr-clusters` is a curated id.
+ */
+export const DYNAMIC_XR_SECTION_PREFIX = 'xrd-'
+
+export function dynamicXrSectionId(plural: string): string {
+  return `${DYNAMIC_XR_SECTION_PREFIX}${plural}`
+}
+
+/** The plural a dynamic section id names, or undefined for any other id. */
+export function dynamicXrPlural(sectionId: string | undefined): string | undefined {
+  if (!sectionId?.startsWith(DYNAMIC_XR_SECTION_PREFIX)) return undefined
+  return sectionId.slice(DYNAMIC_XR_SECTION_PREFIX.length) || undefined
+}
+
+const FAMILY_IDS = new Set<string>(XR_FAMILIES.map((f) => f.id))
+
+/** XRD `names.categories` values that name a family by another word. */
+const CATEGORY_ALIASES: Record<string, XrFamily> = {
+  ml: 'ai',
+  llm: 'ai',
+  delivery: 'compute',
+  workloads: 'compute',
+  storage: 'data',
+  database: 'data',
+  events: 'messaging',
+  networking: 'infrastructure',
+  monitoring: 'observability',
+  resilience: 'security',
+  identity: 'security',
+  tenants: 'tenancy',
+}
+
+/**
+ * The category of a kind {@link XR_SECTIONS} does not curate: first what the
+ * XRD says about itself (`spec.names.categories`, e.g. `[adhar, ai]`), then
+ * the kind's own name, then Compute & delivery.
+ */
+export function xrFamilyFromHints(hints: { kind: string; categories?: readonly string[] }): XrFamily {
+  for (const raw of hints.categories ?? []) {
+    const c = raw.toLowerCase()
+    if (FAMILY_IDS.has(c)) return c as XrFamily
+    if (CATEGORY_ALIASES[c]) return CATEGORY_ALIASES[c]
+  }
+  const k = hints.kind.toLowerCase()
+  if (/(model|agent|inference|llm|embedding)/.test(k)) return 'ai'
+  if (/(topic|queue|messag|stream|broker|event)/.test(k)) return 'messaging'
+  if (/(database|cache|bucket|table|storage|vector|search|warehouse|lake)/.test(k)) return 'data'
+  if (/(cluster|network|environment|gateway|dns|domain|route|loadbalancer)/.test(k)) return 'infrastructure'
+  if (/(health|metric|log|trace|cost|monitor|alert|dashboard)/.test(k)) return 'observability'
+  if (/(secret|auth|policy|compliance|backup|restore|certificate|key)/.test(k)) return 'security'
+  if (/(organi[sz]ation|team|project|tenant|config)/.test(k)) return 'tenancy'
+  return 'compute'
 }

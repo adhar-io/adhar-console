@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import {
-  XR_SECTIONS,
+  XR_FAMILIES,
   AdharSymbol,
   Badge,
   Input,
@@ -22,6 +22,7 @@ import { client, useActiveCluster, useActiveNamespace } from '../data/client.ts'
 import { age } from '../data/format.ts'
 import { useXrds, type XrdInfo } from '../data/xrds.ts'
 import { isManaged, useManagedKinds } from '../data/managed-kinds.ts'
+import { sectionForXrd } from '../data/xr-registry.ts'
 import {
   configFromXrd,
   curationFor,
@@ -50,38 +51,28 @@ import { ClaimFormModal, XrList, type XR } from './xr-list.tsx'
  * claim form.
  */
 
-const FAMILIES: Array<{ id: FamilyId; label: string; description: string; tone: string }> = [
-  {
-    id: 'compute',
-    label: 'Compute',
-    description: 'Where the work runs — applications, services, pipelines, GitOps.',
-    tone: 'from-brand-50 dark:from-brand-500/10 to-brand-100/60 dark:to-brand-500/15',
-  },
-  {
-    id: 'data',
-    label: 'Data',
-    description: 'Stateful claims — databases, storage, messaging, secrets, backups.',
-    tone: 'from-emerald-50 dark:from-emerald-500/10 to-emerald-100/60 dark:to-emerald-500/15',
-  },
-  {
-    id: 'connectivity',
-    label: 'Connectivity',
-    description: 'How things reach each other — networks and ingress.',
-    tone: 'from-sky-50 dark:from-sky-500/10 to-sky-100/60 dark:to-sky-500/15',
-  },
-  {
-    id: 'observability',
-    label: 'Observability',
-    description: 'Insight — health, metrics, logs, traces, cost.',
-    tone: 'from-violet-50 dark:from-violet-500/10 to-violet-100/60 dark:to-violet-500/15',
-  },
-  {
-    id: 'governance',
-    label: 'Governance',
-    description: 'Guardrails — environments, projects, clusters, policy, auth.',
-    tone: 'from-amber-50 dark:from-amber-500/10 to-amber-100/60 dark:to-amber-500/15',
-  },
-]
+/**
+ * The catalog's categories are the sidebar's (shell-ui `XR_FAMILIES`), so a
+ * kind sits under the same heading on the catalog as on its category page.
+ * Only the colour is the catalog's own.
+ */
+const FAMILY_TONE: Record<FamilyId, string> = {
+  compute: 'from-brand-50 dark:from-brand-500/10 to-brand-100/60 dark:to-brand-500/15',
+  ai: 'from-fuchsia-50 dark:from-fuchsia-500/10 to-fuchsia-100/60 dark:to-fuchsia-500/15',
+  data: 'from-emerald-50 dark:from-emerald-500/10 to-emerald-100/60 dark:to-emerald-500/15',
+  messaging: 'from-teal-50 dark:from-teal-500/10 to-teal-100/60 dark:to-teal-500/15',
+  infrastructure: 'from-sky-50 dark:from-sky-500/10 to-sky-100/60 dark:to-sky-500/15',
+  observability: 'from-violet-50 dark:from-violet-500/10 to-violet-100/60 dark:to-violet-500/15',
+  security: 'from-rose-50 dark:from-rose-500/10 to-rose-100/60 dark:to-rose-500/15',
+  tenancy: 'from-amber-50 dark:from-amber-500/10 to-amber-100/60 dark:to-amber-500/15',
+}
+
+const FAMILIES: Array<{ id: FamilyId; label: string; description: string; tone: string }> = XR_FAMILIES.map((f) => ({
+  id: f.id,
+  label: f.label,
+  description: f.caption,
+  tone: FAMILY_TONE[f.id],
+}))
 
 interface Tile {
   info: XrdInfo
@@ -137,14 +128,13 @@ export function PlatformCatalog() {
           .slice(-1)[0]
         const cur = curationFor(info.kind)
         const managed = isManaged(info)
+        const section = sectionForXrd(info)
         const error = q?.isError ? (q.error as { status?: number; message?: string }) : undefined
         return {
           info,
-          family: managed ? info.managedFamily : cur.family,
+          family: managed ? info.managedFamily : section.family,
           icon: managed ? info.managedIcon : cur.icon,
-          description: managed
-            ? info.managedDescription
-            : cur.description ?? `${info.kind} — provisioned via Crossplane.`,
+          description: managed ? info.managedDescription : section.description,
           items,
           ready,
           synced,
@@ -320,7 +310,8 @@ export function PlatformCatalog() {
 /* ───── browse overlay — full list + drawer + topology for any kind ───── */
 
 function BrowseModal({ info, onClose }: { info: XrdInfo; onClose(): void }) {
-  const cur = curationFor(info.kind)
+  const managed = isManaged(info)
+  const section = managed ? undefined : sectionForXrd(info)
   const panelRef = useRef<HTMLDivElement>(null)
   useOverlayDismiss(true, onClose, { focusRef: panelRef })
   if (typeof document === 'undefined') return null
@@ -337,13 +328,13 @@ function BrowseModal({ info, onClose }: { info: XrdInfo; onClose(): void }) {
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-edge-default px-6 py-4">
           <div className="min-w-0">
             <div className="text-xs font-semibold uppercase tracking-wider text-content-subtle">
-              {cur.label ?? info.humanPlural}
+              {section?.label ?? info.humanPlural}
             </div>
             <h2 className="mt-0.5 truncate text-lg font-semibold text-content">
               {info.kind}
             </h2>
             <p className="mt-1 max-w-2xl text-[13px] text-content-muted">
-              {cur.description ?? `${info.kind} — provisioned via Crossplane.`}
+              {isManaged(info) ? info.managedDescription : section?.description}
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-content-subtle">
               <span>{info.group}/{info.version}</span>
@@ -610,7 +601,9 @@ function KindCard({
   const total = items.length
   const notInstalled = error?.status === 404
   const failed = Boolean(error) && !notInstalled
-  const page = XR_SECTIONS.find((x) => x.plural === info.plural)
+  // An operator's kind has no Adhar Resources page; every XRD has one (curated
+  // or derived), so a kind new to this console still opens its own page.
+  const page = managed ? undefined : sectionForXrd(info)
 
   return (
     <article
@@ -652,7 +645,7 @@ function KindCard({
             className="outline-none after:absolute after:inset-0 after:rounded-2xl"
             aria-label={`Browse ${info.humanPlural}`}
           >
-            {curationFor(info.kind).label ?? info.humanPlural}
+            {managed ? info.humanPlural : sectionForXrd(info).label}
           </button>
         </h4>
         <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-content-muted">

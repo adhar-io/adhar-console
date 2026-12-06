@@ -96,6 +96,40 @@ export function useWorkspace(id?: string) {
   })
 }
 
+/**
+ * The wildcard host workspace ports open on (`*.coder.<host>`), '' when Coder
+ * has none. Changes only with Coder's configuration.
+ */
+export function useAppHost() {
+  return useQuery({
+    queryKey: ['coder', 'app-host'],
+    queryFn: () => coderClient.appHost(),
+    staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * What a running agent is listening on — the dev servers someone started in a
+ * terminal. Shared BFF poll, as the workspace itself, so a server that comes
+ * up appears without a reload.
+ */
+export function useListeningPorts(agentId?: string, enabled = true) {
+  const queryKey = ['coder', 'listening-ports', agentId]
+  const on = enabled && !!agentId
+  return useQuery({
+    queryKey,
+    queryFn: () => coderClient.listeningPorts(agentId!),
+    enabled: on,
+    refetchInterval: useLiveToolPoll(
+      'coder',
+      `/api/v2/workspaceagents/${agentId ?? ''}/listening-ports`,
+      15_000,
+      [queryKey],
+      { enabled: on },
+    ),
+  })
+}
+
 export function useBuilds(workspaceId?: string) {
   const queryKey = ['coder', 'builds', workspaceId]
   return useQuery({

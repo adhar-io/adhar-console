@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { k8sCategoryOf, k8sPageOf, PageHeader, Spinner, XR_SECTION_BY_ID } from '@adhar/shell-ui'
+import { dynamicXrPlural, k8sCategoryOf, k8sPageOf, PageHeader, Spinner, XR_SECTION_BY_ID } from '@adhar/shell-ui'
 import { CategoryPage } from './components/category-page.tsx'
 import { ConnectionGate } from './components/connection-banner.tsx'
 import { ChaosView } from './views/chaos.tsx'
@@ -39,7 +39,7 @@ import {
   SecretStoresView,
   TopicsView,
 } from './views/xr-kinds.tsx'
-import { XrFamilyPage } from './views/xr-family.tsx'
+import { XrDynamicPage, XrFamilyPage } from './views/xr-family.tsx'
 import { PlatformCatalog } from './views/catalog.tsx'
 import { NamespacesView } from './views/namespaces-list.tsx'
 import { AutoscalingView } from './views/autoscaling-list.tsx'
@@ -402,6 +402,15 @@ export default function PlatformHome({ section }: { section?: string } = {}) {
     return (
       <ClusterProvider>
         <XrFamilyPage section={xr} namespace={xrNamespace} />
+      </ClusterProvider>
+    )
+  }
+  // A kind the cluster defines and the registry does not name (`xrd-<plural>`).
+  const dynamicPlural = dynamicXrPlural(section)
+  if (dynamicPlural) {
+    return (
+      <ClusterProvider>
+        <XrDynamicPage plural={dynamicPlural} namespace={xrNamespace} />
       </ClusterProvider>
     )
   }

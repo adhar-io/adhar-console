@@ -12,6 +12,8 @@ import {
   type SignalContext,
   type Source,
 } from './signal-kit.ts'
+// Plain data with no imports — read directly so the server never loads the UI package.
+import { XR_SECTIONS } from '../../../../../packages/shell-ui/src/xr-sections.ts'
 
 /**
  * The control plane and the cluster under it, as notifications: self-service
@@ -81,27 +83,30 @@ export const XR_KINDS: ReadonlyArray<{ kind: string; plural: string }> = [
 
 export const XR_GROUP = 'platform.adhar.io'
 
-/** The console page that lists a kind. Unlisted kinds open the Platform Catalog. */
-const XR_SECTION: Record<string, string> = {
-  Database: '/platform?section=databases',
-  NoSqlDatabase: '/platform?section=databases',
-  GraphDatabase: '/platform?section=databases',
-  Vector: '/platform?section=databases',
-  Search: '/platform?section=databases',
-  Cache: '/platform?section=caches',
-  Bucket: '/platform?section=buckets',
-  Storage: '/platform?section=buckets',
-  Topic: '/platform?section=topics',
-  Messaging: '/platform?section=topics',
-  Queue: '/platform?section=queues',
-  Pipeline: '/platform?section=pipelines',
-  Environment: '/platform?section=environments',
-  Cluster: '/platform?section=clusters',
-  Secret: '/platform?section=secret-stores',
+/**
+ * Kinds whose own page is not their Adhar Resources page: a richer view lives
+ * elsewhere in the console.
+ */
+const XR_ELSEWHERE: Record<string, string> = {
   Release: '/deliver?section=releases',
   Repository: '/develop?section=repos',
   Team: '/settings?section=teams',
   Organisation: '/settings?section=organization',
+}
+
+const XR_PAGE_BY_PLURAL = new Map(XR_SECTIONS.map((s) => [s.plural, s.id]))
+
+/**
+ * The console page that lists a kind: elsewhere, else its Adhar Resources page
+ * from the registry the sidebar is built from (shell-ui xr-sections.ts — so a
+ * Model links to Models, a Cluster to the XR Clusters page and not the
+ * Kubernetes one), else the catalog.
+ */
+export function xrSectionHref(kind: string): string {
+  if (XR_ELSEWHERE[kind]) return XR_ELSEWHERE[kind]
+  const plural = XR_KINDS.find((k) => k.kind === kind)?.plural
+  const id = plural ? XR_PAGE_BY_PLURAL.get(plural) : undefined
+  return id ? `/platform?section=${id}` : '/platform?section=catalog'
 }
 
 function param(obj: KubeObject, key: string): string | undefined {
@@ -124,7 +129,7 @@ export function xrLabel(kind: string, obj: KubeObject): string {
 function xrHref(kind: string, obj: KubeObject): string {
   if (kind === 'Application') return links.component(labelsOf(obj)['adhar.io/application'] ?? nameOf(obj))
   if (kind === 'Project') return links.projectEnvironments(nameOf(obj))
-  return XR_SECTION[kind] ?? '/platform?section=catalog'
+  return xrSectionHref(kind)
 }
 
 /**
@@ -196,7 +201,7 @@ export function xrRemoved(kind: string, obj: KubeObject): Signal {
       kind: 'warning',
       severity: 'low',
       title: `${label} deleted`,
-      href: XR_SECTION[kind] ?? '/platform?section=catalog',
+      href: xrSectionHref(kind),
       key: `xr:${kind}:${id}:${obj.metadata?.uid ?? ''}:deleted`,
       target: { type: kind.toLowerCase(), id, label },
     },

@@ -105,41 +105,145 @@ interface CoderUser {
   username: string
   email?: string
   status?: 'active' | 'dormant' | 'suspended' | string
+  /** ISO time; `0001-01-01T00:00:00Z` for an account nobody has ever used. */
+  last_seen_at?: string
   organization_ids?: string[]
 }
 
 /**
- * Coder marks an account `dormant` after a stretch of inactivity, and a
- * dormant account cannot be used — not even by the workspace agent, which is
- * where this actually bites. A workspace created for a dormant user builds
- * fine and reports `running`, and then its agent is refused:
+ * Coder marks an account `dormant`, and a dormant account cannot be used —
+ * not even by the workspace agent, which is where this actually bites. A
+ * workspace created for a dormant user builds fine and reports `running`, and
+ * then its agent is refused:
  *
  *   401: User is not active (status = "dormant"). Contact an admin to
  *   reactivate your account.
  *
  * So the environment never becomes usable and no IDE can attach to it, while
- * everything upstream looks healthy. Dormancy is cleared by signing in, and
- * the person has just signed in to the console, so clear it here.
+ * everything upstream looks healthy.
  *
- * `suspended` is deliberately NOT reactivated: that is an administrator
+ * Two facts about Coder 2.37 decide how to clear it (read in coderd, and seen
+ * in this platform's audit log on 2026-12-06):
+ *
+ *   • an account is created `dormant` unless `user_status` says otherwise;
+ *   • every 15 minutes the dormancy job marks dormant EVERY active account
+ *     whose `last_seen_at` is older than 90 days — and an account the console
+ *     created has `last_seen_at` = 0001-01-01, because the person never used
+ *     it. `PUT /users/{id}/status/activate` does NOT touch `last_seen_at`, so
+ *     the console's activation at 13:11 was undone by the job at 13:25.
+ *
+ * What makes an account active AND seen is what a sign-in does: a request
+ * authenticated with one of the person's own keys (Coder's
+ * ActivateDormantUser with UserIsSeen, or the last-seen refresh). So the
+ * console mints a key for the person, makes one request with it, and deletes
+ * the key. `suspended` is deliberately NOT touched: that is an administrator
  * disabling an account, and undoing it from a console page would be the
- * console overriding a decision it knows nothing about.
+ * console overriding a decision it knows nothing about. The platform's
+ * CronJob coder-user-activity does the same for every workspace owner, for
+ * people who stop opening the console (adhar: coder/manifests/user-activity.yaml).
  */
-async function ensureActive(req: Request, user: CoderUser): Promise<string | undefined> {
-  if (user.status !== 'dormant') return undefined
+export const SEEN_REFRESH_MS = 7 * 24 * 60 * 60 * 1000
+
+/** True when the account must be woken before anything of theirs can run. */
+export function needsWake(user: Pick<CoderUser, 'status' | 'last_seen_at'>, now = Date.now()): boolean {
+  if (user.status === 'suspended') return false
+  if (user.status === 'dormant') return true
+  const seen = user.last_seen_at ? Date.parse(user.last_seen_at) : NaN
+  // Never seen (0001-01-01), unparseable, or seen long enough ago that the
+  // dormancy job could take it before the person's next visit.
+  return !Number.isFinite(seen) || now - seen >= SEEN_REFRESH_MS
+}
+
+/** The Coder calls waking an account takes; injected so the order can be tested. */
+export interface CoderAccountIo {
+  /** POST /api/v2/users/{who}/keys as the console; the new key. */
+  mintKey(who: string): Promise<string>
+  /** GET /api/v2/users/me with `key`; the HTTP status. */
+  whoAmI(key: string): Promise<number>
+  /** DELETE /api/v2/users/{who}/keys/{keyId} as the console. */
+  deleteKey(who: string, keyId: string): Promise<void>
+  /** PUT /api/v2/users/{who}/status/activate as the console. */
+  activate(who: string): Promise<void>
+}
+
+/**
+ * Make the account active and seen, as a sign-in would. Returns a message for
+ * the person when it could not be done, undefined otherwise.
+ */
+export async function wakeCoderAccount(
+  user: CoderUser,
+  io: CoderAccountIo,
+  now = Date.now(),
+): Promise<string | undefined> {
+  if (!needsWake(user, now)) return undefined
   const who = user.id || user.username
+  let why = ''
   try {
-    await coder<CoderUser>(req, `/api/v2/users/${encodeURIComponent(who)}/status/activate`, {
-      method: 'PUT',
-    })
-    return undefined
+    const key = await io.mintKey(who)
+    try {
+      const status = await io.whoAmI(key)
+      if (status >= 200 && status < 300) return undefined
+      why = `Coder answered ${status} to the account's own key`
+    } finally {
+      // The key existed only to be used once; it is not left behind. A Coder
+      // key is "<id>-<secret>".
+      await io.deleteKey(who, key.split('-')[0]).catch(() => undefined)
+    }
   } catch (e) {
+    why = e instanceof Error ? e.message : String(e)
+  }
+  // Second best: active now, though the dormancy job may take it back while
+  // the account stays unseen. Better than a workspace whose agent is refused.
+  if (user.status === 'dormant') {
+    try {
+      await io.activate(who)
+      return undefined
+    } catch (e) {
+      why = `${why}; activating it failed too (${e instanceof Error ? e.message : String(e)})`
+    }
     // Worth reporting rather than swallowing: the workspace will build and
     // then sit there with an agent nothing can talk to.
-    return `Coder account "${user.username}" is dormant and could not be reactivated: ${
-      e instanceof Error ? e.message : String(e)
-    }`
+    return `Coder account "${user.username}" is dormant and could not be reactivated: ${why}`
   }
+  return undefined
+}
+
+/** The body that creates a person's Coder account: ACTIVE, never Coder's default `dormant`. */
+export function newCoderUserBody(email: string, username: string, name: string | undefined, orgs: string[]) {
+  return {
+    email,
+    username,
+    name: name || undefined,
+    login_type: 'oidc',
+    user_status: 'active',
+    organization_ids: orgs,
+  }
+}
+
+async function ensureActive(req: Request, user: CoderUser): Promise<string | undefined> {
+  const internal = (getTool('coder')?.baseUrl ?? '').replace(/\/$/, '')
+  return await wakeCoderAccount(user, {
+    mintKey: async (who) => {
+      const minted = await coder<{ key: string }>(req, `/api/v2/users/${encodeURIComponent(who)}/keys`, { method: 'POST', body: {} })
+      if (!minted.key) throw new Error('Coder minted no key')
+      return minted.key
+    },
+    whoAmI: async (key) => {
+      if (!internal) throw new Error('no Coder URL')
+      const res = await fetch(`${internal}/api/v2/users/me`, {
+        headers: { accept: 'application/json', 'Coder-Session-Token': key },
+        signal: AbortSignal.timeout(10_000),
+      })
+      await res.body?.cancel()
+      return res.status
+    },
+    deleteKey: async (who, keyId) => {
+      await coder(req, `/api/v2/users/${encodeURIComponent(who)}/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' })
+    },
+    activate: async (who) => {
+      await coder<CoderUser>(req, `/api/v2/users/${encodeURIComponent(who)}/status/activate`, { method: 'PUT' })
+    },
+  })
 }
 
 /** A Coder username from an e-mail, matching the client-side helper. */
@@ -201,15 +305,12 @@ export async function resolveCoderIdentity(req: Request): Promise<CoderIdentity>
         : (await coder<Array<{ id: string }>>(req, '/api/v2/organizations')).map((o) => o.id)
       const made = await coder<CoderUser>(req, '/api/v2/users', {
         method: 'POST',
-        body: {
-          email,
-          username: usernameFromEmail(email),
-          name: auth?.user.name || undefined,
-          login_type: 'oidc',
-          organization_ids: orgs,
-        },
+        body: newCoderUserBody(email, usernameFromEmail(email), auth?.user.name, orgs),
       })
-      return { owner: made.username, matched: true, created: true }
+      // Active is not enough: never seen, the dormancy job takes it back
+      // within 15 minutes, mid-build (see needsWake). Wake it as a sign-in would.
+      const problem = await ensureActive(req, { ...made, last_seen_at: made.last_seen_at ?? '0001-01-01T00:00:00Z' })
+      return { owner: made.username, matched: true, created: true, ...(problem ? { reason: problem } : {}) }
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e)
 

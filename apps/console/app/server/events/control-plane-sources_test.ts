@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert'
-import { CONTROL_PLANE_SOURCES, XR_KINDS } from './control-plane-sources.ts'
+import { CONTROL_PLANE_SOURCES, XR_KINDS, xrSectionHref } from './control-plane-sources.ts'
+import { XR_SECTIONS } from '../../../../../packages/shell-ui/src/xr-sections.ts'
 import type { KubeObject } from './signal-kit.ts'
 
 /**
@@ -205,4 +206,25 @@ Deno.test('every control-plane signal is idempotent and fully addressed', () => 
     assertEquals(typeof a.doc.href, 'string', `${id} must link somewhere`)
     assert(a.doc.target?.label, `${id} must name its target`)
   }
+})
+
+Deno.test('every XR kind links to a page that lists it', () => {
+  const ids = new Set(XR_SECTIONS.map((s) => s.id))
+  const pageOf = new Map(XR_SECTIONS.map((s) => [s.plural, s.id]))
+  const elsewhere = new Set(['Release', 'Repository', 'Team', 'Organisation'])
+  for (const { kind, plural } of XR_KINDS) {
+    const href = xrSectionHref(kind)
+    if (elsewhere.has(kind)) {
+      assert(!href.startsWith('/platform?section=catalog'), `${kind} → ${href}`)
+      continue
+    }
+    // Its own Adhar Resources page — never the catalog, never a Kubernetes page
+    // that happens to share a word (the XR Cluster is not /platform?section=clusters).
+    const id = new URLSearchParams(href.split('?')[1]).get('section') ?? ''
+    assert(ids.has(id), `${kind} links to ${href}, which is not an Adhar Resources page`)
+    assertEquals(id, pageOf.get(plural), `${kind} links to another kind's page`)
+  }
+  assertEquals(xrSectionHref('Model'), '/platform?section=models')
+  assertEquals(xrSectionHref('Cluster'), '/platform?section=xr-clusters')
+  assertEquals(xrSectionHref('NoSuchKind'), '/platform?section=catalog')
 })

@@ -661,23 +661,18 @@ export function XrList({
     {
       key: 'composition',
       header: 'Composition',
+      value: (r) => compositionOf(r),
       cell: (r) => {
-        const name = (r.spec?.compositionRef as { name?: string } | undefined)?.name
-        if (name) return <code className="text-xs text-content-muted">{name}</code>
-        const sel = r.spec?.compositionSelector as
-          | { matchLabels?: Record<string, string> }
-          | undefined
-        if (sel?.matchLabels && Object.keys(sel.matchLabels).length) {
-          return (
-            <code
-              className="block max-w-[16rem] truncate text-xs text-content-muted"
-              title={Object.entries(sel.matchLabels).map(([k, v]) => `${k}=${v}`).join(', ')}
-            >
-              selector · {Object.entries(sel.matchLabels).map(([k, v]) => `${k}=${v}`).join(',')}
-            </code>
-          )
-        }
-        return <span className="text-content-subtle">—</span>
+        // compositionOf reads the Crossplane v2 `spec.crossplane` location
+        // first; reading `spec.compositionRef` alone showed "—" for every v2 XR.
+        const name = compositionOf(r)
+        if (!name) return <span className="text-content-subtle">—</span>
+        const isSelector = name.includes('=')
+        return (
+          <code className="block max-w-[16rem] truncate text-xs text-content-muted" title={name}>
+            {isSelector ? `selector · ${name}` : name}
+          </code>
+        )
       },
     },
     {
@@ -2116,11 +2111,7 @@ function XrDrawer({
               <SpecRow
                 label="Composition"
                 value={
-                  (current.spec?.compositionRef as { name?: string } | undefined)?.name ??
-                  formatSelector(
-                    current.spec?.compositionSelector as { matchLabels?: Record<string, string> } | undefined,
-                  ) ??
-                  '—'
+                  compositionOf(current) || '—'
                 }
                 mono
               />
@@ -3297,15 +3288,6 @@ function conditionStatusBadge(c: { status: string }) {
 
 function findCondition(xr: XR, type: string) {
   return (xr.status?.conditions ?? []).find((c) => c.type === type)
-}
-
-function formatSelector(
-  sel: { matchLabels?: Record<string, string> } | undefined,
-): string | undefined {
-  if (!sel?.matchLabels) return undefined
-  const pairs = Object.entries(sel.matchLabels)
-  if (!pairs.length) return undefined
-  return pairs.map(([k, v]) => `${k}=${v}`).join(',')
 }
 
 function formatSpecValue(v: unknown): React.ReactNode {

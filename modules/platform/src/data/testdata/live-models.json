@@ -1,0 +1,205 @@
+{
+ "_comment": "Models on the live GCP cluster (kube context adhar), 2026-12-06, trimmed.",
+ "items": [
+  {
+   "apiVersion": "platform.adhar.io/v1alpha1",
+   "kind": "Model",
+   "metadata": {
+    "name": "embedding",
+    "namespace": "adhar-system",
+    "labels": {
+     "adhar.io/model": "embedding",
+     "app.kubernetes.io/part-of": "adhar-models",
+     "crossplane.io/composite": "embedding"
+    },
+    "creationTimestamp": "2026-12-06T11:56:30Z"
+   },
+   "spec": {
+    "crossplane": {
+     "compositionRef": {
+      "name": "model-serving"
+     }
+    },
+    "parameters": {
+     "displayName": "Qwen3 Embedding 0.6B",
+     "engine": "llamacpp",
+     "task": "embedding",
+     "servedNames": [
+      "local/embedding"
+     ],
+     "replicas": 1
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-06T11:58:50Z",
+      "observedGeneration": 3,
+      "reason": "ReconcileSuccess",
+      "status": "True",
+      "type": "Synced"
+     },
+     {
+      "lastTransitionTime": "2026-12-06T11:58:49Z",
+      "observedGeneration": 3,
+      "reason": "WatchCircuitClosed",
+      "status": "True",
+      "type": "Responsive"
+     },
+     {
+      "lastTransitionTime": "2026-12-06T12:00:32Z",
+      "observedGeneration": 3,
+      "reason": "Available",
+      "status": "True",
+      "type": "Ready"
+     }
+    ],
+    "endpoint": "http://model-embedding.adhar-system.svc.cluster.local:8000/v1",
+    "engine": "llamacpp",
+    "gateway": "registered",
+    "gpus": 0,
+    "image": "ghcr.io/ggml-org/llama.cpp:server-v1.1.1@sha256:274fd90110965ee3c3bf519894745d139eb537c2ea045225c86a9fec8601a21c",
+    "message": "serving local/embedding with llamacpp",
+    "node": "adhar-worker-models-0.asia-southeast1-a.c.adhar-cloud.internal",
+    "phase": "Serving",
+    "servedNames": [
+     "local/embedding"
+    ]
+   }
+  },
+  {
+   "apiVersion": "platform.adhar.io/v1alpha1",
+   "kind": "Model",
+   "metadata": {
+    "name": "fast",
+    "namespace": "adhar-system",
+    "labels": {
+     "adhar.io/model": "fast",
+     "app.kubernetes.io/part-of": "adhar-models",
+     "crossplane.io/composite": "fast"
+    },
+    "creationTimestamp": "2026-12-06T11:56:30Z"
+   },
+   "spec": {
+    "crossplane": {
+     "compositionRef": {
+      "name": "model-serving"
+     }
+    },
+    "parameters": {
+     "displayName": "Qwen3.5 4B",
+     "engine": "llamacpp",
+     "task": "chat",
+     "servedNames": [
+      "local/fast"
+     ],
+     "replicas": 1
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-06T11:58:50Z",
+      "observedGeneration": 3,
+      "reason": "ReconcileSuccess",
+      "status": "True",
+      "type": "Synced"
+     },
+     {
+      "lastTransitionTime": "2026-12-06T11:58:49Z",
+      "observedGeneration": 3,
+      "reason": "WatchCircuitClosed",
+      "status": "True",
+      "type": "Responsive"
+     },
+     {
+      "lastTransitionTime": "2026-12-06T12:00:42Z",
+      "observedGeneration": 3,
+      "reason": "Available",
+      "status": "True",
+      "type": "Ready"
+     }
+    ],
+    "endpoint": "http://model-fast.adhar-system.svc.cluster.local:8000/v1",
+    "engine": "llamacpp",
+    "gateway": "registered",
+    "gpus": 0,
+    "image": "ghcr.io/ggml-org/llama.cpp:server-v1.1.1@sha256:274fd90110965ee3c3bf519894745d139eb537c2ea045225c86a9fec8601a21c",
+    "message": "serving local/fast with llamacpp",
+    "node": "adhar-worker-models-0.asia-southeast1-a.c.adhar-cloud.internal",
+    "phase": "Serving",
+    "servedNames": [
+     "local/fast"
+    ]
+   }
+  },
+  {
+   "apiVersion": "platform.adhar.io/v1alpha1",
+   "kind": "Model",
+   "metadata": {
+    "name": "qwen4",
+    "namespace": "adhar-system",
+    "labels": {
+     "adhar.io/model": "qwen4",
+     "app.kubernetes.io/part-of": "adhar-models",
+     "crossplane.io/composite": "qwen4"
+    },
+    "creationTimestamp": "2026-12-06T11:56:30Z"
+   },
+   "spec": {
+    "crossplane": {
+     "compositionRef": {
+      "name": "model-serving"
+     }
+    },
+    "parameters": {
+     "displayName": "Qwen4 35B-A3B",
+     "engine": "auto",
+     "task": "chat",
+     "servedNames": [
+      "local/qwen4",
+      "local/default"
+     ],
+     "replicas": 1
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-06T11:58:50Z",
+      "observedGeneration": 3,
+      "reason": "ReconcileSuccess",
+      "status": "True",
+      "type": "Synced"
+     },
+     {
+      "lastTransitionTime": "2026-12-06T11:58:49Z",
+      "observedGeneration": 3,
+      "reason": "WatchCircuitClosed",
+      "status": "True",
+      "type": "Responsive"
+     },
+     {
+      "lastTransitionTime": "2026-12-06T12:05:54Z",
+      "observedGeneration": 3,
+      "reason": "Available",
+      "status": "True",
+      "type": "Ready"
+     }
+    ],
+    "endpoint": "http://model-qwen4.adhar-system.svc.cluster.local:8000/v1",
+    "engine": "llamacpp",
+    "gateway": "registered",
+    "gpus": 0,
+    "image": "ghcr.io/ggml-org/llama.cpp:server-v1.1.1@sha256:274fd90110965ee3c3bf519894745d139eb537c2ea045225c86a9fec8601a21c",
+    "message": "serving local/qwen4, local/default with llamacpp",
+    "node": "adhar-worker-models-0.asia-southeast1-a.c.adhar-cloud.internal",
+    "phase": "Serving",
+    "servedNames": [
+     "local/qwen4",
+     "local/default"
+    ]
+   }
+  }
+ ]
+}

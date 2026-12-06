@@ -38,6 +38,7 @@ export function Composer({
   onStop,
   busy,
   configured,
+  notConfiguredReason,
   runtime,
   agents,
   agentId,
@@ -59,6 +60,8 @@ export function Composer({
   onStop(): void
   busy: boolean
   configured: boolean
+  /** Why AI is off (server-reported), as the tooltip of the "not configured" line. */
+  notConfiguredReason?: string
   /** The external runtime's state — shown as one dot beside the composer. */
   runtime?: { configured?: boolean; reachable?: boolean } | null
   agents: AgentInfo[]
@@ -295,7 +298,7 @@ export function Composer({
                 : null}
             </span>
           ) : (
-            <span>AI is not configured — search & navigate still work</span>
+            <span title={notConfiguredReason}>AI is not configured — search & navigate still work</span>
           )}
         </span>
         {/*

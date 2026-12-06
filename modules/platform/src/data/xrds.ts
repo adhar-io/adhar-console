@@ -51,6 +51,8 @@ const STANDARD_SPEC_KEYS = new Set([
   'publishConnectionDetailsTo',
   'resourceRefs',
   'claimRef',
+  // Crossplane v2 keeps every one of the above under `spec.crossplane`.
+  'crossplane',
 ])
 
 /* ───── OpenAPI schema shapes (the subset we read) ───── */
@@ -69,11 +71,21 @@ interface JSONSchemaProp {
   items?: JSONSchemaProp
 }
 
-interface XrdObject {
+/** One `additionalPrinterColumns` entry — what `kubectl get <kind>` prints. */
+export interface PrinterColumn {
+  name: string
+  type?: string
+  jsonPath: string
+  description?: string
+  /** 0 = shown by default; > 0 only with `-o wide`. */
+  priority?: number
+}
+
+export interface XrdObject {
   metadata: { name: string; labels?: Record<string, string> }
   spec: {
     group: string
-    names: { kind: string; plural: string; singular?: string }
+    names: { kind: string; plural: string; singular?: string; categories?: string[] }
     scope?: string
     claimNames?: { kind: string; plural: string }
     versions: Array<{
@@ -81,6 +93,7 @@ interface XrdObject {
       served?: boolean
       storage?: boolean
       referenceable?: boolean
+      additionalPrinterColumns?: PrinterColumn[]
       schema?: { openAPIV3Schema?: JSONSchemaProp }
     }>
   }
@@ -113,6 +126,12 @@ export interface XrdInfo {
   compositionSelectorRequired: boolean
   /** Schema-derived form fields. `key`s are plain property names (no dots). */
   fields: XrFormField[]
+  /** `spec.names.categories` — e.g. `[adhar, ai]`; feeds the category of an uncurated kind. */
+  categories: string[]
+  /** The served version's `additionalPrinterColumns` (the columns `kubectl get` shows). */
+  printerColumns: PrinterColumn[]
+  /** The schema's own top-level description, when the XRD carries one. */
+  description?: string
 }
 
 /* ───── parsing ───── */
@@ -272,6 +291,9 @@ export function parseXrd(xrd: XrdObject): XrdInfo | null {
     supportsCompositionSelector: 'compositionSelector' in specProps,
     compositionSelectorRequired: specRequired.includes('compositionSelector'),
     fields,
+    categories: xrd.spec.names.categories ?? [],
+    printerColumns: version.additionalPrinterColumns ?? [],
+    description: version.schema.openAPIV3Schema.description || undefined,
   }
 }
 

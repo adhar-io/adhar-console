@@ -1,13 +1,16 @@
 import { env } from '@adhar/utils'
+import { defaultModel } from './models.ts'
 
 /**
  * LLM provider — OpenAI-compatible chat completions. Self-hosted / air-gapped
  * friendly: point `AI_BASE_URL` at any OpenAI-compatible endpoint (vLLM, Ollama
  * `/v1`, LiteLLM, LocalAI, …). No external Anthropic calls.
  *
- *   AI_BASE_URL   e.g. http://litellm.adhar-system.svc.cluster.local/v1
- *   AI_API_KEY    bearer token for that endpoint (optional for some)
- *   AI_MODEL      model id (default "default")
+ *   AI_BASE_URL         e.g. http://litellm.adhar-system.svc.cluster.local/v1
+ *   AI_API_KEY          bearer token for that endpoint (optional for some)
+ *   AI_MODEL            model id. REQUIRED (or AI_MODELS): there is no
+ *                       built-in default, see models.ts `defaultModel`.
+ *   AI_SECONDARY_MODEL  model a failed completion falls over to (optional)
  */
 export interface AiConfig {
   baseUrl: string
@@ -15,9 +18,25 @@ export interface AiConfig {
   model: string
 }
 
+/**
+ * Why the console's AI is off, in words an operator can act on — or `null`
+ * when it is configured. Shared by `/api/ai/config` and the 503 from `/run`.
+ */
+export function aiNotConfiguredReason(): string | null {
+  if (!env('AI_BASE_URL')?.trim()) return 'AI_BASE_URL is not set: the console has no AI endpoint.'
+  if (defaultModel() === null) {
+    return 'No AI model is set (AI_MODEL is empty). On an Adhar platform it is the PRIMARY_MODEL key of ' +
+      'Secret adhar-system/adhar-ai-llm, which appears once AI is keyed (`adhar ai key set`) or the ' +
+      "platform's own models are on; the console picks it up when that Secret is published."
+  }
+  return null
+}
+
 export function getAiConfig(bearer?: string): AiConfig | null {
   const baseUrl = env('AI_BASE_URL')?.replace(/\/$/, '')
   if (!baseUrl) return null
+  const model = defaultModel()
+  if (model === null) return null
   // The SIGNED-IN USER's access token takes precedence over a static AI_API_KEY.
   //
   // On an Adhar platform AI_BASE_URL points at agentgateway, whose
@@ -31,7 +50,7 @@ export function getAiConfig(bearer?: string): AiConfig | null {
   //
   // AI_API_KEY remains the fallback for a plain OpenAI-compatible endpoint (vLLM,
   // Ollama, LiteLLM) that wants a shared key and has no notion of users.
-  return { baseUrl, apiKey: bearer ?? env('AI_API_KEY'), model: env('AI_MODEL') ?? 'default' }
+  return { baseUrl, apiKey: bearer ?? env('AI_API_KEY'), model }
 }
 
 export function isAiConfigured(): boolean {
@@ -110,7 +129,7 @@ export async function* streamChat(
   })
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => '')
-    throw new Error(`AI provider error ${res.status}: ${text.slice(0, 300)}`)
+    throw new AiProviderError(res.status, text)
   }
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -165,6 +184,70 @@ export async function* streamChat(
     .filter((t) => t.name)
     .map((t) => ({ id: t.id || cryptoId(), type: 'function' as const, function: { name: t.name, arguments: t.args || '{}' } }))
   yield { toolCalls: toolCalls.length ? toolCalls : undefined, finishReason, usage, model }
+}
+
+/** A non-2xx answer from the completion endpoint. The message format is unchanged. */
+export class AiProviderError extends Error {
+  constructor(readonly status: number, body: string) {
+    super(`AI provider error ${status}: ${body.slice(0, 300)}`)
+    this.name = 'AiProviderError'
+  }
+}
+
+/**
+ * Whether a completion that failed this way should be retried on the secondary
+ * model. Yes for the model not being there: a transport failure, a timeout, or
+ * a 5xx (agentgateway answers 503 when a self-hosted model has no ready pod).
+ * No for a decision about the caller or the request — 400, 401, 403, 404, 429
+ * — which a second model would only repeat, or bill for. No when the CALLER
+ * aborted (the panel was closed).
+ */
+export function shouldFailOver(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return false
+  if (err instanceof AiProviderError) return err.status >= 500 || err.status === 408
+  if (err instanceof TypeError) return true // fetch: connection refused / reset / DNS
+  if (err instanceof DOMException) return err.name === 'TimeoutError' || err.name === 'AbortError'
+  return false
+}
+
+export interface FailoverNote {
+  from: string
+  to: string
+  /** The primary's failure, one line, for the user and the trace. */
+  reason: string
+}
+
+/**
+ * `streamChat` on `cfg.model`, and once on `secondary` when the primary fails
+ * BEFORE it streamed anything (see `shouldFailOver`). A failure after the first
+ * content or tool-call delta is never retried: the user has already seen part
+ * of an answer, and a second model would start a different one. The final
+ * delta names the model that answered (`model`), falling back to the one asked
+ * when the endpoint did not say.
+ */
+export async function* streamChatWithFailover(
+  cfg: AiConfig,
+  messages: ChatMessage[],
+  opts: Parameters<typeof streamChat>[2] & { secondary?: string | null; onFailover?(note: FailoverNote): void } = {},
+  stream: typeof streamChat = streamChat,
+): AsyncGenerator<StreamDelta> {
+  const { secondary, onFailover, ...chatOpts } = opts
+  // streamChat yields content deltas, then ONE closing delta without content
+  // (tool calls, finish reason, usage, model): that one is stamped.
+  const stamp = (d: StreamDelta, model: string): StreamDelta => d.content ? d : { ...d, model: d.model ?? model }
+  let streamed = false
+  try {
+    for await (const delta of stream(cfg, messages, chatOpts)) {
+      if (delta.content || delta.toolCalls?.length) streamed = true
+      yield stamp(delta, cfg.model)
+    }
+    return
+  } catch (err) {
+    if (streamed || !secondary || secondary === cfg.model || !shouldFailOver(err, chatOpts.signal)) throw err
+    const reason = (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').slice(0, 200)
+    onFailover?.({ from: cfg.model, to: secondary, reason })
+  }
+  for await (const delta of stream({ ...cfg, model: secondary }, messages, chatOpts)) yield stamp(delta, secondary)
 }
 
 function cryptoId(): string {

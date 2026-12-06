@@ -158,10 +158,16 @@ export interface XrFilter {
   states?: ReadonlySet<XrState>
 }
 
+/**
+ * The Composition an XR is (or will be) shaped by: its ref, else its selector.
+ * Crossplane v2 keeps both under `spec.crossplane` — every platform.adhar.io
+ * XR on a v2 control plane — and v1 kept them directly on `spec`; read v2 first.
+ */
 export function compositionOf(xr: XrLike): string {
-  const ref = (xr.spec?.compositionRef as { name?: string } | undefined)?.name
+  const cp = xr.spec?.crossplane as { compositionRef?: unknown; compositionSelector?: unknown } | undefined
+  const ref = ((cp?.compositionRef ?? xr.spec?.compositionRef) as { name?: string } | undefined)?.name
   if (ref) return ref
-  const sel = (xr.spec?.compositionSelector as { matchLabels?: Record<string, string> } | undefined)?.matchLabels
+  const sel = ((cp?.compositionSelector ?? xr.spec?.compositionSelector) as { matchLabels?: Record<string, string> } | undefined)?.matchLabels
   return sel && Object.keys(sel).length ? Object.entries(sel).map(([k, v]) => `${k}=${v}`).join(',') : ''
 }
 

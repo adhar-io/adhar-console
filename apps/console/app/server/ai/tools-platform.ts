@@ -946,7 +946,21 @@ async function certificates(id: K8sIdentity | string, ns: string | undefined, ar
 
 /* ── platform resources ── */
 
-const MAX_XR_KINDS = 40
+/**
+ * How many composite kinds crossplane_status reads: every kind the cluster
+ * defines, up to a ceiling. A fixed 40 silently dropped the alphabetical tail
+ * (topics, traces, vectors, webhooks) once the platform defined 44 XRDs. Each
+ * kind is one bounded list call through a 6-wide pool and the reply is trimmed
+ * separately (40 kinds with resources, 40 not-ready items), so reading all of
+ * them costs calls, not reply size; the ceiling only stops a cluster with a
+ * runaway number of XRDs from turning one tool call into hundreds of lists.
+ */
+export const XR_KINDS_CEILING = 100
+
+export function xrKindsToRead<T>(kinds: T[]): { read: T[]; skipped: number } {
+  const read = kinds.slice(0, Math.min(kinds.length, XR_KINDS_CEILING))
+  return { read, skipped: kinds.length - read.length }
+}
 
 /** Discovery fallback for a caller who may not list XRDs: the Adhar API groups' kinds. */
 async function adharKindsFromDiscovery(id: K8sIdentity | string): Promise<XrKind[]> {
@@ -978,7 +992,7 @@ async function crossplane(id: K8sIdentity | string, ns: string | undefined, args
   const want = args.kind ? String(args.kind).toLowerCase() : undefined
   if (want) kinds = kinds.filter((k) => [k.kind, k.plural, k.claim?.kind, k.claim?.plural].some((x) => x?.toLowerCase() === want))
   if (!kinds.length) return { scope: scopeOf(ns), error: want ? `No Adhar Resource kind matches "${want}".` : 'No composite resource kinds are defined.' }
-  const capped = kinds.slice(0, MAX_XR_KINDS)
+  const { read: capped, skipped: kindsSkipped } = xrKindsToRead(kinds)
 
   const per = await pool(capped, 6, async (k) => {
     const base = `/apis/${k.group}/${k.version}`
@@ -1028,7 +1042,7 @@ async function crossplane(id: K8sIdentity | string, ns: string | undefined, args
     scope: scopeOf(ns),
     kindsFrom: via,
     kinds: capped.length,
-    ...(kinds.length > capped.length ? { kindsTruncated: `${kinds.length - capped.length} more kinds not read — narrow with kind=` } : {}),
+    ...(kindsSkipped > 0 ? { kindsTruncated: `${kindsSkipped} more kinds not read — narrow with kind=` } : {}),
     instances,
     notReadyCount: notReady.length,
     byKind: byKind.slice(0, 40),

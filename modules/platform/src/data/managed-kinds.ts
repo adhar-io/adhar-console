@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import type { k8s } from '@adhar/api-clients'
 import { client, useActiveCluster } from './client.ts'
 import type { XrdInfo } from './xrds.ts'
-import type { FamilyId, GlyphId } from '../views/xr-kinds.tsx'
+import type { XrFamily } from '@adhar/shell-ui'
+import type { GlyphId } from '../views/xr-kinds.tsx'
 
 /**
  * Operator-managed platform resources.
@@ -42,7 +43,8 @@ export interface ManagedKind {
   singular: string
   pluralLabel: string
   namespaced: boolean
-  family: FamilyId
+  /** The Adhar Resources category (shell-ui xr-sections.ts) its card sits in. */
+  family: XrFamily
   icon: GlyphId
   /** Which operator provides it — shown on the tile so the origin is obvious. */
   provider: string
@@ -124,7 +126,7 @@ export const MANAGED_KINDS: ManagedKind[] = [
     singular: 'Kafka cluster',
     pluralLabel: 'Kafka clusters',
     namespaced: true,
-    family: 'data',
+    family: 'messaging',
     icon: 'radio',
     provider: 'Strimzi',
     description: 'Kafka clusters run by Strimzi — brokers, controllers and listeners.',
@@ -138,7 +140,7 @@ export const MANAGED_KINDS: ManagedKind[] = [
     singular: 'Kafka topic',
     pluralLabel: 'Kafka topics',
     namespaced: true,
-    family: 'data',
+    family: 'messaging',
     icon: 'waves',
     provider: 'Strimzi',
     description: 'Topics declared against a Strimzi Kafka cluster — partitions and replication.',
@@ -152,7 +154,7 @@ export const MANAGED_KINDS: ManagedKind[] = [
     singular: 'Kafka Connect',
     pluralLabel: 'Kafka Connect clusters',
     namespaced: true,
-    family: 'data',
+    family: 'messaging',
     icon: 'waves',
     provider: 'Strimzi',
     description: 'Kafka Connect clusters and their connector plugins.',
@@ -166,7 +168,7 @@ export const MANAGED_KINDS: ManagedKind[] = [
     singular: 'Kafka node pool',
     pluralLabel: 'Kafka node pools',
     namespaced: true,
-    family: 'data',
+    family: 'messaging',
     icon: 'layers',
     provider: 'Strimzi',
     description: 'Broker / controller node pools backing a Kafka cluster.',
@@ -222,7 +224,7 @@ export const MANAGED_KINDS: ManagedKind[] = [
     singular: 'Message broker',
     pluralLabel: 'Message brokers',
     namespaced: true,
-    family: 'data',
+    family: 'messaging',
     icon: 'radio',
     provider: 'RabbitMQ operator',
     description: 'RabbitMQ clusters — queues and exchanges for asynchronous work.',
@@ -241,7 +243,7 @@ export const MANAGED_KINDS: ManagedKind[] = [
     provider: 'MariaDB operator',
     description: 'MariaDB instances managed by the MariaDB operator.',
   },
-  /* ── connectivity ── */
+  /* ── infrastructure ── */
   {
     crd: 'gateways.gateway.networking.k8s.io',
     group: 'gateway.networking.k8s.io',
@@ -251,12 +253,12 @@ export const MANAGED_KINDS: ManagedKind[] = [
     singular: 'Gateway',
     pluralLabel: 'Gateways',
     namespaced: true,
-    family: 'connectivity',
+    family: 'infrastructure',
     icon: 'network',
     provider: 'Gateway API',
     description: 'Cluster ingress points — listeners, addresses and attached routes.',
   },
-  /* ── governance ── */
+  /* ── security ── */
   {
     crd: 'certificates.cert-manager.io',
     group: 'cert-manager.io',
@@ -266,7 +268,7 @@ export const MANAGED_KINDS: ManagedKind[] = [
     singular: 'Certificate',
     pluralLabel: 'Certificates',
     namespaced: true,
-    family: 'governance',
+    family: 'security',
     icon: 'certificate',
     provider: 'cert-manager',
     description: 'TLS certificates issued and renewed by cert-manager.',
@@ -279,7 +281,7 @@ export type ManagedKindInfo = XrdInfo & {
   provider: string
   managedDescription: string
   managedIcon: GlyphId
-  managedFamily: FamilyId
+  managedFamily: XrFamily
 }
 
 function toInfo(m: ManagedKind): ManagedKindInfo {
@@ -298,6 +300,8 @@ function toInfo(m: ManagedKind): ManagedKindInfo {
     // Operator CRs are not claimed through the composite form, so there are no
     // generated fields — the tile offers Browse only.
     fields: [],
+    categories: [],
+    printerColumns: [],
     managed: true,
     provider: m.provider,
     managedDescription: m.description,

@@ -1,13 +1,13 @@
 import type { GitCaller } from '../git-tools.ts'
 import { RunAgentInputSchema } from '@ag-ui/core/schemas'
-import { getAiConfig, streamChat, type ChatMessage, type StreamDelta } from '../provider.ts'
+import { aiNotConfiguredReason, getAiConfig, streamChatWithFailover, type ChatMessage, type StreamDelta } from '../provider.ts'
 import { executeTool } from '../tools.ts'
 import type { K8sIdentity } from '../../k8s/gateway.ts'
 import { AguiStream, type PatchOp } from './protocol.ts'
 import { getAgent, isServerTool, toolsForAgent, uiForToolResult, type AgentDef } from './agents.ts'
 import { delegateToAdharAi } from './delegate.ts'
 import { AUTONOMY_LADDER } from '../adhar-ai.ts'
-import { resolveModel } from '../models.ts'
+import { resolveModel, secondaryModel } from '../models.ts'
 import { startRunTrace, toolResultError } from '../telemetry/langfuse.ts'
 import { closeDanglingToolCalls, prepareMcpRun } from '../mcp/runtime.ts'
 
@@ -250,16 +250,19 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
   // tool execution below), so the LLM call is metered and authorized as the person
   // who asked — which is what ADR-0025 specifies.
   const baseCfg = getAiConfig(typeof opts.identity === 'string' ? opts.identity : opts.identity.token)
-  if (!baseCfg) {
-    return Response.json({ error: 'ai_not_configured', hint: 'set AI_BASE_URL / AI_MODEL' }, { status: 503 })
-  }
   // The model the operator picked, checked against the platform's allowlist
   // (AI_MODELS). Unknown → the default, never a 400: see models.ts. Only an
   // explicit, allowed choice is forwarded to the delegated runtime, which
-  // otherwise keeps its own default.
-  const modelChoice = resolveModel(input.forwardedProps?.model)
+  // otherwise keeps its own default. No default at all → not configured: never
+  // an invented model name (models.ts defaultModel).
+  const modelChoice = baseCfg ? resolveModel(input.forwardedProps?.model) : null
+  if (!baseCfg || !modelChoice) {
+    return Response.json({ error: 'ai_not_configured', hint: aiNotConfiguredReason() ?? 'set AI_BASE_URL / AI_MODEL' }, { status: 503 })
+  }
   const pickedModel = typeof input.forwardedProps?.model === 'string' && !modelChoice.ignored ? modelChoice.model : undefined
-  const cfg = { ...baseCfg, model: modelChoice.model }
+  // `let`: a completion that fails over to the secondary model keeps the rest
+  // of this run on it, rather than paying the primary's timeout every step.
+  let cfg = { ...baseCfg, model: modelChoice.model }
 
   const agent = getAgent(input.forwardedProps?.agent as string | undefined)
   // The agent actually answering. Starts as the one asked for and changes only
@@ -440,7 +443,24 @@ export function runAgent(rawInput: unknown, opts: RunOptions): Response {
             tools: tools.map((t) => t.function.name),
           })
           // Usage is requested only while traced: see includeUsage in provider.ts.
-          for await (const delta of streamChat(cfg, convo, { tools, signal: opts.signal, includeUsage: !!trace.traceId })) {
+          // A primary that fails before streaming anything is retried once on
+          // the platform's secondary model (provider.ts streamChatWithFailover).
+          const completion = streamChatWithFailover(cfg, convo, {
+            tools,
+            signal: opts.signal,
+            includeUsage: !!trace.traceId,
+            secondary: secondaryModel(cfg.model),
+            onFailover: (note) => {
+              cfg = { ...cfg, model: note.to }
+              trace.event('model.failover', { input: { from: note.from, to: note.to }, output: note.reason, level: 'WARNING' })
+              stream.custom('adhar.model', { requested: note.from, answered: note.to, failover: true, reason: note.reason })
+              const noteId = stream.id('msg')
+              stream.textStart(noteId)
+              stream.textDelta(noteId, `_The model ${note.from} did not answer (${note.reason}). Answering with ${note.to} instead._\n\n`)
+              stream.textEnd(noteId)
+            },
+          })
+          for await (const delta of completion) {
             if (delta.content) {
               if (!opened) {
                 gen.firstToken()

@@ -263,6 +263,60 @@ export interface CoderClient {
   updateTtl(workspaceId: string, ttlMs: number | null): Promise<void>
   updateAutostart(workspaceId: string, schedule: string | null): Promise<void>
   setFavorite(workspaceId: string, on: boolean): Promise<void>
+  /**
+   * The wildcard host workspace ports are served on (`*.coder.<host>`, plus
+   * `:port` when the access URL has one), or '' when Coder has no
+   * CODER_WILDCARD_ACCESS_URL and so no per-port URLs at all.
+   */
+  appHost(): Promise<string>
+  /** TCP ports a running agent reports as listening (dev servers, APIs). */
+  listeningPorts(agentId: string): Promise<ListeningPort[]>
+}
+
+export interface ListeningPort {
+  process_name?: string
+  network?: string
+  port: number
+}
+
+/**
+ * The browser URL of a port inside a workspace: Coder's subdomain app
+ * `<port>--<agent>--<workspace>--<owner>` under the wildcard app host, on the
+ * dashboard's scheme. Its own origin, so a dev server's absolute asset paths
+ * (`/@vite/client`, `/_next/…`) and its HMR websocket resolve against it —
+ * code-server's `/proxy/<port>/` path cannot do that (the paths escape the
+ * prefix and land on Coder). `undefined` without a wildcard app host: there is
+ * no working per-port URL then, and offering the path proxy would be offering
+ * the broken one.
+ */
+export function portUrl(
+  appHost: string,
+  dashboard: string,
+  w: Pick<Workspace, 'owner_name' | 'name'>,
+  agent: string,
+  port: number,
+): string | undefined {
+  if (!appHost.startsWith('*') || !Number.isInteger(port) || port < 1 || port > 65535) return undefined
+  const scheme = /^http:/i.test(dashboard) ? 'http' : 'https'
+  const label = `${port}--${agent}--${w.name}--${w.owner_name}`.toLowerCase()
+  return `${scheme}://${label}${appHost.slice(1)}/`
+}
+
+/**
+ * The ports worth offering as "open in browser": what the agent reports,
+ * minus the ports the workspace's own apps already serve (code-server's 13337)
+ * and anything below 1024, de-duplicated and in port order.
+ */
+export function devServerPorts(ports: ListeningPort[], apps: WorkspaceApp[] = []): ListeningPort[] {
+  const taken = new Set<number>()
+  for (const a of apps) {
+    const m = a.external ? null : /^[a-z]+:\/\/[^/:]+:(\d+)/i.exec(a.url ?? '')
+    if (m) taken.add(Number(m[1]))
+  }
+  const seen = new Set<number>()
+  return ports
+    .filter((p) => p.port >= 1024 && !taken.has(p.port) && !seen.has(p.port) && seen.add(p.port))
+    .sort((a, b) => a.port - b.port)
 }
 
 /** Browser URL for a workspace app via the Coder dashboard route. */
@@ -327,6 +381,9 @@ function build(http: HttpClient): CoderClient {
       if (on) await http.put(`/api/v2/workspaces/${workspaceId}/favorite`, undefined, { response: 'raw' })
       else await http.delete(`/api/v2/workspaces/${workspaceId}/favorite`, { response: 'raw' })
     },
+    appHost: async () => (await http.get<{ host?: string }>(`/api/v2/applications/host`)).host ?? '',
+    listeningPorts: async (agentId) =>
+      (await http.get<{ ports?: ListeningPort[] | null }>(`/api/v2/workspaceagents/${enc(agentId)}/listening-ports`)).ports ?? [],
   }
 }
 
@@ -596,5 +653,7 @@ export const CoderClient = defineClient<CoderClient>(build, () => {
       const w = ws.find((x) => x.id === id)
       if (w) w.favorite = on
     },
+    appHost: async () => '*.coder.adhar.local',
+    listeningPorts: async () => [{ process_name: 'node', network: 'tcp', port: 5173 }],
   }
 })

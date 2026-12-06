@@ -29,8 +29,10 @@ import {
 import { cn, formatRelative } from '@adhar/utils'
 import { coder } from '@adhar/api-clients'
 import {
+  useAppHost,
   useBuildLogs,
   useBuilds,
+  useListeningPorts,
   useCancelBuild,
   useCoderInfo,
   useCreateWorkspace,
@@ -835,6 +837,7 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
                                             <button type="button" onClick={() => openIn(w, a.name, { kind: 'terminal', label: 'the terminal' })} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-1 text-[11px] font-medium text-content ring-1 ring-edge-subtle hover:bg-surface-sunken">Terminal</button>
                                           </div>
                                         ) : null}
+                                        {s === 'running' && a.status === 'connected' ? <DevServers workspace={w} agent={a} dashboard={dashboard} /> : null}
                                       </li>
                                     ))}
                                   </ul>
@@ -912,6 +915,40 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
       </aside>
     </div>,
     document.body,
+  )
+}
+
+/**
+ * What is listening in the workspace — `npm run dev`, `ng serve`, a Spring
+ * Boot app — each opened on its own origin, Coder's subdomain app for the
+ * port. Never code-server's `/proxy/<port>/` path: a dev server's absolute
+ * asset paths escape that prefix and land on Coder (reproduced with the react
+ * template, 2026-12-07). A plain link is enough: Coder sends a browser with no
+ * session through Keycloak and back.
+ */
+function DevServers({ workspace: w, agent, dashboard }: { workspace: coder.Workspace; agent: coder.WorkspaceAgent; dashboard: string }) {
+  const host = useAppHost()
+  const ports = useListeningPorts(agent.id, !!host.data)
+  if (!host.data) {
+    return host.isSuccess ? <p className="mt-2 text-[10px] text-content-subtle">Dev servers have no browser URL yet: Coder has no wildcard access URL on this platform.</p> : null
+  }
+  const open = coder.devServerPorts(ports.data ?? [], agent.apps ?? [])
+  return (
+    <div className="mt-2">
+      <div className="text-[10px] font-medium uppercase tracking-wide text-content-subtle">Dev servers</div>
+      {open.length ? (
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {open.map((p) => {
+            const url = coder.portUrl(host.data, dashboard, w, agent.name, p.port)
+            return url ? (
+              <a key={p.port} href={url} target="_blank" rel="noopener noreferrer" title={url} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-1 font-mono text-[11px] font-medium text-brand-700 ring-1 ring-edge-subtle hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10">
+                :{p.port}{p.process_name ? <span className="font-sans text-content-subtle">{p.process_name}</span> : null}<IconExternal />
+              </a>
+            ) : null
+          })}
+        </div>
+      ) : <p className="mt-1 text-[10px] text-content-subtle">{ports.isLoading ? 'Looking for listening ports…' : 'Nothing listening yet. Start one (npm run dev) and it appears here.'}</p>}
+    </div>
   )
 }
 

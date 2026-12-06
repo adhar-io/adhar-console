@@ -6,6 +6,8 @@ import {
   PLATFORM_TOOL_NAMES,
   PLATFORM_TOOL_PATTERNS,
   PLATFORM_TOOL_TITLES,
+  XR_KINDS_CEILING,
+  xrKindsToRead,
 } from './tools-platform.ts'
 import {
   headroom,
@@ -502,6 +504,38 @@ Deno.test('crossplane_status lists not-Ready composites with the failing conditi
     assertStringIncludes(nr[0].synced, 'Synced=False')
     assertFalse(JSON.stringify(out).includes('s3cr3t'))
   })
+})
+
+Deno.test('crossplane_status reads every kind the cluster defines — 44 XRDs, none dropped', async () => {
+  // 44 is what the live platform defines (2026-12-07); a fixed cap of 40 dropped
+  // topics, traces, vectors and webhooks off the alphabetical tail.
+  const names = Array.from({ length: 44 }, (_, i) => `Kind${String(i).padStart(2, '0')}`)
+  const listed: string[] = []
+  await withApi((c) => {
+    if (c.path === '/apis/apiextensions.crossplane.io/v1/compositeresourcedefinitions') {
+      return list(names.map((k) => ({ spec: { group: 'platform.adhar.io', names: { kind: k, plural: k.toLowerCase() + 's' }, scope: 'Namespaced', versions: [{ name: 'v1alpha1', served: true, referenceable: true }] } })))
+    }
+    const m = c.path.match(/^\/apis\/platform\.adhar\.io\/v1alpha1\/(kind\d+s)$/)
+    if (m) {
+      listed.push(m[1])
+      return list([{ metadata: { name: 'x', namespace: 'shop' }, status: { conditions: [{ type: 'Ready', status: 'True' }] } }])
+    }
+  }, async () => {
+    const out = await call('crossplane_status')
+    assertEquals(out.kinds, 44)
+    assertEquals(listed.length, 44)
+    assertEquals(out.instances, 44)
+    assertFalse('kindsTruncated' in out)
+  })
+})
+
+Deno.test('crossplane_status kinds: all up to the ceiling, then a stated truncation', () => {
+  assertEquals(xrKindsToRead([1, 2, 3]), { read: [1, 2, 3], skipped: 0 })
+  const many = Array.from({ length: XR_KINDS_CEILING + 7 }, (_, i) => i)
+  const r = xrKindsToRead(many)
+  assertEquals(r.read.length, XR_KINDS_CEILING)
+  assertEquals(r.skipped, 7)
+  assert(XR_KINDS_CEILING >= 44, 'the ceiling must cover what the platform defines today')
 })
 
 Deno.test('crossplane_status falls back to API discovery when XRDs are not visible to the caller', async () => {

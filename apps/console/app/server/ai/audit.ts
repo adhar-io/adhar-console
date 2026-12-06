@@ -40,6 +40,8 @@ export type AiAuditPayload = {
   runId?: string
   agent?: { requested?: string; answered?: string }
   model?: string
+  /** run.finished: the model that answered, when a completion failed over to the secondary. */
+  modelAnswered?: string
   tools?: string[]
   toolCalls?: number
   outcome?: RunOutcome
@@ -246,6 +248,7 @@ export function observeRun(
   const tools: string[] = []
   let toolCalls = 0
   let answered: string | undefined
+  let modelAnswered: string | undefined
   let outcome: RunOutcome | null = null
   let error: string | undefined
   let finished = false
@@ -258,7 +261,8 @@ export function observeRun(
     const type = m[1]
     if (type === 'TEXT_MESSAGE_CONTENT' || type === 'TOOL_CALL_ARGS') return
     if (type === 'STATE_DELTA' && !frame.includes('"/agent"')) return
-    if (type !== 'TOOL_CALL_START' && type !== 'RUN_FINISHED' && type !== 'RUN_ERROR' && type !== 'STATE_SNAPSHOT' && type !== 'STATE_DELTA') return
+    if (type === 'CUSTOM' && !frame.includes('"name":"adhar.model"')) return
+    if (type !== 'TOOL_CALL_START' && type !== 'RUN_FINISHED' && type !== 'RUN_ERROR' && type !== 'STATE_SNAPSHOT' && type !== 'STATE_DELTA' && type !== 'CUSTOM') return
     let e: Record<string, unknown>
     try {
       e = JSON.parse(frame.replace(/^data: ?/, '')) as Record<string, unknown>
@@ -275,6 +279,10 @@ export function observeRun(
       for (const op of (e.delta as Array<{ path?: string; value?: { id?: unknown } }>) ?? []) {
         if (op.path === '/agent' && typeof op.value?.id === 'string') answered = op.value.id
       }
+    } else if (type === 'CUSTOM') {
+      // agui/run.ts: a completion failed over to the secondary model.
+      const v = e.value as { answered?: unknown } | undefined
+      if (e.name === 'adhar.model' && typeof v?.answered === 'string') modelAnswered = clip(v.answered, 128)
     } else if (type === 'RUN_FINISHED') {
       const status = (e.result as { status?: unknown } | undefined)?.status
       outcome = status === 'awaiting_tool_result' ? 'awaiting_tool' : 'complete'
@@ -302,6 +310,7 @@ export function observeRun(
       type: 'run.finished',
       ...base,
       agent: { requested: meta.requestedAgent, ...(answered ? { answered } : {}) },
+      ...(modelAnswered ? { modelAnswered } : {}),
       tools,
       toolCalls,
       outcome: outcome ?? fallback,

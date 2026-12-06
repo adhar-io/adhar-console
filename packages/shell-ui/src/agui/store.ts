@@ -207,6 +207,8 @@ export interface AskOptions {
 
 interface State {
   configured: boolean
+  /** The server's reason AI is off (`/api/ai/config` `reason`), shown beside "not configured". */
+  notConfiguredReason?: string
   configLoaded: boolean
   /** The platform's default model. */
   model?: string
@@ -865,7 +867,16 @@ export const assistStore = {
     // default instead of following the browser around.
     const models = Array.isArray(c.models) ? c.models.filter((m): m is string => typeof m === 'string' && !!m) : []
     const modelChoice = models.includes(state.modelChoice) && state.modelChoice !== c.model ? state.modelChoice : ''
-    set({ configured: c.configured, model: c.model, models, modelChoice, agents, agentId, configLoaded: true })
+    set({
+      configured: c.configured,
+      notConfiguredReason: c.configured ? undefined : (typeof c.reason === 'string' ? c.reason : undefined),
+      model: c.model,
+      models,
+      modelChoice,
+      agents,
+      agentId,
+      configLoaded: true,
+    })
     // A thread nobody has typed into yet should follow the resolved agent —
     // otherwise the first message goes to whoever the first paint guessed.
     if (!state.thread.messages.length && state.thread.agentId !== agentId) {

@@ -126,6 +126,11 @@ export interface PlaneClientOptions {
   workspace: string
   /** Browser-facing Plane origin, for links in notifications. */
   publicUrl: string
+  /**
+   * Plane's object store as this process reaches it (`PLANE_STORAGE_URL`,
+   * published by the plane package). See {@link uploadTarget}.
+   */
+  storageUrl?: string
   fetch?: typeof fetch
   limiter?: PlaneLimiter
   timeoutMs?: number
@@ -136,6 +141,42 @@ function rows<T>(raw: unknown): T[] {
   if (Array.isArray(raw)) return raw as T[]
   const r = (raw as { results?: unknown })?.results
   return Array.isArray(r) ? (r as T[]) : []
+}
+
+/**
+ * Where to POST an attachment's bytes.
+ *
+ * With `USE_MINIO=1` Plane signs the upload for `<scheme>://<request Host>` —
+ * the host the caller reached Plane on — and with `MINIO_ENDPOINT_SSL=1` the
+ * scheme is https. A browser reaches Plane on its public host, whose route
+ * sends `/<bucket>` to the object store; this process reaches Plane's API
+ * Service directly, so the target came back as
+ * `https://plane-api…:8000/plane`: TLS against a plain-HTTP port ("received
+ * corrupt message"), and the wrong server even over HTTP.
+ *
+ * A presigned POST signs its policy, not the host, so the same form is
+ * accepted by the object store itself. When the target names the host we
+ * called Plane on, send it to `storageUrl` (or the public Plane origin, which
+ * routes the bucket path to the store); any other target — a real S3
+ * endpoint — is used as given.
+ */
+export function uploadTarget(url: string, o: Pick<PlaneClientOptions, 'baseUrl' | 'storageUrl' | 'publicUrl'>): string {
+  let target: URL, api: URL
+  try {
+    target = new URL(url)
+    api = new URL(o.baseUrl)
+  } catch {
+    return url
+  }
+  if (target.hostname !== api.hostname) return url
+  const origin = o.storageUrl?.trim() || o.publicUrl?.trim()
+  if (!origin) return url
+  try {
+    const base = new URL(origin)
+    return `${base.origin}${target.pathname}${target.search}`
+  } catch {
+    return url
+  }
 }
 
 export function createPlaneApi(opts: PlaneClientOptions): PlaneApi {
@@ -189,7 +230,7 @@ export function createPlaneApi(opts: PlaneClientOptions): PlaneApi {
       const form = new FormData()
       for (const [k, v] of Object.entries(up.fields ?? {})) form.append(k, v)
       form.append('file', new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: file.type }), file.name)
-      const res = await f(up.url, { method: 'POST', body: form, signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000) })
+      const res = await f(uploadTarget(up.url, opts), { method: 'POST', body: form, signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000) })
       await res.body?.cancel()
       if (!res.ok) throw new Error(`attachment upload failed (HTTP ${res.status})`)
       await call('PATCH', `${proj(p)}/issues/${encodeURIComponent(id)}/issue-attachments/${encodeURIComponent(created.asset_id)}/`, { is_uploaded: true })
@@ -223,6 +264,7 @@ export function planeApiFromEnv(env: (k: string) => string | undefined, publicUr
     headers: { 'x-api-key': tool.serviceToken },
     workspace: planeWorkspace(env),
     publicUrl,
+    storageUrl: env('PLANE_STORAGE_URL'),
     limiter: sharedLimiter,
   })
   return shared

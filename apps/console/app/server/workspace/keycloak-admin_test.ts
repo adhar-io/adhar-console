@@ -5,7 +5,7 @@
  * from a group re-created behind it, and the error mapping handlers rely on.
  */
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1'
-import { idFromLocation, KcError, kcErrorResponse, KeycloakAdmin, MEMBERS_CAP } from './keycloak-admin.ts'
+import { ADMIN_API_SCOPE, idFromLocation, KcError, kcErrorResponse, KeycloakAdmin, MEMBERS_CAP } from './keycloak-admin.ts'
 import { FakeKeycloak } from './testing/fake-keycloak.ts'
 
 const cfg = { base: 'http://kc.test', realm: 'adhar', clientId: 'adhar-console', clientSecret: 's' }
@@ -223,4 +223,45 @@ Deno.test('service accounts are never offered as people', async () => {
   const c = kc.client()
   assertEquals((await c.searchUsers('sa')).map((u) => u.username), ['sam@x.test'])
   assertEquals(await c.findUserByEmail('sa@x.test'), null)
+})
+
+// Keycloak 26.8 admits a token to the Admin REST API only when its scope carries
+// kc-admin-api. Without it every call was a 401 — "Keycloak refused GET /groups"
+// — while the token held every realm-management role the console needs.
+Deno.test('the admin token asks for the kc-admin-api scope, and falls back when the realm does not offer it', async () => {
+  assertEquals(ADMIN_API_SCOPE, 'kc-admin-api')
+  for (const offered of [true, false]) {
+    const asked: Array<string | null> = []
+    const client = new KeycloakAdmin(cfg, {
+      fetch: (input, init) => {
+        const url = new URL(String(input))
+        if (url.pathname.endsWith('/openid-connect/token')) {
+          const scope = new URLSearchParams(String(init?.body)).get('scope')
+          asked.push(scope)
+          if (scope && !offered) return Promise.resolve(Response.json({ error: 'invalid_scope' }, { status: 400 }))
+          return Promise.resolve(Response.json({ access_token: scope ? 'admin' : 'plain', expires_in: 300 }))
+        }
+        const auth = new Headers(init?.headers).get('authorization')
+        return Promise.resolve(Response.json({ id: 'u', username: auth === 'Bearer admin' ? 'scoped' : 'unscoped' }))
+      },
+    })
+    const user = await client.getUser('u')
+    if (offered) {
+      assertEquals(asked, ['kc-admin-api'])
+      assertEquals(user?.username, 'scoped')
+    } else {
+      assertEquals(asked, ['kc-admin-api', null])
+      assertEquals(user?.username, 'unscoped')
+    }
+  }
+})
+
+Deno.test('a 401 on an admin call names the missing scope, a 403 the missing role', async () => {
+  const { client: c401 } = stubbed(() => new Response(null, { status: 401 }))
+  const e401 = await assertRejects(() => c401.getUserGroups('x'), KcError)
+  assertEquals([e401.code, e401.status], ['denied', 401])
+  assert(e401.detail.includes('kc-admin-api'), e401.detail)
+  const { client: c403 } = stubbed(() => new Response(null, { status: 403 }))
+  const e403 = await assertRejects(() => c403.getUserGroups('x'), KcError)
+  assert(!e403.detail.includes('kc-admin-api') && e403.detail.includes('realm-management role'), e403.detail)
 })

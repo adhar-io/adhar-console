@@ -151,6 +151,9 @@ function resolveConfig(): KcConfig | null {
   }
 }
 
+/** The client scope Keycloak 26.8+ requires on a token used against the Admin REST API. */
+export const ADMIN_API_SCOPE = 'kc-admin-api'
+
 /** Per-call ceiling for Keycloak admin/token requests. */
 export const KC_TIMEOUT_MS = 10_000
 const PAGE = 500
@@ -200,19 +203,35 @@ export class KeycloakAdmin implements IdentityDirectory {
   async #accessToken(): Promise<string> {
     if (this.#token && this.#token.expiresAt > this.#now() + 5_000) return this.#token.value
     const url = `${this.#cfg.base}/realms/${this.#cfg.realm}/protocol/openid-connect/token`
-    let res: Response
-    try {
-      res = await this.#fetch(url, {
+    // Keycloak 26.8+ admits a token to the Admin REST API only when its scope
+    // carries `kc-admin-api`; the realm-management roles alone get a 401 on
+    // every call. The realm job offers it to this client as an OPTIONAL scope,
+    // so only this token asks for it — never the users' login tokens. A realm
+    // that does not offer it (older Keycloak, or it is a default scope there)
+    // answers invalid_scope, and the request is repeated without it.
+    const request = (scope?: string) =>
+      this.#fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           grant_type: 'client_credentials',
           client_id: this.#cfg.clientId,
           client_secret: this.#cfg.clientSecret,
+          ...(scope ? { scope } : {}),
         }),
         // These calls run inside user requests; a hung Keycloak must not hang them with it.
         signal: AbortSignal.timeout(KC_TIMEOUT_MS),
       })
+    let res: Response
+    try {
+      res = await request(ADMIN_API_SCOPE)
+      if (res.status === 400) {
+        const err = (await res.clone().json().catch(() => ({}))) as { error?: string }
+        if (err.error === 'invalid_scope') {
+          await res.body?.cancel().catch(() => {})
+          res = await request()
+        }
+      }
     } catch (e) {
       throw new KcError('unavailable', 0, `Keycloak did not answer the admin token request: ${errText(e)}`)
     }
@@ -273,7 +292,9 @@ export class KeycloakAdmin implements IdentityDirectory {
       throw new KcError(
         'denied',
         res.status,
-        `Keycloak refused ${method} ${route(path)} (HTTP ${res.status}). The console's service account needs the realm-management role "${opts.role}".`,
+        res.status === 401
+          ? `Keycloak refused ${method} ${route(path)} (HTTP 401): the console's admin token was not accepted. Keycloak 26.8+ requires the "${ADMIN_API_SCOPE}" client scope on the adhar-console client (the keycloak package's realm job offers it); the realm-management role "${opts.role}" alone is not enough.`
+          : `Keycloak refused ${method} ${route(path)} (HTTP 403). The console's service account needs the realm-management role "${opts.role}".`,
       )
     }
     if (res.status === 404) throw new KcError('not_found', 404, said || `${route(path)} does not exist in Keycloak.`)

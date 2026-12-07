@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert'
-import { createPlaneApi, PlaneError, PlaneLimiter } from './plane.ts'
+import { createPlaneApi, PlaneError, PlaneLimiter, uploadTarget } from './plane.ts'
 
 /** A clock where sleeping advances time instantly, recording every wait. */
 function virtualClock() {
@@ -77,4 +77,31 @@ Deno.test('client: API key header, v1 paths, list unwrapping, errors carry the s
   const err = await assertRejects(() => api.listStates('p1'), PlaneError)
   assertEquals(err.status, 403)
   assertEquals(api.issueUrl('p1', 'i1'), 'https://plane.example/adhar/projects/p1/issues/i1')
+})
+
+Deno.test('attachments: an upload Plane signed for its own API host goes to the object store', () => {
+  const o = { baseUrl: 'http://plane-api.adhar-system.svc.cluster.local:8000', publicUrl: 'https://plane.example', storageUrl: 'http://rustfs.adhar-system.svc.cluster.local:9000' }
+  // USE_MINIO + MINIO_ENDPOINT_SSL: https on the plain-HTTP API port — "received corrupt message".
+  assertEquals(uploadTarget('https://plane-api.adhar-system.svc.cluster.local:8000/plane', o), 'http://rustfs.adhar-system.svc.cluster.local:9000/plane')
+  // No storage URL published yet: the public origin, whose route sends /plane to the store.
+  assertEquals(uploadTarget('https://plane-api.adhar-system.svc.cluster.local:8000/plane', { ...o, storageUrl: undefined }), 'https://plane.example/plane')
+  // A real S3 endpoint is used as given.
+  assertEquals(uploadTarget('https://plane.s3.eu-west-1.amazonaws.com/', o), 'https://plane.s3.eu-west-1.amazonaws.com/')
+  assertEquals(uploadTarget('not a url', o), 'not a url')
+})
+
+Deno.test('attachments: attach posts the signed form to the object store, then marks it uploaded', async () => {
+  const seen: Array<{ method: string; url: string }> = []
+  const fetchFake = (async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push({ method: init?.method ?? 'GET', url: String(url) })
+    if (String(url).endsWith('/issue-attachments/')) {
+      return res(200, {}, JSON.stringify({ asset_id: 'a1', upload_data: { url: 'https://plane-api:8000/plane', fields: { key: 'k1', policy: 'p' } } }))
+    }
+    return res(String(url).startsWith('http://rustfs') ? 204 : 200)
+  }) as typeof fetch
+  const api = createPlaneApi({ baseUrl: 'http://plane-api:8000', headers: { 'x-api-key': 'k' }, workspace: 'adhar', publicUrl: 'https://plane.example', storageUrl: 'http://rustfs:9000', fetch: fetchFake, limiter: new PlaneLimiter(6000) })
+  await api.attach('p1', 'i1', { name: 'evidence.json', type: 'application/json', bytes: new TextEncoder().encode('{}') })
+  assertEquals(seen[1], { method: 'POST', url: 'http://rustfs:9000/plane' })
+  assertEquals(seen[2].method, 'PATCH')
+  assert(seen[2].url.endsWith('/issue-attachments/a1/'))
 })

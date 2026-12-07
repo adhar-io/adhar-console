@@ -59,6 +59,7 @@ import { handleBilling } from './app/server/billing/handlers.ts'
 import { handleOrganizations } from './app/server/organizations.ts'
 import { handleInvitations } from './app/server/invitations-api.ts'
 import { handleSmtpSettings } from './app/server/smtp-settings.ts'
+import { handlePeople } from './app/server/people-verification.ts'
 import { handleStatus } from './app/server/status.ts'
 import { handlePromBatch } from './app/server/prom-batch.ts'
 import { handleBatchHistory } from './app/server/batch-history.ts'
@@ -562,6 +563,12 @@ async function route(req: Request): Promise<Response> {
   // the adhar-system/adhar-smtp Secret Keycloak's realm follows too.
   const smtp = path.match(/^\/api\/settings\/smtp(?:\/(.*))?$/)
   if (smtp) return handleSmtpSettings(req, smtp[1] ?? '')
+
+  // People → email verification: platform staff vouch for an address on a
+  // platform that cannot send the verification mail; anyone reads their own
+  // state (the onboarding page). See app/server/people-verification.ts.
+  const people = path.match(/^\/api\/people(?:\/(.*))?$/)
+  if (people) return handlePeople(req, people[1] ?? '')
 
   // Unknown API path → 404 JSON (don't fall through to the SPA).
   if (path.startsWith('/api/')) {

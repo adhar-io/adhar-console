@@ -117,6 +117,17 @@ export interface IdentityDirectory {
    */
   realmMailState?(): Promise<RealmMailState>
   ensureOrgGroups(slug: string): Promise<void>
+  /**
+   * Realm accounts whose email Keycloak has NOT verified and that have an
+   * email to verify — service accounts left out. At most `max` (≤ 1000).
+   */
+  listUnverifiedUsers(opts?: { max?: number }): Promise<{ users: KcUser[]; truncated: boolean }>
+  /**
+   * Mark one account's email verified (and drop a pending VERIFY_EMAIL
+   * action) — someone with authority vouching for the address. `changed`
+   * is false when it already was. The caller decides who may (manage-users).
+   */
+  markEmailVerified(id: string): Promise<{ changed: boolean; user: KcUser }>
 }
 
 interface KcConfig {
@@ -145,6 +156,8 @@ export const KC_TIMEOUT_MS = 10_000
 const PAGE = 500
 /** Most members one listing collects; a bigger group is reported as truncated. */
 export const MEMBERS_CAP = 5_000
+/** Most unverified accounts one listing collects. */
+export const UNVERIFIED_CAP = 1_000
 const MEMBERS_TTL_MS = 15_000
 const MEMBERS_CACHE_MAX = 500
 const EMAIL_CONFIG_TTL_MS = 5 * 60_000
@@ -501,6 +514,51 @@ export class KeycloakAdmin implements IdentityDirectory {
 
   async deleteUser(id: string): Promise<void> {
     await this.#call('DELETE', `/users/${enc(id)}`, { role: 'manage-users', allow: [404] })
+  }
+
+  async listUnverifiedUsers(opts: { max?: number } = {}): Promise<{ users: KcUser[]; truncated: boolean }> {
+    const max = Math.min(Math.max(1, opts.max ?? UNVERIFIED_CAP), UNVERIFIED_CAP)
+    const users: KcUser[] = []
+    const step = Math.min(PAGE, max)
+    for (let first = 0; ; first += step) {
+      const res = await this.#call<KcUser[]>(
+        'GET',
+        `/users?emailVerified=false&first=${first}&max=${step}&briefRepresentation=true`,
+        { role: 'view-users' },
+      )
+      const page = Array.isArray(res.data) ? res.data : []
+      // Filtered again here: a Keycloak that ignored the parameter would
+      // otherwise list everyone as unverified.
+      users.push(...page.filter((u) => u.emailVerified !== true && !isServiceAccount(u) && typeof u.email === 'string' && u.email.trim() !== ''))
+      if (page.length < step) return { users, truncated: false }
+      if (first + step >= max) return { users: users.slice(0, max), truncated: true }
+    }
+  }
+
+  async markEmailVerified(id: string): Promise<{ changed: boolean; user: KcUser }> {
+    // Read the whole account and write it back with the one change: a partial
+    // PUT goes through Keycloak's user profile, which may treat a field left
+    // out as one to clear.
+    const res = await this.#call<KcUser & { attributes?: Record<string, unknown> }>('GET', `/users/${enc(id)}`, { role: 'view-users' })
+    const u = res.data
+    if (!u || typeof u.id !== 'string') throw new KcError('not_found', 404, `/users/${id} does not exist in Keycloak.`)
+    const actions = u.requiredActions ?? []
+    const remaining = actions.filter((a) => a !== 'VERIFY_EMAIL')
+    if (u.emailVerified === true && remaining.length === actions.length) return { changed: false, user: u }
+    await this.#call('PUT', `/users/${enc(id)}`, {
+      role: 'manage-users',
+      body: {
+        username: u.username,
+        email: u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        enabled: u.enabled,
+        ...(u.attributes ? { attributes: u.attributes } : {}),
+        emailVerified: true,
+        requiredActions: remaining,
+      },
+    })
+    return { changed: true, user: { ...u, emailVerified: true, requiredActions: remaining } }
   }
 
   async executeActionsEmail(

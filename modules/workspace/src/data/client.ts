@@ -119,6 +119,12 @@ export interface WsMember {
   /** Slugs of this organisation's teams the person is in. */
   teams: string[]
   status: MemberStatus
+  /**
+   * Whether Keycloak verified the account's email (absent from an older
+   * server). Unverified: every app's sign-in refuses them until a platform
+   * admin vouches for the address.
+   */
+  emailVerified?: boolean
   /** When the Keycloak account was created. */
   createdAt?: string
 }

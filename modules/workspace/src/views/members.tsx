@@ -28,13 +28,19 @@ import {
   type WsTeam,
 } from '../data/client.ts'
 import {
+  canOfferVerify,
+  EMAIL_FILTER_OPTIONS,
+  type EmailFilter,
   filterMembers,
   looksLikeEmail,
+  MAIL_NOT_CONFIGURED_BANNER,
   memberCounts,
   memberStatusBadge,
   ORG_ROLE_OPTIONS,
   orgRoleBadge,
+  verifyConfirmation,
 } from '../data/members-model.ts'
+import { type UnverifiedPeople, useUnverifiedPeople, useVerifyEmail } from '../data/people.ts'
 import {
   PrimaryButton,
   SecondaryButton,
@@ -54,6 +60,12 @@ import {
  *
  * A change reaches the person's own session at their next token refresh (at
  * most 30 minutes); the console re-checks every write against Keycloak live.
+ *
+ * Platform staff also see whose email Keycloak has not verified — here and
+ * across the whole realm — and can vouch for an address ("Mark verified"),
+ * never their own. Every app's sign-in refuses an unverified account, and a
+ * platform without mail cannot send the verification email, so on such a
+ * platform this is the only way in for someone who signed themselves up.
  */
 export function Members() {
   const me = useWorkspaceMe()
@@ -73,9 +85,16 @@ export function Members() {
   const [pendingRemove, setPendingRemove] = useState<WsMember | null>(null)
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | OrgRole>('all')
+  const [emailFilter, setEmailFilter] = useState<EmailFilter>('any')
+  // Staff are whoever the server answers the realm-wide list for.
+  const unverified = useUnverifiedPeople()
+  const staff = unverified.isSuccess
+  const verify = useVerifyEmail()
+  const [pendingVerify, setPendingVerify] = useState<{ userId: string; name: string; email: string } | null>(null)
+  const viewer = { staff, userId: me.data?.userId }
 
   const members = useMemo(() => page.data?.items ?? [], [page.data])
-  const filtered = useMemo(() => filterMembers(members, search, roleFilter), [members, search, roleFilter])
+  const filtered = useMemo(() => filterMembers(members, search, roleFilter, emailFilter), [members, search, roleFilter, emailFilter])
   const counts = memberCounts(members)
   const implicit = page.data?.implicit ?? []
   const implicitAdmins = implicit.filter((g) => g.role === 'admin').map((g) => g.group)
@@ -122,6 +141,11 @@ export function Members() {
         </div>
       }
     >
+      {staff && unverified.data?.mail.configured === false ? (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+          {MAIL_NOT_CONFIGURED_BANNER}
+        </p>
+      ) : null}
       {page.isError ? (
         <MembersErrorState error={page.error} retry={() => page.refetch()} />
       ) : (
@@ -158,6 +182,13 @@ export function Members() {
                     options={[{ value: 'all' as const, label: 'Any role' }, ...ORG_ROLE_OPTIONS]}
                   />
                 </div>
+                <div className="w-40">
+                  <SelectField<EmailFilter>
+                    value={emailFilter}
+                    onChange={setEmailFilter}
+                    options={EMAIL_FILTER_OPTIONS.map((o) => o.value === 'unverified' && counts.unverified ? { ...o, label: `${o.label} (${counts.unverified})` } : o)}
+                  />
+                </div>
               </div>
             }
           >
@@ -175,7 +206,7 @@ export function Members() {
                         : 'Ask an organization admin to add people.'}
                     />
                   )
-                  : <EmptyState title="No members match" description="Clear the search or pick another role." />
+                  : <EmptyState title="No members match" description="Clear the search or pick another role or email filter." />
               }
               columns={[
                 {
@@ -244,6 +275,21 @@ export function Members() {
                         <span title={s.hint}>
                           <StatusBadge kind={s.kind}>{s.label}</StatusBadge>
                         </span>
+                        {m.emailVerified === false ? (
+                          <span title="Keycloak has not verified this email address. Every app's sign-in refuses the account until it is verified.">
+                            <StatusBadge kind="paused">Email unverified</StatusBadge>
+                          </span>
+                        ) : null}
+                        {canOfferVerify(m, viewer) ? (
+                          <button
+                            type="button"
+                            disabled={verify.isPending && verify.variables === m.userId}
+                            onClick={() => setPendingVerify({ userId: m.userId, name: m.name, email: m.email })}
+                            className="text-[11px] font-medium text-brand-700 hover:underline disabled:opacity-50 dark:text-brand-300"
+                          >
+                            {verify.isPending && verify.variables === m.userId ? 'Verifying…' : 'Mark verified'}
+                          </button>
+                        ) : null}
                         {m.status === 'invited' && canAdd ? (
                           <button
                             type="button"
@@ -283,6 +329,30 @@ export function Members() {
           </SettingsCard>
         </>
       )}
+
+      {staff && unverified.data ? (
+        <UnverifiedAccounts data={unverified.data} viewerId={me.data?.userId} busyId={verify.isPending ? verify.variables : undefined} onVerify={setPendingVerify} />
+      ) : null}
+
+      <ConfirmVerifyModal
+        person={pendingVerify}
+        pending={verify.isPending}
+        error={verify.isError ? (verify.error as Error)?.message : undefined}
+        onCancel={() => {
+          setPendingVerify(null)
+          verify.reset()
+        }}
+        onConfirm={() => {
+          if (!pendingVerify) return
+          const who = pendingVerify
+          verify.mutate(who.userId, {
+            onSuccess: (r) => {
+              setPendingVerify(null)
+              toast.success(r.alreadyVerified ? `${who.email} was already verified` : `${who.email} is now verified`, { description: r.note })
+            },
+          })
+        }}
+      />
 
       {addOpen ? <AddPeopleModal teams={teams.data ?? []} groups={groups} canEmail={page.data?.canEmail ?? null} onClose={() => setAddOpen(false)} /> : null}
       <ConfirmRemoveModal
@@ -592,6 +662,141 @@ function AddPeopleModal({ teams, groups, canEmail, onClose }: { teams: WsTeam[];
           </div>
         )}
       </Tabs>
+    </Modal>
+  )
+}
+
+/* ─────────────────── email verification ─────────────────── */
+
+/**
+ * Every account on the platform whose email Keycloak has not verified (platform
+ * staff only) — most of them people who signed themselves up and are in no
+ * organisation yet, so they appear on no member list.
+ */
+function UnverifiedAccounts({
+  data,
+  viewerId,
+  busyId,
+  onVerify,
+}: {
+  data: UnverifiedPeople
+  viewerId?: string | null
+  busyId?: string
+  onVerify(p: { userId: string; name: string; email: string }): void
+}) {
+  const [q, setQ] = useState('')
+  const needle = q.trim().toLowerCase()
+  const rows = needle
+    ? data.items.filter((p) => p.email.toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle) || p.username.toLowerCase().includes(needle))
+    : data.items
+  return (
+    <SettingsCard
+      title="Unverified accounts (platform staff)"
+      description={`Everyone on the platform whose email Keycloak has not verified${data.truncated ? ' — the first ' + data.items.length : ''}. They cannot sign in to the platform's apps until it is. Verify only an address you know belongs to the person.`}
+      actions={
+        <div className="w-64 max-w-full">
+          <TextField value={q} onChange={setQ} placeholder="Search by name or email…" />
+        </div>
+      }
+    >
+      <DataTable
+        tableId="workspace.members.unverified"
+        rows={rows}
+        rowKey={(p) => p.userId}
+        empty={
+          <EmptyState
+            title={data.items.length ? 'Nobody matches' : 'Everyone is verified'}
+            description={data.items.length ? 'Clear the search.' : 'No account on this platform is waiting for its email to be verified.'}
+          />
+        }
+        columns={[
+          {
+            key: 'person',
+            header: 'Person',
+            cell: (p) => (
+              <div className="min-w-0">
+                <div className="font-medium text-content">
+                  {p.name}
+                  {p.self ? <span className="ml-1.5 text-[10px] font-normal text-content-subtle">(you)</span> : null}
+                </div>
+                <div className="text-[11px] text-content-muted">{p.email}</div>
+              </div>
+            ),
+          },
+          {
+            key: 'status',
+            header: 'Status',
+            cell: (p) => (
+              <div className="flex flex-wrap gap-1.5">
+                <StatusBadge kind="paused">Email unverified</StatusBadge>
+                {!p.enabled ? <StatusBadge kind="unknown">Disabled</StatusBadge> : null}
+              </div>
+            ),
+          },
+          {
+            key: 'created',
+            header: 'Signed up',
+            value: (p) => p.createdAt ?? '',
+            cell: (p) => (p.createdAt ? formatRelative(p.createdAt) : '—'),
+          },
+          {
+            key: 'actions',
+            header: '',
+            cell: (p) =>
+              canOfferVerify({ userId: p.userId, emailVerified: false }, { staff: true, userId: viewerId }) ? (
+                <div className="flex justify-end">
+                  <SecondaryButton disabled={busyId === p.userId} onClick={() => onVerify({ userId: p.userId, name: p.name, email: p.email })}>
+                    {busyId === p.userId ? 'Verifying…' : 'Mark verified'}
+                  </SecondaryButton>
+                </div>
+              ) : p.self ? (
+                <span className="text-[11px] text-content-subtle">Another admin must verify yours</span>
+              ) : null,
+          },
+        ]}
+      />
+    </SettingsCard>
+  )
+}
+
+function ConfirmVerifyModal({
+  person,
+  pending,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  person: { userId: string; name: string; email: string } | null
+  pending: boolean
+  error?: string
+  onCancel(): void
+  onConfirm(): void
+}) {
+  return (
+    <Modal
+      open={person !== null}
+      onClose={onCancel}
+      title="Mark email verified"
+      description="Vouch for this person's email address in Keycloak."
+      footer={
+        <>
+          <SecondaryButton onClick={onCancel}>Cancel</SecondaryButton>
+          <PrimaryButton disabled={pending} onClick={onConfirm}>
+            {pending ? 'Verifying…' : 'I vouch for this address'}
+          </PrimaryButton>
+        </>
+      }
+    >
+      {person ? (
+        <div className="space-y-2">
+          {verifyConfirmation(person).map((line, i) => (
+            <p key={i} className={i === 0 ? 'text-sm text-content' : 'text-[12px] text-content-muted'}>
+              {line}
+            </p>
+          ))}
+          {error ? <p className="text-[12px] text-rose-700 dark:text-rose-400">{error}</p> : null}
+        </div>
+      ) : null}
     </Modal>
   )
 }

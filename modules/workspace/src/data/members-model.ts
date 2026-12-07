@@ -152,6 +152,10 @@ export const WORKSPACE_ERROR_MESSAGE: Record<string, string> = {
   project_name_taken: 'That project name is taken on the platform. Choose another slug.',
   name_retired: 'An organization of that name existed before and its data is still held under the name. Choose another name, or ask a platform admin to purge the old one.',
   reserved_team_slug: 'Owners, members and delivery are reserved team names in every organization. Choose another name.',
+  platform_team: "The platform team belongs to the platform's own environments and cannot be deleted.",
+  // Email verification (/api/people).
+  cannot_verify_self: 'You cannot vouch for your own email address. Ask another platform admin.',
+  no_email: 'That account has no email address to verify.',
 }
 
 /** Codes whose `detail` says something the message cannot: which role, which team, what failed. */
@@ -202,13 +206,24 @@ export interface MemberLike {
   role: OrgRole
   teams: string[]
   status?: MemberStatus
+  /** Absent from an older server: not counted as unverified. */
+  emailVerified?: boolean
 }
 
-/** Search (name, email, username, team) and role filter, as the Members page applies them. */
-export function filterMembers<M extends MemberLike>(members: readonly M[], query: string, role: 'all' | OrgRole): M[] {
+/** The Members page's email filter: everyone, or only people Keycloak has not verified. */
+export type EmailFilter = 'any' | 'unverified'
+
+export const EMAIL_FILTER_OPTIONS: Array<{ value: EmailFilter; label: string }> = [
+  { value: 'any', label: 'Any email' },
+  { value: 'unverified', label: 'Email unverified' },
+]
+
+/** Search (name, email, username, team), role and email filter, as the Members page applies them. */
+export function filterMembers<M extends MemberLike>(members: readonly M[], query: string, role: 'all' | OrgRole, email: EmailFilter = 'any'): M[] {
   const q = query.trim().toLowerCase()
   return members.filter((m) => {
     if (role !== 'all' && m.role !== role) return false
+    if (email === 'unverified' && m.emailVerified !== false) return false
     if (!q) return true
     return (
       m.name.toLowerCase().includes(q) ||
@@ -225,12 +240,42 @@ export function teamCandidates<M extends { userId: string }>(orgMembers: readonl
   return orgMembers.filter((m) => !taken.has(m.userId))
 }
 
-export function memberCounts(members: readonly MemberLike[]): { members: number; admins: number; invited: number } {
+export function memberCounts(members: readonly MemberLike[]): { members: number; admins: number; invited: number; unverified: number } {
   return {
     members: members.length,
     admins: members.filter((m) => m.role === 'admin').length,
     invited: members.filter((m) => m.status === 'invited').length,
+    unverified: members.filter((m) => m.emailVerified === false).length,
   }
+}
+
+/* ─────────────────── email verification ─────────────────── */
+
+/**
+ * The admin view's banner while the platform cannot send mail (the adhar-smtp
+ * Secret is absent or not enabled): nobody who signs up can verify their own
+ * address, so staff do it here.
+ */
+export const MAIL_NOT_CONFIGURED_BANNER =
+  'Mail is not configured: new sign-ups cannot verify their email. Configure mail in Settings → Email, or verify people here.'
+
+/**
+ * Whether the signed-in person may be OFFERED "Mark verified" on a row — the
+ * server decides (people-verification.ts `verifyRefusal`); this only keeps the
+ * button off where it would be refused: staff only, unverified rows only, and
+ * never their own.
+ */
+export function canOfferVerify(row: { userId: string; emailVerified?: boolean }, viewer: { staff: boolean; userId?: string | null }): boolean {
+  return viewer.staff && row.emailVerified === false && !!viewer.userId && row.userId !== viewer.userId
+}
+
+/** What "Mark verified" means, said in the confirmation before it happens. */
+export function verifyConfirmation(person: { name: string; email: string }): string[] {
+  return [
+    `You are vouching that ${person.email} belongs to ${person.name || 'this person'}. Keycloak will treat the address as verified, exactly as if they had clicked the link in a verification email.`,
+    'Every app that signs people in through Keycloak (Argo CD, Grafana, Gitea, Plane and the rest) will then accept them, and invitations bound to that address can be redeemed by this account. Only do this if you know the address is theirs — anyone can sign up with any address.',
+    'This is recorded in the audit trail with your name. They may need to sign out and back in before every app accepts them.',
+  ]
 }
 
 /** The pattern the Team XRD enforces on a new team slug. */

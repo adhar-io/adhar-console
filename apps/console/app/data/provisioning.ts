@@ -343,3 +343,45 @@ export async function latestProvisioningJob(): Promise<ProvisioningJob | null> {
 export function abandonOrganization(id: string, confirm: string): Promise<ApiOutcome<{ ok: true; detail?: string }>> {
   return post(`/api/organizations/${encodeURIComponent(id)}/abandon`, { confirm })
 }
+
+/* ─────────── your email address ─────────── */
+
+/** The signed-in person's own account, as Keycloak holds it now (GET /api/people/me). */
+export interface MyEmailState {
+  email: string
+  /** Null when Keycloak could not be asked — say nothing then. */
+  emailVerified: boolean | null
+  /** Whether the platform can send mail (the adhar-smtp Secret); null when unknown. */
+  mailConfigured: boolean | null
+}
+
+export async function myEmailState(): Promise<MyEmailState | null> {
+  try {
+    const res = await fetch('/api/people/me', { credentials: 'same-origin', headers: { accept: 'application/json' } })
+    if (!res.ok) return null
+    const body = await readJson(res)
+    return {
+      email: typeof body.email === 'string' ? body.email : '',
+      emailVerified: typeof body.emailVerified === 'boolean' ? body.emailVerified : null,
+      mailConfigured: typeof body.mailConfigured === 'boolean' ? body.mailConfigured : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * What someone whose email is unverified is told after signing in — once,
+ * here, rather than by every app's sign-in failing on its own ("email in
+ * id_token isn't verified"). Null when there is nothing to say.
+ */
+export function unverifiedEmailNotice(s: MyEmailState | null): { title: string; body: string } | null {
+  if (!s || s.emailVerified !== false) return null
+  const address = s.email ? ` (${s.email})` : ''
+  return {
+    title: 'Your email address is not verified yet; ask a platform admin, or check your inbox.',
+    body: s.mailConfigured === false
+      ? `This platform cannot send email yet, so no verification message will arrive: ask a platform admin to verify your address${address} in Settings → Members. Until then the platform's apps (Argo CD, Grafana, Gitea, Plane and the rest) will not let you in, and an invitation sent to your address cannot be used.`
+      : `Open the verification email Keycloak sent to ${s.email || 'you'} and follow its link, then sign in again — or ask a platform admin to verify it. Until then the platform's apps (Argo CD, Grafana, Gitea, Plane and the rest) will not let you in, and an invitation sent to your address cannot be used.`,
+  }
+}

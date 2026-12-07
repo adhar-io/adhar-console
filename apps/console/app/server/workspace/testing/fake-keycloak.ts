@@ -225,6 +225,7 @@ export class FakeKeycloak {
         let list = [...this.users.values()]
         if (q.has('email')) list = list.filter((u) => u.email?.toLowerCase() === q.get('email')!.toLowerCase())
         if (q.has('username')) list = list.filter((u) => u.username.toLowerCase() === q.get('username')!.toLowerCase())
+        if (q.has('emailVerified')) list = list.filter((u) => String(u.emailVerified) === q.get('emailVerified'))
         if (q.has('search')) {
           const s = q.get('search')!.toLowerCase()
           list = list.filter((u) => [u.username, u.email, u.firstName, u.lastName].some((v) => v?.toLowerCase().includes(s)))
@@ -244,6 +245,22 @@ export class FakeKeycloak {
       }
       const u = this.users.get(seg[1])
       if (seg.length === 2 && method === 'GET') return u ? Response.json(this.#user(u, false)) : notFound('user')
+      if (seg.length === 2 && method === 'PUT') {
+        if (!u) return notFound('user')
+        // Like Keycloak's user profile: a field left out of the body is cleared.
+        const b = body as Partial<FakeUser>
+        this.users.set(u.id, {
+          ...u,
+          username: b.username ?? u.username,
+          email: b.email,
+          firstName: b.firstName,
+          lastName: b.lastName,
+          enabled: b.enabled ?? u.enabled,
+          emailVerified: b.emailVerified ?? u.emailVerified,
+          requiredActions: b.requiredActions ?? u.requiredActions,
+        })
+        return new Response(null, { status: 204 })
+      }
       if (seg.length === 2 && method === 'DELETE') {
         if (!u) return notFound('user')
         this.users.delete(u.id)

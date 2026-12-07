@@ -1,13 +1,16 @@
 import { assert, assertEquals } from 'jsr:@std/assert@^1'
 import {
+  canOfferVerify,
   deriveTeamSlug,
   filterMembers,
   looksLikeEmail,
+  MAIL_NOT_CONFIGURED_BANNER,
   memberCounts,
   memberStatusBadge,
   TEAM_SLUG_RE,
   teamCandidates,
   WORKSPACE_ERROR_MESSAGE,
+  verifyConfirmation,
   workspaceErrorMessage,
 } from './members-model.ts'
 
@@ -54,7 +57,7 @@ Deno.test('every contract error code has a message of its own', () => {
  * reach someone as "Workspace request failed (400: …)".
  */
 const SERVER = new URL('../../../../apps/console/app/server/', import.meta.url)
-const SERVER_FILES = ['workspace/handlers.ts', 'workspace/keycloak-admin.ts', 'request-user.ts', 'organizations.ts', 'k8s/access.ts']
+const SERVER_FILES = ['workspace/handlers.ts', 'workspace/keycloak-admin.ts', 'request-user.ts', 'organizations.ts', 'k8s/access.ts', 'people-verification.ts']
 /** Snake_case literals in those files that are not error codes. */
 const NOT_CODES = new Set(['client_credentials', 'client_id', 'redirect_uri', 'send_failed', 'email_failed'])
 
@@ -71,7 +74,7 @@ function serverCodes(): string[] {
 Deno.test('every code the server sends has a message of its own', () => {
   const codes = serverCodes()
   // The scan must actually see the server, or this test proves nothing.
-  for (const c of ['user_not_in_organisation', 'setup_not_pending', 'email_unverified', 'email_send_failed', 'forbidden', 'conflict']) {
+  for (const c of ['user_not_in_organisation', 'setup_not_pending', 'email_unverified', 'email_send_failed', 'forbidden', 'conflict', 'cannot_verify_self', 'no_email']) {
     assert(codes.includes(c), `${c} not found in the server source — is the scan still reading it?`)
   }
   assertEquals(codes.filter((c) => !WORKSPACE_ERROR_MESSAGE[c]?.trim()), [])
@@ -145,7 +148,7 @@ Deno.test('team candidates are the organisation members not already in the team'
 })
 
 Deno.test('counts: admins and people who have not set a password yet', () => {
-  assertEquals(memberCounts([ada, bob]), { members: 2, admins: 1, invited: 1 })
+  assertEquals(memberCounts([ada, bob]), { members: 2, admins: 1, invited: 1, unverified: 0 })
 })
 
 Deno.test('a new team slug follows the Team XRD pattern', () => {
@@ -158,4 +161,38 @@ Deno.test('email shape check is only a button gate', () => {
   assert(looksLikeEmail(' ada@example.com '))
   assert(!looksLikeEmail('ada'))
   assert(!looksLikeEmail('ada@example'))
+})
+
+/* ─────────── email verification (Settings → Members) ─────────── */
+
+Deno.test('"Mark verified" is offered to staff, on unverified rows, never on their own', () => {
+  const staff = { staff: true, userId: 'me' }
+  assert(canOfferVerify({ userId: 'them', emailVerified: false }, staff))
+  assert(!canOfferVerify({ userId: 'me', emailVerified: false }, staff), 'own row')
+  assert(!canOfferVerify({ userId: 'them', emailVerified: true }, staff), 'already verified')
+  assert(!canOfferVerify({ userId: 'them' }, staff), 'an older server that does not say')
+  assert(!canOfferVerify({ userId: 'them', emailVerified: false }, { staff: false, userId: 'me' }), 'not staff')
+  assert(!canOfferVerify({ userId: 'them', emailVerified: false }, { staff: true, userId: null }), 'who am I unknown')
+})
+
+Deno.test('the email filter shows only people Keycloak has not verified', () => {
+  const people = [
+    { userId: '1', email: 'a@x.test', name: 'A', role: 'member' as const, teams: [], emailVerified: false },
+    { userId: '2', email: 'b@x.test', name: 'B', role: 'admin' as const, teams: [], emailVerified: true },
+    { userId: '3', email: 'c@x.test', name: 'C', role: 'member' as const, teams: [] },
+  ]
+  assertEquals(filterMembers(people, '', 'all', 'unverified').map((m) => m.userId), ['1'])
+  assertEquals(filterMembers(people, '', 'all').map((m) => m.userId), ['1', '2', '3'])
+  assertEquals(filterMembers(people, '', 'admin', 'unverified'), [])
+  assertEquals(memberCounts(people).unverified, 1)
+})
+
+Deno.test('the no-mail banner and the confirmation say what they mean', () => {
+  assertEquals(
+    MAIL_NOT_CONFIGURED_BANNER,
+    'Mail is not configured: new sign-ups cannot verify their email. Configure mail in Settings → Email, or verify people here.',
+  )
+  const text = verifyConfirmation({ name: 'Eve', email: 'eve@x.test' }).join(' ')
+  assert(text.includes('vouching that eve@x.test belongs to Eve'))
+  assert(text.includes('audit'))
 })

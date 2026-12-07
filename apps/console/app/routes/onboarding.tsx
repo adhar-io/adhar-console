@@ -12,12 +12,15 @@ import {
   type InvitationPreview,
   joinOrganization,
   latestProvisioningJob,
+  type MyEmailState,
+  myEmailState,
   type ProvisioningJob,
   type ProvisionStepResult,
   reauthenticate,
   retryProvisioning,
   sessionAlive,
   tokenFrom,
+  unverifiedEmailNotice,
 } from '~/data/provisioning.ts'
 
 export const Route = createFileRoute('/onboarding')({
@@ -247,6 +250,20 @@ function OnboardingWizard() {
     }
   }, [session])
   const needsSignIn = authed === false
+  // Signed in with an address Keycloak has not verified: said once, here,
+  // instead of every app's sign-in failing on its own.
+  const [emailState, setEmailState] = useState<MyEmailState | null>(null)
+  useEffect(() => {
+    if (authed !== true) return
+    let live = true
+    void myEmailState().then((s) => {
+      if (live) setEmailState(s)
+    })
+    return () => {
+      live = false
+    }
+  }, [authed])
+  const emailNotice = unverifiedEmailNotice(emailState)
   // Signed in and holding an invitation: straight to it.
   useEffect(() => {
     if (authed === true && state.invitation && step === 0) setStep(1)
@@ -421,6 +438,15 @@ function OnboardingWizard() {
         </nav>
 
         <main className="flex-1">
+          {emailNotice ? (
+            <div role="status" className="mb-4 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 shadow-sm dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+              <span className="mt-0.5 shrink-0"><IconAlert /></span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">{emailNotice.title}</p>
+                <p className="mt-1 text-[12px] leading-relaxed">{emailNotice.body}</p>
+              </div>
+            </div>
+          ) : null}
           <div className="relative overflow-hidden rounded-3xl border border-edge-default bg-surface-raised/90 shadow-2xl shadow-brand-950/10 ring-1 ring-black/5 backdrop-blur-xl dark:bg-surface-raised/80 dark:shadow-black/40 dark:ring-white/8">
             <span
               aria-hidden

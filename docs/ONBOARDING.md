@@ -183,6 +183,37 @@ adhar-system/adhar-smtp   (labels adhar.io/contract=smtp, app.kubernetes.io/mana
 - RBAC: Role `console-smtp` in `adhar-system` — `create` secrets (Kubernetes
   cannot limit create by name) and `get/update/patch` on `adhar-smtp` only.
 
+## Verifying an email without mail (Settings → Members, platform staff)
+
+Every app's oauth2-proxy (and Plane) refuses an id_token whose
+`email_verified` is false, and with no email server Keycloak never sends the
+verification mail — so a self-registered person is locked out of everything
+but the console until someone vouches for the address.
+
+- `POST /api/people/<id>/verify-email` — platform staff (`platform-admin`,
+  `platform-engineer`, `super-admin`, read LIVE from Keycloak; a stale token or
+  a role in the body counts for nothing; Keycloak unreachable ⇒ 503, nothing
+  done). **Never your own account**, staff included (`cannot_verify_self`).
+  Sets `emailVerified=true` and drops a pending `VERIFY_EMAIL`, writing the
+  whole account back (a partial PUT can clear fields through the user
+  profile). Uses the console service account's existing `manage-users`.
+- Recorded as `member.verify_email` (actor, target, time) in the platform
+  organisation's audit trail and the server log; with no console database
+  nothing is verified. A Keycloak refusal is recorded as a failure.
+- `GET /api/people/unverified` — staff: every realm account with an
+  unverified email (service accounts and accounts without an email left out),
+  plus `mail.state` from `adhar-smtp` (`absent|disabled|incomplete|enabled|unknown`).
+- `GET /api/people/me` — anyone: their own `emailVerified`, from Keycloak.
+- UI: Members shows an "Email unverified" badge, an "Email unverified" filter,
+  "Mark verified" (staff, not on your own row) behind a confirmation that says
+  the staff member vouches the address is the person's, a staff-only
+  "Unverified accounts" list for the whole realm (most are people in no
+  organisation yet), and, while mail is not configured, the banner "Mail is
+  not configured: new sign-ups cannot verify their email…". `/onboarding`
+  tells an unverified person so after sign-in.
+- The person's apps notice at their next token, so they may need to sign in
+  again.
+
 ## Decisions confirmed by the user (2026-12-02)
 
 - Onboarding no longer offers platform-wide package toggles: tenants do not
@@ -214,6 +245,7 @@ Every code the endpoints above return has a user-facing message in
 | Gitea membership | `apps/console/app/server/tenancy/gitea-membership.ts` |
 | defaults (team `core`, envs) | `apps/console/app/server/tenancy/defaults.ts` |
 | SMTP Secret, settings API, mail | `smtp-config.ts`, `smtp-settings.ts`, `mail.ts` |
+| email verification by staff | `people-verification.ts`, `workspace/keycloak-admin.ts` (`markEmailVerified`) |
 | routed email | `notify.ts` |
 | wizard | `apps/console/app/routes/onboarding.tsx`, `app/data/provisioning.ts` |
 | settings pages | `modules/workspace/src/views/{invitations,email}.tsx` |

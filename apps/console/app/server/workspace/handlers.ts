@@ -535,6 +535,12 @@ interface MemberView {
   role: OrgRole
   teams: string[]
   status: MemberStatus
+  /**
+   * Whether Keycloak verified the account's email. Every app's sign-in proxy
+   * refuses an unverified one; platform staff can vouch for it
+   * (people-verification.ts).
+   */
+  emailVerified: boolean
   createdAt?: string
 }
 
@@ -561,6 +567,7 @@ function memberView(u: KcUser, role: OrgRole, teams: string[]): MemberView {
     role,
     teams,
     status: statusOf(u),
+    emailVerified: u.emailVerified === true,
     ...(u.createdTimestamp ? { createdAt: new Date(u.createdTimestamp).toISOString() } : {}),
   }
 }

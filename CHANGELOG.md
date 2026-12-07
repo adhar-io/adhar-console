@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.200] - 2026-12-07
+
+### Changed
+
+- Email verification from console
+
 ## [0.1.199] - 2026-12-06
 
 ### Fixed

@@ -2,7 +2,8 @@ import { type ReactNode, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { DrawerWidenButton, EmptyState, StatusBadge, type StatusKind, useDrawerWidth, useOverlayDismiss } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
-import type { Scope } from '../data/hooks.ts'
+import type { EngineChoice, Scope } from '../data/hooks.ts'
+import { parseTemporalRef, type TemporalRunRef } from '../data/temporal.ts'
 import { isFinished, phaseLabel, runStatus, type Workflow } from '../data/nodes.ts'
 
 /**
@@ -105,12 +106,47 @@ export function Drawer({ title, eyebrow, badge, actions, widthKey, onClose, chil
   )
 }
 
-/** A run reference in the URL: `<namespace>/<name>`. */
-export function parseRunRef(ref: string | undefined): { namespace: string; name: string } | undefined {
+export type RunRef = { engine: 'argo'; namespace: string; name: string } | TemporalRunRef
+
+/**
+ * A run reference in the URL (§8.1): a bare `<namespace>/<name>` is Argo;
+ * `temporal:<k8s-ns>/<canvas|code>/<urlenc wid>[/<runId>]` is Temporal.
+ */
+export function parseRunRef(ref: string | undefined): RunRef | undefined {
   if (!ref) return undefined
+  if (ref.startsWith('temporal:')) return parseTemporalRef(ref)
   const i = ref.indexOf('/')
   if (i <= 0 || i === ref.length - 1) return undefined
-  return { namespace: ref.slice(0, i), name: ref.slice(i + 1) }
+  return { engine: 'argo', namespace: ref.slice(0, i), name: ref.slice(i + 1) }
+}
+
+/** The Engine facet (§8.1): shown only when both engines are installed. */
+export function EngineFacet({ value, onChange }: { value: EngineChoice; onChange(v: EngineChoice): void }) {
+  const opts: Array<{ id: EngineChoice; label: string }> = [{ id: 'argo', label: 'Argo' }, { id: 'temporal', label: 'Temporal' }, { id: 'both', label: 'Both' }]
+  return (
+    <div role="radiogroup" aria-label="Engine" className="inline-flex rounded-lg border border-edge-default bg-surface-raised p-0.5 text-xs">
+      {opts.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={cn('rounded-md px-2.5 py-1', value === o.id ? 'bg-surface-sunken font-medium text-content' : 'text-content-subtle hover:text-content')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function EngineBadge({ engine }: { engine: 'argo' | 'temporal' }) {
+  return (
+    <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', engine === 'temporal' ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300' : 'bg-sky-500/10 text-sky-700 dark:text-sky-300')}>
+      {engine === 'temporal' ? 'Temporal' : 'Argo'}
+    </span>
+  )
 }
 
 export function KpiCard({ label, value, hint, tone, onClick }: { label: string; value: ReactNode; hint?: string; tone?: 'default' | 'warn' | 'bad' | 'good'; onClick?(): void }) {

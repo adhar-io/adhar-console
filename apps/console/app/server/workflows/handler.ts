@@ -1,14 +1,24 @@
 import type { AccessCheck } from '@adhar/auth/server'
-import { authorize, permissionDenied } from '../k8s/access.ts'
+import { authorize, checkAccess, permissionDenied } from '../k8s/access.ts'
 import { apiServerFetch, audit, type K8sIdentity, resolveClusterBase, resolveIdentity } from '../k8s/gateway.ts'
 import { getRequestUser } from '../request-user.ts'
 import { NoTelemetryTenant, obsCallerOf, type Signal, tenantFor, withTenant } from '../observability-tenant.ts'
-import { getTool } from '../tool-registry.ts'
+import { getK8sServiceToken, getTool } from '../tool-registry.ts'
 import { openStore, writeAudit } from '../workspace/store.ts'
 import { argoClient, ArgoUnavailable, argoErrorText, argoPath, type ArgoMode } from './argo-server.ts'
 import { AUDIT_ACTION, checkFor } from './authz.ts'
 import { DRAFT_FIELD_MANAGER, DRAFT_LABEL, draftExpiry, parseTestRun, stampDraft, testRunManifest } from './drafts.ts'
 import { type LogDeps, parseLogQuery, runLogs } from './logs.ts'
+import { realBearerVerifier, verifyCliBearer } from './bearer.ts'
+import { TEMPORAL_NS_LABEL } from './temporal-authz.ts'
+import { handleTemporal, historyStreamDeps, type TemporalDeps } from './temporal-handler.ts'
+import { HistoryHub } from './temporal-history.ts'
+import { realTemporalReader } from './temporal.ts'
+import { handleHistory, handlePublish, type PublishDeps } from './publish.ts'
+import { eventPath, objectPath, parseTestEvent, parseTriggerBody, TRIGGER_FIELD_MANAGER, triggerObjects, tokenSecret } from './triggers.ts'
+import { giteaConn, giteaFetcher } from '../gitea-auth.ts'
+import { type CloudEvent, deterministicId, eventBus, eventSource, hierarchyOfNamespace, newEvent } from '../bus.ts'
+import { giteaAsUser } from '../tenancy/repo-scope.ts'
 import {
   actorLabel,
   ANNOTATION,
@@ -96,6 +106,8 @@ export interface WorkflowsDeps {
   record(tenant: string, actor: { id: string; name: string }, action: string, target: { type: string; id: string; label: string }, req: Request, meta: Record<string, unknown>, outcome: 'success' | 'failure'): Promise<void>
   log(entry: Record<string, unknown>): void
   now(): number
+  /** The platform bus (advisory, never throws); absent in tests = no bus. */
+  publishEvent?(e: CloudEvent): void
 }
 
 const qs = (o: Record<string, string>) => `?${new URLSearchParams(o)}`
@@ -177,6 +189,40 @@ const realDeps: WorkflowsDeps = {
   },
   log: audit,
   now: Date.now,
+  publishEvent: (e) => eventBus().publish(e),
+}
+
+/** Publishing's dependencies: Gitea AS THE USER (Sudo), Project XRs read as the user, the tenant audit log. */
+const realPublishDeps: PublishDeps = {
+  identity: resolveIdentity,
+  giteaAs: async (who) => {
+    const conn = giteaConn()
+    if (!conn) return { ok: false, status: 503, detail: 'Gitea is not configured on the console' }
+    return await giteaAsUser(giteaFetcher(conn), who)
+  },
+  projectOrgs: async (id, project) => {
+    const read = async (path: string) => {
+      const res = await apiServerFetch(id, path).catch(() => null)
+      if (!res?.ok) {
+        await res?.body?.cancel()
+        return null
+      }
+      return ((await res.json().catch(() => ({}))) as { items?: Array<{ metadata?: { name?: string }; spec?: { parameters?: { name?: string; organisation?: string } }; status?: { organisation?: string } }> }).items ?? []
+    }
+    const items = (await read('/apis/platform.adhar.io/v1alpha1/projects')) ?? (await read('/apis/platform.adhar.io/v1alpha1/namespaces/adhar-system/projects')) ?? []
+    return items
+      .filter((p) => (p.spec?.parameters?.name || p.metadata?.name) === project)
+      .map((p) => p.status?.organisation || p.spec?.parameters?.organisation || '')
+      .filter(Boolean)
+  },
+  record: async (req, id, action, target, meta, outcome) => {
+    const actor = id.user.email || id.user.username || id.user.id
+    audit({ user: actor, action, target, outcome, ...meta })
+    const tenant = (await getRequestUser(req).catch(() => null))?.activeTenant ?? null
+    if (!tenant) return
+    const store = await openStore(tenant).catch(() => null)
+    if (store) await writeAudit(store, { id: id.user.id, name: actor }, action, { type: 'workflow', id: target, label: target }, req, meta, outcome).catch(() => {})
+  },
 }
 
 /* ─────────────────────────── responses ─────────────────────────── */
@@ -295,7 +341,86 @@ export function resetCapabilitiesCache(): void {
 
 /* ─────────────────────────── the handler ─────────────────────────── */
 
-export function handleWorkflows(req: Request, subpath: string, deps: WorkflowsDeps = realDeps): Promise<Response> {
+/* ─────────────────────────── Temporal (design 0029 §8.9) ─────────────────────────── */
+
+const TEMPORAL_NS_TTL_MS = 60_000
+let temporalNsCache: { at: number; names: Set<string> } | null = null
+let temporalDepsSingleton: TemporalDeps | null = null
+
+/** The process's Temporal deps: reads as the user, the namespace label read as the console. */
+function realTemporalDeps(): TemporalDeps {
+  if (temporalDepsSingleton) return temporalDepsSingleton
+  const reader = realTemporalReader
+  temporalDepsSingleton = {
+    identity: resolveIdentity,
+    verifyBearer: async (token) => {
+      const v = await realBearerVerifier().catch(() => null)
+      return v ? await verifyCliBearer(token, v) : null
+    },
+    authorize: realDeps.authorize,
+    checkMany: async (id, checks) => (await checkAccess(id, checks)).results,
+    temporalNamespaces: async () => {
+      if (temporalNsCache && Date.now() - temporalNsCache.at < TEMPORAL_NS_TTL_MS) return temporalNsCache.names
+      const sa = getK8sServiceToken()
+      if (!sa) return null
+      const res = await apiServerFetch(sa, '/api/v1/namespaces', { search: `?labelSelector=${encodeURIComponent(TEMPORAL_NS_LABEL)}` }).catch(() => null)
+      if (!res?.ok) {
+        await res?.body?.cancel()
+        return null
+      }
+      const body = (await res.json().catch(() => ({}))) as { items?: Array<{ metadata?: { name?: string } }> }
+      const names = new Set((body.items ?? []).map((n) => n.metadata?.name ?? '').filter(isNamespace))
+      temporalNsCache = { at: Date.now(), names }
+      return names
+    },
+    durableServed: async (id) => {
+      const res = await apiServerFetch(id, '/apis/workflows.adhar.io/v1alpha1').catch(() => null)
+      if (!res?.ok) {
+        await res?.body?.cancel()
+        return false
+      }
+      const body = (await res.json().catch(() => ({}))) as { resources?: Array<{ name?: string }> }
+      return (body.resources ?? []).some((r) => r.name === 'durableruns')
+    },
+    reader,
+    declaredQueries: async (id, namespace) => {
+      const res = await apiServerFetch(id, `/apis/platform.adhar.io/v1alpha1/namespaces/${namespace}/durableworkers`).catch(() => null)
+      if (!res?.ok) {
+        await res?.body?.cancel()
+        return new Set()
+      }
+      const body = (await res.json().catch(() => ({}))) as { items?: Array<{ status?: { catalog?: { workflowTypes?: Array<{ queries?: Array<{ name?: string }> }> } } }> }
+      return new Set((body.items ?? []).flatMap((w) => w.status?.catalog?.workflowTypes ?? []).flatMap((t) => t.queries ?? []).map((q) => q.name ?? '').filter(Boolean))
+    },
+    lint: async (body) => {
+      const base = (Deno.env.get('TEMPORAL_LINT_URL') ?? '').replace(/\/+$/, '')
+      if (!base) return null
+      // No credential: the lint server only parses and validates (§7.7).
+      const res = await fetch(`${base}/lint`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
+      if (!res.ok) {
+        await res.body?.cancel()
+        return { valid: false, message: `The lint service answered HTTP ${res.status}.` }
+      }
+      return (await res.json()) as { valid: boolean; message?: string }
+    },
+    prom: async (expr, req) => {
+      const tenant = await realDeps.obsTenant(req, 'mimir').catch(() => null)
+      if (!tenant) throw new Error('no metrics tenant')
+      return await realDeps.prom(expr, tenant)
+    },
+    hub: new HistoryHub(historyStreamDeps(reader)),
+    log: audit,
+    now: Date.now,
+  }
+  return temporalDepsSingleton
+}
+
+export function handleWorkflows(req: Request, subpath: string, deps: WorkflowsDeps = realDeps, tdeps?: TemporalDeps, pdeps?: PublishDeps): Promise<Response> {
+  const t = /^\/temporal(\/.*)?$/.exec(subpath)
+  if (t) return handleTemporal(req, t[1] ?? '', tdeps ?? realTemporalDeps())
+  // GitOps publishing and a definition's history (W3-C1, §6.4): Gitea as the user.
+  if (subpath === '/publish' || subpath === '/publish/') return handlePublish(req, pdeps ?? realPublishDeps)
+  if (subpath === '/history' || subpath === '/history/') return handleHistory(req, pdeps ?? realPublishDeps)
   return handle(req, subpath, deps).catch((e) => {
     if (e instanceof ArgoUnavailable) {
       return fail(503, e.code === 'not_configured' ? 'argo_not_configured' : 'argo_unavailable', e.message)
@@ -375,6 +500,15 @@ async function handle(req: Request, subpath: string, deps: WorkflowsDeps): Promi
       return await lintRoute(ctx, lint.value)
     case 'drafts.test-run':
       return await draftTestRun(ctx, route)
+    case 'triggers.webhook.create':
+    case 'triggers.bus.create':
+      return await triggerCreate(ctx, route)
+    case 'triggers.token':
+      return await triggerToken(ctx, route)
+    case 'triggers.test':
+      return await triggerTest(ctx, route)
+    case 'triggers.rotate':
+      return await triggerRotate(ctx, route)
     case 'engine.get':
       return await engineGet(ctx)
     case 'engine.suspend-all':
@@ -521,6 +655,21 @@ async function runApprove(ctx: Ctx, r: R<'run.approve'>): Promise<Response> {
     await res.res.body?.cancel()
   }
   await record(ctx, action, target, { node: ask.nodeId, decision: p.value.decision, comment: p.value.comment || undefined, identity: set.mode }, 'success')
+  // io.adhar.workflow.approval.decided (CONTRACT.md: {decision, approver}). The
+  // decision is only known here; the recorder only sees a node stop waiting.
+  if (ctx.deps.publishEvent && run.metadata?.uid) {
+    ctx.deps.publishEvent(newEvent({
+      id: await deterministicId(run.metadata.uid, ask.nodeId, 'decided'),
+      type: 'io.adhar.workflow.approval.decided',
+      subject: `${r.namespace}/${r.name}/${ask.nodeId}`,
+      data: { decision: p.value.decision, approver },
+      time: new Date(ctx.deps.now()).toISOString(),
+      source: eventSource(),
+      hierarchy: hierarchyOfNamespace(r.namespace),
+      correlation: run.metadata.uid,
+      engine: 'argo',
+    }))
+  }
   return json({ ok: true, decision: p.value.decision, approver, nodeId: ask.nodeId, message: body.message })
 }
 
@@ -820,6 +969,142 @@ async function draftTestRun(ctx: Ctx, r: R<'drafts.test-run'>): Promise<Response
   const wf = (await run.json().catch(() => ({}))) as WfObject
   await record(ctx, action, target, { run: wf.metadata?.name, parameters: p.value.parameters.map((x) => x.name), expires: draft.expires }, 'success')
   return json({ ok: true, draft, workflow: workflowRef(wf) })
+}
+
+/* ─────────────────────────── triggers (W4-C2, §7.2–§7.3) ─────────────────────────── */
+
+/** A namespace's tier: its label, else unknown. Only `prod` is refused here; Kyverno #6 refuses the same (drift 63). */
+async function namespaceTier(ctx: Ctx, ns: string): Promise<{ ok: true; tier?: string } | { ok: false; res: Response }> {
+  const r = await ctx.deps.k8s(ctx.id, `/api/v1/namespaces/${ns}`).catch(() => null)
+  if (!r?.ok) {
+    await r?.body?.cancel()
+    if (r?.status === 404) return { ok: false, res: fail(404, 'not_found', `No namespace ${ns}.`) }
+    return { ok: false, res: fail(403, 'tier_unknown', `The console could not read namespace ${ns} to confirm it is not a production namespace (${r ? `HTTP ${r.status}` : 'no answer'}). Triggers in production are published through Git.`) }
+  }
+  const tier = ((await r.json().catch(() => ({}))) as { metadata?: { labels?: Record<string, string> } }).metadata?.labels?.[TIER_LABEL]
+  return { ok: true, ...(tier ? { tier } : {}) }
+}
+
+/**
+ * Create a webhook (binding + sender bundle) or a platform-event subscription
+ * (binding only), AS THE USER through the gateway: server-side apply with the
+ * console's field manager, so a re-create converges instead of failing. Every
+ * object's `create` is asked BEFORE anything is written, so a person who may
+ * create the binding but not the Role gets a refusal, not half a bundle.
+ * Production is publish-only (§7.2): the binding goes through Git there.
+ */
+async function triggerCreate(ctx: Ctx, r: R<'triggers.webhook.create'> | R<'triggers.bus.create'>): Promise<Response> {
+  const kind = r.op === 'triggers.bus.create' ? 'bus' : 'webhook'
+  const p = parseTriggerBody(r.namespace, await readJson(ctx.req).catch(() => null), kind)
+  if (!p.ok) return fail(400, 'invalid', p.detail)
+  const tier = await namespaceTier(ctx, r.namespace)
+  if (!tier.ok) return tier.res
+  if (tier.tier === 'prod') {
+    return fail(403, 'publish_only', `Namespace ${r.namespace} is production: triggers there are published through Git (Publish in the designer, or adhar workflow template publish), not created from the console.`)
+  }
+  const objects = triggerObjects(p.value)
+  for (const o of objects.slice(1)) {
+    const at = objectPath(o)
+    const d = await ctx.deps.authorize(ctx.req, { verb: 'create', group: at.group, resource: at.resource, namespace: r.namespace }, ctx.id)
+    if (!d.allowed) return permissionDenied({ verb: 'create', group: at.group, resource: at.resource, namespace: r.namespace }, d.degraded)
+  }
+  const action = AUDIT_ACTION[r.op] as string
+  const target = { id: `${r.namespace}/${p.value.name}`, label: `${kind === 'bus' ? 'platform-event trigger' : 'webhook'} ${r.namespace}/${p.value.name}` }
+  const applied: string[] = []
+  for (const o of objects) {
+    const at = objectPath(o)
+    const res = await ctx.deps.k8s(ctx.id, at.path, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/apply-patch+yaml' },
+      search: qs({ fieldManager: TRIGGER_FIELD_MANAGER, force: 'true' }),
+      body: JSON.stringify(o),
+    })
+    if (!res.ok) {
+      const out = await fromK8s(res, `applying ${String(o.kind)} ${(o.metadata as { name: string }).name}`, { applied })
+      await record(ctx, action, target, { kind, step: String(o.kind), applied, status: out.status }, 'failure')
+      return out
+    }
+    await res.body?.cancel()
+    applied.push(`${String(o.kind)}/${(o.metadata as { name: string }).name}`)
+  }
+  await record(ctx, action, target, { kind, template: p.value.template, ...(p.value.eventType ? { eventType: p.value.eventType } : {}) }, 'success')
+  return json({
+    ok: true,
+    kind,
+    namespace: r.namespace,
+    name: p.value.name,
+    applied,
+    selector: (objects[0].spec as { event: { selector: string } }).event.selector,
+    ...(kind === 'webhook' ? { eventPath: eventPath(r.namespace, p.value.name) } : {}),
+  })
+}
+
+/** The sender's token, read AS THE USER (get secrets). Returned once per request and never logged or audited with its value. */
+async function triggerToken(ctx: Ctx, r: R<'triggers.token'>): Promise<Response> {
+  const res = await ctx.deps.k8s(ctx.id, `/api/v1/namespaces/${r.namespace}/secrets/${encodeURIComponent(`${r.name}-webhook-token`)}`)
+  if (!res.ok) return await fromK8s(res, `reading the token of ${r.namespace}/${r.name}`)
+  const secret = (await res.json().catch(() => ({}))) as { type?: string; metadata?: { labels?: Record<string, string> }; data?: Record<string, string> }
+  // Only a webhook's own service-account token: this route never reads an arbitrary Secret.
+  if (secret.type !== 'kubernetes.io/service-account-token' || secret.metadata?.labels?.['adhar.io/trigger'] !== 'webhook') {
+    return fail(404, 'not_found', `${r.namespace}/${r.name} has no webhook token.`)
+  }
+  if (!secret.data?.token) return fail(409, 'not_ready', 'The API server has not minted the token yet; try again in a moment.')
+  let token: string
+  try {
+    token = atob(secret.data.token)
+  } catch {
+    return fail(502, 'upstream_error', 'The token Secret does not hold a readable token.')
+  }
+  await record(ctx, AUDIT_ACTION['triggers.token'] as string, { id: `${r.namespace}/${r.name}`, label: `token of webhook ${r.namespace}/${r.name}` }, {}, 'success')
+  return new Response(JSON.stringify({ token, eventPath: eventPath(r.namespace, r.name) }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+}
+
+/** "Send test event": post the payload to argo-server's event endpoint, exactly as the sender would. */
+async function triggerTest(ctx: Ctx, r: R<'triggers.test'>): Promise<Response> {
+  const p = parseTestEvent(await readJson(ctx.req).catch(() => null))
+  if (!p.ok) return fail(400, 'invalid', p.detail)
+  const action = AUDIT_ACTION['triggers.test'] as string
+  const target = { id: `${r.namespace}/${r.name}`, label: `webhook ${r.namespace}/${r.name}` }
+  const { res, mode } = await ctx.deps.argo(ctx.id, eventPath(r.namespace, r.name), { method: 'POST', body: p.payload })
+  if (!res.ok) {
+    const out = await fromArgo(res, mode, `the test event to ${r.namespace}/${r.name}`)
+    await record(ctx, action, target, { status: out.status }, 'failure')
+    return out
+  }
+  await res.body?.cancel()
+  await record(ctx, action, target, {}, 'success')
+  // argo-server dispatches asynchronously: a match shows up as a run labelled with the binding.
+  return json({ ok: true, accepted: true })
+}
+
+/** Rotate = delete the token Secret and create it again (§7.2): the old token stops working at once. */
+async function triggerRotate(ctx: Ctx, r: R<'triggers.rotate'>): Promise<Response> {
+  const name = `${r.name}-webhook-token`
+  const path = `/api/v1/namespaces/${r.namespace}/secrets/${encodeURIComponent(name)}`
+  const cur = await ctx.deps.k8s(ctx.id, path)
+  if (!cur.ok) return await fromK8s(cur, `reading the token Secret of ${r.namespace}/${r.name}`)
+  const secret = (await cur.json().catch(() => ({}))) as { type?: string; metadata?: { labels?: Record<string, string> } }
+  if (secret.type !== 'kubernetes.io/service-account-token' || secret.metadata?.labels?.['adhar.io/trigger'] !== 'webhook') {
+    return fail(404, 'not_found', `${r.namespace}/${r.name} has no webhook token to rotate.`)
+  }
+  const action = AUDIT_ACTION['triggers.rotate'] as string
+  const target = { id: `${r.namespace}/${r.name}`, label: `token of webhook ${r.namespace}/${r.name}` }
+  const del = await ctx.deps.k8s(ctx.id, path, { method: 'DELETE' })
+  if (!del.ok && del.status !== 404) {
+    const out = await fromK8s(del, `deleting the token of ${r.namespace}/${r.name}`)
+    await record(ctx, action, target, { step: 'delete', status: out.status }, 'failure')
+    return out
+  }
+  await del.body?.cancel()
+  const created = await ctx.deps.k8s(ctx.id, `/api/v1/namespaces/${r.namespace}/secrets`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(tokenSecret(r.namespace, r.name)) })
+  if (!created.ok) {
+    const out = await fromK8s(created, `creating the new token of ${r.namespace}/${r.name}`)
+    await record(ctx, action, target, { step: 'create', status: out.status }, 'failure')
+    return out
+  }
+  await created.body?.cancel()
+  await record(ctx, action, target, {}, 'success')
+  return json({ ok: true, rotated: true })
 }
 
 /* ─────────────────────────── engine ─────────────────────────── */

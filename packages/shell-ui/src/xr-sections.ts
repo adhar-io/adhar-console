@@ -8,7 +8,7 @@
  * Ids that clash with a Kubernetes page (`clusters`, `storage`, `metrics`,
  * `releases`) get a distinct one.
  *
- * Verified against the XRDs on a live install (44 kinds, 2026-12-06). A kind
+ * Verified against the XRDs on a live install (44 kinds, 2026-12-06; GameDay added 2026-12-10). A kind
  * missing from a given cluster renders an honest "not installed" page; a kind
  * the cluster has and this list does not is still shown, as a tab of the
  * category {@link xrFamilyFromHints} derives for it (`?section=xrd-<plural>`).
@@ -88,6 +88,7 @@ export const XR_SECTIONS: XrSection[] = [
   { id: 'secret-rotations', plural: 'secretrotations', label: 'Secret Rotations', family: 'security', description: 'Scheduled rotation of credentials, written back to a connection secret.' },
   { id: 'compliance-policies', plural: 'compliancepolicies', label: 'Compliance Policies', family: 'security', description: 'Kyverno or OPA Gatekeeper policy sets applied to namespaces.' },
   { id: 'backup-policies', plural: 'backuppolicies', label: 'Backup Policies', family: 'security', description: 'Velero backup schedules, scope and retention.' },
+  { id: 'game-days', plural: 'gamedays', label: 'Game Days', family: 'security', description: 'Game-day plans — staged faults on vetted steps, abort guards, checkpoints and a scored report.' },
   { id: 'restores', plural: 'restores', label: 'Restores', family: 'security', description: 'Velero restores from a backup into a namespace.' },
   // Tenancy
   { id: 'organisations', plural: 'organisations', label: 'Organisations', family: 'tenancy', description: 'Tenant organisations — the top of the tenancy tree.' },

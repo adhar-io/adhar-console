@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react'
+import { kube } from '@adhar/api-clients/k8s'
 import { Button, Checkbox, Field, Input, Modal, Select } from '@adhar/shell-ui'
 import { testRunDraft, type TestRunResult } from '../data/api.ts'
 import { prepareTestRun, testRunTargets } from '../data/drafts.ts'
+import { DURABLE_WORKFLOWS } from '../data/gvr.ts'
 import { useWorkflowCluster } from '../data/hooks.ts'
+import { type Actor, describeRequest, type RequestObject, type RunStart, startDurableRun, whoAmI } from '../data/requests.ts'
 import type { ScopeNamespace } from '../data/scope.ts'
 import type { DesignerParam } from '../model/project.ts'
+import { isDraftObject, prepareDurableTestRun } from '../model/temporal/draft.ts'
+import { specHash } from '../model/temporal/spec.ts'
 import { looksSecret } from '../model/validate.ts'
 
 /**
@@ -35,6 +40,75 @@ export function targetOptions(namespaces: readonly ScopeNamespace[]): TestRunTar
   ]
 }
 
+/* ─────────────────────────── a durable test run (design 0029 §8.4, T3-C3) ─────────────────────────── */
+
+/** What a durable test run talks to; the real ones go through the gateway as the person. */
+export interface DurableTestRunDeps {
+  whoAmI(): Promise<Actor>
+  /** The object of that name, or null when there is none. */
+  get(namespace: string, name: string): Promise<unknown | null>
+  apply(manifest: Record<string, unknown>, dryRun: boolean): Promise<Record<string, unknown>>
+  start(namespace: string, start: RunStart): Promise<RequestObject>
+}
+
+export function durableDeps(cluster?: string): DurableTestRunDeps {
+  return {
+    whoAmI: () => whoAmI({ create: (gvr, ns, body) => kube.create(gvr, ns, body, { cluster }), get: () => Promise.reject(new Error('unused')), sleep: () => Promise.resolve() }),
+    get: async (ns, name) => {
+      try {
+        return await kube.get(DURABLE_WORKFLOWS, ns, name, { cluster })
+      } catch (e) {
+        if ((e as { isNotFound?: boolean })?.isNotFound) return null
+        throw e
+      }
+    },
+    apply: (manifest, dryRun) => kube.apply(manifest as never, { dryRun, force: true, cluster }),
+    start: (ns, start) => startDurableRun(ns, start, { cluster }),
+  }
+}
+
+export type DurableTestRunResult =
+  | { checked: true; draft: string }
+  | { checked: false; draft: string; namespace: string; workflowId?: string; runId?: string; request: string; phase: string }
+
+/**
+ * Save the canvas as the person's durable draft in `namespace` and start a
+ * run of it: a `DurableRun` request created as them, its `spec.actor` from a
+ * SelfSubjectReview (admission P5 compares it), pinned to the spec hash of
+ * the draft AS STORED (what the interpreter hashes). Refuses to replace an
+ * object of that name that is not a draft. "Check only" applies as a dry run
+ * and starts nothing.
+ */
+export async function durableTestRun(
+  deps: DurableTestRunDeps,
+  o: { text: string; namespace: string; parameters: Record<string, string>; checkOnly: boolean; now?: Date },
+): Promise<DurableTestRunResult> {
+  const actor = await deps.whoAmI()
+  const prepared = prepareDurableTestRun(o.text, { namespace: o.namespace, kubeUser: actor.username, now: o.now ?? new Date() })
+  if (!prepared.ok) throw new Error(prepared.detail)
+  const { draft } = prepared
+  const existing = await deps.get(o.namespace, draft.name)
+  if (existing && !isDraftObject(existing)) {
+    throw new Error(`${o.namespace}/${draft.name} exists and is not a draft; the console will not overwrite it. Rename the workflow.`)
+  }
+  const applied = await deps.apply(draft.manifest as unknown as Record<string, unknown>, o.checkOnly)
+  if (o.checkOnly) return { checked: true, draft: draft.name }
+  const stored = applied && typeof applied.spec === 'object' && applied.spec !== null ? applied.spec : draft.manifest.spec
+  const hash = await specHash(stored)
+  const req = await deps.start(o.namespace, { kind: 'canvas', definition: draft.name, specHash: hash, parameters: o.parameters })
+  const said = describeRequest(req.status)
+  if (said.tone === 'refused') throw new Error(`The run was not started. ${said.text}`)
+  return {
+    checked: false,
+    draft: draft.name,
+    namespace: o.namespace,
+    workflowId: req.status?.workflowId,
+    runId: req.status?.runId,
+    request: req.metadata.name ?? '',
+    phase: req.status?.phase ?? 'Pending',
+  }
+}
+
 export interface TestRunFormProps {
   namespaces: readonly ScopeNamespace[]
   params: readonly DesignerParam[]
@@ -44,9 +118,15 @@ export interface TestRunFormProps {
   onStarted(run: { namespace: string; name: string }, result: TestRunResult): void
   onChecked?(result: TestRunResult): void
   onCancel(): void
+  /** The document's engine: a DurableWorkflow is test-run as a DurableRun (design 0029 §8.4). */
+  engine?: 'argo' | 'temporal'
+  /** A durable run that started (or was accepted for starting). */
+  onStartedDurable?(r: Extract<DurableTestRunResult, { checked: false }>): void
+  /** Test seam: what a durable test run talks to. */
+  durable?: DurableTestRunDeps
 }
 
-export function TestRunForm({ namespaces, params, text, preferred, onStarted, onChecked, onCancel }: TestRunFormProps) {
+export function TestRunForm({ namespaces, params, text, preferred, onStarted, onChecked, onCancel, engine = 'argo', onStartedDurable, durable }: TestRunFormProps) {
   const { cluster } = useWorkflowCluster()
   const targets = useMemo(() => targetOptions(namespaces), [namespaces])
   const usable = targets.filter((t) => !t.disabled)
@@ -63,6 +143,16 @@ export function TestRunForm({ namespaces, params, text, preferred, onStarted, on
     setError(null)
     setChecked(null)
     try {
+      if (engine === 'temporal') {
+        const parameters = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''))
+        const r = await durableTestRun(durable ?? durableDeps(cluster), { text, namespace, parameters, checkOnly })
+        if (r.checked) {
+          setChecked(`The API server and admission policies accept ${r.draft} in ${namespace}. Nothing was saved or run.`)
+          return
+        }
+        onStartedDurable?.(r)
+        return
+      }
       const prepared = prepareTestRun(text, new Date(), namespace)
       if (!prepared.ok) throw new Error(prepared.detail)
       const parameters = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''))
@@ -119,7 +209,7 @@ export function TestRunForm({ namespaces, params, text, preferred, onStarted, on
       ) : <p className="text-sm text-content-subtle">This workflow takes no parameters.</p>}
       <Checkbox checked={checkOnly} onChange={(e) => setCheckOnly(e.currentTarget.checked)} label="Check only" description="Ask the API server and the admission policies; save and run nothing." />
       <p className="text-xs text-content-subtle">
-        Saved as <span className="font-mono">&lt;name&gt;-draft-&lt;you&gt;</span>, runs as <span className="font-mono">adhar-workflow</span> in <span className="font-mono">{namespace || '—'}</span>. Your canvas is not changed.
+        Saved as <span className="font-mono">&lt;name&gt;-draft-&lt;you&gt;</span>, {engine === 'temporal' ? <>started by a DurableRun as you; its steps run as <span className="font-mono">adhar-durable-step</span></> : <>runs as <span className="font-mono">adhar-workflow</span></>} in <span className="font-mono">{namespace || '—'}</span>. Your canvas is not changed.
       </p>
       {checked ? <p role="status" className="rounded-md bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">{checked}</p> : null}
       {error ? <p role="alert" className="rounded-md bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">{error}</p> : null}

@@ -7,7 +7,7 @@ import {
   ConnectionLineType,
   Controls,
   type Edge,
-  type EdgeChange,
+  type EdgeChangeset,
   EdgeLabelRenderer,
   type EdgeProps,
   getSmoothStepPath,
@@ -15,7 +15,7 @@ import {
   MarkerType,
   MiniMap,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
   NodeToolbar,
   Panel,
@@ -25,8 +25,8 @@ import {
   SelectionMode,
   useConnection,
   useReactFlow,
-  useStore,
-  useStoreApi,
+  useReactFlowStoreApi,
+  useViewportStore,
   ViewportPortal,
 } from '@xyflow/react'
 import { cn } from '@adhar/utils'
@@ -179,6 +179,7 @@ const Card = memo(function Card({ data }: NodeProps<CardNode>) {
         {b.fanOut ? <Chip title={`fan-out (${b.fanOut})`}>×N</Chip> : null}
         {b.hooks ? <Chip title={`${b.hooks} hook${b.hooks === 1 ? '' : 's'}`}>hooks</Chip> : null}
         {b.expression ? <Chip title="depends is an expression">ƒ</Chip> : null}
+        {b.compensate ? <Chip title={`undone by "${b.compensate}" if a later step fails`}>↩ undo</Chip> : null}
         {node.group ? <Chip title={`${node.group.nodes.length} steps inside${openable ? ' — double-click to open' : ''}`}>{node.group.nodes.length} ↗</Chip> : null}
         {node.lane === 'exit' ? <Chip title="runs when the workflow ends">exit</Chip> : null}
       </div>
@@ -243,11 +244,18 @@ function DependsLine({ id, source, target, sourceX, sourceY, targetX, targetY, s
 const nodeTypes = { card: Card }
 const edgeTypes = { depends: DependsLine }
 
+/**
+ * The margin "fit view" leaves around the graph. React Flow 12 took a bare 0.2 as
+ * "the graph fills 1/1.2 of the view"; React Flow 13 reads a bare number as PIXELS,
+ * so the same framing is now spelled as a share of the view per side: 0.2 / 2.4 ≈ 8%.
+ */
+export const FIT_PADDING = '8%'
+
 /* ─────────────────────────── overlays ─────────────────────────── */
 
 /** Alignment guides of the drag in progress (only this re-renders with the zoom). */
 function Guides({ guides }: { guides: readonly Guide[] }) {
-  const zoom = useStore((s) => s.transform[2])
+  const zoom = useViewportStore((s) => s.transform[2])
   if (!guides.length) return null
   const t = Math.max(1, 1 / zoom)
   return (
@@ -465,7 +473,7 @@ function Inner({ graph, doc, frozen, selected, selection = [], edge = null, scop
   useEffect(() => {
     const d = () => (prefersReducedMotion() ? 0 : 180)
     commands.current = {
-      fit: () => void flow.fitView({ padding: 0.2, maxZoom: 1.1, duration: d() }),
+      fit: () => void flow.fitView({ padding: FIT_PADDING, maxZoom: 1.1, duration: d() }),
       zoomIn: () => void flow.zoomIn({ duration: d() }),
       zoomOut: () => void flow.zoomOut({ duration: d() }),
       zoomReset: () => void flow.zoomTo(1, { duration: d() }),
@@ -535,7 +543,7 @@ function Inner({ graph, doc, frozen, selected, selection = [], edge = null, scop
     setDragging(true)
   }, [nodes])
 
-  const onNodesChange = useCallback((changes: NodeChange<CardNode>[]) => {
+  const onNodesChange = useCallback((changes: NodeChangeset<CardNode>) => {
     let primary: Point | undefined
     let selectionChanged = false
     let added: string | undefined
@@ -583,10 +591,10 @@ function Inner({ graph, doc, frozen, selected, selection = [], edge = null, scop
     if (!e.shiftKey && !e.metaKey && !e.ctrlKey) dispatch({ type: 'select', node: n.id })
   }, [dispatch])
 
-  const store = useStoreApi()
-  const onEdgesChange = useCallback((changes: EdgeChange<DependsEdge>[]) => {
+  const store = useReactFlowStoreApi()
+  const onEdgesChange = useCallback((changes: EdgeChangeset<DependsEdge>) => {
     // A marquee also selects the connections of the cards inside it: the selection is the cards, not those.
-    if (store.getState().userSelectionRect) return
+    if (store.selectionStore.getState().userSelectionRect) return
     for (const c of changes) {
       if (c.type !== 'select') continue
       if (c.selected) dispatch({ type: 'select-edge', edge: c.id })
@@ -678,7 +686,7 @@ function Inner({ graph, doc, frozen, selected, selection = [], edge = null, scop
   useEffect(() => () => cancelAnimationFrame(overFrame.current), [])
 
   /* ── level of detail (lod.ts): one boolean from the zoom, one class on the canvas ── */
-  const compact = useStore((s) => s.transform[2] < COMPACT_BELOW)
+  const compact = useViewportStore((s) => s.transform[2] < COMPACT_BELOW)
 
   /* ── the gesture stylesheet (canvas-css.ts) ── */
   const look = useMemo(() => {
@@ -755,7 +763,10 @@ function Inner({ graph, doc, frozen, selected, selection = [], edge = null, scop
         onReconnect={onReconnect}
         onPaneClick={() => dispatch({ type: 'select', node: null })}
         fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
+        fitViewOptions={{ padding: FIT_PADDING, maxZoom: 1.1 }}
+        // React Flow 13 follows the OS colour scheme by default; the canvas has always drawn React Flow's light
+        // variables and themed its own cards from the console's tokens.
+        forceColorMode="light"
         minZoom={0.1}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}

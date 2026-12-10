@@ -13,6 +13,7 @@ import type { Diagnostic } from '../model/validate.ts'
 import type { Action } from './designer-state.ts'
 import { display, fieldProblems, isArgument, readField } from './field-ops.ts'
 import { KindTile } from './glyph.tsx'
+import { GameDayPicker } from './gameday-picker.tsx'
 import { KIND_LOOK } from './kind-look.ts'
 
 /**
@@ -61,7 +62,7 @@ export function groupFields(fields: readonly InspectorField[]): Array<{ tab: Ins
 
 /* ─────────────────────────── one control ─────────────────────────── */
 
-const MULTILINE = new Set(['textarea', 'code', 'yaml', 'string-list', 'env', 'secret-env', 'headers', 'volumes', 'resources'])
+const MULTILINE = new Set(['textarea', 'code', 'yaml', 'yaml-value', 'string-list', 'env', 'secret-env', 'headers', 'volumes', 'resources'])
 
 const PLACEHOLDERS: Partial<Record<string, string>> = {
   'string-list': 'one per line',
@@ -73,7 +74,7 @@ const PLACEHOLDERS: Partial<Record<string, string>> = {
   'template-picker': 'library/template',
 }
 
-export const FieldInput = memo(function FieldInput({ field, value, disabled, onCommit, problems, error }: { field: InspectorField; value: string | boolean; disabled?: boolean; onCommit(raw: unknown): void; problems?: readonly string[]; error?: string }) {
+export const FieldInput = memo(function FieldInput({ field, value, disabled, onCommit, problems, error, namespace }: { field: InspectorField; value: string | boolean; disabled?: boolean; onCommit(raw: unknown): void; problems?: readonly string[]; error?: string; /** The workflow's namespace: pickers list objects there. */ namespace?: string }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   const label = `${field.label}${field.required ? ' (required)' : ''}`
@@ -85,7 +86,9 @@ export const FieldInput = memo(function FieldInput({ field, value, disabled, onC
     if (draft !== value) onCommit(draft)
   }
   let control
-  if (field.control === 'toggle') {
+  if (field.control === 'gameday-picker' && namespace) {
+    control = <GameDayPicker namespace={namespace} value={String(draft)} label={label} disabled={disabled} onCommit={onCommit} />
+  } else if (field.control === 'toggle') {
     control = <Checkbox checked={draft === true} disabled={disabled} onChange={(e) => onCommit(e.currentTarget.checked)} label={field.label} />
   } else if (field.options?.length && (field.control === 'select' || isArgument(field))) {
     control = (
@@ -105,7 +108,7 @@ export const FieldInput = memo(function FieldInput({ field, value, disabled, onC
         {...a11y}
         disabled={disabled}
         value={String(draft)}
-        rows={field.control === 'code' || field.control === 'yaml' ? 8 : 3}
+        rows={field.control === 'code' || field.control === 'yaml' || field.control === 'yaml-value' ? 8 : 3}
         spellCheck={false}
         placeholder={field.placeholder ?? PLACEHOLDERS[field.control]}
         onChange={(e) => setDraft(e.currentTarget.value)}
@@ -217,14 +220,20 @@ export interface InspectorProps {
   /** The last inspector edit the model refused, shown under its field. */
   fieldError?: { node: string | null; field: string; text: string }
   className?: string
+  /** The engine's fields for a node (design 0029 §8.4; absent: Argo's, `kinds.ts` `fieldsFor`). */
+  fieldsOf?: (node: DesignerNode) => InspectorField[]
+  /** The engine's workflow-level fields, edited with nothing selected. */
+  workflowFields?: readonly InspectorField[]
 }
 
 /** The palette entry a node came from, for its guardrails. */
 export function entryFor(node: DesignerNode, palette: readonly PaletteEntry[]): PaletteEntry | undefined {
   const ref = node.template.ref
-  if (ref) return palette.find((e) => e.ref && e.ref.name === ref.name && e.ref.template === ref.template)
+  // A durable node may be written on the task itself (`action: 'task'`: a code workflow, a child, an Argo delegation).
+  const own = () => palette.find((e) => e.id === node.kind && e.action === 'task')
+  if (ref) return palette.find((e) => e.ref && e.ref.name === ref.name && e.ref.template === ref.template) ?? own()
   if (node.badges.fanOut) return palette.find((e) => e.id === 'fan-out')
-  return palette.find((e) => e.id === node.kind && e.action === 'local')
+  return palette.find((e) => e.id === node.kind && e.action === 'local') ?? own()
 }
 
 export function Inspector(props: InspectorProps) {
@@ -236,10 +245,10 @@ export function Inspector(props: InspectorProps) {
   )
 }
 
-function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, dispatch, fieldError, node }: InspectorProps & { node: DesignerNode }) {
+function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, dispatch, fieldError, fieldsOf, node }: InspectorProps & { node: DesignerNode }) {
   const look = KIND_LOOK[node.kind]
   const editable = !frozen && (node.lane === 'main' ? graph.editable : Boolean(graph.exitLane?.editable))
-  const fields = useMemo(() => fieldsFor(node.kind, node.template.ref, catalogue, node.template.local !== undefined), [node.kind, node.template.ref, node.template.local, catalogue])
+  const fields = useMemo(() => (fieldsOf ? fieldsOf(node) : fieldsFor(node.kind, node.template.ref, catalogue, node.template.local !== undefined)), [fieldsOf, node, catalogue])
   const groups = useMemo(() => groupFields(fields), [fields])
   const [tab, setTab] = useState<InspectorTab>('general')
   const active = groups.some((g) => g.tab === tab) ? tab : groups[0].tab
@@ -316,6 +325,7 @@ function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, di
             onCommit={(raw) => dispatch({ type: 'field', node: node.uid, field: f, raw })}
             problems={problems.byField.get(f.id)}
             error={fieldError && fieldError.node === node.uid && fieldError.field === f.id ? fieldError.text : undefined}
+            namespace={graph.resource.namespace}
           />
         ))}
         {active === 'conditions' ? <RunsAfter graph={graph} node={node} disabled={!editable} dispatch={dispatch} /> : null}
@@ -334,7 +344,7 @@ function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, di
   )
 }
 
-function WorkflowInspector({ graph, frozen }: InspectorProps) {
+function WorkflowInspector({ graph, doc, frozen, dispatch, fieldError, workflowFields }: InspectorProps) {
   return (
     <div className="space-y-3 text-[13px]">
       <div>
@@ -364,6 +374,21 @@ function WorkflowInspector({ graph, frozen }: InspectorProps) {
           </ul>
         ) : <p className="text-[11px] text-content-subtle">None. Add them under spec.arguments.parameters in the YAML.</p>}
       </div>
+      {workflowFields?.length ? (
+        <div className="space-y-3 border-t border-edge-subtle pt-3" aria-label="Workflow settings">
+          {workflowFields.map((f) => (
+            <FieldInput
+              key={`workflow:${f.id}`}
+              field={f}
+              disabled={frozen}
+              value={display(f, readField(doc, graph, undefined, f))}
+              onCommit={(raw) => dispatch({ type: 'field', node: null, field: f, raw })}
+              error={fieldError && fieldError.node === null && fieldError.field === f.id ? fieldError.text : undefined}
+              namespace={graph.resource.namespace}
+            />
+          ))}
+        </div>
+      ) : null}
       <p className="text-[11px] text-content-subtle">{frozen ? 'The YAML has errors: fix them in the YAML panel to edit the canvas again.' : 'Select a step to edit it.'}</p>
     </div>
   )

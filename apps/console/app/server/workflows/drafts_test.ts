@@ -1,6 +1,8 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1'
 import { parse, parseAllDocuments } from 'yaml'
-import { DRAFT_EXPIRES_ANNOTATION, DRAFT_LABEL, draftExpiry, draftName, draftSlug, MAX_DRAFT_BYTES, parseTestRun, stampDraft, testRunManifest } from './drafts.ts'
+import { DRAFT_EXPIRES_ANNOTATION, DRAFT_LABEL, draftExpiry, draftName, draftSlug, durableRunManifest, MAX_DRAFT_BYTES, parseTestRun, stampDraft, testRunManifest } from './drafts.ts'
+import { draftName as clientDraftName, draftSlug as clientDraftSlug, prepareDurableTestRun } from '../../../../../modules/platform/src/workflows/model/temporal/draft.ts'
+import { buildDurableRun } from '../../../../../modules/platform/src/workflows/data/requests.ts'
 
 /**
  * The draft a test run applies (design 0026 §4.5, §6.4; Kyverno #7): its name,
@@ -219,4 +221,69 @@ Deno.test('the run a test run starts references the draft and names no service a
   })
   assert(!JSON.stringify(testRunManifest('shop-dev', 'd', [])).includes('arguments'))
   assert(!JSON.stringify(m).toLowerCase().includes('serviceaccount'))
+})
+
+/* ─────────────────────────── durable drafts (design 0029 §8.4, T3-C3) ─────────────────────────── */
+
+const DW = `# nightly, durable
+apiVersion: workflows.adhar.io/v1alpha1
+kind: DurableWorkflow
+metadata:
+  name: nightly
+spec:
+  contract: 1
+  entrypoint: main
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - {name: a, template: a}
+    - name: a
+      container:
+        image: docker.io/library/busybox:1.37
+        args: ["0644", yes]
+        resources: {requests: {cpu: 10m}}
+`
+
+Deno.test('a DurableWorkflow is stamped as a draft only when asked for one, with the same name, label and expiry rules', () => {
+  const r = stampDraft(DW, { ...opts, kind: 'DurableWorkflow' })
+  assert(r.ok, r.ok ? '' : r.detail)
+  const o = as11(r.value.yaml)
+  assertEquals(o.metadata.name, 'nightly-draft-ana-x-io')
+  assertEquals(o.metadata.labels[DRAFT_LABEL], 'true')
+  assertEquals(o.metadata.annotations[DRAFT_EXPIRES_ANNOTATION], opts.expires)
+  // Nothing else changes its meaning: what the API server reads is what was written.
+  assertEquals(o.spec, as11(DW).spec)
+  // A WorkflowTemplate is not a durable draft, and a DurableWorkflow is not an Argo one (the default).
+  assertStringIncludes((stampDraft(WT, { ...opts, kind: 'DurableWorkflow' }) as { detail: string }).detail, 'not a WorkflowTemplate')
+  assertStringIncludes((stampDraft(DW, opts) as { detail: string }).detail, 'not a DurableWorkflow')
+  assertStringIncludes((stampDraft(DW.replace('workflows.adhar.io/v1alpha1', 'argoproj.io/v1alpha1'), { ...opts, kind: 'DurableWorkflow' }) as { detail: string }).detail, 'apiVersion must be workflows.adhar.io/v1alpha1')
+})
+
+Deno.test('the browser\'s durable draft and the server\'s agree: name, namespace, label, expiry and spec', () => {
+  for (const user of ['oidc:ana@x.io', 'system:serviceaccount:shop-dev:ci', 'Ada Lovelace', '---', 'a'.repeat(80)]) {
+    assertEquals(clientDraftSlug(user), draftSlug(user), user)
+    for (const name of ['nightly', 'nightly-draft-old', 'x'.repeat(70)]) assertEquals(clientDraftName(name, clientDraftSlug(user)), draftName(name, draftSlug(user)), `${user} ${name}`)
+  }
+  const server = stampDraft(DW, { ...opts, kind: 'DurableWorkflow' })
+  const client = prepareDurableTestRun(DW, { namespace: opts.namespace, kubeUser: opts.kubeUser, now: new Date(NOW) })
+  assert(server.ok && client.ok)
+  const s = as11(server.value.yaml)
+  assertEquals(client.draft.manifest.metadata, s.metadata)
+  assertEquals(client.draft.manifest.spec, s.spec)
+})
+
+Deno.test('the durable run a test run requests is the one the run views make: the draft by name, the stored spec hash, the caller', () => {
+  const hash = `sha256:${'a'.repeat(64)}`
+  const actor = { username: 'oidc:ana@x.io', groups: ['ws-team-shop.core', 'system:authenticated'] }
+  const ours = durableRunManifest('shop-dev', 'nightly-draft-ana-x-io', hash, actor, [{ name: 'env', value: 'dev' }])
+  const theirs = buildDurableRun({ namespace: 'shop-dev', actor, start: { kind: 'canvas', definition: 'nightly-draft-ana-x-io', specHash: hash, parameters: { env: 'dev' } } })
+  assertEquals(ours, theirs as unknown as Record<string, unknown>)
+  let refused = false
+  try {
+    durableRunManifest('shop-dev', 'n', 'sha256:nope', actor, [])
+  } catch {
+    refused = true
+  }
+  assert(refused, 'a run without a real spec hash is refused')
 })

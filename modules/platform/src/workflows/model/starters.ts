@@ -13,7 +13,7 @@ export interface Starter {
   id: string
   title: string
   description: string
-  kind: 'WorkflowTemplate' | 'CronWorkflow'
+  kind: 'WorkflowTemplate' | 'CronWorkflow' | 'DurableWorkflow'
   /** Hidden unless the cluster has the capability. */
   requires?: 'batch' | 'gamedays'
   yaml: string
@@ -362,7 +362,7 @@ spec:
           - name: gameday
             depends: approve
             when: "{{tasks.approve.outputs.parameters.decision}} == approve"
-            templateRef: {name: adhar-steps, template: run-gameday, clusterScope: true}
+            templateRef: {name: adhar-gameday-steps, template: run-gameday, clusterScope: true}
             arguments:
               parameters:
                 - {name: plan, value: "{{workflow.parameters.plan}}"}

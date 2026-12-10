@@ -26,6 +26,12 @@ export type NodeKind =
   | 'subflow'
   | 'batch-job'
   | 'chaos'
+  // The durable engine's own (design 0029 §8.6): a wait for a declared signal,
+  // a code-first workflow, another DurableWorkflow as a child, a delegation to Argo.
+  | 'signal'
+  | 'code-workflow'
+  | 'workflow-ref'
+  | 'argo-workflow'
   // Recognised in a document, never created by the palette.
   | 'suspend'
   | 'steps'
@@ -59,9 +65,19 @@ export const CATALOGUE_NODE_KINDS: Readonly<Record<string, NodeKind>> = {
   k6: 'platform-step',
   gameday: 'chaos',
   'batch-job': 'batch-job',
+  // docs/design/0029 §7.10: an Argo step that starts a DurableWorkflow and waits.
+  'durable-run': 'platform-step',
 }
 
 export const NODE_KIND_ANNOTATION = 'adhar.io/node-kind'
+/**
+ * `adhar.io/gameday-step` on a template of the game-day step library. Only
+ * `run-gameday` is a step a person's workflow may call: the others (guard,
+ * preflight, fault, …) are what a GameDay plan's composed template is built
+ * from, need a run's plan snapshot and fail without one.
+ */
+export const GAMEDAY_STEP_ANNOTATION = 'adhar.io/gameday-step'
+export const RUN_GAMEDAY = 'run-gameday'
 const TITLE_ANNOTATION = 'workflows.argoproj.io/title'
 const DESCRIPTION_ANNOTATION = 'workflows.argoproj.io/description'
 const CATALOG_LABEL = 'adhar.io/catalog'
@@ -127,6 +143,8 @@ export function catalogueSteps(clusterTemplates: readonly unknown[]): CatalogueS
       if (!tm || !name || !nodeKind) continue
       const kind = CATALOGUE_NODE_KINDS[nodeKind]
       if (!kind) continue
+      const gamedayStep = str(ann[GAMEDAY_STEP_ANNOTATION])
+      if (gamedayStep !== undefined && gamedayStep !== RUN_GAMEDAY) continue
       out.push({
         ref: { name: library, template: name, clusterScope: true },
         nodeKind,
@@ -163,9 +181,9 @@ export function kindOfRef(ref: TemplateRef, catalogue: readonly CatalogueStep[] 
   const known = catalogue.find((s) => s.ref.name === ref.name && s.ref.template === ref.template && Boolean(ref.clusterScope))
   if (known) return known.kind
   if (ref.clusterScope) {
-    if (ref.name === STEPS_LIBRARY) return ref.template === 'approval' ? 'approval' : ref.template === 'run-gameday' ? 'chaos' : 'platform-step'
+    if (ref.name === STEPS_LIBRARY) return ref.template === 'approval' ? 'approval' : 'platform-step'
     if (ref.name === BATCH_STEPS_LIBRARY) return 'batch-job'
-    if (ref.name === GAMEDAY_STEPS_LIBRARY) return 'platform-step'
+    if (ref.name === GAMEDAY_STEPS_LIBRARY) return ref.template === RUN_GAMEDAY ? 'chaos' : 'platform-step'
   }
   return 'template'
 }
@@ -236,6 +254,8 @@ export type FieldControl =
   | 'template-picker'
   | 'batchjob-picker'
   | 'gameday-picker'
+  /** Any YAML value (a list, a map), parsed on commit; blank removes the field. */
+  | 'yaml-value'
 
 /**
  * One inspector field. `target` says which object `path` is relative to: the
@@ -287,7 +307,8 @@ export const SCRIPT_PRESETS: Readonly<Record<string, { image: string; command: s
   deno: { image: 'docker.io/denoland/deno:2.1.4', command: ['deno', 'run'], source: 'console.log("hello")\n', language: 'typescript' },
 }
 
-export type PaletteSection = 'Run something' | 'Flow control' | 'Platform steps' | 'Reuse'
+/** `Durable` and `Argo` are the durable engine's own sections (design 0029 §8.6); Argo's palette never uses them. */
+export type PaletteSection = 'Run something' | 'Durable' | 'Flow control' | 'Platform steps' | 'Reuse' | 'Argo'
 
 export interface PaletteEntry {
   /** Stable id (`container`, `approval`, `step:adhar-steps/http-check`). */
@@ -298,13 +319,15 @@ export interface PaletteEntry {
   description: string
   /** Seed for the task (and local template) name; made unique on drop. */
   baseName: string
-  /** What dropping it does: a local template, a reference, a sub-flow, or the exit lane. */
-  action: 'local' | 'ref' | 'pick-ref' | 'exit'
+  /** What dropping it does: a local template, a reference, a sub-flow, the exit lane, or (`task`) task fields alone. */
+  action: 'local' | 'ref' | 'pick-ref' | 'exit' | 'task'
   /** `local`: the body of the new template (without `name`). A fresh object every call. */
   template?: () => Obj
   /** `ref`: what the task references, and the arguments it must pass. */
   ref?: TemplateRef
   arguments?: Array<{ name: string; value: string }>
+  /** `task`: what the task runs, written on the task itself (a durable `workflow:` or `workflowRef:`). A fresh object every call. */
+  task?: () => Obj
   /** Hidden unless the capability is present (`data/api.ts` Capabilities). */
   requires?: 'batch' | 'gamedays'
   /** What the inspector shows under the name. */
@@ -526,6 +549,7 @@ const STEP_GUARDRAILS: Readonly<Record<string, readonly string[]>> = {
   k6: ['Failed thresholds are a result (thresholdsPassed), not a failure, unless failOnThresholds is true.'],
   gameday: ['Faults run only through a vetted game-day plan.'],
   'batch-job': ['Runs the BatchJob through `adhar batch run`; the queue comes from the BatchJob.'],
+  'durable-run': ['Starts the DurableWorkflow in the workflow\'s own namespace and waits for it; never retried, because a retry would start a second run.'],
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'step'
@@ -611,4 +635,8 @@ export const KIND_LABELS: Readonly<Record<NodeKind, string>> = {
   plugin: 'Plugin',
   inline: 'Inline template',
   unknown: 'Unknown',
+  signal: 'Wait for a signal',
+  'code-workflow': 'Code workflow',
+  'workflow-ref': 'Durable workflow',
+  'argo-workflow': 'Argo workflow',
 }

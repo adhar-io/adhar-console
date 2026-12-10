@@ -1,5 +1,5 @@
 import type { WfDoc } from './doc.ts'
-import type { CatalogueStep, PaletteEntry } from './kinds.ts'
+import type { CatalogueStep, InspectorField, PaletteEntry } from './kinds.ts'
 import type { ApplyOptions, Op, OpResult } from './ops.ts'
 import type { DesignerGraph, DesignerNode, ProjectOptions } from './project.ts'
 import type { Starter } from './starters.ts'
@@ -20,8 +20,8 @@ import type { Diagnostic } from './validate.ts'
  *
  * Adapters: `argo/adapter.ts` (WorkflowTemplate, CronWorkflow,
  * ClusterWorkflowTemplate, Workflow — today's behaviour) and
- * `temporal/adapter.ts` (a DurableWorkflow STUB: it is recognised and opened
- * read-only; its palette, BFF and run views are T3-C). The registry is
+ * `temporal/adapter.ts` (DurableWorkflow: its own palette, kinds, inspector
+ * fields and level A — the Go validator's twin — over the same edits). The registry is
  * `engines.ts`. The contract is written up in `docs/architecture/workflow-engine-adapter.md`.
  *
  * Types only: no runtime import, so adapters and the session can both depend
@@ -121,6 +121,10 @@ export interface EngineAdapter {
     diagnostics: readonly Diagnostic[],
     visible: readonly DesignerNode[],
   ): EdgeProblem[]
+  /** The inspector fields of a node (absent: Argo's, `kinds.ts` `fieldsFor`). */
+  fields?(node: DesignerNode, catalogue: readonly CatalogueStep[]): InspectorField[]
+  /** The workflow's own fields, shown with nothing selected (absent: none, only the parameters list). */
+  workflowFields?(): InspectorField[]
   /** An engine rule on top of the DAG rules every engine shares (null: no objection). */
   connectionRule?(at: Snapshot, source: DesignerNode, target: DesignerNode): string | null
   clipboard?: EngineClipboard

@@ -4,13 +4,13 @@ import type { Path, WfDoc } from './doc.ts'
 import { createValue, deleteNode, DocEditError, edit, getIn, insertNode, mapStrings, nodeAt, own, setNode, setScalarString, toJS } from './doc.ts'
 import type { Condition } from './depends.ts'
 import { addTerm, conjunctionTerms, CONDITIONS, dependsTerms, fromDependencies, parseDepends, removeTask, renameTask, setCondition } from './depends.ts'
-import type { CatalogueStep, TemplateRef } from './kinds.ts'
+import type { CatalogueStep, PaletteEntry, TemplateRef } from './kinds.ts'
 import { APPROVAL_REF, kindOfRef, palette, paletteEntry, refOf } from './kinds.ts'
 import type { Positions } from './positions.ts'
 import { decodePositions, encodePositions } from './positions.ts'
 import { allNodes, project } from './project.ts'
 import type { Shape, TaskAt, TemplateAt } from './shape.ts'
-import { arr, obj, shapeOf, stepGroupsOf, str, TASK_NAME, tasksOf, templateUses, uidOf } from './shape.ts'
+import { arr, DURABLE_KIND, obj, shapeOf, stepGroupsOf, str, TASK_NAME, tasksOf, templateUses, uidOf } from './shape.ts'
 import { dependenciesOf } from './validate.ts'
 
 /**
@@ -80,6 +80,8 @@ export interface OpResult {
 
 export interface ApplyOptions {
   catalogue?: readonly CatalogueStep[]
+  /** The engine's palette, when it is not Argo's (`addNode` resolves its entry here first). */
+  palette?: (id: string) => PaletteEntry | undefined
 }
 
 export type OpErrorCode = 'unparseable' | 'not-editable' | 'not-found' | 'exists' | 'invalid-name' | 'cycle' | 'expression' | 'invalid'
@@ -387,9 +389,10 @@ interface AddTask {
   name?: string
   dag?: string
   lane?: 'exit'
-  /** A local template to create (body without `name`), or a reference. */
+  /** A local template to create (body without `name`), a reference, or what the task itself runs. */
   template?: Record<string, unknown>
   ref?: TemplateRef
+  fields?: Record<string, unknown>
   arguments?: Array<{ name: string; value: string }>
   baseName?: string
   title: string
@@ -398,7 +401,9 @@ interface AddTask {
 function addNode(d: WfDoc, op: Extract<Op, { op: 'addNode' }>, opts: ApplyOptions): OpResult {
   // The exit-handler entry is "a container step in the exit lane".
   const exit = op.palette === 'exit-handler'
-  const entry = paletteEntry(exit ? 'container' : op.palette, opts.catalogue)
+  const id = exit ? 'container' : op.palette
+  // An engine's own palette replaces Argo's: an id it does not offer is not added from Argo's.
+  const entry = opts.palette ? opts.palette(id) : paletteEntry(id, opts.catalogue)
   if (!entry) return fail('not-found', `The palette has no entry "${op.palette}".`)
   if (entry.action === 'pick-ref') return fail('invalid', 'Pick the template to call first, then add it with addRef.')
   return addTask(d, {
@@ -407,6 +412,7 @@ function addNode(d: WfDoc, op: Extract<Op, { op: 'addNode' }>, opts: ApplyOption
     dag: op.dag,
     lane: exit ? 'exit' : op.lane,
     template: entry.action === 'local' ? entry.template!() : undefined,
+    fields: entry.action === 'task' ? entry.task!() : undefined,
     ref: entry.ref,
     arguments: entry.arguments,
     baseName: exit ? 'notify' : entry.baseName,
@@ -448,9 +454,11 @@ function addTask(d: WfDoc, a: AddTask, opts: ApplyOptions): OpResult {
   else if (a.ref) {
     task.templateRef = { name: a.ref.name, template: a.ref.template, ...(a.ref.clusterScope ? { clusterScope: true } : {}) }
     if (a.arguments?.length) task.arguments = { parameters: a.arguments.map((p) => ({ name: p.name, value: p.value })) }
-  } else fail('invalid', 'A task needs a template or a reference.')
+  } else if (a.fields) Object.assign(task, a.fields)
+  else fail('invalid', 'A task needs a template or a reference.')
 
-  const approval = a.ref ? kindOfRef(a.ref, opts.catalogue) === 'approval' : false
+  // The has-approvals label is Argo's (workflowMetadata); a DurableWorkflow has no such field and would refuse it.
+  const approval = a.ref && shape.kind !== DURABLE_KIND ? kindOfRef(a.ref, opts.catalogue) === 'approval' : false
   const finalDag = dagName ?? shape.entry!
   const uid = uidOf(shape.entry, finalDag, name)
 

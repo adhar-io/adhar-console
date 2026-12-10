@@ -166,8 +166,8 @@ for (const entry of ['workflows/views/overview.tsx', 'workflows/area.tsx', 'home
   })
 }
 
-for (const entry of ['workflows/views/overview.tsx', 'workflows/area.tsx', 'home.tsx']) {
-  Deno.test(`${entry} does not statically reach @xyflow (W1 acceptance 5)`, async () => {
+for (const entry of ['workflows/views/overview.tsx', 'workflows/area.tsx', 'home.tsx', 'workflows/views/temporal-runs.tsx', 'workflows/views/temporal-run.tsx']) {
+  Deno.test(`${entry} does not statically reach @xyflow (W1 acceptance 5; 0029 T2-C1/C3)`, async () => {
     const path = xyflowIn(await closure(join(SRC, entry)))
     assertEquals(path, undefined, `@xyflow reached through:\n  ${(path ?? []).join('\n  → ')}\nLoad the canvas with React.lazy instead.`)
   })

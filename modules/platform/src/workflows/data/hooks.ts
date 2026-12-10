@@ -30,6 +30,7 @@ import {
 } from './api.ts'
 import { CLUSTER_WORKFLOW_TEMPLATES, CONTROL_PLANE_NS, CRON_WORKFLOWS, EVENTS, PROJECTS, WORKFLOW_TEMPLATES, WORKFLOWS } from './gvr.ts'
 import { isFinished, isRun, readNodes, type WfNode, type Workflow } from './nodes.ts'
+import { getTemporalCapabilities, listTemporalRuns, type TemporalRun, type TemporalRunFilters, type TemporalScope } from './temporal.ts'
 import { type PendingApproval, pendingApprovals } from './approvals.ts'
 import { type ProjectXR, type ScopeNamespace, scopeNamespaces } from './scope.ts'
 
@@ -69,7 +70,13 @@ export function useCapabilities(): CapabilityState {
     queryKey: ['workflows', 'capabilities', key],
     queryFn: async (): Promise<{ caps: Capabilities; bff: boolean }> => {
       try {
-        return { caps: await getCapabilities(cluster), bff: true }
+        // Temporal is the default cluster's (its frontend is adhar-controlplane's);
+        // a failure there never hides Argo.
+        const [caps, temporal] = await Promise.all([
+          getCapabilities(cluster),
+          cluster && !['default', 'local'].includes(cluster) ? Promise.resolve(undefined) : getTemporalCapabilities().catch(() => undefined),
+        ])
+        return { caps: temporal ? { ...caps, temporal } : caps, bff: true }
       } catch {
         // An older console server, or the BFF failing: the gateway still says
         // whether the kind is served, and every gateway feature keeps working.
@@ -358,9 +365,11 @@ export interface WfParams {
   ns?: string
   q?: string
   view?: string
+  /** The Engine facet (§8.1): `argo` | `temporal` | `both`. */
+  engine?: string
 }
 
-const KEYS = ['run', 'node', 'tab', 'uid', 'ns', 'q', 'view'] as const
+const KEYS = ['run', 'node', 'tab', 'uid', 'ns', 'q', 'view', 'engine'] as const
 
 export function readParams(search: string): WfParams {
   const q = new URLSearchParams(search)
@@ -481,4 +490,53 @@ export function usePendingApprovals(runs: readonly Workflow[] | undefined): Pend
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return out
+}
+
+/* ─────────────────────────── Temporal (design 0029 §8.1) ─────────────────────────── */
+
+export type EngineChoice = 'argo' | 'temporal' | 'both'
+
+/** The Engine facet: what the URL says, else whichever engine is installed (Argo first). */
+export function engineChoice(param: string | undefined, caps: Capabilities): EngineChoice {
+  const argo = caps.installed
+  const temporal = caps.temporal?.installed === true
+  if (param === 'both' && argo && temporal) return 'both'
+  if (param === 'temporal' && temporal) return 'temporal'
+  if (param === 'argo' && argo) return 'argo'
+  return argo ? 'argo' : temporal ? 'temporal' : 'argo'
+}
+
+export interface TemporalListed {
+  items: TemporalRun[]
+  /** `<namespace>/<scope>` pairs whose list failed (403: the namespace's Temporal namespace refused the caller). */
+  failed: Array<{ namespace: string; scope: TemporalScope; error: string }>
+}
+
+/**
+ * Temporal runs across the caller's Temporal-enabled namespaces, both scopes
+ * (canvas runs in `<ns>.adhar`, code-first in `<ns>`), first page each, newest
+ * first. A refused namespace leaves the list partial, not empty.
+ */
+export function useTemporalRuns(namespaces: readonly string[], filters: TemporalRunFilters, opts: { enabled?: boolean; scopes?: readonly TemporalScope[]; refetchMs?: number | false } = {}) {
+  const scopes = opts.scopes ?? ['canvas', 'code']
+  const list = [...new Set(namespaces)].sort()
+  return useQuery({
+    queryKey: ['workflows', 'temporal', 'runs', list.join(','), scopes.join(','), JSON.stringify(filters)],
+    enabled: (opts.enabled ?? true) && list.length > 0,
+    queryFn: async (): Promise<TemporalListed> => {
+      const jobs = list.flatMap((namespace) => scopes.map((scope) => ({ namespace, scope })))
+      const settled = await Promise.allSettled(jobs.map((j) => listTemporalRuns(j.namespace, j.scope, filters)))
+      const items: TemporalRun[] = []
+      const failed: TemporalListed['failed'] = []
+      settled.forEach((r, i) => {
+        if (r.status === 'fulfilled') items.push(...r.value.items)
+        else failed.push({ ...jobs[i], error: r.reason instanceof Error ? r.reason.message : String(r.reason) })
+      })
+      items.sort((a, b) => (b.startTime ?? '').localeCompare(a.startTime ?? ''))
+      return { items, failed }
+    },
+    refetchInterval: opts.refetchMs ?? 15_000,
+    placeholderData: keepPreviousData,
+    staleTime: 5_000,
+  })
 }

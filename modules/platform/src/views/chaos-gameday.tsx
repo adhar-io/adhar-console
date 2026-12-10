@@ -49,6 +49,12 @@ import { useProbeTimeline, useTargetPods } from '../data/chaos-live-hooks.ts'
 import { fieldErrors, isProtectedNamespace, launchAllowed, MAX_GAMEDAY_SECONDS, reviewLaunch } from '../data/chaos-safety.ts'
 import { ChaosDrawer, LiveMetricsPanel, Panel, ProbePanel, runBadge, RunHero, StepList, TargetPodsPanel, useNow } from './chaos-run-canvas.tsx'
 import { BLAST_TONE, GuardRow } from './chaos-launch.tsx'
+import { useChaosParams } from '../data/chaos-nav.ts'
+import { useScope } from '../workflows/data/hooks.ts'
+import { useGameDayCaps } from '../gamedays/data/hooks.ts'
+import { GameDaysHome } from '../gamedays/views/home.tsx'
+import { QuickGameDayDialog } from '../gamedays/views/quick.tsx'
+import { RunRoom } from '../gamedays/views/run-room.tsx'
 
 /**
  * Game days — a whole sequence of experiments as one automated run.
@@ -62,7 +68,7 @@ import { BLAST_TONE, GuardRow } from './chaos-launch.tsx'
  * Serial with pauses is the default because simultaneous faults tell you the
  * system broke without telling you which one broke it.
  */
-export function ChaosGameDays({ namespace, onNew, onOpen }: { namespace?: string; onNew?(): void; onOpen(o: { namespace: string; name: string }): void }) {
+function LegacyChaosGameDays({ namespace, onNew, onOpen }: { namespace?: string; onNew?(): void; onOpen(o: { namespace: string; name: string }): void }) {
   const workflows = useChaosWorkflows(namespace)
   // A game day is an Argo Workflow created beside the Litmus operator.
   const canCreate = useCan(canResource(WORKFLOWS_GVR, 'create', { namespace: CHAOS_NAMESPACE }))
@@ -171,7 +177,7 @@ const MODES: TargetMode[] = ['one', 'percent', 'all']
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
 
-export function GameDayBuilder({
+function LegacyGameDayBuilder({
   initialScenarios,
   taken = [],
   installedFaults,
@@ -409,7 +415,7 @@ function ScenarioCard({ scenario, order, missing, onToggle }: { scenario: Scenar
 
 /* ─────────────────────────── drawer ─────────────────────────── */
 
-export function GameDayDrawer({ namespace, name, taken = [], notInstalled, onClose, onOpen }: {
+function LegacyGameDayDrawer({ namespace, name, taken = [], notInstalled, onClose, onOpen }: {
   namespace: string
   name: string
   taken?: string[]
@@ -538,4 +544,62 @@ export function GameDayDrawer({ namespace, name, taken = [], notInstalled, onClo
       ) : null}
     </ChaosDrawer>
   )
+}
+
+/* ─────────────────────────── router (design 0026 G1) ─────────────────────────── */
+
+/**
+ * The page (`chaos.tsx`) imports these three. On a platform with the GameDay
+ * XRD (`caps.plans`) they open the plan-based surfaces in `gamedays/`: the
+ * home, the quick game day (a one-stage GameDay XR — `buildGameDay` no longer
+ * creates runs), and the run room for `gameday=<namespace>/<run>`. Without
+ * the XRD — an older platform release — the MVP above stays.
+ */
+export function ChaosGameDays(props: { namespace?: string; onNew?(): void; onOpen(o: { namespace: string; name: string }): void }) {
+  const caps = useGameDayCaps()
+  if (caps.isLoading) return <Skeleton height={160} />
+  if (caps.data?.plans) return <GameDaysHome onOpenRun={(namespace, run) => props.onOpen({ namespace, name: `${namespace}/${run}` })} />
+  return <LegacyChaosGameDays {...props} />
+}
+
+export function GameDayBuilder(props: {
+  initialScenarios?: string[]
+  taken?: string[]
+  installedFaults?: Set<string>
+  onClose(): void
+  onCreated(o: { namespace: string; name: string }): void
+}) {
+  const caps = useGameDayCaps()
+  if (caps.isLoading) return null
+  if (caps.data?.plans) return <QuickRouter {...props} />
+  return <LegacyGameDayBuilder {...props} />
+}
+
+function QuickRouter({ initialScenarios, onClose, onCreated }: { initialScenarios?: string[]; onClose(): void; onCreated(o: { namespace: string; name: string }): void }) {
+  const scope = useScope()
+  const namespaces = useMemo(() => {
+    const homes = scope.namespaces.filter((n) => n.role === 'home' || n.role === 'selected').map((n) => n.namespace)
+    return [...new Set(homes.length ? homes : scope.namespaces.map((n) => n.namespace))]
+  }, [scope.namespaces])
+  if (!scope.ready) return null
+  return <QuickGameDayDialog namespaces={namespaces} initialScenarios={initialScenarios} onClose={onClose} onStarted={(o) => onCreated({ namespace: o.namespace, name: `${o.namespace}/${o.run}` })} />
+}
+
+export function GameDayDrawer(props: {
+  namespace: string
+  name: string
+  taken?: string[]
+  notInstalled?: boolean
+  onClose(): void
+  onOpen(o: { namespace: string; name: string }): void
+}) {
+  // `<namespace>/<run>` never collides with an MVP game day: a Workflow name holds no '/'.
+  const slash = props.name.indexOf('/')
+  if (slash > 0) return <RunRoomRoute namespace={props.name.slice(0, slash)} run={props.name.slice(slash + 1)} onClose={props.onClose} />
+  return <LegacyGameDayDrawer {...props} />
+}
+
+function RunRoomRoute({ namespace, run, onClose }: { namespace: string; run: string; onClose(): void }) {
+  const [, patch] = useChaosParams()
+  return <RunRoom namespace={namespace} run={run} onClose={onClose} onOpenReport={(id) => patch({ gameday: undefined, gdreport: id, tab: 'gamedays' })} />
 }

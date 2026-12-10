@@ -27,6 +27,7 @@ const PKG = 'platform/stack/packages/application/argo-workflows/manifests'
 export const PLATFORM_SOURCES: ReadonlyArray<{ corpus: string; source: string; template: boolean }> = [
   { corpus: 'platform/adhar-steps.yaml', source: `${PKG}/catalog/adhar-steps.yaml.tmpl`, template: true },
   { corpus: 'platform/adhar-batch-steps.yaml', source: `${PKG}/catalog/adhar-batch-steps.yaml.tmpl`, template: true },
+  { corpus: 'platform/adhar-gameday-steps.yaml', source: `${PKG}/catalog/adhar-gameday-steps.yaml.tmpl`, template: true },
   { corpus: 'platform/platform-tasks.yaml', source: `${PKG}/platform-tasks/platform-tasks.yaml`, template: false },
 ]
 

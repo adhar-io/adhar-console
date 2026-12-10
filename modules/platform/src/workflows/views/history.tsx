@@ -7,10 +7,12 @@ import { toYaml } from '../../data/manifest-yaml.ts'
 import { type ArchivedRun, type ArchiveFilters, type Capabilities, getArchived, resubmitArchived, retryArchived, WorkflowsApiError } from '../data/api.ts'
 import { compareRuns } from '../data/compare.ts'
 import { WORKFLOWS } from '../data/gvr.ts'
-import { type Scope, useArchive, useArchivedRun, useInvalidateWorkflows, useWorkflowCluster } from '../data/hooks.ts'
+import { type EngineChoice, type Scope, useArchive, useArchivedRun, useInvalidateWorkflows, useWorkflowCluster } from '../data/hooks.ts'
+import type { TemporalRun } from '../data/temporal.ts'
 import { pageNamespace } from '../data/scope.ts'
 import { msOf, runGraph, shortDuration, submitterSlug, type Workflow } from '../data/nodes.ts'
-import { Drawer, ErrorNote, Loading, PhaseBadge } from './common.tsx'
+import { Drawer, EngineFacet, ErrorNote, Loading, PhaseBadge } from './common.tsx'
+import { TemporalHistoryPanel } from './temporal-runs.tsx'
 import { ParamTable } from './run-view.tsx'
 
 /**
@@ -32,7 +34,32 @@ const SINCE: Array<{ value: string; label: string; ms: number }> = [
   { value: '30d', label: 'Last 30 days', ms: 30 * 86_400_000 },
 ]
 
-export function HistoryView({ scope, caps, ns, uid, template, onParams }: {
+export function HistoryView({ scope, caps, engine, onEngine, onOpenTemporal, ns, uid, template, onParams }: {
+  scope: Scope
+  caps: Capabilities
+  engine: EngineChoice
+  onEngine(e: EngineChoice): void
+  onOpenTemporal(r: TemporalRun): void
+  ns?: string
+  uid?: string
+  template?: string
+  onParams(p: { ns?: string; uid?: string; q?: string }, push?: boolean): void
+}) {
+  const both = caps.installed && caps.temporal?.installed === true
+  return (
+    <div className="space-y-4">
+      {both ? <EngineFacet value={engine} onChange={onEngine} /> : null}
+      {engine === 'temporal' ? <TemporalHistoryPanel caps={caps} onOpen={onOpenTemporal} /> : (
+        <>
+          <ArgoHistory scope={scope} caps={caps} ns={ns} uid={uid} template={template} onParams={onParams} />
+          {engine === 'both' ? <TemporalHistoryPanel caps={caps} onOpen={onOpenTemporal} /> : null}
+        </>
+      )}
+    </div>
+  )
+}
+
+function ArgoHistory({ scope, caps, ns, uid, template, onParams }: {
   scope: Scope
   caps: Capabilities
   ns?: string

@@ -56,7 +56,7 @@ Deno.test('History keeps a page on screen only within one namespace', async () =
 
 Deno.test('a keyboard user can open a step: the canvas turns React Flow\'s select change into a selection', async () => {
   const src = await read('canvas/workflow-canvas.tsx')
-  assertMatch(src, /onNodesChange=\{\(changes\) => \{\n\s+const picked = changes\.find\(\(c\) => c\.type === 'select' && c\.selected\)/)
+  assertMatch(src, /onNodesChange=\{\(changes\) => \{\n\s+const picked = changes\.toArray\(\)\.find\(\(c\) => c\.type === 'select' && c\.selected\)/)
   assertMatch(src, /if \(picked && 'id' in picked && picked\.id !== selected\) onSelect\?\.\(picked\.id\)/)
   assertMatch(src, /nodesFocusable\n/)
 })

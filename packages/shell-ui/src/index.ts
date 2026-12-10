@@ -368,6 +368,7 @@ export {
   batchWorkflowsPageOf,
   isBatchWorkflowsSection,
   PAGE_ACTIONS_SLOT_ID,
+  visibleBatchWorkflowsPages,
   type BatchWorkflowsOwner,
   type BatchWorkflowsPage,
 } from './batch-workflows-sections.ts'

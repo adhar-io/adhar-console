@@ -11,7 +11,9 @@ const CATALOGUE = platformCatalogue()
 Deno.test('the catalogue is read from the step libraries the platform ships', () => {
   assertEquals(CATALOGUE.map((s) => `${s.ref.name}/${s.ref.template}=${s.nodeKind}`), [
     'adhar-batch-steps/run=batch-job',
+    'adhar-gameday-steps/run-gameday=gameday',
     'adhar-steps/approval=approval',
+    'adhar-steps/durable-run=durable-run',
     'adhar-steps/http-check=http-check',
     'adhar-steps/k6-load=k6',
     'adhar-steps/wait-healthy=wait-healthy',
@@ -74,7 +76,8 @@ Deno.test('a kind is inferred from what a task references, never stored', () => 
   assertEquals(kind(null), 'unknown')
   // Without a catalogue the platform's library names still read correctly.
   assertEquals(kindOfRef(APPROVAL_REF), 'approval')
-  assertEquals(kindOfRef({ name: 'adhar-steps', template: 'run-gameday', clusterScope: true }), 'chaos')
+  assertEquals(kindOfRef({ name: 'adhar-gameday-steps', template: 'run-gameday', clusterScope: true }), 'chaos')
+  assertEquals(kindOfRef({ name: 'adhar-gameday-steps', template: 'fault', clusterScope: true }), 'platform-step')
   assertEquals(kindOfRef({ name: 'adhar-steps', template: 'wait-healthy', clusterScope: true }), 'platform-step')
   assertEquals(refOf({ templateRef: { name: 'a' } }), undefined)
   assertEquals(templateTypeOf({ container: null, script: {} }), 'script')
@@ -85,7 +88,7 @@ Deno.test('a kind is inferred from what a task references, never stored', () => 
 Deno.test('the palette offers the built-ins, the catalogue steps, and only what the cluster can do', () => {
   const ids = (p: ReturnType<typeof palette>) => p.map((e) => e.id)
   assertEquals(ids(palette()), ['container', 'script', 'resource', 'http', 'approval', 'timer', 'subflow', 'exit-handler', 'template'])
-  assertEquals(ids(palette(CATALOGUE)), ['container', 'script', 'resource', 'http', 'approval', 'timer', 'subflow', 'exit-handler', 'template', 'step:adhar-steps/http-check', 'step:adhar-steps/k6-load', 'step:adhar-steps/wait-healthy'])
+  assertEquals(ids(palette(CATALOGUE)), ['container', 'script', 'resource', 'http', 'approval', 'timer', 'subflow', 'exit-handler', 'template', 'step:adhar-steps/durable-run', 'step:adhar-steps/http-check', 'step:adhar-steps/k6-load', 'step:adhar-steps/wait-healthy'])
   assert(ids(palette(CATALOGUE, { batch: true })).includes('step:adhar-batch-steps/run'))
   assertEquals(paletteEntry('step:adhar-batch-steps/run', CATALOGUE)?.requires, 'batch')
   assertEquals(paletteEntry('nope'), undefined)

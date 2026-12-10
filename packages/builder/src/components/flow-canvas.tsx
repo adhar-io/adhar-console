@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Panel,
-  useReactFlow, applyNodeChanges, applyEdgeChanges, addEdge, BackgroundVariant,
+  useReactFlow, addEdge, BackgroundVariant,
   Handle, Position, MarkerType, ConnectionMode,
   type Node as RFNode, type Edge as RFEdge, type OnNodesChange, type OnEdgesChange, type OnConnect,
 } from '@xyflow/react';
@@ -190,7 +190,7 @@ function FlowInner(props: FlowCanvasProps) {
   }, [nodes]);
 
   const onNodesChange: OnNodesChange = useCallback((changes) => {
-    setRfNodes((nds) => applyNodeChanges(changes, nds));
+    setRfNodes((nds) => changes.applyTo(nds));
     for (const c of changes) {
       if (c.type === 'position' && c.position && !c.dragging) {
         props.onNodePositionChange(c.id, c.position.x, c.position.y);
@@ -199,7 +199,7 @@ function FlowInner(props: FlowCanvasProps) {
   }, [props.onNodePositionChange]);
 
   const onEdgesChange: OnEdgesChange = useCallback((changes) => {
-    setRfEdges((eds) => applyEdgeChanges(changes, eds));
+    setRfEdges((eds) => changes.applyTo(eds));
   }, []);
 
   const onConnect: OnConnect = useCallback((connection) => {
@@ -250,6 +250,8 @@ function FlowInner(props: FlowCanvasProps) {
         connectionMode={ConnectionMode.Loose}
         proOptions={{ hideAttribution: true }}
         style={{ background: bgColor }}
+        // React Flow 13 follows the OS colour scheme by default; the builder canvas paints its own background.
+        forceColorMode='light'
         defaultEdgeOptions={{
           type: 'smoothstep',
           animated: true,

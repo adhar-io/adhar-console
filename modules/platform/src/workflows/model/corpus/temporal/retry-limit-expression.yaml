@@ -1,0 +1,29 @@
+# Stated difference (design 0029 §7.2): an expression retryStrategy.limit is
+# resolved ONCE, at start, against the run's parameters (Argo: per retry).
+apiVersion: workflows.adhar.io/v1alpha1
+kind: DurableWorkflow
+metadata:
+  name: retry-limit-expression
+  namespace: shop-dev
+spec:
+  contract: 1
+  entrypoint: main
+  arguments:
+    parameters:
+      - name: retries
+        value: "3"
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - {name: flaky, template: flaky}
+    - name: flaky
+      retryStrategy:
+        limit: "{{workflow.parameters.retries}}"
+        retryPolicy: OnFailure
+        backoff: {duration: 10s, factor: 2, maxDuration: 5m}
+      container:
+        image: docker.io/library/busybox:1.37
+        command: [sh, -c, 'exit 0']
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}

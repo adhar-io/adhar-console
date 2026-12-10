@@ -3,6 +3,7 @@ import type { CatalogEntry, TemplateObject } from './catalog.ts'
 import { buildResubmit } from './catalog.ts'
 import { CLUSTER_WORKFLOW_TEMPLATES, CRON_WORKFLOWS, LIST_LIMIT, WORKFLOW_TEMPLATES, WORKFLOWS } from './gvr.ts'
 import type { Workflow } from './nodes.ts'
+import { readTemporalCapabilities, type TemporalCapabilities } from './temporal.ts'
 
 /**
  * Workflows, the requests (design 0026 §4.4, §6.3, §6.4). No React here, so
@@ -185,7 +186,7 @@ function withCluster(path: string, cluster?: string, query?: URLSearchParams): s
   return `/api/workflows${path}${s ? `?${s}` : ''}`
 }
 
-async function bff<T>(method: string, path: string, opts: { body?: unknown; cluster?: string; query?: URLSearchParams } = {}): Promise<T> {
+export async function bff<T>(method: string, path: string, opts: { body?: unknown; cluster?: string; query?: URLSearchParams } = {}): Promise<T> {
   const res = await fetch(withCluster(path, opts.cluster, opts.query), {
     method,
     credentials: 'include',
@@ -219,6 +220,13 @@ export interface Capabilities {
   gamedays: boolean
   volcano: boolean
   batch: boolean
+  /** Temporal (design 0029 §8.2) — additive; missing reads as "not installed". */
+  temporal?: TemporalCapabilities
+}
+
+/** Is either engine installed? The module's gate (§8.1). */
+export function anyEngine(caps: Capabilities): boolean {
+  return caps.installed || caps.temporal?.installed === true
 }
 
 export const NO_CAPABILITIES: Capabilities = {
@@ -247,6 +255,7 @@ export function readCapabilities(raw: unknown): Capabilities {
     gamedays: r.gamedays === true,
     volcano: r.volcano === true,
     batch: r.batch === true,
+    ...(r.temporal && typeof r.temporal === 'object' ? { temporal: readTemporalCapabilities(r.temporal) } : {}),
   }
 }
 

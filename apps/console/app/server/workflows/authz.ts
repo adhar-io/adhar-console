@@ -52,6 +52,17 @@ export function checkFor(route: Route, lint?: LintRequest): AccessCheck | null {
     case 'engine.get':
     case 'engine.suspend-all':
       return consoleCheck(CONSOLE_PERMISSIONS.workflowsAdmin)
+    case 'triggers.webhook.create':
+    case 'triggers.bus.create':
+      // The binding; a webhook's ServiceAccount, Role, RoleBinding and Secret are each asked for in the handler before anything is written.
+      return wf('create', route.namespace, 'workfloweventbindings')
+    case 'triggers.token':
+      return { verb: 'get', group: '', resource: 'secrets', namespace: route.namespace }
+    case 'triggers.test':
+      // argo-server submits the bound template as the CALLER: the same right a sender holds.
+      return wf('create', route.namespace)
+    case 'triggers.rotate':
+      return { verb: 'delete', group: '', resource: 'secrets', namespace: route.namespace }
     case 'lint': {
       if (!lint) throw new Error('lint needs its parsed request to choose a check')
       const resource = lintResource(lint.kind)
@@ -73,4 +84,9 @@ export const AUDIT_ACTION: Partial<Record<Route['op'], string>> = {
   'archive.delete': 'workflow.delete',
   'engine.suspend-all': 'workflow.engine.suspend-all',
   'drafts.test-run': 'workflow.draft.test-run',
+  'triggers.webhook.create': 'workflow.trigger.create',
+  'triggers.bus.create': 'workflow.trigger.create',
+  'triggers.token': 'workflow.trigger.token',
+  'triggers.test': 'workflow.trigger.test',
+  'triggers.rotate': 'workflow.trigger.rotate',
 }

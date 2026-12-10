@@ -20,7 +20,9 @@ import { platformCatalogue } from './testdata.ts'
  * Argo ships at the pinned tag (`corpus/upstream`, v4.1.6), every workflow
  * template in the platform stack (`corpus/platform`) and hand-written files
  * with the things people do to YAML (`corpus/handwritten`: comments
- * everywhere, anchors, flow style, kubectl indentation).
+ * everywhere, anchors, flow style, kubectl indentation). `corpus/temporal`
+ * holds DurableWorkflows: they pass this round trip too (the edits are
+ * shared), and the durable engine's own in `temporal/corpus_test.ts`.
  *
  * For every document in it:
  *   - opening and saving with no edit writes the bytes that were read;

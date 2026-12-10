@@ -14,7 +14,7 @@ import {
   MarkerType,
   MiniMap,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
   Panel,
   Position,
@@ -220,6 +220,9 @@ const EntityNode = memo(function EntityNode({ data }: NodeProps<Node<EntityData>
 
 const nodeTypes = { entity: EntityNode }
 
+/** "Fit view" margin: React Flow 13 reads a bare number as pixels; 0.15 in 12 framed the graph like 6.5% per side (0.15 / 2.3). */
+const FIT_PADDING = '6.5%'
+
 /* ─────────── floating edge ─────────── */
 
 /**
@@ -345,7 +348,7 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
   // New root or layout: forget manual drags and fit.
   useEffect(() => {
     setDragged(new Map())
-    const t = setTimeout(() => flow.fitView({ padding: 0.15, duration: 300 }), 30)
+    const t = setTimeout(() => flow.fitView({ padding: FIT_PADDING, duration: 300 }), 30)
     return () => clearTimeout(t)
   }, [root.id, layoutKind, flow])
 
@@ -454,7 +457,7 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
     else void wrapRef.current?.requestFullscreen?.().catch(() => toast.error('Full screen is not available here'))
   }
   useEffect(() => {
-    const t = setTimeout(() => flow.fitView({ padding: 0.15, duration: 300 }), 60)
+    const t = setTimeout(() => flow.fitView({ padding: FIT_PADDING, duration: 300 }), 60)
     return () => clearTimeout(t)
   }, [fullscreen, flow])
 
@@ -462,7 +465,7 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
     if ((e.target as HTMLElement).closest('input, textarea, select')) return
     const l = LENSES.find((x) => x.key === e.key)
     if (l) setLens(l.id)
-    else if (e.key === 'f') flow.fitView({ padding: 0.15, duration: 300 })
+    else if (e.key === 'f') flow.fitView({ padding: FIT_PADDING, duration: 300 })
     else if (e.key === 'l') setLayoutKind((k) => (k === 'radial' ? 'layered' : 'radial'))
     else if (e.key === 'h') setColorBy((c) => (c === 'kind' ? 'health' : 'kind'))
     else if (e.key === 'Escape' && (path || lens !== 'explore')) {
@@ -494,7 +497,8 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
     toast.success(`Saved graph-${root.name}.json`)
   }
 
-  const onNodesChange = useCallback((changes: NodeChange[]) => {
+  const onNodesChange = useCallback((changeset: NodeChangeset) => {
+    const changes = changeset.toArray()
     const moved = changes.filter((c) => c.type === 'position' && c.position)
     const sized = changes.filter((c) => c.type === 'dimensions' && c.dimensions)
     if (moved.length) {
@@ -572,7 +576,9 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
           minZoom={0.15}
           maxZoom={2}
           fitView
-          fitViewOptions={{ padding: 0.15 }}
+          fitViewOptions={{ padding: FIT_PADDING }}
+          // React Flow 13 follows the OS colour scheme by default; this canvas has always drawn the light variables.
+          forceColorMode="light"
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--color-edge-strong)" />
@@ -635,7 +641,7 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
               <button type="button" onClick={() => setLabels((v) => !v)} aria-pressed={labels} className={cn('h-7 rounded-md px-2.5 text-[11px] font-medium', labels ? 'text-content' : 'text-content-subtle')} title="Relationship labels">
                 Labels
               </button>
-              <button type="button" onClick={() => { setDragged(new Map()); flow.fitView({ padding: 0.15, duration: 300 }) }} className="h-7 rounded-md px-2.5 text-[11px] font-medium text-content-muted hover:bg-surface-sunken hover:text-content" title="Reset positions and fit">
+              <button type="button" onClick={() => { setDragged(new Map()); flow.fitView({ padding: FIT_PADDING, duration: 300 }) }} className="h-7 rounded-md px-2.5 text-[11px] font-medium text-content-muted hover:bg-surface-sunken hover:text-content" title="Reset positions and fit">
                 Reset
               </button>
               <button type="button" onClick={copyOutline} className="h-7 rounded-md px-2.5 text-[11px] font-medium text-content-muted hover:bg-surface-sunken hover:text-content" title="Copy every relationship as text">

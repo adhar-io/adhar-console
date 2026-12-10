@@ -1,0 +1,43 @@
+# Stated difference (design 0029 §7.2): outputs.result is the LAST 3 KiB of
+# the step's stdout, read by the platform wrapper (Argo: all of a script's stdout).
+apiVersion: workflows.adhar.io/v1alpha1
+kind: DurableWorkflow
+metadata:
+  name: result-read
+  namespace: shop-dev
+spec:
+  contract: 1
+  entrypoint: main
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - name: check # prints "ok" or "drift"
+            template: check
+          - name: report
+            depends: check
+            when: "tasks['check'].outputs.result == 'drift'"
+            template: report
+            arguments:
+              parameters:
+                - name: found
+                  value: "{{tasks.check.outputs.result}}"
+    - name: check
+      script:
+        image: docker.io/library/bash:5.2
+        command: [bash]
+        source: |
+          echo ok
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+    - name: report
+      inputs:
+        parameters:
+          - name: found
+      container:
+        image: docker.io/library/busybox:1.37
+        command: [sh, -c, 'echo "$FOUND"']
+        env:
+          - {name: FOUND, value: "{{inputs.parameters.found}}"}
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}

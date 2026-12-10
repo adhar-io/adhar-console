@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button, Kbd, Modal, useOptionalUser } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { type Capabilities, getTemplate, lintManifest, testRunDraft, WorkflowsApiError } from '../data/api.ts'
+import { lintDurable } from '../data/temporal.ts'
 import type { CatalogEntry } from '../data/catalog.ts'
 import { draftAt, type DraftData, draftId, objectToYaml, prepareTestRun, staleDraft, testRunTargets, useDraftAutosave, useMyDrafts } from '../data/drafts.ts'
 import { type Scope, useTemplates, useWorkflowCluster } from '../data/hooks.ts'
@@ -10,8 +11,16 @@ import { toJS } from '../model/doc.ts'
 import { catalogueSteps, type CatalogueStep } from '../model/kinds.ts'
 import { applyOp, OpError } from '../model/ops.ts'
 import * as S from '../model/session.ts'
-import { instantiate, starters } from '../model/starters.ts'
+import { instantiate } from '../model/starters.ts'
+import { adapterFor, argoAdapter, temporalAdapter } from '../model/engines.ts'
+import { parse } from '../model/doc.ts'
+import { kube } from '@adhar/api-clients/k8s'
+import { DURABLE_WORKFLOWS } from '../data/gvr.ts'
 import type { Diagnostic } from '../model/validate.ts'
+import { DURABLE_KIND } from '../model/shape.ts'
+import type { DesignerNode } from '../model/project.ts'
+import type { ConvertTarget } from '../model/temporal/convert.ts'
+import { ConvertDialog } from './convert-dialog.tsx'
 import type { CanvasCommands } from '../canvas/designer-canvas.tsx'
 import { type Action, cardProblems, connectionProblems, connectRules, copyText, currentView, type DesignerState, designerDiagnostics, emptyWorkflow, engine, init, NUDGE, NUDGE_FAR, reduce, testRunBlocker } from '../canvas/designer-state.ts'
 import { stepFrom } from '../canvas/selection.ts'
@@ -27,6 +36,10 @@ import { Toolbar } from '../canvas/toolbar.tsx'
 import { YamlPanel } from '../canvas/yaml-panel.tsx'
 import { ErrorNote, Loading } from './common.tsx'
 import { TestRunDialog } from './test-run-dialog.tsx'
+import { PublishDialog } from './publish-dialog.tsx'
+import { ScheduleDialog } from './schedule-form.tsx'
+import { defaultScheduleForm } from '../data/schedules.ts'
+import { publishBlocker } from '../data/publish.ts'
 
 /**
  * Workflows → Designer (`?section=workflow-designer`, design 0026 §6.5–§6.9;
@@ -43,6 +56,29 @@ const DesignerCanvas = lazy(() => import('../canvas/designer-canvas.tsx'))
 
 const DNS_NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/
 
+/** A durable document's autosave is keyed apart from an Argo one of the same name. */
+export const DURABLE_DRAFT_SUFFIX = '.durable'
+
+/** Whether a document is the durable engine's (by its apiVersion and kind, as the registry decides). */
+export function isDurableText(text: string): boolean {
+  return adapterFor(parse(text)).id === 'temporal'
+}
+
+/** The name an autosave is keyed by: a durable document's apart from an Argo one of the same name. */
+export function autosaveName(name: string, text: string): string {
+  return isDurableText(text) ? `${name}${DURABLE_DRAFT_SUFFIX}` : name
+}
+
+/** A DurableWorkflow on the cluster, or null when there is none. */
+async function getDurable(namespace: string, name: string, cluster?: string): Promise<Record<string, unknown> | null> {
+  try {
+    return await kube.get<Record<string, unknown>>(DURABLE_WORKFLOWS, namespace, name, { cluster })
+  } catch (e) {
+    if ((e as { isNotFound?: boolean })?.isNotFound) return null
+    throw e
+  }
+}
+
 export interface DesignerViewProps {
   scope: Scope
   caps: Capabilities
@@ -52,11 +88,13 @@ export interface DesignerViewProps {
   kind?: string
   onParams(p: { ns?: string; q?: string; view?: string }): void
   onOpenRun(run: { namespace: string; name: string }): void
+  /** A durable test run started (design 0029 §8.7). */
+  onOpenTemporalRun?(run: { namespace: string; scope: 'canvas'; workflowId: string; runId?: string }): void
 }
 
 type Opened = { text: string; namespace: string; name: string; origin: DraftData['origin']; restored?: string }
 
-export function DesignerView({ scope, caps, ns, name, kind, onParams, onOpenRun }: DesignerViewProps) {
+export function DesignerView({ scope, caps, ns, name, kind, onParams, onOpenRun, onOpenTemporalRun }: DesignerViewProps) {
   const user = useOptionalUser()
   const { cluster } = useWorkflowCluster()
   const templates = useTemplates(scope)
@@ -74,9 +112,16 @@ export function DesignerView({ scope, caps, ns, name, kind, onParams, onOpenRun 
     // Wait for the person's drafts first: their unsaved copy wins over the cluster's.
     enabled: Boolean(wanted) && (!opened || `${opened.namespace}/${opened.name}` !== wanted) && (!user?.id || !drafts.isLoading),
     queryFn: async (): Promise<Opened> => {
+      const durable = kind === DURABLE_KIND
       if (user?.id) {
-        const saved = draftAt(drafts.data ?? [], ns!, name!)
+        // The person's own draft of THIS engine's document (an Argo and a durable draft may share a name).
+        const saved = draftAt((drafts.data ?? []).filter((d) => isDurableText(d.text) === durable), ns!, name!)
         if (saved) return { text: saved.text, namespace: saved.namespace, name: saved.name, origin: saved.origin, restored: saved.savedAt }
+      }
+      if (durable) {
+        const obj = await getDurable(ns!, name!, cluster)
+        if (!obj) return { text: temporalAdapter.empty(name!, ns), namespace: ns!, name: name!, origin: { from: 'empty' } }
+        return { text: objectToYaml(obj), namespace: ns!, name: name!, origin: { from: 'template', resourceVersion: (obj.metadata as { resourceVersion?: string } | undefined)?.resourceVersion } }
       }
       const k = (kind === 'CronWorkflow' || kind === 'ClusterWorkflowTemplate' ? kind : 'WorkflowTemplate') as CatalogEntry['kind']
       const obj = await getTemplate(k, ns, name!, cluster)
@@ -116,6 +161,7 @@ export function DesignerView({ scope, caps, ns, name, kind, onParams, onOpenRun 
       scope={scope}
       caps={caps}
       onOpenRun={onOpenRun}
+      onOpenTemporalRun={onOpenTemporalRun}
       onClose={() => {
         setOpened(null)
         onParams({ ns: undefined, q: undefined, view: undefined })
@@ -126,8 +172,25 @@ export function DesignerView({ scope, caps, ns, name, kind, onParams, onOpenRun 
 
 /* ─────────────────────────── the gallery ─────────────────────────── */
 
+/** The engines a new draft may target here (design 0029 §8.4): the installed ones, Argo first. */
+export function engineChoices(caps: Pick<Capabilities, 'installed' | 'temporal'>): Array<'argo' | 'temporal'> {
+  const out: Array<'argo' | 'temporal'> = []
+  if (caps.installed || !caps.temporal?.installed) out.push('argo')
+  if (caps.temporal?.installed) out.push('temporal')
+  return out
+}
+
+const ENGINE_LABEL = { argo: 'Argo Workflows', temporal: 'Temporal (durable)' } as const
+const ENGINE_HINT = {
+  argo: 'Pods per step, run by Argo. Best for CI-style jobs and fan-out over pods.',
+  temporal: 'Durable: approvals, signals and timers that wait for days, retried and resumable. Run by the namespace interpreter.',
+} as const
+
 function Gallery({ scope, caps, drafts, signedIn, onOpen }: { scope: Scope; caps: Capabilities; drafts: ReadonlyArray<DraftData & { id: string }>; signedIn: boolean; onOpen(o: Opened): void }) {
-  const choices = useMemo(() => [{ id: 'empty', title: 'Empty canvas', description: 'Nothing yet: drag the first step in.' }, ...starters({ batch: caps.batch, gamedays: caps.gamedays })], [caps.batch, caps.gamedays])
+  const engines = engineChoices(caps)
+  const [engineId, setEngineId] = useState<'argo' | 'temporal'>(engines[0])
+  const target = engineId === 'temporal' ? temporalAdapter : argoAdapter
+  const choices = useMemo(() => [{ id: 'empty', title: 'Empty canvas', description: 'Nothing yet: drag the first step in.' }, ...target.starters({ batch: caps.batch, gamedays: caps.gamedays })], [target, caps.batch, caps.gamedays])
   const dev = testRunTargets(scope.namespaces)
   const namespaces = [...dev.dev, ...dev.unknown, ...dev.other.filter((n) => n.role !== 'platform')]
   const [choice, setChoice] = useState<string>('empty')
@@ -138,13 +201,34 @@ function Gallery({ scope, caps, drafts, signedIn, onOpen }: { scope: Scope; caps
   const clash = nameOk && namespace ? draftAt(drafts, namespace, name) : undefined
   const start = () => {
     if (!nameOk || !namespace || clash) return
-    const starter = starters({ batch: true, gamedays: true }).find((s) => s.id === choice)
-    onOpen({ text: starter ? instantiate(starter, { name, namespace }) : emptyWorkflow(name, namespace), namespace, name, origin: starter ? { from: 'starter', starter: starter.id } : { from: 'empty' } })
+    const starter = target.starters({ batch: true, gamedays: true }).find((s) => s.id === choice)
+    onOpen({ text: starter ? instantiate(starter, { name, namespace }) : target.empty(name, namespace), namespace, name, origin: starter ? { from: 'starter', starter: starter.id } : { from: 'empty' } })
   }
   return (
     <div className="space-y-6">
       <section aria-label="New workflow" className="space-y-3">
         <h2 className="text-sm font-semibold text-content">Start a workflow</h2>
+        {engines.length > 1 ? (
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Engine">
+            {engines.map((e) => (
+              <button
+                key={e}
+                type="button"
+                role="radio"
+                aria-checked={engineId === e}
+                title={ENGINE_HINT[e]}
+                onClick={() => {
+                  setEngineId(e)
+                  setChoice('empty')
+                }}
+                className={cn('rounded-lg border px-3 py-1.5 text-left text-xs', engineId === e ? 'border-brand-500 bg-brand-500/5 font-semibold text-content' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong')}
+              >
+                {ENGINE_LABEL[e]}
+              </button>
+            ))}
+            <span className="self-center text-xs text-content-subtle">{ENGINE_HINT[engineId]}</span>
+          </div>
+        ) : null}
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" role="radiogroup" aria-label="Start from">
           {choices.map((c) => (
             <button
@@ -215,8 +299,10 @@ export interface WorkbenchProps {
   catalogue: readonly CatalogueStep[]
   local: readonly LocalTemplate[]
   scope: Scope
-  caps: Pick<Capabilities, 'batch' | 'gamedays'>
+  caps: Pick<Capabilities, 'batch' | 'gamedays'> & Partial<Pick<Capabilities, 'temporal'>>
   onOpenRun(run: { namespace: string; name: string }): void
+  /** A durable test run started: open its run view (design 0029 §8.7). */
+  onOpenTemporalRun?(run: { namespace: string; scope: 'canvas'; workflowId: string; runId?: string }): void
   onClose(): void
 }
 
@@ -295,7 +381,7 @@ export function commandAction(c: Command, now = Date.now()): Action | null {
   }
 }
 
-export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps, onOpenRun, onClose }: WorkbenchProps) {
+export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps, onOpenRun, onOpenTemporalRun, onClose }: WorkbenchProps) {
   const { cluster } = useWorkflowCluster()
   const opts = useMemo(() => ({ catalogue }), [catalogue])
   const [state, dispatch] = useReducer(reduce, undefined, () => init(opened.text, opts))
@@ -308,10 +394,13 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
   const s = state.session
   const text = S.text(s)
   const dirty = S.isDirty(s) || Boolean(opened.restored)
-  const id = useMemo(() => (user ? draftId(user, opened.namespace, opened.name) : null), [user, opened.namespace, opened.name])
+  // A durable draft is kept apart from an Argo draft of the same name (design 0029 §8.4): one never overwrites the other.
+  // Keyed by the engine the document had when it was opened, so a Convert keeps writing the same draft.
+  const keyName = useRef(autosaveName(opened.name, opened.text)).current
+  const id = useMemo(() => (user ? draftId(user, opened.namespace, keyName) : null), [user, opened.namespace, keyName])
   const autosave = useDraftAutosave(id, user ? { text, namespace: opened.namespace, name: opened.name, origin: opened.origin, user, savedAt: '' } : null, S.isDirty(s))
   const adapter = engine(state)
-  // The palette of the document's engine (design 0029 §8.4): Argo's today; a DurableWorkflow's is T3-C.
+  // The palette of the document's engine (design 0029 §8.4): Argo's, or the durable engine's.
   const palette = useMemo(() => adapter.palette(catalogue, { batch: caps.batch, gamedays: caps.gamedays }), [adapter, catalogue, caps.batch, caps.gamedays])
   const rules = useMemo(() => connectRules(state), [s, opts])
   // A resumed draft of a cluster template: has the template changed since the draft began?
@@ -320,6 +409,10 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
     queryKey: ['workflows', 'designer', 'upstream', cluster ?? '', opened.namespace, opened.name, opened.origin.resourceVersion ?? ''],
     enabled: Boolean(opened.restored && opened.origin.from === 'template' && opened.origin.resourceVersion),
     queryFn: async () => {
+      if (originKind.current === DURABLE_KIND) {
+        const obj = await getDurable(opened.namespace, opened.name, cluster).catch(() => null)
+        return (obj?.metadata as { resourceVersion?: string } | undefined)?.resourceVersion ?? null
+      }
       const k = (originKind.current === 'CronWorkflow' || originKind.current === 'ClusterWorkflowTemplate' ? originKind.current : 'WorkflowTemplate') as CatalogEntry['kind']
       const obj = await getTemplate(k, opened.namespace, opened.name, cluster).catch(() => null)
       return (obj?.metadata as { resourceVersion?: string } | undefined)?.resourceVersion ?? null
@@ -332,6 +425,9 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
   const [yamlOpen, setYamlOpen] = useState(false)
   const [help, setHelp] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
+  const [convertTo, setConvertTo] = useState<ConvertTarget | null>(null)
   const [converting, setConverting] = useState(false)
   const [minimap, setMinimap] = useState(true)
   const [fullscreen, setFullscreen] = useState(false)
@@ -374,8 +470,16 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
   const checkLint = useCallback(async (): Promise<Diagnostic[]> => {
     const out: Diagnostic[] = []
     // Level C: argo-server's own validation (template resolution, expressions, templateRef existence).
-    if (adapter.remote.lint && !s.frozen && s.graph.resource.kind) {
-      const r = await lintManifest({ namespace: s.graph.resource.namespace ?? opened.namespace, kind: s.graph.resource.kind, manifest: toJS(s.doc) as Record<string, unknown> }, cluster).catch((e) => ({ valid: false, message: e instanceof Error ? e.message : String(e) }))
+    const lintKind = s.graph.resource.kind
+    if (adapter.remote.lint && !s.frozen && lintKind === DURABLE_KIND) {
+      // Level C for a DurableWorkflow: the interpreter's own Validate, CEL compiled for real (adhar-interpreter-lint).
+      const ns = s.graph.resource.namespace ?? opened.namespace
+      if (ns) {
+        const r = await lintDurable({ namespace: ns, manifest: toJS(s.doc) as Record<string, unknown> }, cluster).catch((e) => ({ valid: false, message: e instanceof Error ? e.message : String(e) }))
+        if (!r.valid) out.push({ level: 'error', code: 'lint/invalid', message: r.message ?? 'The interpreter refused the definition.', path: [], source: 'lint' })
+      }
+    } else if (adapter.remote.lint && !s.frozen && lintKind && lintKind !== DURABLE_KIND) {
+      const r = await lintManifest({ namespace: s.graph.resource.namespace ?? opened.namespace, kind: lintKind, manifest: toJS(s.doc) as Record<string, unknown> }, cluster).catch((e) => ({ valid: false, message: e instanceof Error ? e.message : String(e) }))
       if (!r.valid) out.push({ level: 'error', code: 'lint/invalid', message: r.message ?? 'argo-server refused the workflow.', path: [], source: 'lint' })
     }
     setLint({ text, diagnostics: out })
@@ -540,9 +644,11 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
       className={className}
     />
   )
+  const fieldsOf = useMemo(() => (adapter.fields ? (n: DesignerNode) => adapter.fields!(n, catalogue) : undefined), [adapter, catalogue])
+  const workflowFields = useMemo(() => adapter.workflowFields?.(), [adapter])
   const inspectorEl = (className: string) => (
     <div ref={inspector} className="h-full rounded-xl border border-edge-default bg-surface-raised p-3">
-      <Inspector graph={s.graph} doc={s.doc} frozen={s.frozen} selected={state.selected} catalogue={catalogue} palette={palette} diagnostics={diagnostics} dispatch={dispatch} fieldError={state.fieldError} className={className} />
+      <Inspector graph={s.graph} doc={s.doc} frozen={s.frozen} selected={state.selected} catalogue={catalogue} palette={palette} diagnostics={diagnostics} dispatch={dispatch} fieldError={state.fieldError} className={className} fieldsOf={fieldsOf} workflowFields={workflowFields} />
     </div>
   )
 
@@ -556,6 +662,15 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
         <h2 className="font-mono text-sm font-semibold text-content">{opened.name}</h2>
         <span className="text-xs text-content-subtle">{s.graph.resource.kind ?? ''} · {opened.namespace}</span>
         {dirty ? <span className="rounded bg-amber-500/15 px-1.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">unpublished</span> : null}
+        {s.graph.resource.kind === 'WorkflowTemplate' || s.graph.resource.kind === 'ClusterWorkflowTemplate' ? (
+          // The schedule tab (design 0026 §7.1, W4-C1): a CronWorkflow wrapping THIS template, published like it.
+          <button type="button" className="text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => setScheduling(true)}>Schedule…</button>
+        ) : null}
+        {s.graph.resource.kind === 'WorkflowTemplate' && caps.temporal?.installed ? (
+          <button type="button" className="text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => setConvertTo('temporal')}>Convert to Temporal…</button>
+        ) : s.graph.resource.kind === DURABLE_KIND ? (
+          <button type="button" className="text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => setConvertTo('argo')}>Convert to Argo…</button>
+        ) : null}
         {opened.restored ? <span className="text-xs text-content-subtle">restored your draft from {formatRelative(opened.restored)}</span> : null}
         {opened.restored ? (
           <button type="button" className="text-xs text-rose-600 hover:underline" onClick={() => void autosave.discard().then(onClose)}>Discard draft</button>
@@ -583,6 +698,8 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
         onToggleYaml={() => setYamlOpen((o) => !o)}
         onSave={() => void autosave.flush()}
         onTestRun={() => setTesting(true)}
+        publishBlocked={publishBlocker({ signedIn: Boolean(user), frozen: s.frozen, errors: counts.errors, kind: s.graph.resource.kind })}
+        onPublish={() => setPublishing(true)}
         onHelp={() => setHelp(true)}
         minimap={{ on: minimap, onToggle: () => setMinimap((m) => !m) }}
         fullscreen={{ on: fullscreen, onToggle: () => setFullscreen((f) => !f) }}
@@ -714,6 +831,19 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
       <div className="sr-only" aria-live="polite" role="status">
         {`${live}${live ? '. ' : ''}${counts.errors} errors, ${counts.warnings} warnings.`}
       </div>
+      {convertTo ? (
+        <ConvertDialog
+          doc={s.doc}
+          to={convertTo}
+          onCancel={() => setConvertTo(null)}
+          onApply={(next) => {
+            setConvertTo(null)
+            // One undo step: the editor's text replaced, re-projected by the other engine.
+            dispatch({ type: 'text', text: next })
+            dispatch({ type: 'status', status: { tone: 'info', text: `Converted to ${convertTo === 'temporal' ? 'a DurableWorkflow' : 'an Argo WorkflowTemplate'}; undo puts it back.` } })
+          }}
+        />
+      ) : null}
       {testing ? (
         <TestRunDialog
           name={opened.name}
@@ -721,11 +851,32 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
           params={s.graph.params}
           text={text}
           preferred={opened.namespace}
+          engine={adapter.id === 'temporal' ? 'temporal' : 'argo'}
+          onStartedDurable={(r) => {
+            setTesting(false)
+            dispatch({ type: 'status', status: { tone: 'info', text: r.workflowId ? `Started ${r.workflowId} in ${r.namespace}` : `Asked for a run of ${r.draft} in ${r.namespace} (${r.request}: ${r.phase})` } })
+            if (r.workflowId) onOpenTemporalRun?.({ namespace: r.namespace, scope: 'canvas', workflowId: r.workflowId, runId: r.runId })
+          }}
           onCancel={() => setTesting(false)}
           onStarted={(r) => {
             setTesting(false)
             dispatch({ type: 'status', status: { tone: 'info', text: `Started ${r.name} in ${r.namespace}` } })
             onOpenRun(r)
+          }}
+        />
+      ) : null}
+      {scheduling ? (
+        <ScheduleDialog initial={defaultScheduleForm(opened.name, opened.namespace, s.graph.resource.kind === 'ClusterWorkflowTemplate')} namespaces={scope.namespaces} onClose={() => setScheduling(false)} />
+      ) : null}
+      {publishing ? (
+        <PublishDialog
+          name={opened.name}
+          text={text}
+          namespaces={scope.namespaces}
+          onCancel={() => setPublishing(false)}
+          onPublished={(r) => {
+            const what = r.mode === 'none' ? 'Nothing changed in Git; no commit was made' : r.pullRequest ? `Pull request #${r.pullRequest.number} opened in ${r.home}` : `Committed to ${r.home}`
+            dispatch({ type: 'status', status: { tone: 'info', text: what } })
           }}
         />
       ) : null}
@@ -760,5 +911,5 @@ const READ_ONLY: Partial<Record<NonNullable<DesignerState['session']['graph']['r
   'not-a-workflow': 'This is not an Argo workflow document: edit it in the YAML panel.',
   'no-entry': 'This template has no entrypoint (a step library): its steps are called from other workflows.',
   'missing-entry': 'The entrypoint names a template that is not in this document.',
-  'engine-pending': 'A durable workflow (Temporal) is shown read-only: it is drawn and edited on the canvas from T3-C. Edit it in the YAML panel; it is kept exactly as written.',
+  'engine-pending': 'This engine has no canvas here: edit the YAML panel; it is kept exactly as written.',
 }

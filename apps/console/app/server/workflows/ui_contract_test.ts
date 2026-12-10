@@ -1,8 +1,10 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
 import * as ui from '../../../../../modules/platform/src/workflows/data/api.ts'
 import { submitterSlug as uiSlug } from '../../../../../modules/platform/src/workflows/data/nodes.ts'
+import * as trig from '../../../../../modules/platform/src/workflows/data/triggers.ts'
 import { isMine } from '../../../../../modules/platform/src/workflows/views/runs.tsx'
 import { parseTestRun } from './drafts.ts'
+import { parseTestEvent, parseTriggerBody } from './triggers.ts'
 import { matchRoute, parseApprove, parseArchiveFilters, parseLint, parseResubmit, parseRetry, type Route, submitterSlug } from './model.ts'
 
 /**
@@ -55,6 +57,17 @@ const CALLS: Array<[string, () => Promise<unknown>, Route['op'], ((b: unknown) =
   ['test run', () => ui.testRunDraft('shop-dev', { yaml: 'apiVersion: argoproj.io/v1alpha1\nkind: WorkflowTemplate\nmetadata: {name: nightly}\n', parameters: { env: 'dev' } }), 'drafts.test-run', parseTestRun],
   ['draft dry run', () => ui.testRunDraft('shop-dev', { yaml: 'kind: WorkflowTemplate\n', dryRun: true }), 'drafts.test-run', parseTestRun],
   ['lint', () => ui.lintManifest({ namespace: 'shop-dev', kind: 'WorkflowTemplate', manifest: { kind: 'WorkflowTemplate', metadata: { name: 'nightly' }, spec: {} } }), 'lint', parseLint],
+  // W4: triggers (§7.2–§7.3). The bodies the forms send are bodies the BFF's parsers accept.
+  ['create webhook', () => trig.createWebhook('shop-dev', { ...trig.emptyTriggerForm(), name: 'on-push', template: 'integration-suite', selector: 'payload.ref == "refs/heads/main"', parameters: 'commit=payload.after\nevent-id=metadata["x-adhar-event-id"][0]' }), 'triggers.webhook.create', (b) => parseTriggerBody('shop-dev', b, 'webhook')],
+  ['create cluster-template webhook', () => trig.createWebhook('shop-dev', { ...trig.emptyTriggerForm(), name: 'on-push', template: 'smoke', clusterTemplate: true }), 'triggers.webhook.create', (b) => parseTriggerBody('shop-dev', b, 'webhook')],
+  ['subscribe', () => trig.createSubscription('shop-dev', { ...trig.emptyTriggerForm(), name: 'smoke-on-sync', template: 'smoke-test', eventType: 'io.adhar.delivery.package.synced', subject: 'shop/checkout-prod' }), 'triggers.bus.create', (b) => parseTriggerBody('shop-dev', b, 'bus')],
+  ['webhook token', () => trig.getWebhookToken('shop-dev', 'on-push'), 'triggers.token'],
+  ['test event', () => trig.testWebhook('shop-dev', 'on-push', { ref: 'refs/heads/main' }), 'triggers.test', (b) => {
+    // The payload the person typed is the payload argo-server receives, not an empty event.
+    const p = parseTestEvent(b)
+    return { ok: p.ok && JSON.stringify(p.payload) === '{"ref":"refs/heads/main"}' }
+  }],
+  ['rotate token', () => trig.rotateWebhook('shop-dev', 'on-push'), 'triggers.rotate'],
 ]
 
 /** BFF routes the W1 UI does not call yet, and who will. */

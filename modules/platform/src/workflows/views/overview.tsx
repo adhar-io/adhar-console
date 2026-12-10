@@ -7,7 +7,10 @@ import { WORKFLOWS } from '../data/gvr.ts'
 import { type Scope, ScopeWatches, TemplateWatches, useEngine, useNow, usePendingApprovals, useRuns, useTemplates } from '../data/hooks.ts'
 import { isFinished, msOf, runPhase, type Workflow } from '../data/nodes.ts'
 import { ApprovalCard } from './approval-card.tsx'
-import { ErrorNote, KpiCard, Loading, ScopeLine, Section } from './common.tsx'
+import type { EngineChoice } from '../data/hooks.ts'
+import type { TemporalRun } from '../data/temporal.ts'
+import { EngineFacet, ErrorNote, KpiCard, Loading, ScopeLine, Section } from './common.tsx'
+import { TemporalOverviewPanel } from './temporal-runs.tsx'
 import { EngineStrip } from './engine.tsx'
 import { RunTable } from './runs.tsx'
 
@@ -24,7 +27,32 @@ import { RunTable } from './runs.tsx'
 
 const DAY = 86_400_000
 
-export function OverviewView({ scope, caps, platform, onOpenRun, onSection }: {
+export function OverviewView({ scope, caps, platform, engine, onEngine, onOpenRun, onOpenTemporalRun, onSection }: {
+  scope: Scope
+  caps: Capabilities
+  platform: boolean
+  engine: EngineChoice
+  onEngine(e: EngineChoice): void
+  onOpenRun(w: Workflow): void
+  onOpenTemporalRun(r: TemporalRun): void
+  onSection(section: string, extra?: Record<string, string>): void
+}) {
+  const both = caps.installed && caps.temporal?.installed === true
+  const temporal = <TemporalOverviewPanel caps={caps} onOpen={onOpenTemporalRun} onSection={onSection} />
+  return (
+    <div className="space-y-6">
+      {both ? <EngineFacet value={engine} onChange={onEngine} /> : null}
+      {engine === 'temporal' ? temporal : (
+        <>
+          <ArgoOverview scope={scope} caps={caps} platform={platform} onOpenRun={onOpenRun} onSection={onSection} />
+          {engine === 'both' ? <Section title="Durable workflows (Temporal)">{temporal}</Section> : null}
+        </>
+      )}
+    </div>
+  )
+}
+
+function ArgoOverview({ scope, caps, platform, onOpenRun, onSection }: {
   scope: Scope
   caps: Capabilities
   platform: boolean
@@ -72,6 +100,8 @@ export function OverviewView({ scope, caps, platform, onOpenRun, onSection }: {
           <Button size="sm" onClick={() => onSection('workflow-catalog')}>Run a template</Button>
           <Button size="sm" variant="secondary" onClick={() => onSection('workflow-catalog')}>Browse catalog</Button>
           <Button size="sm" variant="ghost" onClick={() => onSection('workflow-runs')}>All runs</Button>
+          <Button size="sm" variant="ghost" onClick={() => onSection('workflow-schedules')}>Schedules</Button>
+          <Button size="sm" variant="ghost" onClick={() => onSection('workflow-triggers')}>Triggers</Button>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -80,7 +110,7 @@ export function OverviewView({ scope, caps, platform, onOpenRun, onSection }: {
         <KpiCard label="Succeeded · 24h" value={k.succeeded} tone="good" hint="live runs" />
         <KpiCard label="Failed · 24h" value={k.failed} tone={k.failed ? 'bad' : 'default'} hint="live runs" onClick={() => onSection('workflow-runs', { view: 'recent' })} />
         <KpiCard label="Approvals for me" value={mine.length} tone={mine.length ? 'warn' : 'default'} />
-        <KpiCard label="Failing schedules" value={schedules.filter((s) => s.err).length} tone={schedules.some((s) => s.err) ? 'bad' : 'default'} />
+        <KpiCard label="Failing schedules" value={schedules.filter((s) => s.err).length} tone={schedules.some((s) => s.err) ? 'bad' : 'default'} onClick={() => onSection('workflow-schedules')} />
       </div>
       {platform && caps.argoServer.reachable ? <EngineStrip engine={engine.data} /> : null}
 

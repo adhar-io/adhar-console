@@ -24,8 +24,8 @@ import { corpusText, platformCatalogue } from './testdata.ts'
  *
  * Proven three ways: (1) the registry picks the engine by apiVersion and
  * kind, and every document the designer opened before engines existed is
- * still Argo's; (2) the Temporal stub opens a DurableWorkflow read-only,
- * refuses edits in its own words and keeps the text byte for byte; (3) a TOY
+ * still Argo's; (2) the Temporal adapter draws a DurableWorkflow editable,
+ * with its own palette and level A over the shared edits; (3) a TOY
  * engine written here — a document format the Argo code has never heard of —
  * is built with the same reducer, gestures, connection rules and undo, and
  * none of it reaches for Argo.
@@ -75,24 +75,32 @@ Deno.test('every document of the corpus opens through the Argo adapter, as it di
   assertEquals(s.graph.nodes.length, 6)
 })
 
-Deno.test('the Temporal stub: read-only with a reason, no palette, no test run, edits refused in its own words, bytes kept', () => {
+Deno.test('the Temporal adapter: a DurableWorkflow is drawn editable with its own palette, level A and test-run rule, through the same reducer', () => {
   let s = init(DURABLE, opts)
-  assertEquals(s.session.graph.readOnly, 'engine-pending')
+  assertEquals(s.session.graph.readOnly, undefined)
+  assert(s.session.graph.editable)
   assertEquals(s.session.graph.resource.name, 'release-check')
-  assertEquals(statePalette(s, { batch: true, gamedays: true }), [])
-  assert(/T3-C/.test(testRunBlocker(s)!))
-  assert(
-    designerDiagnostics(s).some((d) => d.code === 'engine/temporal-pending' && d.level === 'info'),
-  )
+  assertEquals(s.session.graph.nodes.map((n) => n.id), ['smoke'])
+  const ids = statePalette(s, { batch: true, gamedays: true }).map((e) => e.id)
+  // Durable nodes are offered; what contract 1 refuses (scripts for new documents, resources, batch) is not.
+  for (const id of ['container', 'http', 'approval', 'signal', 'timer', 'workflow-ref', 'code-workflow', 'fan-out', 'argo-workflow']) assert(ids.includes(id), id)
+  for (const id of ['script', 'resource']) assert(!ids.includes(id), id)
+  // Level A is the durable validator's: the missing template is named on the task.
+  const missing = designerDiagnostics(s).find((d) => d.message === 'template "http-smoke" does not exist')
+  assertEquals(missing?.task?.uid, 'smoke')
+  assertEquals(testRunBlocker(s), 'Fix 1 error first.')
   s = reduce(s, { type: 'drop', entry: 'container' })
-  assertEquals(s.status?.tone, 'error')
-  const refused = reduce(s, { type: 'moved', positions: { smoke: { x: 1, y: 1 } } })
-  assertEquals(refused.status?.tone, 'error')
-  assert(/T3-C/.test(refused.status!.text), refused.status!.text)
-  assertEquals(S.text(refused.session), DURABLE)
-  assertThrows(() => temporalAdapter.applyOp(parse(DURABLE), { op: 'autoLayout' }, {}), OpError)
-  // The canvas mapping draws it (empty) without an Argo assumption.
-  assertEquals(toFlow(s.session.graph, s.session.doc, null, new FlowCache()).nodes, [])
+  assertEquals(s.status?.tone, 'info')
+  const text = S.text(s.session)
+  // The shared edits keep what they do not touch: the comment, the contract.
+  assert(/contract: 1 +# keep me/.test(text), text)
+  // A durable step carries requests and no securityContext (the validator refuses one).
+  assert(!text.includes('securityContext'), text)
+  assert(designerDiagnostics(s).every((d) => d.code !== 'durable/argo-only'))
+  // The canvas mapping draws it without an Argo assumption.
+  assertEquals(toFlow(s.session.graph, s.session.doc, null, new FlowCache()).nodes.length, 2)
+  // An id only Argo offers is not added from Argo's palette.
+  assertThrows(() => temporalAdapter.applyOp(s.session.doc, { op: 'addNode', palette: 'resource' }, opts), OpError)
   // Its empty document is a DurableWorkflow the registry gives back to it.
   assertEquals(adapterFor(parse(temporalAdapter.empty('nightly', 'shop-dev'))).id, 'temporal')
 })

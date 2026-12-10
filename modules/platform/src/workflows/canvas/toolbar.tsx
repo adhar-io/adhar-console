@@ -4,8 +4,8 @@ import { cn } from '@adhar/utils'
 /**
  * The designer's toolbar (design 0026 §6.8): undo / redo, auto-layout, fit,
  * zoom, validate (with a count), the YAML toggle, test run (dev only) and
- * publish. Every keyboard shortcut has its button here; the shortcut is in the
- * button's title and its accessible name.
+ * publish (to Git, as the person). Every keyboard shortcut has its button
+ * here; the shortcut is in the button's title and its accessible name.
  */
 
 export interface ToolbarProps {
@@ -33,6 +33,9 @@ export interface ToolbarProps {
   onToggleYaml(): void
   onSave(): void
   onTestRun(): void
+  /** Why Publish is not offered (null: it is; design 0026 §6.4, W3-C1). */
+  publishBlocked: string | null
+  onPublish(): void
   onHelp(): void
   /** The minimap toggle (design 0029 §9 #7). */
   minimap?: { on: boolean; onToggle(): void }
@@ -100,10 +103,11 @@ export function Toolbar(p: ToolbarProps) {
       </button>
       <button
         type="button"
-        disabled
-        aria-label="Publish (arrives with GitOps publishing)"
-        title="Publishing to Git arrives with the next phase (W3): until then a template reaches the cluster through its app or project repository."
-        className="ml-1 inline-flex h-8 items-center rounded-lg border border-edge-default px-3 text-[12px] font-medium text-content-muted disabled:cursor-not-allowed disabled:opacity-50"
+        onClick={p.onPublish}
+        disabled={p.publishBlocked !== null}
+        aria-label={`Publish to Git${p.publishBlocked ? `: ${p.publishBlocked}` : ''}`}
+        title={p.publishBlocked ?? 'Publish to its home repository as a pull request authored by you'}
+        className="ml-1 inline-flex h-8 items-center rounded-lg border border-edge-default px-3 text-[12px] font-medium text-content hover:bg-surface-sunken disabled:cursor-not-allowed disabled:opacity-50"
       >
         Publish
       </button>

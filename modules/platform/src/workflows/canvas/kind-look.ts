@@ -38,6 +38,11 @@ export const KIND_LOOK: Readonly<Record<NodeKind, KindLook>> = {
   plugin: L(KIND_LABELS.plugin, 'bg-slate-500/12 text-content-muted', '#64748b', 'other'),
   inline: L(KIND_LABELS.inline, 'bg-slate-500/12 text-content-muted', '#64748b', 'other'),
   unknown: L(KIND_LABELS.unknown, 'bg-slate-500/12 text-content-muted', '#94a3b8', 'other'),
+  // The durable engine's own kinds (design 0029 §8.6).
+  signal: L(KIND_LABELS.signal, 'bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300', '#d946ef', 'approval'),
+  'code-workflow': L(KIND_LABELS['code-workflow'], 'bg-lime-500/15 text-lime-700 dark:text-lime-300', '#84cc16', 'script'),
+  'workflow-ref': L(KIND_LABELS['workflow-ref'], 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300', '#10b981', 'group'),
+  'argo-workflow': L(KIND_LABELS['argo-workflow'], 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300', '#06b6d4', 'template'),
 }
 
 /** A palette entry's look: its kind's, except the two entries that are a shape rather than a kind. */

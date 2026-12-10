@@ -1,0 +1,42 @@
+# Stated difference (design 0029 §7.2): output parameters are read by the
+# platform wrapper from valueFrom.path, within the 4096-byte termination
+# message (Argo: by the executor, larger).
+apiVersion: workflows.adhar.io/v1alpha1
+kind: DurableWorkflow
+metadata:
+  name: output-parameters
+  namespace: shop-dev
+spec:
+  contract: 1
+  entrypoint: main
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - {name: build, template: build}
+          - name: deploy
+            depends: build
+            template: deploy
+            arguments:
+              parameters:
+                - {name: image, value: "{{tasks.build.outputs.parameters.image}}"}
+    - name: build
+      outputs:
+        parameters:
+          - name: image
+            valueFrom:
+              path: /tmp/image   # written by the step, read by the wrapper
+      container:
+        image: docker.io/library/busybox:1.37
+        command: [sh, -c, 'echo registry.example/app:1.2.3 > /tmp/image']
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+    - name: deploy
+      inputs:
+        parameters: [{name: image}]
+      container:
+        image: docker.io/library/busybox:1.37
+        command: [sh, -c, 'echo deploying "$IMAGE"']
+        env: [{name: IMAGE, value: "{{inputs.parameters.image}}"}]
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}

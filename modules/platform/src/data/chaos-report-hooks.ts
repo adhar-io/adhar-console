@@ -87,9 +87,15 @@ export interface ChaosParams {
   job?: string
   /** Two report ids, `a~b`, open side by side. */
   compare?: string
+  /** A GameDay plan open in the designer, `<namespace>/<name>`. */
+  gdplan?: string
+  /** A game-day report open, `<namespace>.<run>`. */
+  gdreport?: string
+  /** Two game-day reports, `a~b`, compared. */
+  gdcompare?: string
 }
 
-const KEYS = ['tab', 'commit', 'app', 'report', 'run', 'gameday', 'job', 'compare'] as const
+const KEYS = ['tab', 'commit', 'app', 'report', 'run', 'gameday', 'job', 'compare', 'gdplan', 'gdreport', 'gdcompare'] as const
 
 export function readChaosParams(search = typeof location === 'undefined' ? '' : location.search): ChaosParams {
   const q = new URLSearchParams(search)

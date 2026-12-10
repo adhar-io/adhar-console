@@ -62,6 +62,11 @@ export type Route =
   | { op: 'drafts.test-run'; namespace: string }
   | { op: 'engine.get' }
   | { op: 'engine.suspend-all' }
+  | { op: 'triggers.webhook.create'; namespace: string }
+  | { op: 'triggers.bus.create'; namespace: string }
+  | { op: 'triggers.token'; namespace: string; name: string }
+  | { op: 'triggers.test'; namespace: string; name: string }
+  | { op: 'triggers.rotate'; namespace: string; name: string }
 
 export type RouteOp = Route['op']
 
@@ -123,6 +128,20 @@ export function matchRoute(method: string, subpath: string): RouteMatch {
     if (!ns(b)) return invalid('The namespace')
     if (parts.length === 3 && c === 'test-run') return want('POST', { op: 'drafts.test-run', namespace: b })
     return { error: 'not_found', detail: 'Unknown draft action.' }
+  }
+
+  if (a === 'triggers') {
+    // W4-C2 (§7.2–§7.3): /triggers/<ns>/webhooks[/<name>/{token,test,rotate}], /triggers/<ns>/subscriptions.
+    if (!ns(b)) return parts.length < 2 ? { error: 'not_found', detail: 'Name a namespace: /triggers/<namespace>/webhooks.' } : invalid('The namespace')
+    if (parts.length === 3 && c === 'webhooks') return want('POST', { op: 'triggers.webhook.create', namespace: b })
+    if (parts.length === 3 && c === 'subscriptions') return want('POST', { op: 'triggers.bus.create', namespace: b })
+    if (parts.length === 5 && c === 'webhooks') {
+      if (!ns(d)) return invalid('The trigger name')
+      if (e === 'token') return want('GET', { op: 'triggers.token', namespace: b, name: d })
+      if (e === 'test') return want('POST', { op: 'triggers.test', namespace: b, name: d })
+      if (e === 'rotate') return want('POST', { op: 'triggers.rotate', namespace: b, name: d })
+    }
+    return { error: 'not_found', detail: 'Unknown trigger action.' }
   }
 
   if (a === 'archive') {

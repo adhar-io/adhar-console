@@ -81,6 +81,9 @@ export function display(field: InspectorField, raw: unknown): string | boolean {
       return Array.isArray(raw) ? raw.filter((v) => isObj(v) && v.emptyDir !== undefined).map((v) => scalar((v as Obj).name)).join('\n') : ''
     case 'resources':
       return raw === undefined ? '' : stringify(raw, { lineWidth: 0 }).trimEnd()
+    case 'yaml-value':
+      // Written as YAML 1.1 reads it back: the string "on" is quoted, so committing it unchanged keeps a string.
+      return raw === undefined || raw === null ? '' : stringify(raw, { lineWidth: 0, version: '1.1' }).trimEnd()
     case 'template-picker': {
       if (!isObj(raw)) return ''
       return `${raw.clusterScope ? 'cluster:' : ''}${scalar(raw.name)}/${scalar(raw.template)}`
@@ -168,6 +171,18 @@ function convert(field: InspectorField, value: unknown, current: unknown): { set
       }
       if (!isObj(parsed)) throw new OpError('invalid', 'Resources are a map of requests and limits.')
       return { set: parsed }
+    }
+    case 'yaml-value': {
+      if (value === undefined || value === null) return { unset: true }
+      if (typeof value !== 'string') return { set: value }
+      let parsed: unknown
+      try {
+        // YAML 1.1, as the API server reads it: `on` is a boolean there, and so it is here.
+        parsed = parseYaml(text, { version: '1.1' })
+      } catch (e) {
+        throw new OpError('invalid', `${field.label} is not YAML: ${e instanceof Error ? e.message : String(e)}`)
+      }
+      return parsed === null || parsed === undefined ? { unset: true } : { set: parsed }
     }
     case 'template-picker': {
       const ref = isObj(value) ? (value as unknown as TemplateRef) : parseRef(text)

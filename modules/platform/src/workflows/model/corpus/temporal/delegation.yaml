@@ -1,0 +1,31 @@
+# Stated difference (design 0029 §7.2): a templateRef runs as its own Argo
+# Workflow in the run's namespace, once (Argo: the template is inlined).
+apiVersion: workflows.adhar.io/v1alpha1
+kind: DurableWorkflow
+metadata:
+  name: delegation
+  namespace: shop-dev
+spec:
+  contract: 1
+  entrypoint: main
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - name: build
+            templateRef: {name: ci-build, template: main}
+            arguments:
+              parameters:
+                - {name: revision, value: main}
+            compensate: {template: cleanup}
+          - name: gate
+            depends: build
+            templateRef: {name: adhar-steps, template: approval, clusterScope: true}
+            arguments:
+              parameters:
+                - {name: approvers, value: "platform-admin, shop-leads"}
+    - name: cleanup
+      http:
+        url: https://ci.example/api/cleanup
+        method: POST
+        timeoutSeconds: 30

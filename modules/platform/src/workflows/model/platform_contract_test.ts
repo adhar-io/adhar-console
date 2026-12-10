@@ -26,7 +26,7 @@ const LIBRARIES = new Set([STEPS_LIBRARY, BATCH_STEPS_LIBRARY, GAMEDAY_STEPS_LIB
  * Referenced by a starter but not shipped yet. Each must be hidden behind a
  * capability the platform does not report until it ships (§8.4, G1).
  */
-const NOT_SHIPPED_YET: Readonly<Record<string, 'gamedays'>> = { 'adhar-steps/run-gameday': 'gamedays' }
+const NOT_SHIPPED_YET: Readonly<Record<string, 'gamedays'>> = {}
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})
@@ -82,4 +82,16 @@ Deno.test('the approval the palette shows without a catalogue is the one the cat
   // The guarded `when` the guardrail tells people to write reads an output the step has, with a value it can take.
   assert(shipped.outputs.includes('decision'))
   assert(builtIn.guardrails.some((g) => g.includes('outputs.parameters.decision}} == approve')))
+})
+
+Deno.test('the game-day library offers the designer run-gameday and nothing else', () => {
+  // The library ships guard, preflight, fault, … too; they need a run's plan
+  // snapshot and fail without one, so the palette must not offer them.
+  const gameday = CATALOGUE.filter((s) => s.ref.name === GAMEDAY_STEPS_LIBRARY)
+  assertEquals(gameday.map((s) => s.ref.template), ['run-gameday'])
+  assertEquals(gameday[0].kind, 'chaos')
+  const entries = palette(CATALOGUE, { gamedays: true }).filter((e) => e.ref?.name === GAMEDAY_STEPS_LIBRARY)
+  assertEquals(entries.map((e) => e.id), ['step:adhar-gameday-steps/run-gameday'])
+  assert(entries[0].fields.some((f) => f.control === 'gameday-picker' && f.param === 'plan'), 'run-gameday picks its plan')
+  assertEquals(palette(CATALOGUE, {}).filter((e) => e.ref?.name === GAMEDAY_STEPS_LIBRARY), [], 'hidden without game days')
 })

@@ -49,6 +49,7 @@ export const XR_KINDS: ReadonlyArray<{ kind: string; plural: string }> = [
   { kind: 'DurableWorker', plural: 'durableworkers' },
   { kind: 'Environment', plural: 'environments' },
   { kind: 'Function', plural: 'functions' },
+  { kind: 'GameDay', plural: 'gamedays' },
   { kind: 'GitOps', plural: 'gitops' },
   { kind: 'GraphDatabase', plural: 'graphdatabases' },
   { kind: 'Health', plural: 'healths' },
@@ -88,6 +89,8 @@ export const XR_GROUP = 'platform.adhar.io'
  * elsewhere in the console.
  */
 const XR_ELSEWHERE: Record<string, string> = {
+  // Game days have their own home under Chaos (plans, run room, reports).
+  GameDay: '/deliver?section=chaos&tab=gamedays',
   Release: '/deliver?section=releases',
   Repository: '/develop?section=repos',
   Team: '/settings?section=teams',

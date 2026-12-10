@@ -128,7 +128,42 @@ export interface IdentityDirectory {
    * is false when it already was. The caller decides who may (manage-users).
    */
   markEmailVerified(id: string): Promise<{ changed: boolean; user: KcUser }>
+  /**
+   * Temporal read access (design 0029 §4.4, T2-C6): map the `temporal` client's
+   * container role onto a tenancy group. Optional: directories without Temporal
+   * support (test fakes) simply never map.
+   */
+  mapTemporalReadRole?(group: string): Promise<TemporalMapping>
 }
+
+/* ─────────── Temporal container roles (design 0029 §4.4, T2-C6) ─────────── */
+
+/** The bearer-only Keycloak client that holds Temporal's roles. */
+export const TEMPORAL_CLIENT_ID = 'temporal'
+
+/**
+ * The container role a tenancy group receives: `ws-team-<org>.<team>` →
+ * `team.<org>.<team>`, `org-<org>-admin` → `orgadmin.<org>`. Container roles have
+ * no colon, so Temporal's permissions regex ignores them; their COMPOSITES (the
+ * namespace `:read` roles) are what reach a token, and only the keycloak
+ * package's reconciler adds those (temporal-tenancy.yaml). Nothing here ever
+ * grants a namespace role, a write role or a `temporal-system` role directly.
+ */
+export function temporalContainerRoleOf(group: string): string | null {
+  const team = /^ws-team-([a-z0-9]([-a-z0-9]*[a-z0-9])?)\.([a-z0-9]([-a-z0-9]*[a-z0-9])?)$/.exec(group)
+  if (team) return `team.${team[1]}.${team[3]}`
+  const admin = /^org-([a-z0-9]([-a-z0-9]*[a-z0-9])?)-admin$/.exec(group)
+  if (admin) return `orgadmin.${admin[1]}`
+  return null
+}
+
+/**
+ * What mapping a group did: `mapped`; `no-temporal` (the realm has no `temporal`
+ * client — Temporal is not installed); `role-missing` (the reconciler has not
+ * created the container role yet; it maps the group itself when it does);
+ * `no-group`; `not-a-tenancy-group`.
+ */
+export type TemporalMapping = 'mapped' | 'no-temporal' | 'role-missing' | 'no-group' | 'not-a-tenancy-group'
 
 interface KcConfig {
   /** Server-side base origin for Keycloak (internal URL when split-horizon). */
@@ -193,6 +228,7 @@ export class KeycloakAdmin implements IdentityDirectory {
   #groupIds = new Map<string, string>()
   #members = new Map<string, { at: number; value: GroupMembers }>()
   #email: { at: number; value: boolean } | null = null
+  #temporalClient: { at: number; id: string | null } | null = null
 
   constructor(cfg: KcConfig, opts: { fetch?: typeof fetch; now?: () => number } = {}) {
     this.#cfg = cfg
@@ -326,6 +362,7 @@ export class KeycloakAdmin implements IdentityDirectory {
     const id = created.status === 409 ? null : idFromLocation(created.headers.get('location'))
     if (id) {
       this.#groupIds.set(name, id)
+      await this.#mapTemporalQuietly(name)
       return { id, name, path: `/${name}` }
     }
     // Lost a race with another writer (409), or no Location: it exists now.
@@ -339,6 +376,7 @@ export class KeycloakAdmin implements IdentityDirectory {
     const id = idFromLocation(created.headers.get('location'))
     if (id) {
       this.#groupIds.set(name, id)
+      await this.#mapTemporalQuietly(name)
       return { id, name, path: `/${name}` }
     }
     // Created, but no Location (a proxy stripped it): look it up.
@@ -451,6 +489,69 @@ export class KeycloakAdmin implements IdentityDirectory {
       groupName,
       (gid) => this.#call('DELETE', `/users/${enc(userId)}/groups/${enc(gid)}`, { role: 'manage-users', allow: [404] }),
     )
+  }
+
+  /* ─────────── Temporal read access (T2-C6) ─────────── */
+
+  /** The `temporal` client's id, or null when the realm has none; remembered for 10 minutes. */
+  async #temporalClientUuid(): Promise<string | null> {
+    if (this.#temporalClient && this.#now() - this.#temporalClient.at < 600_000) return this.#temporalClient.id
+    const res = await this.#call<Array<{ id?: string; clientId?: string }>>('GET', `/clients?clientId=${enc(TEMPORAL_CLIENT_ID)}&first=0&max=2`, { role: 'query-clients' })
+    const hit = (Array.isArray(res.data) ? res.data : []).find((c) => c.clientId === TEMPORAL_CLIENT_ID)
+    this.#temporalClient = { at: this.#now(), id: hit?.id ?? null }
+    return this.#temporalClient.id
+  }
+
+  /**
+   * Map the group's Temporal container role onto it (design 0029 §4.4). The
+   * console does this once, when it creates the team or organisation group, so
+   * people can read their project's runs without waiting for the keycloak
+   * reconciler's next pass (which maps it too, every 5 minutes). It never
+   * creates a role: a container role that does not exist yet is `role-missing`.
+   */
+  async mapTemporalReadRole(group: string): Promise<TemporalMapping> {
+    const role = temporalContainerRoleOf(group)
+    if (!role) return 'not-a-tenancy-group'
+    const cid = await this.#temporalClientUuid()
+    if (!cid) return 'no-temporal'
+    const rep = await this.#call<{ id?: string; name?: string }>('GET', `/clients/${enc(cid)}/roles/${enc(role)}`, { role: 'view-clients', allow: [404] })
+    if (rep.status === 404 || !rep.data?.id) return 'role-missing'
+    const roleRep = [{ id: rep.data.id, name: rep.data.name ?? role }]
+    return await this.#withGroup<TemporalMapping>(
+      group,
+      async (gid) => {
+        await this.#call('POST', `/groups/${enc(gid)}/role-mappings/clients/${enc(cid)}`, { body: roleRep, role: 'manage-users' })
+        return 'mapped'
+      },
+      () => Promise.resolve('no-group'),
+    )
+  }
+
+  /** Best effort at group creation: a failure is logged, never thrown — read access is fail-closed and the reconciler retries. */
+  async #mapTemporalQuietly(group: string): Promise<void> {
+    if (!temporalContainerRoleOf(group)) return
+    try {
+      await this.mapTemporalReadRole(group)
+    } catch (e) {
+      console.warn(`[keycloak] Temporal read role for ${group} not mapped (the keycloak reconciler maps it on its next pass): ${errText(e)}`)
+    }
+  }
+
+  /**
+   * The one-time backfill (§4.4): every existing `ws-team-*` and `org-*-admin`
+   * group gets its container role. Idempotent (Keycloak ignores a mapping that
+   * exists). Returns what happened per group.
+   */
+  async backfillTemporalReadRoles(): Promise<Record<string, TemporalMapping>> {
+    const out: Record<string, TemporalMapping> = {}
+    if (!(await this.#temporalClientUuid())) return out
+    const names = new Set<string>()
+    for (const search of ['ws-team-', '-admin']) {
+      const res = await this.#call<KcGroup[]>('GET', `/groups?search=${enc(search)}&briefRepresentation=true&first=0&max=1000`, { role: 'query-groups' })
+      for (const g of Array.isArray(res.data) ? res.data : []) if (g.path === `/${g.name}` && temporalContainerRoleOf(g.name)) names.add(g.name)
+    }
+    for (const name of [...names].sort()) out[name] = await this.mapTemporalReadRole(name)
+    return out
   }
 
   async ensureOrgGroups(slug: string): Promise<void> {
@@ -673,6 +774,14 @@ export function getKeycloakAdmin(): KeycloakAdmin | null {
   singleton = cfg ? new KeycloakAdmin(cfg) : null
   if (!singleton) {
     console.warn('[workspace] Keycloak not configured — organisation membership cannot be read or changed')
+  } else if ((env('TEMPORAL_KEYCLOAK_BACKFILL') ?? 'true') !== 'false') {
+    // Once per process (design 0029 §4.4 "one-time backfill"): idempotent, in
+    // the background, and never in the way of the request that created us.
+    const kc = singleton
+    void kc.backfillTemporalReadRoles().then((r) => {
+      const n = Object.values(r).filter((v) => v === 'mapped').length
+      if (Object.keys(r).length) console.info(`[keycloak] Temporal read roles: ${n} of ${Object.keys(r).length} tenancy groups mapped`)
+    }, (e) => console.warn(`[keycloak] Temporal read-role backfill skipped: ${errText(e)}`))
   }
   return singleton
 }

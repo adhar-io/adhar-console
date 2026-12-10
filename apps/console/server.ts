@@ -44,6 +44,8 @@ import { handleResilienceRuns } from './app/server/resilience-runs.ts'
 import { handleResilienceReports, startResilienceReports } from './app/server/resilience-reports.ts'
 import { handleWorkflows } from './app/server/workflows/handler.ts'
 import { startWorkflowRecorder } from './app/server/workflows/recorder.ts'
+import { handleGameDays } from './app/server/gamedays/handler.ts'
+import { startGameDayRecorder } from './app/server/gamedays/recorder.ts'
 import { handleScanSecurity } from './app/server/scan-waivers.ts'
 import { handleCoderExternalAuth, handleCoderIdentity, handleCoderIdeSession } from './app/server/coder-ide.ts'
 import { handleAlertmanagerWebhook } from './app/server/alertmanager.ts'
@@ -474,6 +476,9 @@ async function route(req: Request): Promise<Response> {
   // Kubernetes objects themselves go through /api/k8s as the user.
   const workflows = path.match(/^\/api\/workflows(\/.*)?$/)
   if (workflows) return handleWorkflows(req, workflows[1] ?? '')
+  // Game days (design 0026 §8): runs, checkpoints, abort, the safety lever, reports.
+  const gamedays = path.match(/^\/api\/gamedays(\/.*)?$/)
+  if (gamedays) return handleGameDays(req, gamedays[1] ?? '')
 
   // Alertmanager's receiver: platform alerts land in the Notification Center
   // for everyone. Bearer-token auth (Alertmanager is not a user) — see the
@@ -624,6 +629,8 @@ const stopResilienceReports = startResilienceReports()
 // Argo Workflows lifecycle (metadata-only watch) and approvals → notifications.
 // Off until the CRD exists; looks again every ten minutes (workflows/recorder.ts).
 const stopWorkflowRecorder = startWorkflowRecorder()
+// Game days: finished runs → frozen reports, transitions → notifications (gamedays/recorder.ts).
+const stopGameDayRecorder = startGameDayRecorder()
 
 console.log(`adhar-console listening on http://${HOSTNAME}:${PORT}  (dist: ${DIST})`)
 console.log(`  auth: ${isServerAuthConfigured() ? 'keycloak' : 'stub (KEYCLOAK_URL/AUTH_* not set)'}`)
@@ -651,6 +658,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
       stopMembershipMigration()
       stopResilienceReports()
       stopWorkflowRecorder()
+      stopGameDayRecorder()
       setTimeout(() => {
         console.warn('[server] drain deadline reached — closing remaining connections')
         Deno.exit(0)

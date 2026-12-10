@@ -5,7 +5,11 @@ import { deleteRun, shutdownRun } from '../data/api.ts'
 import { ACTIVE_SELECTOR, FINISHED_SELECTOR, LABEL, WORKFLOWS } from '../data/gvr.ts'
 import { type Scope, ScopeWatches, useInvalidateWorkflows, useNow, useRuns, useWorkflowCluster } from '../data/hooks.ts'
 import { elapsedMs, isFinished, progressOf, runPhase, shortDuration, submitterOf, submitterSlug, templateOf, triggerOf, type Workflow } from '../data/nodes.ts'
-import { ErrorNote, Loading, RunPhase, ScopeLine } from './common.tsx'
+import type { Capabilities } from '../data/api.ts'
+import type { EngineChoice } from '../data/hooks.ts'
+import type { TemporalRun } from '../data/temporal.ts'
+import { EngineFacet, ErrorNote, Loading, RunPhase, ScopeLine, Section } from './common.tsx'
+import { TemporalRunsPanel, type TemporalRunsTab } from './temporal-runs.tsx'
 import { RunActions, TypedConfirm } from './run-actions.tsx'
 
 /**
@@ -38,7 +42,36 @@ export function isMine(w: Workflow, user: { name?: string; email?: string; id?: 
   return Boolean(by && mine.has(norm(by)))
 }
 
-export function RunsView({ scope, tab, onTab, onOpen }: { scope: Scope; tab?: string; onTab(t: RunsTab): void; onOpen(w: Workflow): void }) {
+/** Runs, both engines (design 0029 §8.1): the Engine facet when both are installed. */
+export function RunsView({ scope, caps, engine, onEngine, tab, onTab, onOpen, onOpenTemporal }: {
+  scope: Scope
+  caps: Capabilities
+  engine: EngineChoice
+  onEngine(e: EngineChoice): void
+  tab?: string
+  onTab(t: RunsTab): void
+  onOpen(w: Workflow): void
+  onOpenTemporal(r: TemporalRun): void
+}) {
+  const both = caps.installed && caps.temporal?.installed === true
+  return (
+    <div className="space-y-4">
+      {both ? <EngineFacet value={engine} onChange={onEngine} /> : null}
+      {engine === 'both' ? (
+        <>
+          <Section title="Argo"><ArgoRunsView scope={scope} tab={tab} onTab={onTab} onOpen={onOpen} /></Section>
+          <Section title="Temporal"><TemporalRunsPanel caps={caps} tab={tab} onTab={(t: TemporalRunsTab) => onTab(t)} onOpen={onOpenTemporal} /></Section>
+        </>
+      ) : engine === 'temporal' ? (
+        <TemporalRunsPanel caps={caps} tab={tab} onTab={(t: TemporalRunsTab) => onTab(t)} onOpen={onOpenTemporal} />
+      ) : (
+        <ArgoRunsView scope={scope} tab={tab} onTab={onTab} onOpen={onOpen} />
+      )}
+    </div>
+  )
+}
+
+function ArgoRunsView({ scope, tab, onTab, onOpen }: { scope: Scope; tab?: string; onTab(t: RunsTab): void; onOpen(w: Workflow): void }) {
   const active = (TABS.some((t) => t.id === tab) ? tab : 'active') as RunsTab
   const user = useOptionalUser()
   const selector = active === 'active' ? ACTIVE_SELECTOR : active === 'recent' ? FINISHED_SELECTOR : undefined

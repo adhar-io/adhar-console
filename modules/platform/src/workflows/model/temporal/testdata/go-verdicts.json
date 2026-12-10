@@ -1,0 +1,5374 @@
+{
+ "comment": "Verdicts the Go durable validator gives (adhar platform/workflows/durable: ParseSpec + Validate, CompileWhen, CompileSuccessCondition) on documents and expressions beyond the shared vectors. ok and error are RECORDED, never written by hand: testdata/dump_go_verdicts_test.go.txt says how (go test -overlay; nothing is added to adhar).",
+ "specs": [
+  {
+   "spec": {
+    "contract": "1",
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal string into Go struct field Spec.contract of type int"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": {
+     "a": 1
+    }
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal object into Go struct field Spec.templates of type []durable.Template"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "Entrypoint": "main"
+   },
+   "ok": false,
+   "error": "spec.Entrypoint: unknown field \"Entrypoint\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": null
+   },
+   "ok": false,
+   "error": "spec.entrypoint: entrypoint \"main\" is not a template"
+  },
+  {
+   "spec": {
+    "contract": 1.5,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal number 1.5 into Go struct field Spec.contract of type int"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "activeDeadlineSeconds": 1.5
+     }
+    ]
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal number 1.5 into Go struct field Spec.templates.1.activeDeadlineSeconds of type int64"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "activeDeadlineSeconds": "5"
+     }
+    ]
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal string into Go struct field Spec.templates.1.activeDeadlineSeconds of type int64"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "activeDeadlineSeconds": 0
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].activeDeadlineSeconds: must be between 1 and 604800"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "n",
+       "value": 3
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal number into Go struct field Spec.arguments.parameters.0.value of type string"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "withItems": "x"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal string into Go struct field Spec.templates.0.dag.tasks.0.withItems of type []interface {}"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": "x"
+   },
+   "ok": false,
+   "error": ": spec does not decode: json: cannot unmarshal string into Go struct field Spec.schedules of type []jsontext.Value"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     "x"
+    ]
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: not a schedule: json: cannot unmarshal string into Go value of type durable.ScheduleDecl"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "paused": "yes",
+      "cron": [
+       "* * * * *"
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: not a schedule: json: cannot unmarshal string into Go struct field ScheduleDecl.paused of type bool"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "calendar": [
+       {
+        "hours": "1"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: not a schedule: json: unknown field \"hours\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "Name": "a",
+      "cron": [
+       "* * * * *"
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: not a schedule: unknown field \"Name\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "extra": 1
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: not a schedule: json: unknown field \"extra\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     null
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0].name: schedule name \"\" is not a DNS label (it becomes part of the schedule id); spec.schedules[0]: a schedule names at least one of calendar, cron or interval"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "@daily"
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "*\t*  * * *"
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * * * * *"
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0].cron[0]: cron \"* * * * * * * *\" has 8 fields; it has 5 (minute hour day month weekday), 6 or 7, or is an @-macro"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "UTC"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "Local"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0].timezone: timezone \"Local\" is not an IANA time zone"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "US/Pacific"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "Asia/Calcutta"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "EST"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "Etc/GMT+5"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "Europe/London"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "GMT"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "cron": [
+       "* * * * *"
+      ],
+      "timezone": "Z"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0].timezone: timezone \"Z\" is not an IANA time zone"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "*/5"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "1-3/2"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "5/2"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: calendar minute \"5\": a step needs * or a range"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "3-1"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: calendar minute \"3-1\" is not a range"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "x"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: calendar minute \"x\" is not a number, a range or *"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": " 1 , 2"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "*/0"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: calendar minute \"*/0\": the step must be a positive number"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "1-"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: calendar minute \"1-\" is not a range"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "60"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: calendar minute \"60\" is outside 0-59"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "calendar": [
+       {
+        "minute": "0-59"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "interval": [
+       {
+        "every": "1h",
+        "offset": "-1m"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: interval offset \"-1m\" must be a duration below every"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "interval": [
+       {
+        "every": "0s"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: interval every \"0s\" is not a positive duration"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "interval": [
+       {
+        "every": "1h"
+       }
+      ],
+      "jitter": "0s"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: jitter \"0s\" is not a positive duration"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "interval": [
+       {
+        "every": "1h"
+       }
+      ],
+      "catchupWindow": "10s"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "interval": [
+       {
+        "every": "1h"
+       }
+      ],
+      "catchupWindow": "9.999s"
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0].catchupWindow: catchupWindow \"9.999s\" is not a duration of at least 10s (Temporal's minimum)"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "interval": [
+       {
+        "every": "1h"
+       }
+      ],
+      "overlap": ""
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "A",
+      "interval": [
+       {
+        "every": "1h"
+       }
+      ]
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0].name: schedule name \"A\" is not a DNS label (it becomes part of the schedule id)"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "schedules": [
+     {
+      "name": "a",
+      "interval": [
+       {
+        "every": "1h"
+       }
+      ],
+      "parameters": {
+       "env": 1
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "dev"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.schedules[0]: not a schedule: json: cannot unmarshal number into Go struct field ScheduleDecl.parameters.env of type string"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": true
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit true is neither an integer nor an expression"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": -1
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit -1 is not a non-negative integer"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 101
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit 101 is above 100"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1.5
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit 1.5 is not a non-negative integer"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": "{{workflow.parameters.n}}"
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit \"{{workflow.parameters.n}}\": {{workflow.parameters.n}}: no such workflow parameter"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": "{{workflow.parameters.env}}"
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": "{{inputs.parameters.x}}"
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit \"{{inputs.parameters.x}}\": {{inputs.parameters.x}}: no such input"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": " 3 "
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": "3x"
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit \"3x\" resolves to \"3x\", not a non-negative integer"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": {
+        "a": 1
+       }
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit map[a:1] is neither an integer nor an expression"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": [
+        1
+       ]
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit [1] is neither an integer nor an expression"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 100
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": "{{bad}}"
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "env",
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.limit \"{{bad}}\": {{bad}} is not a token this engine knows (inputs.parameters.X, workflow.parameters.X, tasks.T.outputs.parameters.P, tasks.T.outputs.result, item, item.K)"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "factor": "0.5"
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: backoff.factor 0.5 is below 1"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "factor": "x"
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: backoff.factor \"x\" is not a number"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "factor": 0.5
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: backoff.factor 0.5 is below 1"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "factor": true
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: backoff.factor true is not a number"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "duration": "x"
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: backoff.duration: \"x\" is not a duration"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "cap": "-5"
+       }
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "maxDuration": "1h"
+       }
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "duration": "-1s"
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: backoff.duration: \"-1s\" is negative"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "limit": 1,
+       "backoff": {
+        "factor": "1e1"
+       }
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "retryStrategy": {
+       "retryPolicy": "Never"
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].retryStrategy: retryStrategy.retryPolicy \"Never\" is not OnFailure, OnError, OnTransientError or Always"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "defaults": {
+     "retryStrategy": {
+      "limit": 5
+     },
+     "timeout": "1h"
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "defaults": {
+     "timeout": "-1"
+    }
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "http": {
+       "url": "https://x",
+       "method": "get",
+       "headers": [
+        {
+         "name": "X-Api-Key",
+         "value": "v"
+        },
+        {
+         "name": "bad name",
+         "value": "v"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].http.headers[0]: \"X-Api-Key\" is named like a secret but carries a literal value; use valueFrom.secretKeyRef so the value never enters the definition or the history"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "http": {
+       "url": "https://x",
+       "timeoutSeconds": 301,
+       "outputs": {
+        "jsonPath": {
+         "b c": "$.x",
+         "ok": "$.y"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].http.timeoutSeconds: must be between 1 and 300; spec.templates[1].http.outputs.jsonPath: output name \"b c\" is not valid"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": "0"
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].suspend.duration: a positive duration is required (a suspend without one would wait for a person: use an approval)"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": "-5"
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].suspend.duration: a positive duration is required (a suspend without one would wait for a person: use an approval)"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": "30"
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": "1.5h"
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": "1h30m"
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": ".5s"
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": "1.s"
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "suspend": {
+       "duration": "1us"
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "",
+       "command": [
+        "echo",
+        "{{inputs.parameters.who}}",
+        "{{workflow.parameters.x}}",
+        "{{tasks.a.outputs.result}}",
+        "{{nope}}"
+       ],
+       "resources": {}
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1]: {{inputs.parameters.who}}: template \"step\" declares no such input; spec.templates[1]: {{workflow.parameters.x}}: no such workflow parameter; spec.templates[1]: a step template reads only its inputs and workflow.parameters; pass task outputs and items in as arguments; spec.templates[1]: {{nope}} is not a token this engine knows (inputs.parameters.X, workflow.parameters.X, tasks.T.outputs.parameters.P, tasks.T.outputs.result, item, item.K); spec.templates[1].container.image: an image is required; spec.templates[1].container.resources.requests: resources.requests are required (no defaults are applied to step pods)"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "dag": {
+       "tasks": []
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1]: template \"step\" must be exactly one of dag, container, script, http, suspend or signal (has [dag container])"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "script": {
+       "image": "x",
+       "source": "echo",
+       "resources": {
+        "requests": {
+         "cpu": "1"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1]: template \"step\" must be exactly one of dag, container, script, http, suspend or signal (has [container script])"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "when": "tasks['a'].phase == 'Succeeded' &&"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].when: when \"tasks['a'].phase == 'Succeeded' &&\": ERROR: <input>:1:35: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n | tasks['a'].phase == 'Succeeded' &&\n | ..................................^"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "when": "1 + 1"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].when: when \"1 + 1\": yields int, not a bool"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "when": "inputs.x + 'a'"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].when: when \"inputs.x + 'a'\": yields string, not a bool"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "depends": "a.Bogus"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].depends: depends \"a.Bogus\": \"Bogus\" is not a task result (Succeeded, Failed, Errored, Skipped, Omitted, AnySucceeded, AllFailed)"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "depends": "(a"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].depends: depends \"(a\": missing )"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "depends": "a b"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].depends: depends \"a b\": unexpected \"b\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "depends": "!a"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].depends: a task cannot depend on itself; spec.templates[0].dag: the tasks form a cycle through \"a\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "depends": "a @"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].depends: depends \"a @\": unexpected \"@\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "dependencies": [
+          "zz"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].depends: task \"zz\" does not exist in this DAG"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "",
+         "workflow": {
+          "type": "T",
+          "input": {
+           "a": [
+            "{{tasks.b.outputs.result}}",
+            {
+             "b": "{{item.k}}"
+            }
+           ]
+          },
+          "timeout": "x"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].workflow.timeout: \"x\" is not a duration; spec.templates[0].dag.tasks[0].workflow.input: task \"a\" reads task \"b\", which it does not depend on; spec.templates[0].dag.tasks[0].workflow.input: {{item}} outside a withItems task"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "",
+         "workflowRef": {
+          "name": "Bad_"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].workflowRef.name: \"Bad_\" is not a DurableWorkflow name"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "",
+         "templateRef": {
+          "name": "Bad",
+          "template": ""
+         },
+         "arguments": {
+          "parameters": [
+           {
+            "name": "x"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[0].dag.tasks[0].templateRef.name: \"Bad\" is not a WorkflowTemplate name; spec.templates[0].dag.tasks[0].templateRef.template: a delegation to Argo names the template it starts at (its entrypoint); spec.templates[0].dag.tasks[0].arguments: argument \"x\" of a delegation to Argo has no value"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step",
+         "withItems": [
+          1,
+          2,
+          3
+         ],
+         "arguments": {
+          "parameters": [
+           {
+            "name": "x",
+            "value": "{{item}}"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "signals": [
+     {
+      "name": "adhar.x"
+     },
+     {
+      "name": "ok"
+     },
+     {
+      "name": "ok"
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.signals[0]: signal name \"adhar.x\" is not valid (adhar.* is reserved); spec.signals[2]: duplicate signal \"ok\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "arguments": {
+     "parameters": [
+      {
+       "name": "e",
+       "value": "z",
+       "default": "y",
+       "enum": [
+        "x"
+       ]
+      }
+     ]
+    }
+   },
+   "ok": false,
+   "error": "spec.arguments.parameters[0]: value \"z\" is not one of [x]; spec.arguments.parameters[0]: value \"y\" is not one of [x]"
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      }
+     }
+    ],
+    "onExit": "step"
+   },
+   "ok": true,
+   "error": ""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "busybox:1.36",
+       "command": [
+        "true"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "10m"
+        }
+       }
+      },
+      "outputs": {
+       "parameters": [
+        {
+         "name": "o",
+         "valueFrom": {
+          "path": "/tmp/o",
+          "jqFilter": "x"
+         }
+        }
+       ],
+       "extra": 1
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].outputs.extra: unknown field \"extra\"; spec.templates[1].outputs.parameters[0].valueFrom.jqFilter: unknown field \"jqFilter\""
+  },
+  {
+   "spec": {
+    "contract": 1,
+    "entrypoint": "main",
+    "templates": [
+     {
+      "name": "main",
+      "dag": {
+       "tasks": [
+        {
+         "name": "a",
+         "template": "step"
+        }
+       ]
+      }
+     },
+     {
+      "name": "step",
+      "container": {
+       "image": "x",
+       "command": [
+        "a"
+       ],
+       "resources": {
+        "requests": {
+         "cpu": "1"
+        }
+       },
+       "env": [
+        {
+         "name": "ADHAR_X",
+         "value": "v"
+        },
+        {
+         "name": "A",
+         "valueFrom": {}
+        },
+        {
+         "name": "B",
+         "valueFrom": {
+          "secretKeyRef": {
+           "name": "a",
+           "key": "b"
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "ok": false,
+   "error": "spec.templates[1].container.env[0]: ADHAR_* variables are the platform's; spec.templates[1].container.env[1]: valueFrom names exactly one of secretKeyRef or configMapKeyRef"
+  }
+ ],
+ "when": [
+  {
+   "expr": "true",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1",
+   "ok": false,
+   "error": "when \"1\": yields int, not a bool"
+  },
+  {
+   "expr": "'a'",
+   "ok": false,
+   "error": "when \"'a'\": yields string, not a bool"
+  },
+  {
+   "expr": "tasks['a'].phase == 'Succeeded'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x == 'a'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x",
+   "ok": false,
+   "error": "when \"inputs.x\": yields string, not a bool"
+  },
+  {
+   "expr": "inputs.x + 1",
+   "ok": false,
+   "error": "when \"inputs.x + 1\": ERROR: <input>:1:10: found no matching overload for '_+_' applied to '(string, int)'\n | inputs.x + 1\n | .........^"
+  },
+  {
+   "expr": "workflow.parameters.env == 'prod'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "item.k > 3",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "item",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "size(tasks) > 0",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "now() > 1",
+   "ok": false,
+   "error": "when \"now() > 1\": ERROR: <input>:1:4: undeclared reference to 'now'\n | now() > 1\n | ...^"
+  },
+  {
+   "expr": "foo",
+   "ok": false,
+   "error": "when \"foo\": ERROR: <input>:1:1: undeclared reference to 'foo'\n | foo\n | ^"
+  },
+  {
+   "expr": "a ===",
+   "ok": false,
+   "error": "when \"a ===\": ERROR: <input>:1:5: Syntax error: token recognition error at: '='\n | a ===\n | ....^\nERROR: <input>:1:6: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n | a ===\n | .....^"
+  },
+  {
+   "expr": "",
+   "ok": false,
+   "error": "when \"\": ERROR: <input>:1:0: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}"
+  },
+  {
+   "expr": " ",
+   "ok": false,
+   "error": "when \" \": ERROR: <input>:1:2: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n |  \n | .^"
+  },
+  {
+   "expr": "tasks.a.outputs.result == 'ok'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 + 'a'",
+   "ok": false,
+   "error": "when \"1 + 'a'\": ERROR: <input>:1:3: found no matching overload for '_+_' applied to '(int, string)'\n | 1 + 'a'\n | ..^"
+  },
+  {
+   "expr": "!'x'",
+   "ok": false,
+   "error": "when \"!'x'\": ERROR: <input>:1:1: found no matching overload for '!_' applied to '(string)'\n | !'x'\n | ^"
+  },
+  {
+   "expr": "!true",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 < 2.0",
+   "ok": false,
+   "error": "when \"1 < 2.0\": ERROR: <input>:1:3: found no matching overload for '_<_' applied to '(int, double)'\n | 1 < 2.0\n | ..^"
+  },
+  {
+   "expr": "1 < 'a'",
+   "ok": false,
+   "error": "when \"1 < 'a'\": ERROR: <input>:1:3: found no matching overload for '_<_' applied to '(int, string)'\n | 1 < 'a'\n | ..^"
+  },
+  {
+   "expr": "'a' < 'b'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1,2].exists(x, x > 1)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1,2].map(x, x * 2)",
+   "ok": false,
+   "error": "when \"[1,2].map(x, x * 2)\": yields list(int), not a bool"
+  },
+  {
+   "expr": "[1,2].all(x, x)",
+   "ok": false,
+   "error": "when \"[1,2].all(x, x)\": ERROR: <input>:1:14: expected type 'bool' but found 'int'\n | [1,2].all(x, x)\n | .............^"
+  },
+  {
+   "expr": "{'a': 1}.a == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "has(tasks.a)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "has(tasks)",
+   "ok": false,
+   "error": "when \"has(tasks)\": ERROR: <input>:1:5: invalid argument to has() macro\n | has(tasks)\n | ....^"
+  },
+  {
+   "expr": "inputs['x'].startsWith('a')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x.contains('a')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x.foo('a')",
+   "ok": false,
+   "error": "when \"inputs.x.foo('a')\": ERROR: <input>:1:13: undeclared reference to 'foo'\n | inputs.x.foo('a')\n | ............^"
+  },
+  {
+   "expr": "int(inputs.x) > 3",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "duration('1h') > duration('1m')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "timestamp('2020-01-01T00:00:00Z').getFullYear() == 2020",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "true ? 1 : 2",
+   "ok": false,
+   "error": "when \"true ? 1 : 2\": yields int, not a bool"
+  },
+  {
+   "expr": "true ? true : false",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x in ['a','b']",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "'a' in inputs",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 in 2",
+   "ok": false,
+   "error": "when \"1 in 2\": ERROR: <input>:1:3: found no matching overload for '@in' applied to '(int, int)'\n | 1 in 2\n | ..^"
+  },
+  {
+   "expr": "b'abc' == b'abc'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "r'\\d' == 'x'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "'''multi''' == 'x'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1u == 1u",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1u == 1",
+   "ok": false,
+   "error": "when \"1u == 1\": ERROR: <input>:1:4: found no matching overload for '_==_' applied to '(uint, int)'\n | 1u == 1\n | ...^"
+  },
+  {
+   "expr": "0x10 == 16",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1.5e3 > 1",
+   "ok": false,
+   "error": "when \"1.5e3 > 1\": ERROR: <input>:1:7: found no matching overload for '_>_' applied to '(double, int)'\n | 1.5e3 > 1\n | ......^"
+  },
+  {
+   "expr": "-1 < 0",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "- 'a'",
+   "ok": false,
+   "error": "when \"- 'a'\": ERROR: <input>:1:1: found no matching overload for '-_' applied to '(string)'\n | - 'a'\n | ^"
+  },
+  {
+   "expr": "null == item",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "dyn(1) == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "type(1) == int",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "int == type(1)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "x.y",
+   "ok": false,
+   "error": "when \"x.y\": ERROR: <input>:1:1: undeclared reference to 'x'\n | x.y\n | ^"
+  },
+  {
+   "expr": ".inputs.x == 'a'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "tasks.exists(t, t == 'a')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.exists(k, k == 'x')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "(1 + 2) * 3 == 9",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 / 0 == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "5 % 2.0 == 1",
+   "ok": false,
+   "error": "when \"5 % 2.0 == 1\": ERROR: <input>:1:3: found no matching overload for '_%_' applied to '(int, double)'\n | 5 % 2.0 == 1\n | ..^"
+  },
+  {
+   "expr": "'a' + 'b' == 'ab'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1] + [2] == [1,2]",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "{1: 'a'}[1] == 'a'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "{1.5: 'a'} == {}",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "if",
+   "ok": false,
+   "error": "when \"if\": ERROR: <input>:1:1: reserved identifier: if\n | if\n | ^"
+  },
+  {
+   "expr": "in",
+   "ok": false,
+   "error": "when \"in\": ERROR: <input>:1:1: Syntax error: mismatched input 'in' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n | in\n | ^\nERROR: <input>:1:3: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n | in\n | ..^"
+  },
+  {
+   "expr": "a.b.c{}",
+   "ok": false,
+   "error": "when \"a.b.c{}\": ERROR: <input>:1:6: undeclared reference to 'a.b.c'\n | a.b.c{}\n | .....^"
+  },
+  {
+   "expr": "matches('a', 'b')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "'abc'.matches('a.*')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "size('abc') == 3",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "'abc'.size() == 3",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x.size() > 0",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "string(1) == '1'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "true && 1",
+   "ok": false,
+   "error": "when \"true && 1\": ERROR: <input>:1:9: expected type 'bool' but found 'int'\n | true && 1\n | ........^"
+  },
+  {
+   "expr": "true || inputs.x",
+   "ok": false,
+   "error": "when \"true || inputs.x\": ERROR: <input>:1:15: expected type 'bool' but found 'string'\n | true || inputs.x\n | ..............^"
+  },
+  {
+   "expr": "inputs.x == 1",
+   "ok": false,
+   "error": "when \"inputs.x == 1\": ERROR: <input>:1:10: found no matching overload for '_==_' applied to '(string, int)'\n | inputs.x == 1\n | .........^"
+  },
+  {
+   "expr": "inputs.x > 1",
+   "ok": false,
+   "error": "when \"inputs.x > 1\": ERROR: <input>:1:10: found no matching overload for '_>_' applied to '(string, int)'\n | inputs.x > 1\n | .........^"
+  },
+  {
+   "expr": "item.x == 1 && item.y",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "tasks['a'] == null",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1, 2,] == []",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "{'a': 1,} == {}",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "size(1,) == 1",
+   "ok": false,
+   "error": "when \"size(1,) == 1\": ERROR: <input>:1:8: Syntax error: mismatched input ')' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n | size(1,) == 1\n | .......^"
+  },
+  {
+   "expr": "1 == 1 == true",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 < 2 < 3",
+   "ok": false,
+   "error": "when \"1 < 2 < 3\": ERROR: <input>:1:7: found no matching overload for '_<_' applied to '(bool, int)'\n | 1 < 2 < 3\n | ......^"
+  },
+  {
+   "expr": "!!true",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "--1 == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "'\\q' == ''",
+   "ok": false,
+   "error": "when \"'\\\\q' == ''\": ERROR: <input>:1:1: Syntax error: token recognition error at: ''\\q'\n | '\\q' == ''\n | ^\nERROR: <input>:1:10: Syntax error: token recognition error at: '''\n | '\\q' == ''\n | .........^"
+  },
+  {
+   "expr": "'\\x41' == 'A'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "\"unterminated",
+   "ok": false,
+   "error": "when \"\\\"unterminated\": ERROR: <input>:1:1: Syntax error: token recognition error at: '\"unterminated'\n | \"unterminated\n | ^\nERROR: <input>:1:14: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n | \"unterminated\n | .............^"
+  },
+  {
+   "expr": "1 2",
+   "ok": false,
+   "error": "when \"1 2\": ERROR: <input>:1:3: Syntax error: extraneous input '2' expecting <EOF>\n | 1 2\n | ..^"
+  },
+  {
+   "expr": "inputs.x[0] == 'a'",
+   "ok": false,
+   "error": "when \"inputs.x[0] == 'a'\": ERROR: <input>:1:9: found no matching overload for '_[_]' applied to '(string, int)'\n | inputs.x[0] == 'a'\n | ........^"
+  },
+  {
+   "expr": "'abc'[0] == 'a'",
+   "ok": false,
+   "error": "when \"'abc'[0] == 'a'\": ERROR: <input>:1:6: found no matching overload for '_[_]' applied to '(string, int)'\n | 'abc'[0] == 'a'\n | .....^"
+  },
+  {
+   "expr": "[1][0] == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1]['a'] == 1",
+   "ok": false,
+   "error": "when \"[1]['a'] == 1\": ERROR: <input>:1:4: found no matching overload for '_[_]' applied to '(list(int), string)'\n | [1]['a'] == 1\n | ...^"
+  },
+  {
+   "expr": "1.0 == 1",
+   "ok": false,
+   "error": "when \"1.0 == 1\": ERROR: <input>:1:5: found no matching overload for '_==_' applied to '(double, int)'\n | 1.0 == 1\n | ....^"
+  },
+  {
+   "expr": "1 == 1.0",
+   "ok": false,
+   "error": "when \"1 == 1.0\": ERROR: <input>:1:3: found no matching overload for '_==_' applied to '(int, double)'\n | 1 == 1.0\n | ..^"
+  },
+  {
+   "expr": "null",
+   "ok": false,
+   "error": "when \"null\": yields null_type, not a bool"
+  },
+  {
+   "expr": "uint(1) == 1u",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "x",
+   "ok": false,
+   "error": "when \"x\": ERROR: <input>:1:1: undeclared reference to 'x'\n | x\n | ^"
+  },
+  {
+   "expr": "inputs",
+   "ok": false,
+   "error": "when \"inputs\": yields map(string, string), not a bool"
+  },
+  {
+   "expr": "workflow",
+   "ok": false,
+   "error": "when \"workflow\": yields map(string, dyn), not a bool"
+  },
+  {
+   "expr": "tasks",
+   "ok": false,
+   "error": "when \"tasks\": yields map(string, dyn), not a bool"
+  },
+  {
+   "expr": "response",
+   "ok": false,
+   "error": "when \"response\": ERROR: <input>:1:1: undeclared reference to 'response'\n | response\n | ^"
+  },
+  {
+   "expr": "has(inputs.x)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.all(k, inputs[k] != '')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1,2].filter(x, x > 1).size() == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1].exists_one(x, x == 1)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x.startsWith(1)",
+   "ok": false,
+   "error": "when \"inputs.x.startsWith(1)\": ERROR: <input>:1:20: found no matching overload for 'startsWith' applied to 'string.(int)'\n | inputs.x.startsWith(1)\n | ...................^"
+  },
+  {
+   "expr": "'a'.startsWith('a', 'b')",
+   "ok": false,
+   "error": "when \"'a'.startsWith('a', 'b')\": ERROR: <input>:1:15: found no matching overload for 'startsWith' applied to 'string.(string, string)'\n | 'a'.startsWith('a', 'b')\n | ..............^"
+  },
+  {
+   "expr": "1.contains('a')",
+   "ok": false,
+   "error": "when \"1.contains('a')\": ERROR: <input>:1:11: found no matching overload for 'contains' applied to 'int.(string)'\n | 1.contains('a')\n | ..........^"
+  },
+  {
+   "expr": "timestamp('x') - timestamp('y') > duration('1s')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "workflow.parameters['env'] == 'x'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "tasks.a.phase == 'Failed' || tasks.b.phase == 'Failed'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x == inputs.y",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs == {}",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "item == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[] == []",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1] == ['a']",
+   "ok": false,
+   "error": "when \"[1] == ['a']\": ERROR: <input>:1:5: found no matching overload for '_==_' applied to '(list(int), list(string))'\n | [1] == ['a']\n | ....^"
+  },
+  {
+   "expr": "1 != 'a'",
+   "ok": false,
+   "error": "when \"1 != 'a'\": ERROR: <input>:1:3: found no matching overload for '_!=_' applied to '(int, string)'\n | 1 != 'a'\n | ..^"
+  },
+  {
+   "expr": "'a' == b'a'",
+   "ok": false,
+   "error": "when \"'a' == b'a'\": ERROR: <input>:1:5: found no matching overload for '_==_' applied to '(string, bytes)'\n | 'a' == b'a'\n | ....^"
+  },
+  {
+   "expr": "true == 1",
+   "ok": false,
+   "error": "when \"true == 1\": ERROR: <input>:1:6: found no matching overload for '_==_' applied to '(bool, int)'\n | true == 1\n | .....^"
+  },
+  {
+   "expr": "null == 1",
+   "ok": false,
+   "error": "when \"null == 1\": ERROR: <input>:1:6: found no matching overload for '_==_' applied to '(null, int)'\n | null == 1\n | .....^"
+  },
+  {
+   "expr": "inputs.x != null",
+   "ok": false,
+   "error": "when \"inputs.x != null\": ERROR: <input>:1:10: found no matching overload for '_!=_' applied to '(string, null)'\n | inputs.x != null\n | .........^"
+  },
+  {
+   "expr": "size(inputs.x)",
+   "ok": false,
+   "error": "when \"size(inputs.x)\": yields int, not a bool"
+  },
+  {
+   "expr": "int(item) + 1 > 2",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "double(1) == 1.0",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "bool('true')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "workflow.x.y.z",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "tasks['a'].outputs.parameters['p'] == '1'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[x, y]",
+   "ok": false,
+   "error": "when \"[x, y]\": ERROR: <input>:1:2: undeclared reference to 'x'\n | [x, y]\n | .^\nERROR: <input>:1:5: undeclared reference to 'y'\n | [x, y]\n | ....^"
+  },
+  {
+   "expr": "'a' // c\n == 'a'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 + 2 * 3 > -4 % 3",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "!(1 < 2)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "(true)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "((true)",
+   "ok": false,
+   "error": "when \"((true)\": ERROR: <input>:1:8: Syntax error: missing ')' at '<EOF>'\n | ((true)\n | .......^"
+  },
+  {
+   "expr": "true)",
+   "ok": false,
+   "error": "when \"true)\": ERROR: <input>:1:5: Syntax error: extraneous input ')' expecting <EOF>\n | true)\n | ....^"
+  },
+  {
+   "expr": "'x'.endsWith('x') && 'y'.startsWith('y')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x.matches('^a')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "int('1') == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "uint(1) + 1u == 2u",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1u + 1",
+   "ok": false,
+   "error": "when \"1u + 1\": ERROR: <input>:1:4: found no matching overload for '_+_' applied to '(uint, int)'\n | 1u + 1\n | ...^"
+  },
+  {
+   "expr": "2.0 * 3 == 6.0",
+   "ok": false,
+   "error": "when \"2.0 * 3 == 6.0\": ERROR: <input>:1:5: found no matching overload for '_*_' applied to '(double, int)'\n | 2.0 * 3 == 6.0\n | ....^"
+  },
+  {
+   "expr": "duration('1s') + duration('1s') == duration('2s')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "timestamp('2020-01-01T00:00:00Z') + duration('1s') > timestamp('2020-01-01T00:00:00Z')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "- duration('1s') < duration('0s')",
+   "ok": false,
+   "error": "when \"- duration('1s') < duration('0s')\": ERROR: <input>:1:1: found no matching overload for '-_' applied to '(duration)'\n | - duration('1s') < duration('0s')\n | ^"
+  },
+  {
+   "expr": "-'a' == 'a'",
+   "ok": false,
+   "error": "when \"-'a' == 'a'\": ERROR: <input>:1:1: found no matching overload for '-_' applied to '(string)'\n | -'a' == 'a'\n | ^"
+  },
+  {
+   "expr": "[1,2].map(x, x > 1, x * 2) == [4]",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "[1,2].map(x, 1, 2) == []",
+   "ok": false,
+   "error": "when \"[1,2].map(x, 1, 2) == []\": ERROR: <input>:1:10: found no matching overload for '_?_:_' applied to '(int, list(int), list(int))'\n | [1,2].map(x, 1, 2) == []\n | .........^"
+  },
+  {
+   "expr": "[1].all(1, true)",
+   "ok": false,
+   "error": "when \"[1].all(1, true)\": ERROR: <input>:1:9: argument must be a simple name\n | [1].all(1, true)\n | ........^"
+  },
+  {
+   "expr": "{'a':1}.all(k, k == 'a')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "'a'.all(x, true)",
+   "ok": false,
+   "error": "when \"'a'.all(x, true)\": ERROR: <input>:1:1: expression of type 'string' cannot be range of a comprehension (must be list, map, or dynamic)\n | 'a'.all(x, true)\n | ^"
+  },
+  {
+   "expr": "google.protobuf.Int32Value{value: 1} == 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "Foo{}",
+   "ok": false,
+   "error": "when \"Foo{}\": ERROR: <input>:1:4: undeclared reference to 'Foo'\n | Foo{}\n | ...^"
+  },
+  {
+   "expr": "has(inputs['x'])",
+   "ok": false,
+   "error": "when \"has(inputs['x'])\": ERROR: <input>:1:11: invalid argument to has() macro\n | has(inputs['x'])\n | ..........^"
+  },
+  {
+   "expr": "has(item.x)",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1.0u",
+   "ok": false,
+   "error": "when \"1.0u\": ERROR: <input>:1:4: Syntax error: extraneous input 'u' expecting <EOF>\n | 1.0u\n | ...^"
+  },
+  {
+   "expr": "1e",
+   "ok": false,
+   "error": "when \"1e\": ERROR: <input>:1:2: Syntax error: extraneous input 'e' expecting <EOF>\n | 1e\n | .^"
+  },
+  {
+   "expr": "0x",
+   "ok": false,
+   "error": "when \"0x\": ERROR: <input>:1:2: Syntax error: extraneous input 'x' expecting <EOF>\n | 0x\n | .^"
+  },
+  {
+   "expr": "'\\u0041' == 'A'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "\"\"\"x\"\"\" == 'x'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "b\"x\" == b'x'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "rb'x' == b'x'",
+   "ok": false,
+   "error": "when \"rb'x' == b'x'\": ERROR: <input>:1:3: Syntax error: mismatched input ''x'' expecting <EOF>\n | rb'x' == b'x'\n | ..^"
+  },
+  {
+   "expr": "bR'x' == b'x'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 <= 2 && 2 >= 1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1 > 1u",
+   "ok": false,
+   "error": "when \"1 > 1u\": ERROR: <input>:1:3: found no matching overload for '_>_' applied to '(int, uint)'\n | 1 > 1u\n | ..^"
+  },
+  {
+   "expr": "1.5 < 2u",
+   "ok": false,
+   "error": "when \"1.5 < 2u\": ERROR: <input>:1:5: found no matching overload for '_<_' applied to '(double, uint)'\n | 1.5 < 2u\n | ....^"
+  },
+  {
+   "expr": "'a' < 1",
+   "ok": false,
+   "error": "when \"'a' < 1\": ERROR: <input>:1:5: found no matching overload for '_<_' applied to '(string, int)'\n | 'a' < 1\n | ....^"
+  },
+  {
+   "expr": "[1] < [2]",
+   "ok": false,
+   "error": "when \"[1] < [2]\": ERROR: <input>:1:5: found no matching overload for '_<_' applied to '(list(int), list(int))'\n | [1] < [2]\n | ....^"
+  },
+  {
+   "expr": "{} < {}",
+   "ok": false,
+   "error": "when \"{} < {}\": ERROR: <input>:1:4: found no matching overload for '_<_' applied to '(map(dyn, dyn), map(dyn, dyn))'\n | {} < {}\n | ...^"
+  },
+  {
+   "expr": "null < 1",
+   "ok": false,
+   "error": "when \"null < 1\": ERROR: <input>:1:6: found no matching overload for '_<_' applied to '(null, int)'\n | null < 1\n | .....^"
+  }
+ ],
+ "successCondition": [
+  {
+   "expr": "response.statusCode == 200",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "response.status ==",
+   "ok": false,
+   "error": "successCondition \"response.status ==\": ERROR: <input>:1:19: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}\n | response.status ==\n | ..................^"
+  },
+  {
+   "expr": "response.body.contains('ok')",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "response.statusCode",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "foo == 1",
+   "ok": false,
+   "error": "successCondition \"foo == 1\": ERROR: <input>:1:1: undeclared reference to 'foo'\n | foo == 1\n | ^"
+  },
+  {
+   "expr": "response.statusCode in [200, 201]",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "size(response.body) > 0",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "1",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "response.headers['x'] == 'y'",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "response.statusCode >= 200 && response.statusCode < 300",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "expr": "inputs.x == 1",
+   "ok": false,
+   "error": "successCondition \"inputs.x == 1\": ERROR: <input>:1:1: undeclared reference to 'inputs'\n | inputs.x == 1\n | ^"
+  },
+  {
+   "expr": "",
+   "ok": false,
+   "error": "successCondition \"\": ERROR: <input>:1:0: Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}"
+  }
+ ]
+}

@@ -343,11 +343,14 @@ function Canvas({ graph, positions, selected = null, onSelect, now, height = 460
         // user could focus every step and open none (§6.8 "nodes are focusable
         // and every action has a button").
         onNodesChange={(changes) => {
-          const picked = changes.find((c) => c.type === 'select' && c.selected)
+          const picked = changes.toArray().find((c) => c.type === 'select' && c.selected)
           if (picked && 'id' in picked && picked.id !== selected) onSelect?.(picked.id)
         }}
         fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
+        // React Flow 13 reads a bare number as pixels; 8% per side is the framing 0.2 gave in 12 (0.2 / 2.4).
+        fitViewOptions={{ padding: '8%', maxZoom: 1.1 }}
+        // React Flow 13 follows the OS colour scheme by default; this canvas has always drawn the light variables.
+        forceColorMode="light"
         minZoom={0.15}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}

@@ -137,6 +137,15 @@ export const CONSOLE_PERMISSIONS = Object.freeze({
   // permission: they are Kubernetes RBAC on argoproj.io workflows in the
   // run's namespace, asked as the user.
   workflowsAdmin: p('workflows-admin', 'update', 'Administer the workflow engine: the Engine page, deleting archived runs, suspending all schedules.'),
+
+  // Game days (design 0026 §6.4, §8.5). The console asks these as the person,
+  // then writes as its ServiceAccount: the lever and the settings live in the
+  // ConfigMap adhar-system/adhar-chaos-settings, an approval in the GameDay's
+  // status subresource — so no person holds either write directly.
+  chaosSafetyLever: p('chaos-safety', 'update', 'Engage or release the platform chaos safety lever.'),
+  chaosSettingsUpdate: p('chaos-settings', 'update', 'Change the platform chaos settings: production game days, limits and blackouts.'),
+  gamedaysApprovePlan: p('gamedays', 'approve', 'Approve production game-day plans.'),
+  gamedaysRunProduction: p('gamedays', 'run-production', 'Start production game days.'),
 } as const)
 
 export type ConsolePermissionName = keyof typeof CONSOLE_PERMISSIONS

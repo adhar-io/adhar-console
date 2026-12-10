@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1'
 import type { AccessCheck } from '@adhar/auth/server'
+import type { CloudEvent } from '../bus.ts'
 import type { K8sIdentity } from '../k8s/gateway.ts'
 import { type ArgoMode, ArgoUnavailable } from './argo-server.ts'
 import { artifactFilename, handleWorkflows, resetCapabilitiesCache, type WorkflowsDeps } from './handler.ts'
@@ -20,6 +21,8 @@ interface Call {
 interface World {
   /** `verb resource[/sub]@namespace` the caller is allowed; '*' = everything. */
   allow: Set<string>
+  /** Events handed to the bus (W4-C3); undefined = no bus. */
+  events?: CloudEvent[]
   degraded?: boolean
   signedIn?: boolean
   mode: ArgoMode
@@ -203,6 +206,7 @@ function deps(w: World): WorkflowsDeps {
     },
     log: () => {},
     now: () => NOW,
+    ...(w.events ? { publishEvent: (e: CloudEvent) => w.events!.push(e) } : {}),
   }
 }
 
@@ -411,6 +415,23 @@ Deno.test('approve: set (decision + server-derived approver + message) then resu
   assertEquals(resume.path, '/api/v1/workflows/shop/release/resume')
   assertEquals(resume.body, { name: 'release', namespace: 'shop', nodeFieldSelector: 'id=release-42' })
   assertEquals(w.records[0], { action: 'workflow.approve', outcome: 'success', meta: { node: 'release-42', decision: 'approve', comment: 'lgtm', identity: 'user' } })
+})
+
+Deno.test('a decision is io.adhar.workflow.approval.decided on the bus, once it took; a refused one is not', async () => {
+  const w = world()
+  w.events = []
+  w.runs.set('shop/release', approvalRun())
+  assertEquals((await call(w, 'POST', '/runs/shop/release/approve', { nodeId: 'release-42', decision: 'reject' })).status, 200)
+  assertEquals(w.events.length, 1)
+  const e = w.events[0]
+  assertEquals([e.type, e.subject, e.engine, e.adharcorrelationid], ['io.adhar.workflow.approval.decided', 'shop/release/release-42', 'argo', 'r-1'])
+  assertEquals(e.data, { decision: 'reject', approver: 'ana' })
+  assertEquals(e.id.length, 32)
+  const refused = world()
+  refused.events = []
+  refused.runs.set('shop/release', approvalRun({ inputs: { approvers: 'release-managers' } }))
+  await call(refused, 'POST', '/runs/shop/release/approve', { nodeId: 'release-42', decision: 'approve' })
+  assertEquals(refused.events.length, 0)
 })
 
 Deno.test('approve: self-approval is refused when the node forbids it', async () => {

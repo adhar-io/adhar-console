@@ -6,6 +6,10 @@ import { WORKFLOWS } from '../data/gvr.ts'
 import { type Scope, ScopeWatches, TemplateWatches, useRuns, useTemplates } from '../data/hooks.ts'
 import { shortDuration, type Workflow } from '../data/nodes.ts'
 import { ErrorNote, Loading, ScopeLine } from './common.tsx'
+import { TemporalCatalogSection } from './temporal-catalog.tsx'
+import { temporalNamespacesInScope } from '../data/temporal-catalog.ts'
+import type { Capabilities } from '../data/api.ts'
+import type { TemporalRun } from '../data/temporal.ts'
 import { RunForm } from './run-form.tsx'
 
 /**
@@ -30,13 +34,36 @@ const KIND_SHORT: Record<CatalogEntry['kind'], string> = {
   CronWorkflow: 'Schedule',
 }
 
-export function CatalogView({ scope, q, onQuery, onOpenRun, onHistory, onDesign }: {
+export function CatalogView({ scope, q, onQuery, onOpenRun, onHistory, onDesign, caps, onOpenTemporalRun }: {
   scope: Scope
   q?: string
   onQuery(q: string): void
   onOpenRun(w: Workflow): void
   onHistory(e: CatalogEntry): void
   /** Open the template in the designer (W2). */
+  onDesign?(e: CatalogEntry): void
+  /** Which engines are installed (design 0029 §8.8); absent = Argo only. */
+  caps?: Capabilities
+  onOpenTemporalRun?(r: TemporalRun): void
+}) {
+  const argo = caps ? caps.installed : true
+  const temporal = caps?.temporal?.installed ? temporalNamespacesInScope(caps.temporal.namespaces, scope) : null
+  return (
+    <div className="space-y-6">
+      {argo ? <ArgoCatalog scope={scope} q={q} onQuery={onQuery} onOpenRun={onOpenRun} onHistory={onHistory} onDesign={onDesign} /> : (
+        <SearchInput value={q ?? ''} onChange={onQuery} placeholder="Search workflows…" className="w-64" />
+      )}
+      {temporal && onOpenTemporalRun ? <TemporalCatalogSection namespaces={temporal} q={q} onOpenRun={onOpenTemporalRun} /> : null}
+    </div>
+  )
+}
+
+function ArgoCatalog({ scope, q, onQuery, onOpenRun, onHistory, onDesign }: {
+  scope: Scope
+  q?: string
+  onQuery(q: string): void
+  onOpenRun(w: Workflow): void
+  onHistory(e: CatalogEntry): void
   onDesign?(e: CatalogEntry): void
 }) {
   const t = useTemplates(scope)

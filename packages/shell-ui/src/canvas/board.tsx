@@ -1,7 +1,5 @@
 import { createContext, type KeyboardEvent as ReactKeyboardEvent, memo, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  applyEdgeChanges,
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   BaseEdge,
@@ -10,6 +8,7 @@ import {
   ConnectionMode,
   Controls,
   type Edge,
+  type EdgeChangeset,
   EdgeLabelRenderer,
   type EdgeProps,
   getNodesBounds,
@@ -20,7 +19,7 @@ import {
   MarkerType,
   MiniMap,
   type Node as FlowNode,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
   NodeResizer,
   NodeToolbar,
@@ -510,12 +509,12 @@ function Board({ threadId, title, blocks, findings, onAsk, onClose }: CanvasBoar
   useEffect(() => {
     if (!loaded || (!fitTick && firstFit.current) || !doc.nodes.length) return
     firstFit.current = true
-    const t = setTimeout(() => flow.fitView({ padding: 0.12, duration: fitTick ? 300 : 0, maxZoom: 1 }), 60)
+    const t = setTimeout(() => flow.fitView({ padding: '5.5%', duration: fitTick ? 300 : 0, maxZoom: 1 }), 60)
     return () => clearTimeout(t)
   }, [loaded, fitTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const onNodesChange = useCallback((changes: NodeChange<RFNode>[]) => setNodes((ns) => applyNodeChanges(changes, ns)), [])
-  const onEdgesChange = useCallback((changes: Parameters<typeof applyEdgeChanges<RFEdge>>[0]) => setEdges((es) => applyEdgeChanges(changes, es)), [])
+  const onNodesChange = useCallback((changes: NodeChangeset<RFNode>) => setNodes((ns) => changes.applyTo(ns)), [])
+  const onEdgesChange = useCallback((changes: EdgeChangeset<RFEdge>) => setEdges((es) => changes.applyTo(es)), [])
 
   const onNodeDragStop = useCallback((_: unknown, __: RFNode, dragged: RFNode[]) => {
     run({ op: 'move', moves: dragged.map((n) => ({ id: n.id, x: n.position.x, y: n.position.y })) })
@@ -585,7 +584,7 @@ function Board({ threadId, title, blocks, findings, onAsk, onClose }: CanvasBoar
       const scale = Math.min(1, 4000 / Math.max(b.width + pad * 2, b.height + pad * 2))
       const W = Math.round((b.width + pad * 2) * scale)
       const H = Math.round((b.height + pad * 2) * scale)
-      const vp = getViewportForBounds(b, W, H, 0.05, 2, 0.04)
+      const vp = getViewportForBounds(b, W, H, 0.05, 2, '2%')
       const bg = getComputedStyle(document.documentElement).getPropertyValue('--color-surface-app').trim() || (colorMode === 'dark' ? '#0b1120' : '#f8fafc')
       const url = await toPng(viewport, {
         backgroundColor: bg,
@@ -662,7 +661,7 @@ function Board({ threadId, title, blocks, findings, onAsk, onClose }: CanvasBoar
             onDelete={onDelete}
             onConnect={onConnect}
             connectionMode={ConnectionMode.Loose}
-            colorMode={colorMode}
+            forceColorMode={colorMode}
             zoomOnDoubleClick={false}
             nodeDragThreshold={4}
             minZoom={0.1}

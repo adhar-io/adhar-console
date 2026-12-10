@@ -9,6 +9,7 @@ import { platformCatalogue } from '../model/testdata.ts'
 import { type DesignerState, EMPTY_WORKFLOW, init, reduce } from './designer-state.ts'
 import { display, fieldOp, isArgument, parseRef, readField } from './field-ops.ts'
 import { commandFor, commandIn, isTextTarget, KEYMAP } from './keys.ts'
+import { emptyDurable, temporalAdapter } from '../model/temporal/adapter.ts'
 
 /** The inspector's controls ⇄ the document (§6.6), and the keymap (§6.8). */
 
@@ -89,6 +90,29 @@ Deno.test('resources are YAML; headers are Name: value lines', () => {
   assertThrows(() => fieldOp(s.session.doc, s.session.graph, findNode(s.session.graph, 'run'), field(s, 'run', 'resources'), '- a list'), OpError)
   s = edit(s, 'call', 'headers', 'Accept: application/json\nX-Trace: on')
   assertEquals(value(s, 'call', 'headers'), 'Accept: application/json\nX-Trace: on')
+})
+
+Deno.test('a YAML value field writes the value it parses (a list, a map), blank removes it, and bad YAML is refused', () => {
+  let s = init(emptyDurable('d', 'shop-dev'), opts)
+  s = reduce(s, { type: 'drop', entry: 'container' })
+  const n = () => findNode(s.session.graph, 'run')!
+  const items = temporalAdapter.fields!(n(), opts.catalogue).find((f) => f.id === 'withItems')!
+  s = reduce(s, { type: 'field', node: 'run', field: items, raw: '- eu-west\n- us-east\n- on' })
+  // YAML 1.1, as the API server reads it: `on` is true.
+  assertEquals(getIn(s.session.doc, [...n().path, 'withItems']), ['eu-west', 'us-east', true])
+  assertEquals(display(items, readField(s.session.doc, s.session.graph, n(), items)), '- eu-west\n- us-east\n- true')
+  assertThrows(() => fieldOp(s.session.doc, s.session.graph, n(), items, '[unclosed'), OpError)
+  // A string that YAML 1.1 would read as something else is shown quoted, so an unchanged commit keeps it a string.
+  s = reduce(s, { type: 'field', node: 'run', field: items, raw: '- "on"\n- "1e3"' })
+  const shown = display(items, readField(s.session.doc, s.session.graph, n(), items)) as string
+  s = reduce(s, { type: 'field', node: 'run', field: items, raw: shown })
+  assertEquals(getIn(s.session.doc, [...n().path, 'withItems']), ['on', '1e3'], shown)
+  s = reduce(s, { type: 'field', node: 'run', field: items, raw: '  ' })
+  assertEquals(getIn(s.session.doc, [...n().path, 'withItems']), undefined)
+  // A workflow field lives under the spec, with no node selected.
+  const signals = temporalAdapter.workflowFields!().find((f) => f.id === 'signals')!
+  s = reduce(s, { type: 'field', node: null, field: signals, raw: '- name: ready' })
+  assertEquals(getIn(s.session.doc, ['spec', 'signals']), [{ name: 'ready' }])
 })
 
 Deno.test('a referenced step is edited through its arguments, never through a template it does not own', () => {

@@ -9,7 +9,14 @@ import { toJS } from './doc.ts'
  */
 
 export const RESOURCE_KINDS = ['WorkflowTemplate', 'ClusterWorkflowTemplate', 'CronWorkflow', 'Workflow'] as const
-export type ResourceKind = typeof RESOURCE_KINDS[number]
+/**
+ * The durable engine's document (design 0029 §7.2): Argo's DAG vocabulary
+ * under its own kind, its spec where Argo keeps a WorkflowTemplate's. It is
+ * not one of RESOURCE_KINDS — Argo's validation never sees it — but the
+ * shape, the projection and the operations read and edit it the same way.
+ */
+export const DURABLE_KIND = 'DurableWorkflow'
+export type ResourceKind = typeof RESOURCE_KINDS[number] | typeof DURABLE_KIND
 
 export type Obj = Record<string, unknown>
 export const obj = (v: unknown): Obj | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : undefined)
@@ -59,7 +66,8 @@ export interface Shape {
 export function shapeOf(d: WfDoc): Shape {
   const root = obj(toJS(d)) ?? null
   const rawKind = str(root?.kind)
-  const kind = (RESOURCE_KINDS as readonly string[]).includes(rawKind ?? '') ? (rawKind as ResourceKind) : undefined
+  const durable = rawKind === DURABLE_KIND && (str(root?.apiVersion) ?? '').startsWith('workflows.adhar.io/')
+  const kind = (RESOURCE_KINDS as readonly string[]).includes(rawKind ?? '') || durable ? (rawKind as ResourceKind) : undefined
   const specPath = specPathOf(rawKind)
   let spec: Obj = {}
   let cur: unknown = root

@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { RemoteModule } from '@adhar/mf-utils'
 import {
   BATCH_WORKFLOWS_GROUPS,
@@ -11,6 +12,7 @@ import {
   Tabs,
   useCan,
   useOptionalConsoleRole,
+  visibleBatchWorkflowsPages,
 } from '@adhar/shell-ui'
 
 /**
@@ -37,8 +39,8 @@ export function BatchWorkflowsPage({ section }: { section: string }) {
   // A workflow section without a tab of its own (one not built yet) sits under the Overview.
   const group = BATCH_WORKFLOWS_GROUPS.find((g) => g.id === (page?.owner ?? 'workflows'))!
   const active = page?.id ?? group.pages[0].id
-  const tabs = group.pages
-    .filter((p) => !p.ops || staff || p.id === active)
+  const temporal = useTemporalInstalled(group.pages.some((p) => p.capability === 'temporal'))
+  const tabs = visibleBatchWorkflowsPages(group.pages, { active, staff, capabilities: { temporal } })
     .map((p) => ({ id: p.id, label: p.label, description: p.description }))
 
   return (
@@ -62,6 +64,28 @@ export function BatchWorkflowsPage({ section }: { section: string }) {
       </Tabs>
     </div>
   )
+}
+
+/**
+ * Is Temporal installed, as the Workflows BFF's capability probe answers for
+ * this person (cached 60 s there; the Workflows module asks the same route)?
+ * Undefined while unknown, and false on any failure: the tab it gates stays
+ * hidden rather than opening on "no durable workflows here".
+ */
+function useTemporalInstalled(needed: boolean): boolean | undefined {
+  const q = useQuery({
+    queryKey: ['workflows', 'temporal', 'capabilities', 'frame'],
+    enabled: needed,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async (): Promise<boolean> => {
+      const res = await fetch('/api/workflows/temporal/capabilities', { credentials: 'include', headers: { accept: 'application/json' } })
+      if (!res.ok) return false
+      const body = await res.json().catch(() => null) as { installed?: unknown } | null
+      return body?.installed === true
+    },
+  })
+  return q.data
 }
 
 function BodyLoading() {

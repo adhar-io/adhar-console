@@ -25,7 +25,7 @@ import { type ChaosParams, readChaosParams } from './chaos-report-hooks.ts'
  */
 
 /** The params that open a drawer. Exactly one is open at a time. */
-export const DRAWER_KEYS = ['run', 'gameday', 'job', 'report', 'compare'] as const
+export const DRAWER_KEYS = ['run', 'gameday', 'job', 'report', 'compare', 'gdplan', 'gdreport', 'gdcompare'] as const
 
 /** The open drawer as `key=value`, or undefined when none is. */
 export function drawerOf(p: ChaosParams): string | undefined {

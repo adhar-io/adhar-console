@@ -13,7 +13,7 @@ export function corpusText(rel: string): string {
 /** The step libraries in `corpus/platform/`, as the cluster would list them. */
 export function platformCatalogue(): CatalogueStep[] {
   const cwts: unknown[] = []
-  for (const f of ['platform/adhar-steps.yaml', 'platform/adhar-batch-steps.yaml']) {
+  for (const f of ['platform/adhar-steps.yaml', 'platform/adhar-batch-steps.yaml', 'platform/adhar-gameday-steps.yaml']) {
     for (const part of splitStream(corpusText(f))) {
       const js = toJS(parse(part)) as { kind?: string } | null
       if (js?.kind === 'ClusterWorkflowTemplate') cwts.push(js)

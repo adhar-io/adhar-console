@@ -74,6 +74,8 @@ export interface DesignerNode {
     continueOn?: boolean
     /** `depends` is not a plain conjunction: edited as text in the inspector. */
     expression?: boolean
+    /** DurableWorkflow: the template that undoes this task (saga, design 0029 §7.2). */
+    compensate?: string
   }
   position: { x: number; y: number; fromAnnotation: boolean }
   /** Document path of the task. */
@@ -117,6 +119,8 @@ export interface ProjectOptions {
   /** The step libraries on the cluster (`kinds.ts` `catalogueSteps`); kinds and titles of references come from here. */
   catalogue?: readonly CatalogueStep[]
   validate?: ValidateOptions
+  /** The engine's own level A, in place of Argo's (`temporal/project.ts`). */
+  diagnostics?: (d: WfDoc) => Diagnostic[]
 }
 
 /** Designer cards are the run view's cards (§6.8), so the two graphs line up. */
@@ -301,7 +305,7 @@ function paramsOf(shape: Shape): DesignerParam[] {
 
 /** Project a document onto the canvas. */
 export function project(d: WfDoc, opts: ProjectOptions = {}): DesignerGraph {
-  const diagnostics = validate(d, opts.validate)
+  const diagnostics = opts.diagnostics ? opts.diagnostics(d) : validate(d, opts.validate)
   const empty = (readOnly: ReadOnlyReason, resource: DesignerGraph['resource'] = { name: '' }): DesignerGraph => ({
     resource,
     entry: '',

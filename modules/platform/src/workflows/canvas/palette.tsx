@@ -12,7 +12,7 @@ import { entryLook } from './kind-look.ts'
  * needs a mouse (acceptance 6). `/` focuses the search.
  */
 
-const SECTION_ORDER = ['Run something', 'Flow control', 'Platform steps', 'Reuse'] as const
+const SECTION_ORDER = ['Run something', 'Durable', 'Flow control', 'Platform steps', 'Reuse', 'Argo'] as const
 
 export interface PaletteProps {
   entries: readonly PaletteEntry[]

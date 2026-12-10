@@ -24,6 +24,13 @@ export interface BatchWorkflowsPage {
   owner: BatchWorkflowsOwner
   /** For platform staff (and holders of the workflows-admin permission) only. */
   ops?: boolean
+  /**
+   * Shown only where this engine is installed, as the console's capability
+   * probe answers for the person (`GET /api/workflows/temporal/capabilities`).
+   * Approvals lists durable runs only; on a cluster without Temporal the tab
+   * would open on an empty "no durable workflows" state.
+   */
+  capability?: 'temporal'
 }
 
 export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
@@ -31,6 +38,9 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   { id: 'workflow-catalog', label: 'Catalog', owner: 'workflows', description: 'Workflow templates you can run, with how they have been doing.' },
   { id: 'workflow-designer', label: 'Designer', owner: 'workflows', description: 'Build a workflow on a canvas, and test-run it in dev.' },
   { id: 'workflow-runs', label: 'Runs', owner: 'workflows', description: 'Every workflow run in your namespaces, live.' },
+  { id: 'workflow-approvals', label: 'Approvals', owner: 'workflows', capability: 'temporal', description: 'Durable runs waiting for a decision.' },
+  { id: 'workflow-schedules', label: 'Schedules', owner: 'workflows', description: 'CronWorkflows and durable schedules: when they run next.' },
+  { id: 'workflow-triggers', label: 'Triggers', owner: 'workflows', description: 'Webhooks and platform-event subscriptions that start templates.' },
   { id: 'workflow-history', label: 'History', owner: 'workflows', description: 'Finished workflow runs from the archive (60 days).' },
   { id: 'workflow-engine', label: 'Engine', owner: 'workflows', ops: true, description: 'The workflow controller, archive and limits.' },
   { id: 'batch', label: 'Jobs', owner: 'batch', description: 'Every Spring Batch job across environments, with its schedule and last run.' },
@@ -46,16 +56,28 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
 /**
  * The group's two rows, in sidebar order; each one's page shows its pages as tabs.
  *
- * `aliases` are sections the row's page also serves without a tab: the
- * Workflows area answers the designed-but-unbuilt `workflow-schedules` and
- * `workflow-triggers` (its LATER_SECTIONS) under the Overview, so the Workflows
- * row holds the highlight there rather than the page's default row.
+ * `aliases` are sections the row's page also serves without a tab, so the
+ * row holds the highlight there rather than the page's default row. None
+ * since approvals, schedules and triggers became tabs (2026-12-10).
  */
 export const BATCH_WORKFLOWS_GROUPS: ReadonlyArray<{ id: BatchWorkflowsOwner; label: string; pages: readonly BatchWorkflowsPage[]; aliases: readonly string[] }> = [
-  { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows'), aliases: ['workflow-schedules', 'workflow-triggers'] },
+  { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows'), aliases: [] },
   { id: 'batch', label: 'Batch', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'batch'), aliases: [] },
   { id: 'durable', label: 'Durable workers', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'durable'), aliases: [] },
 ]
+
+/**
+ * The tabs a page frame shows: `ops` tabs for platform staff only, a
+ * capability tab only where the capability is known to be there (unknown —
+ * still loading, or an older server — hides it). The active tab always shows,
+ * so a link to it never lands on a page whose tab row lacks it.
+ */
+export function visibleBatchWorkflowsPages(
+  pages: readonly BatchWorkflowsPage[],
+  o: { active: string; staff: boolean; capabilities: Partial<Record<NonNullable<BatchWorkflowsPage['capability']>, boolean>> },
+): BatchWorkflowsPage[] {
+  return pages.filter((p) => p.id === o.active || ((!p.ops || o.staff) && (!p.capability || o.capabilities[p.capability] === true)))
+}
 
 const BY_ID = new Map(BATCH_WORKFLOWS_PAGES.map((p) => [p.id, p]))
 

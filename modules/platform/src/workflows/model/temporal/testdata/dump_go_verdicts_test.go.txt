@@ -1,0 +1,75 @@
+// Records the Go verdicts of go-verdicts.json (console model/temporal/testdata).
+// It is NOT part of adhar: it is laid over the durable package with -overlay,
+// so neither repository changes. From the adhar checkout:
+//
+//	T=<console>/modules/platform/src/workflows/model/temporal/testdata
+//	cp $T/dump_go_verdicts_test.go.txt /tmp/zz_dump_test.go
+//	echo "{\"Replace\":{\"$PWD/platform/workflows/durable/zz_dump_test.go\":\"/tmp/zz_dump_test.go\"}}" > /tmp/overlay.json
+//	ZZ_FILE=$T/go-verdicts.json go test -overlay /tmp/overlay.json -run TestZZDumpVerdicts -count=1 ./platform/workflows/durable/
+//
+// Add a document or an expression to go-verdicts.json (ok and error are
+// rewritten), run the above, and review the diff.
+package durable
+
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
+
+func TestZZDumpVerdicts(t *testing.T) {
+	path := os.Getenv("ZZ_FILE")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Skip("ZZ_FILE is not set")
+	}
+	var f struct {
+		Comment string `json:"comment"`
+		Specs   []struct {
+			Spec  json.RawMessage `json:"spec"`
+			OK    bool            `json:"ok"`
+			Error string          `json:"error"`
+		} `json:"specs"`
+		When []struct {
+			Expr  string `json:"expr"`
+			OK    bool   `json:"ok"`
+			Error string `json:"error"`
+		} `json:"when"`
+		Succ []struct {
+			Expr  string `json:"expr"`
+			OK    bool   `json:"ok"`
+			Error string `json:"error"`
+		} `json:"successCondition"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	for i := range f.Specs {
+		s, m, err := ParseSpec(f.Specs[i].Spec)
+		var v Verdict
+		if err != nil {
+			v.Errors = []Diagnostic{{Message: err.Error()}}
+		} else {
+			v = Validate(s, m)
+		}
+		f.Specs[i].OK, f.Specs[i].Error = v.OK(), v.Error()
+	}
+	for i := range f.When {
+		_, err := CompileWhen(f.When[i].Expr)
+		f.When[i].OK, f.When[i].Error = err == nil, ""
+		if err != nil {
+			f.When[i].Error = err.Error()
+		}
+	}
+	for i := range f.Succ {
+		_, err := CompileSuccessCondition(f.Succ[i].Expr)
+		f.Succ[i].OK, f.Succ[i].Error = err == nil, ""
+		if err != nil {
+			f.Succ[i].Error = err.Error()
+		}
+	}
+	o, _ := json.MarshalIndent(f, "", " ")
+	if err := os.WriteFile(path, append(o, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -61,11 +61,24 @@ export const FINISHED_SELECTOR = `${LABEL.completed}=true`
 export const LIST_LIMIT = 200
 
 /** Every Workflows section id (`?section=`), in nav order. */
-export const SECTIONS = ['workflows', 'workflow-catalog', 'workflow-designer', 'workflow-runs', 'workflow-history', 'workflow-engine'] as const
-export type WorkflowSection = typeof SECTIONS[number]
+export const SECTIONS = ['workflows', 'workflow-catalog', 'workflow-designer', 'workflow-runs', 'workflow-approvals', 'workflow-schedules', 'workflow-triggers', 'workflow-history', 'workflow-engine'] as const
+/**
+ * Sections the area serves that have no tab (the tab registry is the shell's,
+ * packages/shell-ui/src/batch-workflows-sections.ts). None since approvals,
+ * schedules and triggers became tabs; a new one moves into SECTIONS together
+ * with its shell tab.
+ */
+export const UNTABBED_SECTIONS = [] as const
+export type WorkflowSection = typeof SECTIONS[number] | typeof UNTABBED_SECTIONS[number]
 
-/** Sections designed but not built yet (schedules, triggers W4). */
-export const LATER_SECTIONS: Record<string, string> = {
-  'workflow-schedules': 'Schedules arrive with phase W4.',
-  'workflow-triggers': 'Triggers arrive with phase W4.',
-}
+/** Sections designed but not built yet (none since W4-C2 built triggers; the area still honours entries). */
+export const LATER_SECTIONS: Record<string, string> = {}
+
+/* Temporal request objects (design 0029 §4.4, §5.10): every action on a durable run is one of these, created as the user. */
+const durable = (resource: string) => ({ group: 'workflows.adhar.io', version: 'v1alpha1', resource, namespaced: true }) as const
+export const DURABLE_WORKFLOWS = durable('durableworkflows')
+export const DURABLE_RUNS = durable('durableruns')
+export const DURABLE_APPROVALS = durable('durableapprovals')
+export const DURABLE_RUN_ACTIONS = durable('durablerunactions')
+export const DURABLE_WORKERS = { group: 'platform.adhar.io', version: 'v1alpha1', resource: 'durableworkers', namespaced: true } as const
+export const SELF_SUBJECT_REVIEWS = { group: 'authentication.k8s.io', version: 'v1', resource: 'selfsubjectreviews', namespaced: false } as const

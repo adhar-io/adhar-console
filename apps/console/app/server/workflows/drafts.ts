@@ -131,24 +131,33 @@ function childMap(doc: { createNode(v: unknown): unknown }, parent: YAMLMap, key
   return isMap(cur) ? cur : null
 }
 
+/** What a draft may be: an Argo WorkflowTemplate, or a DurableWorkflow (design 0029 §8.4). */
+export const DRAFT_KINDS = {
+  WorkflowTemplate: 'argoproj.io/v1alpha1',
+  DurableWorkflow: 'workflows.adhar.io/v1alpha1',
+} as const
+export type DraftKind = keyof typeof DRAFT_KINDS
+
 /**
  * Make `text` this user's draft in `namespace`. Refuses anything that is not
- * exactly one WorkflowTemplate; never repairs YAML that does not parse.
+ * exactly one object of `opts.kind` (a WorkflowTemplate unless it says
+ * otherwise); never repairs YAML that does not parse.
  */
-export function stampDraft(text: string, opts: { namespace: string; kubeUser: string; expires: string }): Parsed<StampedDraft> {
+export function stampDraft(text: string, opts: { namespace: string; kubeUser: string; expires: string; kind?: DraftKind }): Parsed<StampedDraft> {
+  const want: DraftKind = opts.kind ?? 'WorkflowTemplate'
   const docs = parseAllDocuments(text, { schema: 'failsafe', customTags: ['null'], uniqueKeys: true, logLevel: 'silent' })
   // parseAllDocuments returns an EmptyStream (an array with `empty`) for no documents.
   const real = (docs as unknown as Array<ReturnType<typeof parseAllDocuments>[number]>).filter((d) => d.contents !== null)
   if (real.length === 0) return bad('The YAML is empty.')
-  if (real.length > 1) return bad('A draft is one WorkflowTemplate; this YAML holds several documents.')
+  if (real.length > 1) return bad(`A draft is one ${want}; this YAML holds several documents.`)
   const doc = real[0]
   if (doc.errors.length) return bad(`The YAML does not parse: ${doc.errors[0].message}`)
   const root = doc.contents
   if (!isMap(root)) return bad('The YAML is not a Kubernetes object.')
   const kind = scalarText(root.get('kind', true))
-  if (kind !== 'WorkflowTemplate') return bad(`A draft is a WorkflowTemplate${kind ? `, not a ${kind}` : ''}.`)
+  if (kind !== want) return bad(`A draft is a ${want}${kind ? `, not a ${kind}` : ''}.`)
   const apiVersion = scalarText(root.get('apiVersion', true))
-  if (apiVersion !== 'argoproj.io/v1alpha1') return bad('apiVersion must be argoproj.io/v1alpha1.')
+  if (apiVersion !== DRAFT_KINDS[want]) return bad(`apiVersion must be ${DRAFT_KINDS[want]}.`)
   const meta = root.get('metadata', true)
   if (!isMap(meta)) return bad('metadata must be a map with a name.')
   const base = scalarText(meta.get('name', true))
@@ -187,6 +196,32 @@ export function testRunManifest(namespace: string, draft: string, parameters: Te
     spec: {
       workflowTemplateRef: { name: draft },
       ...(parameters.length ? { arguments: { parameters: parameters.map((p) => ({ name: p.name, value: p.value })) } } : {}),
+    },
+  }
+}
+
+/**
+ * The request a durable test run makes (design 0029 §4.4): a `DurableRun` of
+ * the draft, pinned to the spec hash of the draft AS STORED, its actor the
+ * caller exactly as the API server authenticated them (admission P5 compares
+ * both name and groups). The interpreter starts it; nothing here calls Temporal.
+ */
+export function durableRunManifest(
+  namespace: string,
+  draft: string,
+  specHash: string,
+  actor: { username: string; groups: readonly string[] },
+  parameters: TestRunBody['parameters'],
+): Record<string, unknown> {
+  if (!/^sha256:[0-9a-f]{64}$/.test(specHash)) throw new Error('A run must name the spec hash of the definition it starts.')
+  return {
+    apiVersion: DRAFT_KINDS.DurableWorkflow,
+    kind: 'DurableRun',
+    metadata: { generateName: `${draft.slice(0, 40).replace(/-+$/, '')}-run-`, namespace, labels: { 'adhar.io/created-by': 'adhar-console' } },
+    spec: {
+      actor: { username: actor.username, groups: [...actor.groups] },
+      definition: { name: draft, specHash },
+      ...(parameters.length ? { parameters: Object.fromEntries(parameters.map((p) => [p.name, p.value])) } : {}),
     },
   }
 }

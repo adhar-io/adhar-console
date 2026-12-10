@@ -15,8 +15,13 @@ import { pickerOptions, TemplatePicker } from '../canvas/template-picker.tsx'
 import { Toolbar } from '../canvas/toolbar.tsx'
 import { YamlPanel } from '../canvas/yaml-panel.tsx'
 import { fieldsFor } from '../model/kinds.ts'
-import { admissionDiagnostic, DesignerView, DesignerWorkbench } from './designer.tsx'
-import { targetOptions, TestRunForm } from './test-run-dialog.tsx'
+import { admissionDiagnostic, autosaveName, DesignerView, DesignerWorkbench, DURABLE_DRAFT_SUFFIX, engineChoices, isDurableText } from './designer.tsx'
+import { durableTestRun, targetOptions, TestRunForm } from './test-run-dialog.tsx'
+import { conversionView, ConvertPanel } from './convert-dialog.tsx'
+import { parse } from '../model/doc.ts'
+import { temporalAdapter } from '../model/engines.ts'
+import { DURABLE_STARTERS } from '../model/temporal/starters.ts'
+import { specHash } from '../model/temporal/spec.ts'
 
 /**
  * The designer page as a person meets it (design 0026 §6.8–§6.9), rendered
@@ -62,13 +67,15 @@ Deno.test('the workbench: toolbar, palette and inspector render; the canvas load
   )
   for (const label of ['Undo (⌘Z)', 'Redo (⇧⌘Z)', 'Auto-layout (l)', 'Fit (f)', 'Zoom in (+)', 'Zoom out (−)', 'Minimap', 'Full screen', 'YAML', 'Keyboard shortcuts (?)']) assertStringIncludes(html, `aria-label="${label}"`)
   assertStringIncludes(html, 'Test run in a dev namespace (⌘↵)')
-  // Publishing is W3: the button is there, and off — not a button that does nothing.
-  assert(/<button[^>]*disabled=""[^>]*aria-label="Publish \(arrives with GitOps publishing\)"/.test(html), 'Publish is shown disabled')
+  // Publish (W3-C1) is offered only to a signed-in person — the commit is made as them.
+  assert(/<button[^>]*disabled=""[^>]*aria-label="Publish to Git: Sign in to publish: the commit is made as you"/.test(html), 'Publish is shown disabled, with the reason, when signed out')
   assertStringIncludes(html, 'aria-label="Step palette"')
   assertStringIncludes(html, 'aria-label="Inspector"')
   assertStringIncludes(html, 'Loading the canvas')
   assertStringIncludes(html, 'aria-live="polite"')
   assertStringIncludes(html, 'Not saved (signed out)')
+  // The schedule tab (W4-C1) is offered for a template.
+  assertStringIncludes(html, '>Schedule…</button>')
 })
 
 Deno.test('acceptance 6: every palette entry is a draggable button that adds its step on Enter', () => {
@@ -143,7 +150,7 @@ Deno.test('the diagnostics bar counts the three levels and a toolbar test run ex
   assert(/[1-9] errors?/.test(html), html)
   assertStringIncludes(html, 'designer')
   const tb = render(
-    <Toolbar canUndo={false} canRedo={false} editable yamlOpen={false} problems={{ errors: 2, warnings: 0 }} validating={false} testRunBlocked="Fix 2 errors first." save={{ label: 'Save draft', disabled: true }} onUndo={noop} onRedo={noop} onLayout={noop} onFit={noop} onZoomIn={noop} onZoomOut={noop} onValidate={noop} onToggleYaml={noop} onSave={noop} onTestRun={noop} onHelp={noop} />,
+    <Toolbar canUndo={false} canRedo={false} editable yamlOpen={false} problems={{ errors: 2, warnings: 0 }} validating={false} testRunBlocked="Fix 2 errors first." save={{ label: 'Save draft', disabled: true }} onUndo={noop} onRedo={noop} onLayout={noop} onFit={noop} onZoomIn={noop} onZoomOut={noop} onValidate={noop} onToggleYaml={noop} onSave={noop} onTestRun={noop} publishBlocked={null} onPublish={noop} onHelp={noop} />,
   )
   assertStringIncludes(tb, 'Test run in a dev namespace (⌘↵): Fix 2 errors first.')
   assert(/aria-label="Test run[^"]*"[^>]*disabled=""|disabled=""[^>]*aria-label="Test run/.test(tb))
@@ -218,4 +225,153 @@ Deno.test('the problems list offers the fix of a problem no card shows (a workfl
   const diags = designerDiagnostics(s)
   const html = render(<DiagnosticsBar diagnostics={diags} defaultOpen onSelect={noop} onReveal={noop} fixesFor={(d) => (d.code === 'platform/no-deadline' ? [{ id: 'x', label: 'Stop the workflow after an hour', ops: [] }] : [])} onFix={noop} />)
   assertStringIncludes(html, 'aria-label="Fix: Stop the workflow after an hour"')
+})
+
+/* ─────────────────────────── the durable engine (design 0029 §8.4, T3-C3) ─────────────────────────── */
+
+const TEMPORAL_CAPS = { ...NO_CAPABILITIES, installed: true, temporal: { installed: true } as NonNullable<typeof NO_CAPABILITIES['temporal']> }
+
+Deno.test('a new draft chooses its engine when both are installed; only the installed ones are offered', () => {
+  assertEquals(engineChoices(NO_CAPABILITIES), ['argo'])
+  assertEquals(engineChoices({ installed: true }), ['argo'])
+  assertEquals(engineChoices({ installed: false, temporal: TEMPORAL_CAPS.temporal }), ['temporal'])
+  assertEquals(engineChoices(TEMPORAL_CAPS), ['argo', 'temporal'])
+  const both = render(<DesignerView scope={scope} caps={TEMPORAL_CAPS} onParams={noop} onOpenRun={noop} />)
+  assertStringIncludes(both, 'aria-label="Engine"')
+  assertStringIncludes(both, 'Temporal (durable)')
+  // Argo first: its starters are what a new draft offers until Temporal is chosen.
+  assertStringIncludes(both, 'Nightly maintenance')
+  const argoOnly = render(<DesignerView scope={scope} caps={NO_CAPABILITIES} onParams={noop} onOpenRun={noop} />)
+  assert(!argoOnly.includes('aria-label="Engine"'))
+})
+
+Deno.test('a durable document opens editable with its own palette, inspector fields and a Convert to Argo; its autosave is kept apart', () => {
+  const text = temporalAdapter.empty('nightly', 'shop-dev')
+  assert(isDurableText(text))
+  assert(!isDurableText(EMPTY_WORKFLOW))
+  const html = render(
+    <DesignerWorkbench opened={{ text, namespace: 'shop-dev', name: 'nightly', origin: { from: 'empty' } }} catalogue={catalogue} local={[]} scope={scope} caps={TEMPORAL_CAPS} onOpenRun={noop} onClose={noop} />,
+  )
+  assertStringIncludes(html, 'data-palette-entry="signal"')
+  assertStringIncludes(html, 'data-palette-entry="code-workflow"')
+  assert(!html.includes('data-palette-entry="script"'))
+  assertStringIncludes(html, '>Convert to Argo…</button>')
+  // With nothing selected the inspector edits the workflow's own durable fields.
+  assertStringIncludes(html, 'aria-label="Workflow settings"')
+  assertStringIncludes(html, 'aria-label="Schedules"')
+  // An Argo template offers Convert to Temporal only where Temporal is installed.
+  const argo = (caps: typeof NO_CAPABILITIES) => render(<DesignerWorkbench opened={{ text: EMPTY_WORKFLOW, namespace: 'shop-dev', name: 'new-workflow', origin: { from: 'empty' } }} catalogue={catalogue} local={[]} scope={scope} caps={caps} onOpenRun={noop} onClose={noop} />)
+  assertStringIncludes(argo(TEMPORAL_CAPS), '>Convert to Temporal…</button>')
+  assert(!argo(NO_CAPABILITIES).includes('Convert to Temporal'))
+  assertEquals(autosaveName('nightly', text), `nightly${DURABLE_DRAFT_SUFFIX}`)
+  assertEquals(autosaveName('nightly', EMPTY_WORKFLOW), 'nightly')
+})
+
+const ARGO_CLEAN = `apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: tidy
+spec:
+  entrypoint: main # keep me
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - {name: a, template: a}
+    - name: a
+      container:
+        image: docker.io/library/busybox:1.37
+        resources: {requests: {cpu: 10m}}
+`
+
+Deno.test('Convert: the common subset converts unchanged and the diff shows only what changes; a refused field blocks it, by path, and is not dropped', () => {
+  const ok = conversionView(parse(ARGO_CLEAN), 'temporal')
+  assert(ok.canApply, JSON.stringify(ok.conversion.report))
+  assertEquals(ok.diff, [
+    { sign: '-', line: 'apiVersion: argoproj.io/v1alpha1' },
+    { sign: '-', line: 'kind: WorkflowTemplate' },
+    { sign: '+', line: 'apiVersion: workflows.adhar.io/v1alpha1' },
+    { sign: '+', line: 'kind: DurableWorkflow' },
+    { sign: '+', line: '  contract: 1' },
+  ])
+  assertStringIncludes(ok.conversion.text!, '# keep me')
+  // ...and back again: the same three lines.
+  const back = conversionView(parse(ok.conversion.text!), 'argo')
+  assert(back.canApply)
+  assertEquals(back.conversion.text, ARGO_CLEAN)
+  // An Argo `when` is refused, not translated; securityContext is Argo's; neither is removed from the text.
+  const refused = conversionView(parse(ARGO_CLEAN.replace('{name: a, template: a}', '{name: a, template: a, when: "{{workflow.status}} == Succeeded"}').replace('resources: {requests: {cpu: 10m}}', 'resources: {requests: {cpu: 10m}}\n        securityContext: {runAsNonRoot: true}')), 'temporal')
+  assert(!refused.canApply)
+  assertEquals(refused.conversion.report.refused.map((d) => d.path).sort(), ['spec.templates[0].dag.tasks[0].when', 'spec.templates[1].container.securityContext'])
+  assertStringIncludes(refused.conversion.text!, 'securityContext')
+  const html = render(<ConvertPanel doc={parse(ARGO_CLEAN.replace('resources: {requests: {cpu: 10m}}', 'resources: {requests: {cpu: 10m}}\n        securityContext: {runAsNonRoot: true}'))} to="temporal" onApply={noop} onCancel={noop} />)
+  assertStringIncludes(html, 'aria-label="Refused"')
+  assert(/<button[^>]*disabled=""[^>]*>Convert<\/button>/.test(html), html)
+  // A CronWorkflow is not converted: its schedule moves to spec.schedules by hand.
+  assertStringIncludes(conversionView(parse('apiVersion: argoproj.io/v1alpha1\nkind: CronWorkflow\nmetadata: {name: c}\nspec: {}\n'), 'temporal').conversion.blocked!, 'spec.schedules')
+})
+
+function fakeDurable(existing: unknown = null) {
+  const calls: string[] = []
+  let applied: Record<string, unknown> | null = null
+  let started: { ns: string; start: Record<string, unknown> } | null = null
+  let returned: Record<string, unknown> | null = null
+  const deps = {
+    whoAmI: () => Promise.resolve({ username: 'oidc:Ada.Lovelace@example.com', groups: ['ws-team-shop.core', 'system:authenticated'] }),
+    get: (ns: string, name: string) => {
+      calls.push(`get ${ns}/${name}`)
+      return Promise.resolve(existing)
+    },
+    apply: (m: Record<string, unknown>, dryRun: boolean) => {
+      calls.push(`apply ${dryRun ? 'dry' : 'real'}`)
+      applied = m
+      // What is STORED may differ from what was sent (a CRD default): the run pins the stored spec.
+      const stored = structuredClone(m)
+      stored.spec = { ...(m.spec as Record<string, unknown>), onExit: '' }
+      returned = stored
+      return Promise.resolve(stored)
+    },
+    start: (ns: string, start: unknown) => {
+      started = { ns, start: start as Record<string, unknown> }
+      calls.push(`start ${ns}`)
+      return Promise.resolve({ apiVersion: 'workflows.adhar.io/v1alpha1', kind: 'DurableRun' as const, metadata: { name: 'r-1', namespace: ns }, spec: { actor: { username: 'u', groups: [] } }, status: { phase: 'Accepted' as const, workflowId: 'w-1', runId: 'run-1' } })
+    },
+  }
+  return { deps, calls, applied: () => applied, started: () => started, stored: () => returned }
+}
+
+Deno.test('a durable test run: the draft is applied as the person, under their draft name, then a DurableRun pinned to the stored spec hash', async () => {
+  const text = DURABLE_STARTERS[0].yaml.replace('name: new-durable-workflow', 'name: nightly')
+  const f = fakeDurable()
+  const r = await durableTestRun(f.deps, { text, namespace: 'shop-dev', parameters: { env: 'dev' }, checkOnly: false, now: new Date('2026-12-10T00:00:00Z') })
+  assertEquals(r, { checked: false, draft: 'nightly-draft-ada-lovelace-example-com', namespace: 'shop-dev', workflowId: 'w-1', runId: 'run-1', request: 'r-1', phase: 'Accepted' })
+  const m = f.applied()! as { metadata: { name: string; namespace: string; labels: Record<string, string>; annotations: Record<string, string> }; spec: unknown }
+  assertEquals(m.metadata.labels['adhar.io/workflow-draft'], 'true')
+  assertEquals(m.metadata.annotations['adhar.io/draft-expires'], '2026-12-17T00:00:00Z')
+  assertEquals(m.metadata.namespace, 'shop-dev')
+  const start = f.started()!.start as { kind: string; definition: string; specHash: string; parameters: Record<string, string> }
+  assertEquals(start.definition, 'nightly-draft-ada-lovelace-example-com')
+  assertEquals(start.specHash, await specHash(f.stored()!.spec))
+  assert(start.specHash !== await specHash(m.spec))
+  assertEquals(start.parameters, { env: 'dev' })
+  // Check only: applied as a dry run, nothing started.
+  const g = fakeDurable()
+  assertEquals(await durableTestRun(g.deps, { text, namespace: 'shop-dev', parameters: {}, checkOnly: true }), { checked: true, draft: 'nightly-draft-ada-lovelace-example-com' })
+  assertEquals(g.calls, ['get shop-dev/nightly-draft-ada-lovelace-example-com', 'apply dry'])
+  // Never over an object of that name that is not a draft.
+  const h = fakeDurable({ metadata: { name: 'nightly-draft-ada-lovelace-example-com', labels: {} } })
+  let refused = ''
+  await durableTestRun(h.deps, { text, namespace: 'shop-dev', parameters: {}, checkOnly: false }).catch((e) => void (refused = String(e)))
+  assertStringIncludes(refused, 'is not a draft')
+  assertEquals(h.calls, ['get shop-dev/nightly-draft-ada-lovelace-example-com'])
+  // An Argo document is not a durable draft.
+  let wrong = ''
+  await durableTestRun(fakeDurable().deps, { text: EMPTY_WORKFLOW, namespace: 'shop-dev', parameters: {}, checkOnly: false }).catch((e) => void (wrong = String(e)))
+  assertStringIncludes(wrong, 'not a WorkflowTemplate')
+})
+
+Deno.test('the test-run form says how a durable run runs', () => {
+  const html = render(<TestRunForm namespaces={scope.namespaces} params={[]} text={temporalAdapter.empty('n')} engine="temporal" onStarted={noop} onCancel={noop} />)
+  assertStringIncludes(html, 'adhar-durable-step')
+  assertStringIncludes(html, 'started by a DurableRun as you')
 })

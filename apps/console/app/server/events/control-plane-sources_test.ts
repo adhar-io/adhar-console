@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert'
+import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1'
 import { CONTROL_PLANE_SOURCES, XR_KINDS, xrSectionHref } from './control-plane-sources.ts'
 import { XR_SECTIONS } from '../../../../../packages/shell-ui/src/xr-sections.ts'
 import type { KubeObject } from './signal-kit.ts'
@@ -211,7 +211,7 @@ Deno.test('every control-plane signal is idempotent and fully addressed', () => 
 Deno.test('every XR kind links to a page that lists it', () => {
   const ids = new Set(XR_SECTIONS.map((s) => s.id))
   const pageOf = new Map(XR_SECTIONS.map((s) => [s.plural, s.id]))
-  const elsewhere = new Set(['Release', 'Repository', 'Team', 'Organisation'])
+  const elsewhere = new Set(['Release', 'Repository', 'Team', 'Organisation', 'GameDay'])
   for (const { kind, plural } of XR_KINDS) {
     const href = xrSectionHref(kind)
     if (elsewhere.has(kind)) {
@@ -225,6 +225,7 @@ Deno.test('every XR kind links to a page that lists it', () => {
     assertEquals(id, pageOf.get(plural), `${kind} links to another kind's page`)
   }
   assertEquals(xrSectionHref('Model'), '/platform?section=models')
+  assertEquals(xrSectionHref('GameDay'), '/deliver?section=chaos&tab=gamedays')
   assertEquals(xrSectionHref('Cluster'), '/platform?section=xr-clusters')
   assertEquals(xrSectionHref('NoSuchKind'), '/platform?section=catalog')
 })

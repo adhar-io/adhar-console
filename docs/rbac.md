@@ -92,6 +92,10 @@ permissions **by name**, never by re-typing the strings.
 | `applicationsCreate` | `create applications` | `POST /api/scaffold` |
 | `applicationsDelete` | `delete applications` | `POST /api/apps/delete`; repository step of `/api/catalog/teardown` |
 | `workflowsAdmin` | `update workflows-admin` | `GET /api/workflows/engine`, `POST /api/workflows/engine/schedules/suspend-all` (each schedule is then patched as the user), `DELETE /api/workflows/archive/:ns/:uid` |
+| `chaosSafetyLever` | `update chaos-safety` | `PUT /api/gamedays/safety` engaging or releasing the lever (the console ServiceAccount then patches `adhar-system/adhar-chaos-settings`) |
+| `chaosSettingsUpdate` | `update chaos-settings` | `PUT /api/gamedays/safety` changing production opt-in, limits or blackouts |
+| `gamedaysApprovePlan` | `approve gamedays` | `POST /api/gamedays/plans/:ns/:name/approve-production` (writes `status.productionApproved` as the console ServiceAccount; the plan's Owner is refused) |
+| `gamedaysRunProduction` | `run-production gamedays` | starting a production game day (`POST /api/gamedays/plans/:ns/:name/start`), on top of `create workflows` in the namespace and an approval of the plan's current generation |
 | `appScale` | `update application-scaling` (in the environment's namespace) | `POST /api/catalog/scaling` (commit to the app's overlay) and `POST /api/catalog/scaling/settle`; the Kargo Promotion and the scale write that follow run as the user, so `create promotions.kargo.akuity.io` in the project and `patch rollouts/scale` (or `deployments/scale`) apply too |
 
 Checks are cluster-scoped unless a namespace is added (`consoleCheck(perm, ns)`).
@@ -195,6 +199,8 @@ Shipped in the platform repo at
 | `oidc:security-reviewer`, `oidc:security-admin` | `approve scan-waivers` |
 | `oidc:security-admin` | `update scan-policies` |
 | `oidc:platform-admin`, `oidc:platform-engineer` | `update workflows-admin` — through the `cluster-admin` row above; no one else holds it by default |
+| `oidc:oncall` | `update chaos-safety` (`adhar-console-chaos-oncall`) — on-call may pull the lever; changing the settings stays with platform staff |
+| a production-approver group you bind | `approve gamedays`, `run-production gamedays` (ClusterRole `adhar-console-gameday-approver`, shipped unbound: platform staff hold both through `cluster-admin`) |
 
 Workspace administration, organisation settings and billing are not granted
 here: they are organisation-scoped (above), so an RBAC grant of them — the old

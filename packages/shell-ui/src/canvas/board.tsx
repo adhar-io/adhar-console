@@ -174,7 +174,7 @@ function Remove({ id, label = 'Remove' }: { id: string; label?: string }) {
 function Toolbar({ children }: { children: ReactNode }) {
   return (
     <NodeToolbar position={Position.Top} offset={8}>
-      <div className="flex items-center gap-0.5 rounded-lg border border-edge-default bg-surface-raised p-0.5 shadow-md">{children}</div>
+      <div className="flex items-center gap-0.5 rounded-lg border border-edge-default bg-surface-raised p-0.5 shadow-sm">{children}</div>
     </NodeToolbar>
   )
 }
@@ -258,7 +258,7 @@ const NoteNodeView = memo(function NoteNodeView({ data, selected, id }: NodeProp
       <div
         onDoubleClick={(e) => { e.stopPropagation(); setEditing(id) }}
         style={{ minHeight: n.h ? undefined : 96 }}
-        className={cn('flex h-full flex-col rounded-md border px-3 py-2.5 shadow-[0_6px_16px_-8px_rgba(15,23,42,0.35)]', NOTE_CLASS[n.color], selected && 'ring-2 ring-brand-500/60')}
+        className={cn('flex h-full flex-col rounded-md border px-3 py-2.5 shadow-sm', NOTE_CLASS[n.color], selected && 'ring-2 ring-brand-500/60')}
       >
         {isEditing ? (
           <textarea
@@ -753,7 +753,7 @@ function Popover({ trigger, children, width = 'w-72' }: { trigger(open: boolean,
     <div ref={ref} className="relative">
       {trigger(open, () => setOpen((o) => !o))}
       {open ? (
-        <div className={cn('pop-in absolute right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xl', width)}>
+        <div className={cn('pop-in absolute right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg', width)}>
           {children(() => setOpen(false))}
         </div>
       ) : null}

@@ -20,6 +20,7 @@ import {
   useOverlayDismiss,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
+import { interactiveCardClass } from '@adhar/shell-ui'
 import type { argocd } from '@adhar/api-clients'
 import {
   useAppHistory,
@@ -366,7 +367,7 @@ export function ArgoApps() {
 
       {/* ── search · filters · sort · layout — only once there is something to narrow ── */}
       {all.length ? (
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-edge-default bg-surface-raised px-3 py-2 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised px-3 py-2 shadow-sm">
         <div className="min-w-48 flex-1 basis-56">
           <SearchInput value={search} onChange={setSearch} placeholder="Search name, namespace, repo, path, image, label…" />
         </div>
@@ -706,7 +707,8 @@ function AppCard({
         // stretched to the tallest in their row. Status lives in the chips and
         // the operation line — no coloured rail or tinted border, so a grid of
         // forty apps reads as a calm list with the problems called out in words.
-        'relative flex h-full flex-col overflow-hidden border border-edge-default transition-shadow hover:shadow-md',
+        'relative flex h-full flex-col overflow-hidden border border-edge-default',
+        interactiveCardClass,
         selected && 'ring-2 ring-brand-400/50',
       )}
       interactive
@@ -732,7 +734,7 @@ function AppCard({
             {menu ? (
               <>
                 <div className="fixed inset-0 z-55" aria-hidden onClick={() => setMenu(false)} />
-                <div className="absolute right-0 top-full z-56 mt-1 w-44 rounded-xl border border-edge-default bg-surface-raised p-1 shadow-xl">
+                <div className="absolute right-0 top-full z-56 mt-1 w-44 rounded-xl border border-edge-default bg-surface-raised p-1 shadow-lg">
                   {canWrite ? <MenuItem onClick={() => { setMenu(false); onRefresh(true) }}>Hard refresh</MenuItem> : null}
                   {canWrite ? <MenuItem onClick={() => { setMenu(false); onOpen() }}>Sync with options…</MenuItem> : null}
                   <MenuItem onClick={() => { setMenu(false); onOpen() }}>Resources & history</MenuItem>
@@ -837,7 +839,7 @@ function AppCard({
 
 function AppTable({ apps, selected, onSelect, onOpen, onSync, onRefresh, canWrite }: { apps: argocd.Application[]; selected: Set<string>; onSelect(name: string): void; onOpen(name: string): void; onSync(name: string): void; onRefresh(name: string): void; canWrite(a: argocd.Application): boolean }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       <table className="w-full text-[12px]">
         <thead className="bg-surface-sunken/50 text-[10px] uppercase tracking-wider text-content-subtle">
           <tr>
@@ -1047,7 +1049,7 @@ function AppDetail({ app: a, onClose }: { app: argocd.Application; onClose(): vo
         className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="border-b border-edge-default bg-surface-raised px-6 py-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">

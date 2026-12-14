@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { AppShell, PageHeader, useAppConfig } from '@adhar/shell-ui'
+import { AppShell, PageHeader, segmentClass, segmentedTrackClass, useAppConfig } from '@adhar/shell-ui'
 import {
   FEATURE_HIGHLIGHTS,
   type FeatureHighlight,
@@ -103,7 +103,7 @@ function Spotlight() {
   const counts = TYPE_ORDER.map((t) => [t, latest.changes.filter((c) => c.type === t).length] as const).filter(([, n]) => n > 0)
   const headline = [...latest.changes].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type)).slice(0, 3)
   return (
-    <section className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 via-indigo-600 to-accent-600 p-6 text-white shadow-lg sm:p-8">
+    <section className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 via-indigo-600 to-accent-600 p-6 text-white shadow-sm sm:p-8">
       {/* soft light, a dotted grid and two glows — decoration only */}
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-25 [background-image:radial-gradient(rgba(255,255,255,0.35)_1px,transparent_1px)] [background-size:18px_18px]" />
       <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-fuchsia-400/40 blur-3xl" />
@@ -124,7 +124,7 @@ function Spotlight() {
               </span>
             ))}
           </div>
-          <a href="#release-notes" className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[12px] font-semibold text-brand-700 shadow-sm transition-transform hover:-translate-y-px">
+          <a href="#release-notes" className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[12px] font-semibold text-brand-700 shadow-sm transition-colors hover:bg-white/90">
             Read the release notes ↓
           </a>
         </div>
@@ -226,7 +226,7 @@ function FeatureCard({ feature }: { feature: FeatureHighlight }) {
       <span aria-hidden className={cn('pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100', t.wash)} />
       <span aria-hidden className={cn('absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r opacity-70', t.bar)} />
       <div className="relative flex items-start justify-between gap-3">
-        <span className={cn('flex h-11 w-11 items-center justify-center rounded-xl shadow-sm transition-transform duration-300 group-hover:scale-105', t.chip)}>
+        <span className={cn('flex h-11 w-11 items-center justify-center rounded-xl', t.chip)}>
           <FeatureIcon icon={feature.icon} />
         </span>
         <div className="flex items-center gap-1.5">
@@ -247,9 +247,9 @@ function FeatureCard({ feature }: { feature: FeatureHighlight }) {
       ) : null}
     </>
   )
-  const cls = 'group relative block overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-all duration-200'
+  const cls = 'group relative block overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-colors duration-200'
   return feature.href ? (
-    <a href={feature.href} className={cn(cls, 'hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md dark:hover:border-brand-500/40')}>{body}</a>
+    <a href={feature.href} className={cn(cls, 'hover:border-brand-300 dark:hover:border-brand-500/40')}>{body}</a>
   ) : (
     <article className={cls}>{body}</article>
   )
@@ -300,7 +300,7 @@ function ReleaseTimeline() {
             aria-label="Search release notes"
             className="h-8 w-56 rounded-lg border border-edge-default bg-surface-raised px-3 text-[12px] text-content placeholder:text-content-subtle focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
           />
-          <div role="radiogroup" aria-label="Change type" className="inline-flex rounded-lg border border-edge-default bg-surface-sunken p-0.5">
+          <div role="radiogroup" aria-label="Change type" className={segmentedTrackClass}>
             {(['all', 'feature', 'improvement', 'fix'] as Filter[]).map((f) => (
               <button
                 key={f}
@@ -311,10 +311,7 @@ function ReleaseTimeline() {
                   setFilter(f)
                   setShown(PAGE)
                 }}
-                className={cn(
-                  'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors',
-                  filter === f ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-                )}
+                className={segmentClass(filter === f, { size: 'sm', className: 'gap-1.5 text-[11px]' })}
               >
                 {f !== 'all' ? <span className={cn('h-1.5 w-1.5 rounded-full', TYPE_DOT[f as ReleaseChange['type']])} /> : null}
                 {f === 'all' ? 'All' : TYPE_LABEL[f as ReleaseChange['type']]}
@@ -341,7 +338,7 @@ function ReleaseTimeline() {
                     isLatest ? 'bg-gradient-to-br from-brand-500 to-accent-500 shadow-[0_0_0_6px_rgba(99,102,241,0.15)]' : r.changes.some((c) => c.type === 'feature') ? 'bg-emerald-500' : r.changes.some((c) => c.type === 'fix') ? 'bg-amber-500' : 'bg-edge-strong',
                   )}
                 />
-                <article className={cn('rounded-xl border bg-surface-raised p-4 shadow-sm transition-shadow hover:shadow-md', isLatest ? 'border-brand-200 dark:border-brand-500/30' : 'border-edge-default')}>
+                <article className={cn('rounded-xl border bg-surface-raised p-4 shadow-sm', isLatest ? 'border-brand-200 dark:border-brand-500/30' : 'border-edge-default')}>
                   <header className="flex flex-wrap items-center gap-2">
                     <h3 className="font-mono text-[15px] font-semibold text-content">v{r.version}</h3>
                     {isLatest ? <Pill tone="brand">Latest</Pill> : null}

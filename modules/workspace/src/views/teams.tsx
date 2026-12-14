@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CONSOLE_PERMISSIONS, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
+import { interactiveCardClass } from '@adhar/shell-ui'
 import {
   isDbUnavailable,
   useAddTeamMember,
@@ -388,7 +389,7 @@ function TeamCard({ team, onManage, onDelete }: { team: WsTeam; onManage(): void
   const canManage = useCan(CONSOLE_PERMISSIONS.teamsUpdate)
   const canDelete = useCan(CONSOLE_PERMISSIONS.teamsDelete)
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md dark:hover:border-brand-500/30">
+    <article className={`group relative flex flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm ${interactiveCardClass}`}>
       <div aria-hidden className="h-1.5 w-full" style={{ background: `linear-gradient(90deg, hsl(${hue} 65% 52%), hsl(${(hue + 40) % 360} 65% 45%))` }} />
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-start gap-3">
@@ -450,7 +451,7 @@ function Note({ children }: { children: React.ReactNode }) {
 
 function TeamCardSkeleton() {
   return (
-    <div className="animate-pulse overflow-hidden rounded-2xl border border-edge-default bg-surface-raised">
+    <div className="animate-pulse overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
       <div className="h-1.5 w-full bg-surface-sunken" />
       <div className="space-y-3 p-4">
         <div className="flex items-center gap-3">

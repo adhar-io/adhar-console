@@ -477,7 +477,7 @@ function CollapsedItem({
     <span
       className={cn(
         'flex h-9 w-9 items-center justify-center rounded-lg transition-all duration-200 ease-out',
-        'hover:scale-105 active:scale-95 motion-reduce:transform-none motion-reduce:transition-none',
+        'active:scale-95 motion-reduce:transform-none motion-reduce:transition-none',
         '[&>svg]:h-[18px] [&>svg]:w-[18px]',
         isActive
           ? 'bg-brand-600 text-white shadow-sm ring-1 ring-inset ring-white/10'
@@ -568,7 +568,7 @@ function FlyoutPanel({
   onNavigate(): void
 }) {
   return (
-    <div className="-translate-y-2 overflow-hidden rounded-xl border border-edge-default bg-surface-raised py-1.5 shadow-xl ring-1 ring-edge-default w-60">
+    <div className="-translate-y-2 overflow-hidden rounded-xl border border-edge-default bg-surface-raised py-1.5 shadow-lg w-60">
       <div className="flex items-center gap-2 border-b border-edge-subtle px-3 pb-2 pt-1">
         <span className="flex h-5 w-5 items-center justify-center text-brand-700 dark:text-brand-300 [&>svg]:h-4 [&>svg]:w-4">
           {item.icon}

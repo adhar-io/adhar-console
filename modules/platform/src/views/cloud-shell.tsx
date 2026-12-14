@@ -10,6 +10,7 @@ import {
   useOptionalUser,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { segmentClass } from '@adhar/shell-ui'
 import type { KubeObject } from '@adhar/api-clients/k8s'
 import { NamespacePicker } from '../components/namespace-picker.tsx'
 import { AccessDenied } from '../components/role-gate.tsx'
@@ -398,7 +399,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
         {/* Below lg the sidebar stacks above the workbench and the page scrolls,
             so the workbench takes a fixed, usable height instead of sharing a
             viewport-tall grid with the sidebar (which clipped both on a phone). */}
-        <section className={cn('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm', !fullscreen && 'max-lg:h-[min(36rem,80vh)]')}>
+        <section className={cn('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm', !fullscreen && 'max-lg:h-[min(36rem,80vh)]')}>
           {/* tab strip — also carries launch and the workbench controls, so the
               workbench costs exactly one row of chrome above the terminal */}
           <div className="flex items-center gap-1 border-b border-edge-default bg-surface-sunken px-1.5 py-1">
@@ -584,7 +585,7 @@ function Sidebar({
   onClearRecents(): void
 }) {
   return (
-    <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       <div className="flex items-center gap-0.5 border-b border-edge-default bg-surface-sunken p-1">
         {(
           [
@@ -597,10 +598,7 @@ function Sidebar({
             key={id}
             type="button"
             onClick={() => onTab(id)}
-            className={cn(
-              'inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[11px] font-medium transition-colors',
-              tab === id ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-            )}
+            className={segmentClass(tab === id, { size: 'sm', className: 'flex-1 gap-1.5 text-[11px]' })}
           >
             {icon}
             {label}
@@ -717,7 +715,7 @@ function Launcher({
               key={value}
               type="button"
               onClick={() => setMode(value)}
-              className={cn('rounded-md px-2 py-1.5 text-left transition-colors', mode === value ? 'bg-surface-raised shadow-sm ring-1 ring-edge-default' : 'hover:bg-surface-raised/60')}
+              className={cn('rounded-md px-2 py-1.5 text-left transition-colors', mode === value ? 'bg-surface-raised ring-1 ring-edge-default' : 'hover:bg-surface-raised/60')}
             >
               <div className={cn('text-[12px] font-semibold', mode === value ? 'text-content' : 'text-content-muted')}>{label}</div>
               <div className="text-[10px] text-content-subtle">{hint}</div>
@@ -1062,7 +1060,7 @@ function SessionTab({
     <div
       className={cn(
         'group relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md pl-2 pr-1 text-[11px] font-medium transition-colors',
-        active ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:bg-surface-raised/70 hover:text-content',
+        active ? 'bg-surface-raised text-content ring-1 ring-edge-default' : 'text-content-muted hover:bg-surface-raised/70 hover:text-content',
         isSplit && !active && 'ring-1 ring-dashed ring-brand-300 dark:ring-brand-500/40',
       )}
       onContextMenu={(e) => {
@@ -1099,7 +1097,7 @@ function SessionTab({
       {menu ? (
         <>
           <div className="fixed inset-0 z-55" aria-hidden onClick={() => setMenu(false)} />
-          <div className="absolute left-0 top-full z-56 mt-1 w-44 rounded-lg border border-edge-default bg-surface-raised p-1 text-[11px] shadow-xl ring-1 ring-black/5 dark:ring-white/10">
+          <div className="absolute left-0 top-full z-56 mt-1 w-44 rounded-lg border border-edge-default bg-surface-raised p-1 text-[11px] shadow-lg ring-1 ring-black/5 dark:ring-white/10">
             {(
               [
                 ['Rename', () => { setLabel(session.label); setEditing(true) }],
@@ -1326,7 +1324,7 @@ function Popover({ children, onClose, className }: { children: ReactNode; onClos
   return (
     <>
       <div className="fixed inset-0 z-55" aria-hidden onClick={onClose} />
-      <div className={cn('absolute top-full z-56 mt-1.5 rounded-xl border border-edge-default bg-surface-raised shadow-xl ring-1 ring-black/5 dark:ring-white/10', className)}>{children}</div>
+      <div className={cn('absolute top-full z-56 mt-1.5 rounded-xl border border-edge-default bg-surface-raised shadow-lg ring-1 ring-black/5 dark:ring-white/10', className)}>{children}</div>
     </>
   )
 }

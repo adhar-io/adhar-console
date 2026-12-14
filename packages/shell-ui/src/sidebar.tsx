@@ -247,7 +247,7 @@ function Header({
         aria-label="Adhar Console — home"
         className="group flex min-w-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
       >
-        <div className="shrink-0 transition-transform duration-200 ease-out group-hover:scale-105">
+        <div className="shrink-0">
           <AdharSymbol size={36} />
         </div>
         <div

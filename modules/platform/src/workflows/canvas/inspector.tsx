@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from 'react'
 import { stringify } from 'yaml'
 import { Button, Checkbox, Select } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import type { WfDoc } from '../model/doc.ts'
 import { getIn } from '../model/doc.ts'
 import { CONDITIONS, type Condition } from '../model/depends.ts'
@@ -307,9 +308,9 @@ function NodeInspector({ graph, doc, frozen, catalogue, palette, diagnostics, di
           ))}
         </ul>
       ) : null}
-      <div role="tablist" aria-label="Step settings" className="flex flex-wrap gap-1 border-b border-edge-subtle pb-1">
+      <div role="tablist" aria-label="Step settings" className={cn(segmentedTrackClass, 'flex-wrap')}>
         {groups.map((g) => (
-          <button key={g.tab} type="button" role="tab" aria-selected={active === g.tab} onClick={() => setTab(g.tab)} className={cn('rounded-md px-2 py-0.5 text-[12px]', active === g.tab ? 'bg-surface-sunken font-medium text-content' : 'text-content-muted hover:text-content')}>
+          <button key={g.tab} type="button" role="tab" aria-selected={active === g.tab} onClick={() => setTab(g.tab)} className={segmentClass(active === g.tab, { size: 'xs' })}>
             {TAB_LABELS[g.tab]}
             {tabProblems(g.tab) ? <span className="ml-1 rounded-full bg-rose-500/15 px-1 text-[10px] font-semibold text-rose-700 dark:text-rose-300" aria-label={`${tabProblems(g.tab)} problems`}>{tabProblems(g.tab)}</span> : null}
           </button>

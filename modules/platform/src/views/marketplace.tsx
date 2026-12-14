@@ -20,6 +20,7 @@ import {
   useOverlayDismiss,
 } from '@adhar/shell-ui'
 import { cn, type PackagePhase, type PackageState } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import {
   APPSET_NAMESPACE,
   SOURCE_LABEL,
@@ -306,7 +307,7 @@ function MarketplaceToolbar({
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <section className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       {/* ── hero band ── */}
       <div className="relative border-b border-edge-subtle px-5 pb-4 pt-5">
         <div
@@ -319,7 +320,7 @@ function MarketplaceToolbar({
         />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-md shadow-brand-600/25 ring-1 ring-black/10">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white ring-1 ring-black/10">
               <IconStore />
             </span>
             <div className="min-w-0">
@@ -435,7 +436,7 @@ function MarketplaceToolbar({
           <div
             role="radiogroup"
             aria-label="Filter by status"
-            className="inline-flex h-10 items-center rounded-xl border border-edge-default bg-surface-sunken p-1"
+            className={cn(segmentedTrackClass, 'h-10 p-1')}
           >
             {(
               [
@@ -454,12 +455,7 @@ function MarketplaceToolbar({
                   role="radio"
                   aria-checked={on}
                   onClick={() => onStatusChange(o.value)}
-                  className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium transition-all',
-                    on
-                      ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default'
-                      : 'text-content-muted hover:text-content',
-                  )}
+                  className={segmentClass(on, { size: 'md', className: 'gap-1.5' })}
                 >
                   {o.dot ? <span className={cn('h-1.5 w-1.5 rounded-full', o.dot)} /> : null}
                   {o.label}
@@ -853,7 +849,7 @@ function AppDrawer({ app, onClose }: { app: MarketplaceApp; onClose(): void }) {
         ref={panelRef}
         tabIndex={-1}
         aria-label={`${chart?.title ?? app.name} details`}
-        className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl outline-none', width.className)}
+        className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl outline-none', width.className)}
       >
         <header className="border-b border-edge-default bg-surface-raised px-6 py-5">
           <div className="flex items-start justify-between gap-4">

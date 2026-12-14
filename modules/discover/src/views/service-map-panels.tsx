@@ -653,7 +653,7 @@ export function FlowFeed({ rows, height, paused }: { rows: FeedRow[]; height: nu
       onBlur={() => setHold(null)}
     >
       {hold && pending > 0 ? (
-        <button type="button" onClick={() => setHold(null)} className="absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full bg-brand-600 px-2.5 py-1 text-[11px] font-medium text-white shadow-md">
+        <button type="button" onClick={() => setHold(null)} className="absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full bg-brand-600 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm">
           {pending > 99 ? '99+' : pending} new
         </button>
       ) : null}

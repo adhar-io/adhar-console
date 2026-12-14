@@ -400,7 +400,7 @@ function Ghost<T extends { id: string }>({ drag, item, render }: { drag: DragSta
     willChange: 'transform',
   }
   return (
-    <div style={style} className="adhar-define-ghost overflow-hidden rounded-xl shadow-[0_24px_48px_-12px_rgba(15,23,42,0.35),0_8px_16px_-8px_rgba(15,23,42,0.25)] ring-2 ring-brand-400/70">
+    <div style={style} className="adhar-define-ghost overflow-hidden rounded-xl shadow-xl ring-2 ring-brand-400/70">
       <div className="h-full bg-surface-raised">{render(item, { dragging: true, ghost: true, handle: <span className="flex h-7 w-7 items-center justify-center text-brand-600 dark:text-brand-300"><GripGlyph /></span> })}</div>
       <style>{`
         .adhar-define-ghost { animation: adhar-define-lift 160ms ${EASE}; }

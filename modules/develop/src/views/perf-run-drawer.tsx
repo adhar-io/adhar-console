@@ -23,6 +23,10 @@ import {
   useOverlayDismiss,
   useToast,
   useToolPublicUrl,
+  segmentClass,
+  segmentedTrackClass,
+  tabClass,
+  tabRowClass,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import {
@@ -324,7 +328,7 @@ export function RunDrawer({ namespace, name, onClose, record, verdict, onOpenTes
       <div aria-hidden className="flex-1 cursor-default" onClick={onClose} />
       <div
         ref={panelRef}
-        className={cn('flex h-full w-full flex-col bg-surface-raised shadow-2xl sm:border-l sm:border-edge-default', width.className)}
+        className={cn('flex h-full w-full flex-col bg-surface-raised shadow-xl sm:border-l sm:border-edge-default', width.className)}
       >
         <DrawerHeader
           run={run}
@@ -468,7 +472,7 @@ function TabBar({ tab, onTab, running, errors, only }: { tab: RunTab; onTab(t: R
       aria-label="Run details"
       // shrink-0: the scrolling body is flex-1; without it the header and
       // tabs get squeezed and the subtitle draws over the tab row.
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-edge-default px-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] sm:[mask-image:none] [&::-webkit-scrollbar]:hidden"
+      className={cn(tabRowClass, 'shrink-0 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] sm:[mask-image:none] [&::-webkit-scrollbar]:hidden')}
     >
       {tabs.map(([id, label], i) => (
         <button
@@ -482,10 +486,7 @@ function TabBar({ tab, onTab, running, errors, only }: { tab: RunTab; onTab(t: R
           tabIndex={tab === id ? 0 : -1}
           onKeyDown={(e) => onKey(e, i)}
           onClick={() => onTab(id)}
-          className={cn(
-            'flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50',
-            tab === id ? 'border-brand-600 text-content' : 'border-transparent text-content-muted hover:text-content',
-          )}
+          className={tabClass(tab === id, { className: 'text-[12px]' })}
         >
           {label}
           {id === 'overview' && running ? <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500" /> : null}
@@ -1822,7 +1823,7 @@ function LogsTab({ run, pods, primary, primaryStream, sel, onSel, search, onSear
             </button>
           ))}
         </div>
-        <div role="radiogroup" aria-label="Level" className="ml-auto flex overflow-hidden rounded-md border border-edge-default text-[11px]">
+        <div role="radiogroup" aria-label="Level" className={cn(segmentedTrackClass, 'ml-auto')}>
           {([['all', 'All'], ['problems', 'Warnings+'], ['errors', 'Errors']] as const).map(([v, l]) => (
             <button
               key={v}
@@ -1830,7 +1831,7 @@ function LogsTab({ run, pods, primary, primaryStream, sel, onSel, search, onSear
               role="radio"
               aria-checked={level === v}
               onClick={() => onLevel(v)}
-              className={cn('px-2 py-0.5', level === v ? 'bg-surface-sunken font-medium text-content' : 'text-content-muted hover:text-content')}
+              className={segmentClass(level === v, { size: 'xs' })}
             >
               {l}
             </button>

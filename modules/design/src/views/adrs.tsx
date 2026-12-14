@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Markdown, Modal, StatusBadge, type StatusKind, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Markdown, Modal, StatusBadge, type StatusKind, useOptionalUser, useToast, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   KIND,
@@ -1205,13 +1205,13 @@ function AdrEditor({
         </span>
         <SaveDot state={autosave.state} />
         <div className="ml-auto flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-edge-default p-0.5 xl:hidden">
+          <div className={`${segmentedTrackClass} xl:hidden`}>
             {(['write', 'preview'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`rounded-md px-2.5 py-1 text-[12px] capitalize ${tab === t ? 'bg-surface-sunken font-semibold text-content' : 'text-content-muted'}`}
+                className={segmentClass(tab === t, { size: 'sm', className: 'capitalize' })}
               >
                 {t}
               </button>

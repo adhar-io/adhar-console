@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue } from '../data/plane.ts'
@@ -453,7 +453,7 @@ function Card({ item, scope, compact, sub, checklist, onOpen, onDragStart, onDra
         }
       }}
       aria-label={`${scope.keyOf(item)} ${item.name}`}
-      className="group cursor-grab overflow-hidden rounded-lg border border-edge-subtle bg-surface-raised shadow-sm transition hover:border-edge-strong hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400 active:cursor-grabbing"
+      className="group cursor-grab overflow-hidden rounded-lg border border-edge-subtle bg-surface-raised shadow-sm transition-colors hover:border-edge-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400 active:cursor-grabbing"
     >
       {cover ? <img src={cover} alt="" loading="lazy" className="h-28 w-full object-cover" /> : null}
       <div className={cn(compact ? 'space-y-1 p-2' : 'space-y-1.5 p-2.5')}>
@@ -535,9 +535,9 @@ export function Segmented({ label, value, options, onChange }: { label: string; 
   return (
     <div className="flex items-center gap-1.5">
       <span className="text-[11px] text-content-subtle">{label}</span>
-      <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-surface-sunken p-0.5">
+      <div role="radiogroup" aria-label={label} className={segmentedTrackClass}>
         {options.map(([id, l]) => (
-          <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => onChange(id)} className={cn('rounded-md px-2 py-1 text-[11.5px] font-medium', value === id ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content')}>
+          <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => onChange(id)} className={segmentClass(value === id, { size: 'sm', className: 'px-2 text-[11.5px]' })}>
             {l}
           </button>
         ))}

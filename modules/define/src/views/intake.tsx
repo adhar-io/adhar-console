@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, Field, Input, Modal, Select, StatusBadge, type StatusKind, Textarea, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Input, Modal, segmentClass, segmentedTrackClass, Select, StatusBadge, type StatusKind, Textarea, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import {
@@ -153,7 +153,7 @@ export function Intake({ projectId }: { projectId?: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1 rounded-lg border border-edge-default bg-surface-raised p-1" role="tablist">
+        <div className={cn(segmentedTrackClass, 'flex-wrap')} role="tablist">
           {TABS.map(([id, label, n]) => (
             <button
               key={id}
@@ -165,10 +165,7 @@ export function Intake({ projectId }: { projectId?: string }) {
                 setSelected(null)
                 setChecked(new Set())
               }}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors',
-                tab === id ? 'bg-content text-surface-raised' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
-              )}
+              className={segmentClass(tab === id, { size: 'sm', className: 'gap-1.5' })}
             >
               {label}
               {n ? <span className={cn('tabular-nums', tab === id ? 'opacity-70' : 'text-content-subtle')}>{n}</span> : null}

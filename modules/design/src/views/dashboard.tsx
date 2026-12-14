@@ -362,7 +362,7 @@ function Tile({ label, value, hint, dot, onClick }: { label: string; value: numb
     <button
       type="button"
       onClick={onClick}
-      className="group rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm transition-[border-color,box-shadow] hover:border-edge-strong hover:shadow-md"
+      className="group rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm transition-colors hover:border-edge-strong"
     >
       <div className="flex items-center gap-2 text-xs font-medium text-content-muted">
         <span className={cn('h-2 w-2 rounded-full', dot)} />

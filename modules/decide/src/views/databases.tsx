@@ -132,7 +132,7 @@ function DatabaseList() {
           const tables = d.tables ?? []
           const schemas = new Set(tables.map((t) => t.schema ?? ''))
           return (
-            <article key={d.id} className="relative flex flex-col gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-[border-color,box-shadow] hover:border-brand-300 hover:shadow-md dark:hover:border-brand-500/50">
+            <article key={d.id} className="relative flex flex-col gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:border-edge-strong">
               <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-700 dark:text-brand-300">
                   <Icon name="database" size={19} />

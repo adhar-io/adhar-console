@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Markdown, Modal, StatusBadge, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, interactiveCardClass, Markdown, Modal, StatusBadge, tabClass, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useUpdate } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
@@ -294,7 +294,7 @@ export function ApiSchemas() {
   const kinds = (['openapi', 'swagger', 'asyncapi', 'jsonschema'] as SpecKind[]).filter((k) => [...summaries.values()].some((s) => s.kind === k))
 
   const listTabs = (
-    <div className="flex items-center gap-1 border-b border-edge-subtle" role="tablist">
+    <div className={tabRowClass} role="tablist">
       {([['specs', 'Specs', scoped.length], ['catalog', 'Catalog APIs', catalog.entities.filter((e) => e.kind === 'API').length]] as const).map(([id, label, n]) => (
         <button
           key={id}
@@ -302,7 +302,7 @@ export function ApiSchemas() {
           role="tab"
           aria-selected={listTab === id}
           onClick={() => setParams({ tab: id === 'specs' ? undefined : id })}
-          className={`-mb-px border-b-2 px-3 py-1.5 text-[13px] ${listTab === id ? 'border-brand-500 font-semibold text-content' : 'border-transparent text-content-muted hover:text-content'}`}
+          className={tabClass(listTab === id)}
         >
           {label}
           {id === 'specs' || !catalog.isLoading ? <span className="ml-1.5 rounded-full bg-surface-sunken px-1.5 font-mono text-[10px] text-content-subtle">{n}</span> : null}
@@ -393,7 +393,7 @@ export function ApiSchemas() {
                   key={s.id}
                   type="button"
                   onClick={() => open(s.id)}
-                  className="group rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm transition hover:border-edge-strong hover:shadow-md"
+                  className={`group rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm ${interactiveCardClass}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -802,7 +802,7 @@ function SpecEditor({
         {layout !== 'code'
           ? (
             <div className="flex min-h-[300px] flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
-              <div className="flex items-center gap-1 border-b border-edge-subtle px-2 pt-1.5">
+              <div className={`${tabRowClass} px-2 pt-1.5`}>
                 {([
                   ['explorer', kind === 'jsonschema' ? 'Schema' : kind === 'asyncapi' ? 'Operations' : 'Endpoints', kind === 'jsonschema' ? null : ops.length],
                   ['schemas', kind === 'jsonschema' ? 'Definitions & test' : 'Schemas', Object.keys(componentSchemas(doc)).length],
@@ -815,7 +815,7 @@ function SpecEditor({
                     key={id}
                     type="button"
                     onClick={() => setTab(id)}
-                    className={`-mb-px border-b-2 px-2.5 py-1.5 text-[12.5px] ${tab === id ? 'border-brand-500 font-semibold text-content' : 'border-transparent text-content-muted hover:text-content'}`}
+                    className={tabClass(tab === id, { className: 'px-2.5 text-[12.5px]' })}
                   >
                     {label}
                     {n !== null ? <span className={`ml-1.5 rounded-full px-1.5 font-mono text-[10px] ${id === 'problems' && errors ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' : 'bg-surface-sunken text-content-subtle'}`}>{n}</span> : null}

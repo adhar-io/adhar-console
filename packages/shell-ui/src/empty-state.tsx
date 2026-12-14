@@ -89,7 +89,7 @@ function Illustration({ compact, error, children }: { compact: boolean; error?: 
       )}
       <span
         className={cn(
-          'relative flex items-center justify-center rounded-xl border border-edge-default bg-surface-raised shadow-md',
+          'relative flex items-center justify-center rounded-xl border border-edge-default bg-surface-raised shadow-sm',
           error ? 'text-rose-600 dark:text-rose-300' : 'text-brand-600 dark:text-brand-300',
           compact ? 'h-9 w-9' : 'h-12 w-12',
         )}

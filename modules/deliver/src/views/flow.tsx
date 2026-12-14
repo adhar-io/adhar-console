@@ -545,7 +545,7 @@ function AppPicker({ apps, selected, summaries, onPick }: {
       </button>
       {open
         ? (
-          <div className='absolute left-0 z-40 mt-1 w-[min(92vw,26rem)] overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xl'>
+          <div className='absolute left-0 z-40 mt-1 w-[min(92vw,26rem)] overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg'>
             {apps.length > 6
               ? (
                 <div className='border-b border-edge-subtle p-2'>
@@ -954,7 +954,7 @@ function StageCard(
       aria-label={`${title} — ${s.label}. Open details`}
       aria-pressed={active}
       className={cn(
-        'group flex w-full min-w-0 flex-col rounded-xl border bg-surface-raised p-3 text-left shadow-sm transition-[box-shadow,border-color,transform] hover:-translate-y-px hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
+        'group flex w-full min-w-0 flex-col rounded-xl border bg-surface-raised p-3 text-left shadow-sm transition-colors hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
         TONE_BORDER[s.tone],
         active && 'ring-2 ring-brand-400/50',
         s.tone === 'loading' && 'animate-pulse',
@@ -1030,7 +1030,7 @@ function StageDrawer(
         className='absolute inset-0 bg-scrim/40 backdrop-blur-[2px]'
         onClick={onClose}
       />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-xl', width.className)}>
         <header className='flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-5 py-4'>
           <div className='min-w-0'>
             <div className='text-[11px] font-semibold uppercase tracking-wider text-content-subtle'>

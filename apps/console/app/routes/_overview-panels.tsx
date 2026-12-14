@@ -418,7 +418,7 @@ function BusinessKpiTile({
   const delta = q.scalar_delta ?? 0
   const formatted = formatScalar(q.scalar ?? 0, q.scalar_unit)
   return (
-    <div className="rounded-lg border border-edge-subtle bg-linear-to-br from-brand-50/40 dark:from-brand-500/10 to-surface-raised p-3 ring-1 ring-inset ring-edge-subtle">
+    <div className="rounded-lg border border-edge-subtle bg-surface-raised p-3">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
         {q.name}
       </div>
@@ -1475,7 +1475,7 @@ function Bullet({ item }: { item: BulletItem }) {
 
 export function PanelCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-shadow hover:shadow">
+    <div className="flex h-full flex-col rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm">
       {children}
     </div>
   )

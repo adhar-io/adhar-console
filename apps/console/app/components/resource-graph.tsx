@@ -1,6 +1,6 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { DrawerWidenButton, type StatusKind, useDrawerWidth, useToast } from '@adhar/shell-ui'
+import { DrawerWidenButton, type StatusKind, tabClass, tabListClass, useDrawerWidth, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { IconBtn } from './code-viewer.tsx'
 import {
@@ -198,7 +198,7 @@ export function NodeCard({ node, selected, highlighted, onClick, now, rolled, ex
       title={message ? `${node.kind} ${node.name}\n${message}` : `${node.kind} ${node.name}`}
       className={cn(
         'group/card relative flex h-full w-full flex-col justify-center gap-1 rounded-xl border bg-surface-raised px-2.5 text-left transition-[box-shadow,transform,border-color] duration-150',
-        'shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:-translate-y-px hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.25)] dark:shadow-none dark:hover:shadow-[0_6px_16px_-6px_rgba(0,0,0,0.6)]',
+        'shadow-sm hover:border-edge-strong hover:shadow-md',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas',
         selected ? 'border-brand-500 ring-2 ring-brand-500/25' : highlighted ? 'border-brand-300 dark:border-brand-400/50' : 'border-edge-default',
         stack && 'shadow-[3px_3px_0_-1px_var(--color-surface-raised),3px_3px_0_0_var(--color-edge-default),6px_6px_0_-1px_var(--color-surface-raised),6px_6px_0_0_var(--color-edge-default)]',
@@ -1176,7 +1176,7 @@ export function NodeSidePanel<T extends string>({ node, tabs, tab, onTab, onClos
     // Above the drawer (z-50) and its own overlays; below toasts.
     <div className="fixed inset-0 z-60 flex justify-end" role="dialog" aria-modal="true" aria-label={`${node.kind} ${node.name}`}>
       <button type="button" className="absolute inset-0 bg-slate-950/25 backdrop-blur-[1px] dark:bg-black/50" aria-label="Close details" onClick={onClose} />
-      <div className={cn('relative flex h-full w-full flex-col border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <div className={cn('relative flex h-full w-full flex-col border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="border-b border-edge-default bg-surface-raised px-4 pt-3">
           <div className="flex items-start gap-3">
             <KindIcon node={node} className="h-9 w-9" />
@@ -1202,7 +1202,7 @@ export function NodeSidePanel<T extends string>({ node, tabs, tab, onTab, onClos
             {node.status.sync || node.status.prune ? <span className="text-[11px]"><SyncMark sync={node.status.sync} prune={node.status.prune} /></span> : null}
             {actions ? <span className="ml-auto">{actions}</span> : null}
           </div>
-          <nav className="-mb-px mt-2 flex gap-1 overflow-x-auto" role="tablist" aria-label="Detail section">
+          <nav className={cn(tabListClass, 'mt-2')} role="tablist" aria-label="Detail section">
             {tabs.map((t) => (
               <button
                 key={t.value}
@@ -1210,10 +1210,7 @@ export function NodeSidePanel<T extends string>({ node, tabs, tab, onTab, onClos
                 role="tab"
                 aria-selected={tab === t.value}
                 onClick={() => onTab(t.value)}
-                className={cn(
-                  'shrink-0 border-b-2 px-2.5 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-                  tab === t.value ? 'border-brand-500 text-content' : 'border-transparent text-content-muted hover:text-content',
-                )}
+                className={tabClass(tab === t.value, { className: 'text-xs' })}
               >
                 {t.label}
               </button>

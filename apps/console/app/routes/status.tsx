@@ -206,7 +206,7 @@ function StatusSkeleton() {
 function Overall({ d }: { d: StatusSnapshot }) {
   const buckets = d.history.buckets
   return (
-    <section className={cn('mb-6 rounded-2xl border p-5', BANNER[d.overall])}>
+    <section className={cn('mb-6 rounded-xl border p-5', BANNER[d.overall])}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className={cn('relative flex h-3 w-3')}>

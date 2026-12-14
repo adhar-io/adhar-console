@@ -141,7 +141,7 @@ const Card = memo(function Card({ data }: NodeProps<CardNode>) {
     <div
       className={cn(
         'wf-card relative flex h-[72px] w-[248px] items-center gap-2.5 rounded-xl border bg-surface-raised px-3 text-left shadow-sm',
-        selected ? 'border-brand-500 shadow-md ring-2 ring-brand-500/40' : 'border-edge-default hover:shadow-md',
+        selected ? 'border-brand-500 ring-2 ring-brand-500/40' : 'border-edge-default hover:border-edge-strong',
         errors ? 'border-rose-500/70' : warnings ? 'border-amber-500/60' : '',
         node.lane === 'exit' && 'border-dashed',
       )}

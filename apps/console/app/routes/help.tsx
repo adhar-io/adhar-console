@@ -178,7 +178,7 @@ function HelpPage() {
       <PageHeader title="Help & Docs" />
 
       {/* Hero: one question, one search box that filters everything below. */}
-      <section className="relative mb-8 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 via-indigo-600 to-accent-600 px-6 py-8 text-white shadow-lg sm:px-10 sm:py-10">
+      <section className="relative mb-8 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 via-indigo-600 to-accent-600 px-6 py-8 text-white shadow-sm sm:px-10 sm:py-10">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-25 [background-image:radial-gradient(rgba(255,255,255,0.35)_1px,transparent_1px)] [background-size:18px_18px]" />
         <div aria-hidden className="pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full bg-sky-300/30 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute -bottom-24 right-0 h-72 w-72 rounded-full bg-fuchsia-400/40 blur-3xl" />
@@ -195,7 +195,7 @@ function HelpPage() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search help — try “logs”, “401”, “canary” or “sharding”…"
               aria-label="Search help"
-              className="h-12 w-full rounded-xl border-0 bg-white pl-11 pr-4 text-[14px] text-slate-900 shadow-xl ring-1 ring-white/40 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-white/40"
+              className="h-12 w-full rounded-xl border-0 bg-white pl-11 pr-4 text-[14px] text-slate-900 shadow-sm ring-1 ring-white/40 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-white/40"
             />
           </div>
           <div className="mt-4 flex flex-wrap gap-2 text-[12px]">
@@ -226,10 +226,10 @@ function HelpPage() {
               const st = START_STYLE[c.title] ?? { tone: 'brand' as Tone, icon: 'spark' as IconName }
               const t = TONE[st.tone]
               return (
-                <a key={c.title} href={c.href} className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+                <a key={c.title} href={c.href} className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-colors hover:border-edge-strong">
                   <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', t.bar)} />
                   <span aria-hidden className={cn('pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100', t.wash)} />
-                  <span className={cn('relative flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-105', t.chip)}><Glyph name={st.icon} /></span>
+                  <span className={cn('relative flex h-10 w-10 items-center justify-center rounded-xl', t.chip)}><Glyph name={st.icon} /></span>
                   <div className="relative mt-3 text-[15px] font-semibold text-content">{c.title}</div>
                   <p className="relative mt-1 text-[13px] leading-relaxed text-content-muted">{c.body}</p>
                   <div className={cn('relative mt-3 inline-flex items-center gap-1 text-[12px] font-semibold', t.text)}>
@@ -249,7 +249,7 @@ function HelpPage() {
               const st = AREA_STYLE[a.name] ?? { tone: 'slate' as Tone, icon: 'layers' as IconName }
               const t = TONE[st.tone]
               return (
-                <a key={a.name} href={a.href} className="group flex items-start gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-edge-strong hover:shadow-md">
+                <a key={a.name} href={a.href} className="group flex items-start gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:border-edge-strong">
                   <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', t.chip)}><Glyph name={st.icon} /></span>
                   <span className="min-w-0">
                     <span className={cn('block text-[14px] font-semibold', t.text)}>{a.name}</span>
@@ -367,7 +367,7 @@ function Faq({ q, a, tone, defaultOpen = false }: { q: string; a: string; tone: 
 function External({ title, body, href, tone, icon }: { title: string; body: string; href: string; tone: Tone; icon: IconName }) {
   const t = TONE[tone]
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+    <a href={href} target="_blank" rel="noreferrer" className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-colors hover:border-edge-strong">
       <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', t.bar)} />
       <div className="flex items-center gap-3">
         <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', t.chip)}><Glyph name={icon} /></span>

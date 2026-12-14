@@ -446,7 +446,7 @@ function LoginPage() {
                     type="button"
                     onClick={handleSignin}
                     disabled={redirecting}
-                    className="group relative flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl bg-linear-to-r from-brand-600 to-accent-600 px-4 font-semibold text-white shadow-lg shadow-brand-600/25 ring-1 ring-inset ring-white/15 transition-all hover:shadow-brand-600/40 hover:ring-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-80"
+                    className="group relative flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl bg-linear-to-r from-brand-600 to-accent-600 px-4 font-semibold text-white ring-1 ring-inset ring-white/15 transition-all hover:ring-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-80"
                   >
                     <span
                       aria-hidden

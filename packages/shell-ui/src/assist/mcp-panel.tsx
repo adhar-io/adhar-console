@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '../ui-styles.ts'
 import { Button } from '../button.tsx'
 import { Checkbox } from '../form.tsx'
 import { EmptyState } from '../empty-state.tsx'
@@ -332,7 +333,7 @@ function ToolRow({
                 <Button size="xs" variant={p.enabled ? 'secondary' : 'primary'} onClick={() => put({ enabled: !p.enabled }, p.enabled ? `${label} disabled` : `${label} enabled`)}>
                   {p.enabled ? 'Disable' : 'Enable'}
                 </Button>
-                <div role="radiogroup" aria-label="When it runs" className="inline-flex rounded-md bg-surface-sunken p-0.5">
+                <div role="radiogroup" aria-label="When it runs" className={segmentedTrackClass}>
                   {(['auto', 'approval'] as const).map((m) => (
                     <button
                       key={m}
@@ -340,7 +341,7 @@ function ToolRow({
                       role="radio"
                       aria-checked={p.mode === m}
                       onClick={() => p.mode !== m && put({ mode: m }, m === 'auto' ? `${label} now runs without asking` : `${label} now needs approval`)}
-                      className={cn('h-6 rounded px-2 text-[11px] font-medium capitalize transition-colors', p.mode === m ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content')}
+                      className={segmentClass(p.mode === m, { size: 'xs', className: 'capitalize' })}
                     >
                       {m}
                     </button>

@@ -10,6 +10,7 @@ import {
   type Column,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { useNodeMetrics, useNodes, usePodMetrics, usePods } from '../data/hooks.ts'
 import { formatBytes, formatCpu, nodeRoles, parseQuantity } from '../data/format.ts'
 import { CapacityDetail, NamespaceDetail, StorageDetail, TrendsDetail } from './metrics-detail.tsx'
@@ -353,18 +354,13 @@ function TopPods({
               {hasMetrics ? 'live · metrics-server' : 'metrics-server unavailable'}
             </div>
           </div>
-          <div className="inline-flex rounded-lg border border-edge-default bg-surface-sunken/60 p-0.5">
+          <div className={segmentedTrackClass}>
             {(['cpu', 'mem'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={cn(
-                  'rounded-md px-3 py-1 text-xs font-medium transition-colors',
-                  tab === t
-                    ? 'bg-surface-raised text-content shadow-sm'
-                    : 'text-content-muted hover:text-content',
-                )}
+                className={segmentClass(tab === t, { size: 'sm' })}
               >
                 {t === 'cpu' ? 'By CPU' : 'By memory'}
               </button>

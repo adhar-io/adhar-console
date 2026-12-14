@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '../ui-styles.ts'
 import { speechLang } from './speech.ts'
 import { assistStore, AUTONOMY_LEVELS, useAssist, type AgentInfo, type Autonomy } from '../agui/store.ts'
 import type { CommandItem } from './nav.ts'
@@ -169,7 +170,7 @@ export function Composer({
 
       {/* ── menus ── */}
       {menu && menuLen ? (
-        <div className="pop-in absolute bottom-full left-4 right-4 z-10 mb-1 max-w-md overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xl">
+        <div className="pop-in absolute bottom-full left-4 right-4 z-10 mb-1 max-w-md overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg">
           <div className="border-b border-edge-subtle px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
             {menu === 'slash' ? 'Commands' : 'Agents'}
           </div>
@@ -252,7 +253,7 @@ export function Composer({
             type="button"
             onClick={onSubmit}
             disabled={!value.trim()}
-            className="mb-0.5 inline-flex h-8 items-center gap-1.5 rounded-lg bg-linear-to-r from-brand-600 to-brand-500 px-3 text-[12px] font-semibold text-white shadow-sm shadow-brand-600/25 transition-[filter] hover:brightness-110 disabled:opacity-40 disabled:shadow-none"
+            className="mb-0.5 inline-flex h-8 items-center gap-1.5 rounded-lg bg-linear-to-r from-brand-600 to-brand-500 px-3 text-[12px] font-semibold text-white transition-[filter] hover:brightness-110 disabled:opacity-40"
           >
             {configured && !navHint ? 'Send' : navHint && !configured ? 'Go' : 'Send'} <IconReturn />
           </button>
@@ -466,7 +467,7 @@ function AgentMenu({ agents, agentId, busy, onPick }: { agents: AgentInfo[]; age
         <IconChevronDown size={11} />
       </button>
       {open ? (
-        <div role="listbox" className="pop-in absolute bottom-full left-0 z-20 mb-1.5 w-80 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xl">
+        <div role="listbox" className="pop-in absolute bottom-full left-0 z-20 mb-1.5 w-80 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg">
           <ul className="max-h-80 overflow-y-auto p-1">
             {agents.map((a) => (
               <li key={a.id}>
@@ -512,7 +513,7 @@ function AgentMenu({ agents, agentId, busy, onPick }: { agents: AgentInfo[]; age
  */
 export function AutonomyPicker({ value, busy, onPick }: { value: Autonomy; busy: boolean; onPick(a: Autonomy): void }) {
   return (
-    <span className="inline-flex h-7 items-center rounded-md bg-surface-sunken p-0.5" role="group" aria-label="Autonomy">
+    <span className={segmentedTrackClass} role="group" aria-label="Autonomy">
       {AUTONOMY_LEVELS.map((l) => (
         <button
           key={l.id}
@@ -521,10 +522,7 @@ export function AutonomyPicker({ value, busy, onPick }: { value: Autonomy; busy:
           aria-pressed={value === l.id}
           title={`${l.label} — ${l.hint}`}
           onClick={() => onPick(l.id)}
-          className={cn(
-            'h-6 rounded px-2 text-[10px] font-medium transition-colors disabled:opacity-50',
-            value === l.id ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-subtle hover:text-content',
-          )}
+          className={segmentClass(value === l.id, { size: 'xs', className: 'text-[10px]' })}
         >
           {l.label}
         </button>

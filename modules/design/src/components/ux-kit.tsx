@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { initials } from '../data/ux-lib.ts'
 
@@ -336,7 +337,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-edge-default bg-surface-sunken p-0.5"
+      className={cn(segmentedTrackClass, 'shrink-0')}
     >
       {options.map((o) => {
         const on = o.value === value
@@ -348,11 +349,7 @@ export function Segmented<T extends string>({
             aria-checked={on}
             title={o.title}
             onClick={() => onChange(o.value)}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-md font-medium transition-colors',
-              size === 'xs' ? 'h-6 px-2 text-[11px]' : 'h-7 px-2.5 text-xs',
-              on ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-            )}
+            className={segmentClass(on, { size, className: 'gap-1.5' })}
           >
             {o.label}
           </button>

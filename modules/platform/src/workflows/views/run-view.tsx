@@ -15,6 +15,7 @@ import {
   useToolPublicUrl,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { YamlView } from '../../components/yaml-view.tsx'
 import { toYaml } from '../../data/manifest-yaml.ts'
 import { artifactUrl, type Capabilities, getRunLogs, getTemplate, retryRun } from '../data/api.ts'
@@ -371,9 +372,9 @@ function RunLogs({ run, nodes, initialNode }: { run: Workflow; nodes: Record<str
         >
           {pods.map((p) => <option key={p.id} value={p.id}>{p.displayName ?? p.name} · {p.phase}</option>)}
         </select>
-        <div className="inline-flex rounded-md border border-edge-default p-0.5" role="tablist" aria-label="Container">
+        <div className={segmentedTrackClass} role="tablist" aria-label="Container">
           {(['main', 'init', 'wait'] as const).map((c) => (
-            <button key={c} type="button" role="tab" aria-selected={container === c} onClick={() => setContainer(c)} className={cn('rounded px-2 py-1', container === c ? 'bg-surface-sunken font-medium text-content' : 'text-content-muted')}>
+            <button key={c} type="button" role="tab" aria-selected={container === c} onClick={() => setContainer(c)} className={segmentClass(container === c, { size: 'sm' })}>
               {c}
             </button>
           ))}

@@ -25,6 +25,8 @@ import {
   DrawerWidenButton,
   useDrawerWidth,
   useOverlayDismiss,
+  segmentClass,
+  segmentedTrackClass,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { coder } from '@adhar/api-clients'
@@ -306,9 +308,9 @@ export function Environments() {
           />
         </div>
         {myOwner ? (
-          <div className="flex items-center rounded-lg border border-edge-default bg-surface-raised p-0.5 text-[11px]">
-            <button type="button" aria-pressed={prefs.mine} onClick={() => setPrefs((p) => ({ ...p, mine: true }))} className={cn('rounded-md px-2 py-0.5', prefs.mine ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-subtle hover:text-content')}>Mine</button>
-            <button type="button" aria-pressed={!prefs.mine} onClick={() => setPrefs((p) => ({ ...p, mine: false }))} className={cn('rounded-md px-2 py-0.5', !prefs.mine ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-subtle hover:text-content')}>Everyone</button>
+          <div className={segmentedTrackClass}>
+            <button type="button" aria-pressed={prefs.mine} onClick={() => setPrefs((p) => ({ ...p, mine: true }))} className={segmentClass(prefs.mine, { size: 'xs' })}>Mine</button>
+            <button type="button" aria-pressed={!prefs.mine} onClick={() => setPrefs((p) => ({ ...p, mine: false }))} className={segmentClass(!prefs.mine, { size: 'xs' })}>Everyone</button>
           </div>
         ) : null}
         <FilterSelect value={statusFilter} onChange={(v) => setStatusFilter(v as StatusFilter)} title="Status" options={[['all', 'Any status'], ['running', 'Running'], ['stopped', 'Stopped'], ['building', 'Building'], ['failed', 'Failed'], ['outdated', 'Outdated']]} />
@@ -318,7 +320,7 @@ export function Environments() {
         <FilterSelect value={prefs.sort} onChange={(v) => setPrefs((p) => ({ ...p, sort: v as Sort }))} title="Sort" options={[['used', 'Recently used'], ['created', 'Newest'], ['name', 'Name A→Z'], ['status', 'Status']]} />
         <span className="text-[11px] text-content-subtle">{list.length === all.length ? `${all.length} envs` : `${list.length} of ${all.length}`}</span>
         <div className="ml-auto flex items-center gap-1.5">
-          <div className="flex items-center rounded-lg border border-edge-default bg-surface-raised p-0.5">
+          <div className={segmentedTrackClass}>
             <LayoutBtn on={prefs.layout === 'grid'} onClick={() => setPrefs((p) => ({ ...p, layout: 'grid' }))} title="Grid"><IconGrid /></LayoutBtn>
             <LayoutBtn on={prefs.layout === 'table'} onClick={() => setPrefs((p) => ({ ...p, layout: 'table' }))} title="Table"><IconList /></LayoutBtn>
           </div>
@@ -755,7 +757,7 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1043,7 +1045,7 @@ function FilterSelect({ value, onChange, options, title }: { value: string; onCh
 }
 function LayoutBtn({ on, onClick, title, children }: { on: boolean; onClick(): void; title: string; children: React.ReactNode }) {
   return (
-    <button type="button" title={title} aria-label={title} aria-pressed={on} onClick={onClick} className={cn('flex h-7 w-7 items-center justify-center rounded-md transition-colors', on ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-subtle hover:text-content')}>{children}</button>
+    <button type="button" title={title} aria-label={title} aria-pressed={on} onClick={onClick} className={segmentClass(on, { size: 'sm', className: 'w-7 px-0' })}>{children}</button>
   )
 }
 function MenuItem({ onClick, children, danger = false }: { onClick(): void; children: React.ReactNode; danger?: boolean }) {

@@ -379,7 +379,7 @@ function Menu({
       <div
         role="listbox"
         className={cn(
-          'pop-in absolute z-50 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xl',
+          'pop-in absolute z-50 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg',
           collapsed ? 'left-full ml-2 w-64' : 'left-0 right-0',
           placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
         )}

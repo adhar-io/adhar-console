@@ -198,7 +198,7 @@ export function AppShell({
           }}
           className={cn(
             'relative flex w-70 max-w-[calc(100vw-3.5rem)] shrink-0 transform-gpu outline-none transition-transform duration-250 ease-smooth',
-            mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
+            mobileOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full',
           )}
         >
           <Sidebar

@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, Modal, useClickOutside } from '@adhar/shell-ui'
+import { Button, Modal, useClickOutside, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 
@@ -253,7 +253,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex max-w-full overflow-x-auto rounded-lg border border-edge-default bg-surface-sunken p-0.5 [scrollbar-width:none]">
+    <div role="radiogroup" aria-label={ariaLabel} className={cn(segmentedTrackClass, 'overflow-x-auto [scrollbar-width:none]')}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -263,11 +263,7 @@ export function Segmented<T extends string>({
           title={o.title}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
-          className={cn(
-            'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors disabled:opacity-40 pointer-coarse:min-h-9 pointer-coarse:px-3',
-            size === 'xs' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
-            value === o.value ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-          )}
+          className={segmentClass(value === o.value, { size, className: 'gap-1.5 pointer-coarse:px-3' })}
         >
           {o.label}
         </button>

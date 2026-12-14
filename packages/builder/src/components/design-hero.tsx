@@ -266,7 +266,7 @@ export function DesignHero({ onGenerate, loading, devicePreview, onDeviceChange,
                 <img src={attachedImage} alt='Reference' className='h-20 rounded-lg border border-border/80' />
                 <button type='button'
                   onClick={() => setAttachedImage(null)}
-                  className='absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-foreground text-background flex items-center justify-center hover:bg-destructive text-xs shadow-md transition-colors'
+                  className='absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-foreground text-background flex items-center justify-center hover:bg-destructive text-xs shadow-sm transition-colors'
                   title='Remove'
                 >
                   ×
@@ -322,7 +322,7 @@ export function DesignHero({ onGenerate, loading, devicePreview, onDeviceChange,
                     title={preset.description}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                       active
-                        ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/20'
+                        ? 'bg-primary text-primary-foreground'
                         : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent hover:border-border'
                     }`}
                   >
@@ -389,7 +389,7 @@ export function DesignHero({ onGenerate, loading, devicePreview, onDeviceChange,
             <button type='button'
               onClick={handleSubmit}
               disabled={!prompt.trim() || loading}
-              className='h-8 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:shadow-md hover:shadow-primary/25 transition-all flex items-center gap-1.5 active:scale-[0.97]'
+              className='h-8 px-4 rounded-lg bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-primary/90 transition-all flex items-center gap-1.5 active:scale-[0.97]'
               style={{ background: 'linear-gradient(180deg, var(--b-primary) 0%, color-mix(in oklab, var(--b-primary) 85%, transparent) 100%)' }}
             >
               {loading ? (
@@ -438,7 +438,7 @@ export function DesignHero({ onGenerate, loading, devicePreview, onDeviceChange,
                 key={sug.id}
                 onClick={() => useSuggestion(sug.prompt)}
                 disabled={loading}
-                className='group text-left p-3 rounded-xl border border-border/70 bg-card hover:border-primary/40 hover:bg-accent/20 hover:shadow-sm transition-all disabled:opacity-40 active:scale-[0.98]'
+                className='group text-left p-3 rounded-xl border border-border/70 bg-card hover:border-primary/40 hover:bg-accent/20 transition-all disabled:opacity-40 active:scale-[0.98]'
                 style={{ animationDelay: `${i * 30}ms` }}
               >
                 <div className='w-8 h-8 rounded-lg bg-muted/40 group-hover:bg-primary/10 flex items-center justify-center text-muted-foreground group-hover:text-primary mb-2 transition-colors'>

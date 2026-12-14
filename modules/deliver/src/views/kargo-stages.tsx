@@ -18,6 +18,7 @@ import {
   useDrawerWidth,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { kargo } from '@adhar/api-clients'
 import { chaosReportsHref, freightCommit, openChaosReports } from '../data/chaos-link.ts'
 
@@ -719,7 +720,7 @@ export function KargoStages() {
         ) : promotionList.length === 0 ? (
           <EmptyState compact title="No promotions yet" />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+          <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-sm">
             <table className="w-full text-[12px]">
               <thead className="bg-surface-sunken/50 text-[10px] uppercase tracking-wider text-content-subtle">
                 <tr>
@@ -811,17 +812,14 @@ export function KargoStages() {
 
 function ViewToggle({ value, onChange }: { value: PipelineView; onChange(v: PipelineView): void }) {
   return (
-    <div className="inline-flex items-center rounded-lg border border-edge-default bg-surface-raised p-0.5" role="group" aria-label="Pipeline layout">
+    <div className={segmentedTrackClass} role="group" aria-label="Pipeline layout">
       {(['canvas', 'list'] as const).map((v) => (
         <button
           key={v}
           type="button"
           onClick={() => onChange(v)}
           aria-pressed={value === v}
-          className={cn(
-            'rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition-colors',
-            value === v ? 'bg-brand-500/15 text-brand-700 dark:text-brand-300' : 'text-content-muted hover:text-content',
-          )}
+          className={segmentClass(value === v, { size: 'sm', className: 'capitalize' })}
         >
           {v}
         </button>
@@ -883,7 +881,7 @@ function StageNode({
       onClick={onOpen}
       aria-pressed={selected}
       className={cn(
-        'relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-surface-raised py-2 pl-4 pr-2.5 text-left shadow-sm transition-shadow hover:shadow-md',
+        'relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-surface-raised py-2 pl-4 pr-2.5 text-left shadow-sm transition-colors',
         selected ? 'border-brand-400 ring-2 ring-brand-400/25' : 'border-edge-default hover:border-edge-strong',
       )}
     >
@@ -984,7 +982,7 @@ function StageDetailPanel({
     <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="false" aria-label={`Stage ${s.name}`}>
       {/* Click-away. The panel is non-modal, so this only closes it. */}
       <button type="button" aria-label="Close stage details" onClick={onClose} className="absolute inset-0 h-full w-full cursor-default bg-scrim/40 backdrop-blur-[2px] dark:bg-scrim/40" />
-      <aside className={cn('absolute inset-y-0 right-0 flex w-full flex-col border-l border-edge-default bg-surface-raised shadow-2xl', width.className)}>
+      <aside className={cn('absolute inset-y-0 right-0 flex w-full flex-col border-l border-edge-default bg-surface-raised shadow-xl', width.className)}>
         <header className="relative shrink-0 border-b border-edge-default px-5 py-3">
           <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: HEALTH_HEX[s.health ?? 'Unknown'] }} />
           <div className="flex items-start justify-between gap-3">

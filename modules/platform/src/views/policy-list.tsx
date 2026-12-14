@@ -411,8 +411,8 @@ function PoliciesTable({
                   type="button"
                   onClick={() => setSelected(p)}
                   className={cn(
-                    'group flex flex-col gap-2.5 rounded-2xl border bg-surface-raised p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md',
-                    t.fail ? 'border-rose-200 dark:border-rose-500/30' : 'border-edge-default hover:border-brand-200 dark:hover:border-brand-500/30',
+                    'group flex flex-col gap-2.5 rounded-xl border bg-surface-raised p-4 text-left shadow-sm transition-colors',
+                    t.fail ? 'border-rose-200 hover:border-rose-300 dark:border-rose-500/30 dark:hover:border-rose-500/50' : 'border-edge-default hover:border-edge-strong',
                   )}
                 >
                   <div className="flex items-start gap-2">
@@ -792,7 +792,7 @@ function ExceptionsTable({ exceptions, loading, notInstalled }: { exceptions: Po
       ) : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
           {rows.map((e) => (
-            <div key={`${e.metadata.namespace ?? ''}/${e.metadata.name}`} className="rounded-2xl border border-edge-default bg-surface-raised p-4 shadow-sm">
+            <div key={`${e.metadata.namespace ?? ''}/${e.metadata.name}`} className="rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
               <div className="font-semibold text-content">{e.metadata.name}</div>
               <div className="font-mono text-[11px] text-content-subtle">{e.metadata.namespace ?? 'cluster'} · {age(e.metadata.creationTimestamp)}</div>
               <div className="mt-2 space-y-1">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@adhar/utils'
+import { segmentClass } from '../ui-styles.ts'
 import { assistStore, AUTONOMY_LEVELS, useAssist, type AdharAiRunInfo, type Finding, type PlanStep, type UiBlock } from '../agui/store.ts'
 import { GenerativeBlock } from '../agui/generative.tsx'
 import type { KnowledgeHit } from '../agui/client.ts'
@@ -70,10 +71,7 @@ export function Inspector({
             // The active tab carries its label; the rest are icons with a
             // tooltip. Five labelled tabs do not fit a 340px rail without
             // wrapping, and a wrapped "Go / to" is worse than an icon.
-            className={cn(
-              'relative flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-[11px] font-medium transition-colors',
-              tab === t.id ? 'flex-[2] bg-surface-raised px-2 text-content shadow-sm ring-1 ring-edge-default' : 'flex-1 px-1 text-content-muted hover:text-content',
-            )}
+            className={segmentClass(tab === t.id, { size: 'sm', className: cn('relative gap-1.5 text-[11px]', tab === t.id ? 'flex-[2] px-2' : 'flex-1 px-1') })}
           >
             {t.icon}
             {tab === t.id ? <span>{t.label}</span> : null}

@@ -1,6 +1,6 @@
 import { createContext, forwardRef, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, DrawerWidenButton, type DrawerWidth, useClickOutside, useDrawerWidth, useOverlayDismiss } from '@adhar/shell-ui';
+import { Button, DrawerWidenButton, type DrawerWidth, useClickOutside, useDrawerWidth, useOverlayDismiss, segmentClass, segmentedTrackClass } from '@adhar/shell-ui';
 import { cn } from '@adhar/utils';
 
 /**
@@ -53,7 +53,7 @@ export function FilterSection({ title, children }: { title: string; children: Re
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange(v: T): void; options: Array<[T, string]> }) {
   return (
-    <div className='grid gap-0.5 rounded-lg bg-surface-sunken p-0.5' style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role='radiogroup'>
+    <div className={cn(segmentedTrackClass, 'grid')} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role='radiogroup'>
       {options.map(([v, label]) => (
         <button
           key={v}
@@ -61,7 +61,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
           role='radio'
           aria-checked={v === value}
           onClick={() => onChange(v)}
-          className={cn('h-7 rounded-md text-[12px] font-medium transition-colors', v === value ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content')}
+          className={segmentClass(v === value, { size: 'sm', className: 'min-w-0 px-1' })}
         >
           {label}
         </button>
@@ -148,7 +148,7 @@ export function StatTile({ label, value, hint, tone = 'slate', on = false, onCli
 
 export function LayoutBtn({ on, onClick, title, children }: { on: boolean; onClick(): void; title: string; children: ReactNode }) {
   return (
-    <button type='button' title={title} aria-label={title} role='radio' aria-checked={on} onClick={onClick} className={cn('flex h-8 w-8 items-center justify-center rounded-md transition-colors', on ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-subtle hover:text-content')}>
+    <button type='button' title={title} aria-label={title} role='radio' aria-checked={on} onClick={onClick} className={segmentClass(on, { size: 'md', className: 'w-8 px-0' })}>
       {children}
     </button>
   );
@@ -512,7 +512,7 @@ export function Drawer({ onClose, header, footer, children, width = 'max-w-4xl',
   return createPortal(
     <div className='fixed inset-0 z-[60] flex justify-end' role='dialog' aria-modal='true'>
       <button type='button' aria-label='Close' className='absolute inset-0 bg-scrim/40 backdrop-blur-[2px]' onClick={onClose} />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-2xl', wide.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-xl', wide.className)}>
         <DrawerWidthCtx.Provider value={wide}>
           <header className='border-b border-edge-default bg-surface-raised px-5 py-4 sm:px-6'>{header}</header>
         </DrawerWidthCtx.Provider>

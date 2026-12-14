@@ -764,7 +764,7 @@ export function AppLauncher({ apps = DEFAULT_APP_LINKS }: AppLauncherProps) {
             aria-label="Application launcher"
             onKeyDown={onPanelKeyDown}
             className={cn(
-              'z-50 overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-2xl ring-1 ring-edge-default',
+              'z-50 overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-xl',
               // Phones: the button is not the right-most icon, so a panel
               // anchored to it ran off the left edge. Pin it under the top bar
               // across the screen instead; from sm up it drops from the button.
@@ -774,8 +774,8 @@ export function AppLauncher({ apps = DEFAULT_APP_LINKS }: AppLauncherProps) {
               'sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:block sm:max-h-none sm:w-160 sm:max-w-[calc(100vw-2rem)]',
             )}
           >
-            <div className="relative shrink-0 overflow-hidden border-b border-edge-subtle bg-linear-to-br from-brand-50/60 dark:from-brand-500/10 via-surface-raised to-surface-raised px-4 pb-3 pt-3.5">
-              <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-brand-100/40 dark:bg-brand-500/15 blur-3xl" aria-hidden />
+            <div className="relative shrink-0 overflow-hidden border-b border-edge-subtle bg-surface-sunken px-4 pb-3 pt-3.5">
+              <div className="pointer-events-none absolute -right-8 -top-8 hidden h-32 w-32 rounded-full bg-brand-100/40 dark:bg-brand-500/15 blur-3xl" aria-hidden />
               <div className="relative flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-content">
@@ -973,7 +973,7 @@ function AppTile({
   const iconBox = (
     <div
       className={cn(
-        'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-raised shadow-sm ring-1 ring-edge-subtle transition-transform duration-150 group-hover:scale-105 [&>svg]:h-7 [&>svg]:w-7',
+        'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-raised shadow-sm ring-1 ring-edge-subtle [&>svg]:h-7 [&>svg]:w-7',
         lightTile && 'dark:bg-white',
       )}
     >
@@ -1025,11 +1025,11 @@ function AppTile({
         title={`Open ${a.name} — ${a.url}`}
         data-app-tile
         className={cn(
-          'flex flex-col items-start gap-2.5 rounded-xl p-3 text-left transition-all duration-150 outline-none',
+          'flex flex-col items-start gap-2.5 rounded-xl p-3 text-left transition-colors duration-150 outline-none',
           tone.tile,
           'ring-1',
           tone.ring,
-          'hover:-translate-y-0.5 hover:shadow-md focus-visible:-translate-y-0.5 focus-visible:shadow-md focus-visible:ring-2 focus-visible:ring-brand-500/40',
+          'focus-visible:ring-2 focus-visible:ring-brand-500/40',
         )}
       >
         {iconBox}

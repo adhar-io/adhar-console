@@ -255,7 +255,7 @@ export function LogConsole({
     <div
       className={cn(
         'flex min-h-0 flex-col overflow-hidden bg-code',
-        fullscreen ? 'h-full rounded-xl shadow-2xl' : cn(flush ? 'border-y border-code-edge' : 'rounded-xl border border-code-edge', height),
+        fullscreen ? 'h-full rounded-xl shadow-xl' : cn(flush ? 'border-y border-code-edge' : 'rounded-xl border border-code-edge', height),
       )}
     >
       <div className='flex flex-wrap items-center gap-1.5 border-b border-code-edge bg-code-raised px-2 py-1.5'>

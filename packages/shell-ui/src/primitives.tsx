@@ -47,7 +47,8 @@ export function Card({
         'rounded-xl border border-edge-default bg-surface-raised',
         ELEVATION[elevation],
         interactive &&
-          'transition-[transform,box-shadow,border-color] duration-150 ease-smooth hover:-translate-y-0.5 hover:border-edge-strong hover:shadow-md',
+          // Flat: the border answers the pointer. No lift, no growing shadow.
+          'transition-[border-color,background-color] duration-150 ease-smooth hover:border-edge-strong',
         className,
       )}
     >

@@ -25,6 +25,7 @@ import {
 import { k8s } from '@adhar/api-clients'
 import { kube } from '@adhar/api-clients/k8s'
 import { cn, tryParseYaml } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { client, clusterParam, useActiveCluster } from '../data/client.ts'
 import { useGeneric, useNamespaces } from '../data/hooks.ts'
 import { GVRS } from '../data/gvr.ts'
@@ -1330,19 +1331,14 @@ export function ClaimFormModal({
           {/* The form builds it; the YAML is what gets sent. Both views are of
               one manifest, so the second can never describe a different claim
               than the one the button applies. */}
-          <div className={cn('mt-3 inline-flex rounded-lg border border-edge-default bg-surface-sunken p-0.5', applied && 'hidden')}>
+          <div className={cn('mt-3', segmentedTrackClass, applied && 'hidden')}>
             {(['form', 'yaml'] as const).map((id) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setPane(id)}
                 aria-pressed={pane === id}
-                className={cn(
-                  'rounded-md px-3 py-1 text-[12px] font-medium transition-colors',
-                  pane === id
-                    ? 'bg-surface-raised text-content shadow-sm'
-                    : 'text-content-muted hover:text-content',
-                )}
+                className={segmentClass(pane === id, { size: 'sm' })}
               >
                 {id === 'form' ? 'Form' : 'YAML'}
               </button>
@@ -2002,7 +1998,7 @@ function XrDrawer({
         className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <aside ref={panelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside ref={panelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4">
           <div className="min-w-0">
             <div className="text-xs font-semibold uppercase tracking-wider text-content-subtle">
@@ -2677,19 +2673,14 @@ function ComposedResourcesCard({
             </span>
             {fetching ? <Spinner size={11} /> : null}
           </div>
-          <div className="inline-flex items-center rounded-lg border border-edge-default bg-surface-raised p-0.5 text-[11px] font-medium">
+          <div className={segmentedTrackClass}>
             {(['graph', 'list'] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => setView(v)}
-                className={cn(
-                  'rounded-md px-2.5 py-1 capitalize transition-colors',
-                  view === v
-                    ? 'bg-brand-600 text-white shadow-sm'
-                    : 'text-content-muted hover:bg-surface-sunken hover:text-content',
-                )}
+                className={segmentClass(view === v, { size: 'sm', className: 'capitalize' })}
               >
                 {v}
               </button>
@@ -3005,9 +2996,9 @@ function GraphNode({
 }) {
   const color = refStateColor(state)
   const cls = cn(
-    'absolute flex flex-col justify-center gap-0.5 rounded-lg border bg-surface-raised px-2.5 py-1.5 text-left shadow-sm transition-shadow',
+    'absolute flex flex-col justify-center gap-0.5 rounded-lg border bg-surface-raised px-2.5 py-1.5 text-left shadow-sm transition-colors',
     root ? 'border-brand-300 dark:border-brand-500/40 ring-1 ring-brand-500/20' : 'border-edge-default',
-    onClick && 'cursor-pointer hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand-500',
+    onClick && 'cursor-pointer hover:border-edge-strong focus-visible:outline-2 focus-visible:outline-brand-500',
     selected && 'ring-2 ring-brand-500/50',
   )
   const style = { left, top, width, borderLeftColor: color, borderLeftWidth: 3 } as const

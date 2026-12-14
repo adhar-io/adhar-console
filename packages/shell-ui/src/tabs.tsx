@@ -228,8 +228,8 @@ export function Tabs<T extends string>({
             'flex min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             // Pills: a sunken track sized to its tabs, the active one raised.
             pills
-              ? 'w-fit max-w-full gap-0.5 rounded-lg border border-edge-subtle bg-surface-sunken p-0.5'
-              : '-mb-px gap-0.5',
+              ? 'w-fit max-w-full gap-0.5 rounded-lg bg-surface-sunken p-0.5'
+              : '-mb-px gap-1',
           )}
         >
           {visibleTabs.map((t) => {
@@ -252,17 +252,21 @@ export function Tabs<T extends string>({
                     ? cn(
                         'min-h-8 rounded-md px-3 py-1 text-[13px] pointer-coarse:min-h-9',
                         isActive
-                          ? 'bg-surface-raised font-medium text-content shadow-sm ring-1 ring-edge-default'
+                          ? 'bg-surface-raised font-medium text-content ring-1 ring-edge-default'
                           : 'text-content-muted hover:bg-surface-raised/60 hover:text-content',
                       )
                     : cn(
-                        'rounded-t-md border-b-2 px-3 py-2.5',
-                        // The active underline is the brand, not a hard black
-                        // rule; a resting tab gets a faint underline on hover so
-                        // the target reads before the click.
+                        // The tab is a quiet rounded target; the brand
+                        // indicator is a separate short bar that sits ON the
+                        // strip's rule (the 6px bottom margin is the gap
+                        // between the two), inset to the label so adjacent
+                        // tabs never look joined. Hover fills the target
+                        // instead of drawing a second, grey underline.
+                        'mb-1.5 rounded-md px-3 py-1.5',
+                        'after:pointer-events-none after:absolute after:inset-x-3 after:-bottom-1.5 after:h-0.5 after:rounded-full after:transition-colors',
                         isActive
-                          ? 'border-brand-600 font-medium text-content dark:border-brand-400'
-                          : 'border-transparent text-content-subtle hover:border-edge-strong hover:text-content',
+                          ? 'font-medium text-content after:bg-brand-600 dark:after:bg-brand-400'
+                          : 'text-content-muted after:bg-transparent hover:bg-surface-sunken hover:text-content',
                       ),
                   t.disabled && 'cursor-not-allowed opacity-50',
                 )}
@@ -273,7 +277,7 @@ export function Tabs<T extends string>({
             )
           })}
         </nav>
-        {actions ? <div className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2', !pills && 'pb-1 sm:pb-2')}>{actions}</div> : null}
+        {actions ? <div className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2', !pills && 'pb-1 sm:pb-1.5')}>{actions}</div> : null}
       </div>
       <div role="tabpanel" id={panelId(active)} aria-labelledby={tabId(active)}>
         {children?.(active)}

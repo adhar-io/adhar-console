@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Select } from '@adhar/shell-ui'
+import { Select, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { type Band, BAND_LABEL } from '../data/dora-model.ts'
 import type { SourceStatus } from '../data/dora.ts'
@@ -223,7 +223,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   label: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-lg border border-edge-default bg-surface-raised p-0.5 [scrollbar-width:none]">
+    <div role="radiogroup" aria-label={label} className={cn(segmentedTrackClass, 'overflow-x-auto [scrollbar-width:none]')}>
       {options.map((o) => (
         <button
           key={o.id}
@@ -231,10 +231,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={o.id === value}
           onClick={() => onChange(o.id)}
-          className={cn(
-            'shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-9 pointer-coarse:px-3',
-            o.id === value ? 'bg-surface-sunken text-content shadow-sm' : 'text-content-muted hover:text-content',
-          )}
+          className={segmentClass(o.id === value, { size: 'sm', className: 'pointer-coarse:px-3' })}
         >
           {o.label}
         </button>

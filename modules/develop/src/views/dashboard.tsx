@@ -383,21 +383,21 @@ function HeroStat({ label, value, tone, icon, hint, onClick }: {
   onClick?(): void
 }) {
   const cls = {
-    brand: 'from-brand-50 to-surface-raised text-brand-700 dark:from-brand-500/10 dark:text-brand-300',
-    amber: 'from-amber-50 to-surface-raised text-amber-700 dark:from-amber-500/10 dark:text-amber-300',
-    rose: 'from-rose-50 to-surface-raised text-rose-700 dark:from-rose-500/10 dark:text-rose-300',
-    violet: 'from-violet-50 to-surface-raised text-violet-700 dark:from-violet-500/10 dark:text-violet-300',
-    sky: 'from-sky-50 to-surface-raised text-sky-700 dark:from-sky-500/10 dark:text-sky-300',
-    emerald: 'from-emerald-50 to-surface-raised text-emerald-700 dark:from-emerald-500/10 dark:text-emerald-300',
+    brand: 'text-brand-700 dark:text-brand-300',
+    amber: 'text-amber-700 dark:text-amber-300',
+    rose: 'text-rose-700 dark:text-rose-300',
+    violet: 'text-violet-700 dark:text-violet-300',
+    sky: 'text-sky-700 dark:text-sky-300',
+    emerald: 'text-emerald-700 dark:text-emerald-300',
   }[tone]
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group relative overflow-hidden rounded-xl border border-edge-default bg-linear-to-br p-4 text-left shadow-sm transition-all hover:-translate-y-px hover:border-edge-strong hover:shadow-md ${cls}`}
+      className={`group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm transition-colors hover:border-edge-strong ${cls}`}
     >
       <div className="flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-surface-raised/80 shadow-sm">{icon}</span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-surface-sunken">{icon}</span>
         <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-content-subtle">{label}</span>
         <span className="ml-auto text-content-subtle opacity-0 transition-opacity group-hover:opacity-100"><IconArrow /></span>
       </div>

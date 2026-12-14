@@ -94,7 +94,7 @@ function Turn({
   if (entry.role === 'user') {
     return (
       <div className="rise-in flex justify-end">
-        <div className="max-w-[82%] rounded-2xl rounded-br-md bg-brand-600 px-4 py-2.5 text-[13px] leading-relaxed text-white shadow-sm shadow-brand-600/20">
+        <div className="max-w-[82%] rounded-2xl rounded-br-md bg-brand-600 px-4 py-2.5 text-[13px] leading-relaxed text-white">
           <div className="whitespace-pre-wrap break-words">{entry.content}</div>
         </div>
       </div>
@@ -518,7 +518,7 @@ function WorkingCard({ run, entry }: { run: RunState | null; entry?: ChatEntry }
   if (entry?.content) return null
 
   return (
-    <div className="rise-in ml-10 max-w-md overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <div className="rise-in ml-10 max-w-md overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       {/* The dots are the indeterminate indicator. A sliding bar above them
           said the same thing a second time, in a second rhythm, and the two
           beating against each other is what made a card that is meant to feel
@@ -563,7 +563,7 @@ export function AskCard() {
   const [text, setText] = useState('')
   if (!pendingAsk) return null
   return (
-    <div className="rise-in ml-10 rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 dark:border-sky-500/30 dark:bg-sky-500/10">
+    <div className="rise-in ml-10 rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 dark:border-sky-500/30 dark:bg-sky-500/10">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">The agent needs your decision</div>
       <p className="mt-1 text-[13px] leading-relaxed text-content">{pendingAsk.question}</p>
       {pendingAsk.options.length ? (
@@ -608,7 +608,7 @@ export function ApprovalCard() {
       role="alertdialog"
       aria-label={`Approve ${p.title}`}
       className={cn(
-        'rise-in ml-10 rounded-2xl border p-3.5',
+        'rise-in ml-10 rounded-xl border p-3.5',
         danger
           ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
           : 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10',

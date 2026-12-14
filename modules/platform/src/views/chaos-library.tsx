@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Badge, Button, EmptyState, SearchInput } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { CHAOS_FAULTS, type ChaosFault, FAMILY_LABEL, type FaultFamily } from '../data/chaos-kinds.ts'
 import { CATEGORY_BLURB, CATEGORY_LABEL, formatSeconds, type ScenarioCategory, SCENARIOS } from '../data/chaos-scenarios.ts'
 import { BLAST_TONE } from './chaos-launch.tsx'
@@ -58,9 +59,9 @@ export function ChaosLibrary({ installed, faultsLoading, faultsError, onRetryFau
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-lg bg-surface-sunken p-0.5" role="tablist" aria-label="Library">
+        <div className={segmentedTrackClass} role="tablist" aria-label="Library">
           {(['faults', 'scenarios'] as const).map((v) => (
-            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cn('min-h-8 rounded-md px-3 text-[12px] font-medium', view === v ? 'bg-surface-raised text-content shadow-xs' : 'text-content-muted hover:text-content')}>
+            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={segmentClass(view === v, { size: 'md' })}>
               {v === 'faults' ? `Faults (${CHAOS_FAULTS.length})` : `Game-day scenarios (${SCENARIOS.length})`}
             </button>
           ))}

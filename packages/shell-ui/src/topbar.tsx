@@ -347,9 +347,9 @@ function UserMenu({ user, onSignOut }: { user: User; onSignOut?(): void }) {
       </button>
       {open ? (
         <Dropdown onClose={() => setOpen(false)} anchorRef={ref} widthClass="w-72">
-          <div className="relative overflow-hidden border-b border-edge-subtle bg-linear-to-br from-brand-50/70 dark:from-brand-500/10 via-surface-raised to-surface-raised px-3.5 py-3">
+          <div className="relative overflow-hidden border-b border-edge-subtle bg-surface-sunken px-3.5 py-3">
             <div
-              className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-brand-100/40 dark:bg-brand-500/15 blur-2xl"
+              className="pointer-events-none absolute -right-6 -top-6 hidden h-24 w-24 rounded-full bg-brand-100/40 dark:bg-brand-500/15 blur-2xl"
               aria-hidden
             />
             <div className="relative flex items-center gap-3">
@@ -527,7 +527,7 @@ function Dropdown({
       className={cn(
         // A column in both layouts, so a list inside (`min-h-0 !shrink`)
         // gives way first; menus with no list of their own scroll as a whole.
-        'pop-in fixed z-[60] flex flex-col overflow-y-auto overflow-x-hidden rounded-xl border border-edge-default bg-surface-raised py-1 shadow-xl [&>*]:shrink-0',
+        'pop-in fixed z-[60] flex flex-col overflow-y-auto overflow-x-hidden rounded-xl border border-edge-default bg-surface-raised py-1 shadow-lg [&>*]:shrink-0',
         pos.narrow ? '' : widthClass,
       )}
     >

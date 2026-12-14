@@ -252,7 +252,7 @@ export function Popover({
       ref={panel}
       role="dialog"
       style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: Math.min(width, (globalThis.innerWidth || width) - 16), maxHeight: pos?.maxHeight }}
-      className="z-[80] flex flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-content shadow-2xl ring-1 ring-black/5"
+      className="z-[80] flex flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-content shadow-xl ring-1 ring-black/5"
     >
       {children}
     </div>,

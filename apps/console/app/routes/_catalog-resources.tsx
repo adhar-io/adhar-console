@@ -175,7 +175,7 @@ function AllEnvironments({ tabs, onPick }: { tabs: Array<{ id: string; label: st
             key={t.id}
             type="button"
             onClick={() => onPick(t.id)}
-            className="rounded-lg border border-edge-default bg-surface-raised p-3 text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            className="rounded-lg border border-edge-default bg-surface-raised p-3 text-left shadow-sm transition-colors hover:border-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-content">{t.label}</span>
@@ -506,7 +506,7 @@ function PodsView({ rows, groupBy, onSelect, selected, now, hasMetrics }: { rows
                 type="button"
                 onClick={() => onSelect(r.node.id)}
                 className={cn(
-                  'min-w-0 rounded-lg border bg-surface-raised p-2.5 text-left text-xs shadow-sm hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                  'min-w-0 rounded-lg border bg-surface-raised p-2.5 text-left text-xs shadow-sm transition-colors hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                   selected === r.node.id ? 'border-brand-500' : r.node.status.level === 'degraded' ? 'border-rose-300 dark:border-rose-500/40' : 'border-edge-default',
                 )}
               >

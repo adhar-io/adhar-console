@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, DrawerWidenButton, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
+import { Button, DrawerWidenButton, tabClass, tabRowClass, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue, useDeleteIssue, useIssue, usePlaneLink, useProjects } from '../data/plane.ts'
@@ -129,7 +129,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
     <WorkRulesProvider value={rules}>
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label={item ? `${key} ${item.name}` : 'Work item'}>
       <button type="button" aria-label="Close" className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-xl', width.className)}>
         <header className="flex items-center gap-2 border-b border-edge-default bg-surface-raised px-4 py-2.5 sm:px-6">
           <nav className="flex min-w-0 items-center gap-1.5 text-[12px] text-content-muted" aria-label="Breadcrumb">
             <span className="truncate">{project?.name ?? 'Project'}</span>
@@ -243,9 +243,9 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
                   <AttachmentsPanel c={ctx} />
                   <DevelopmentPanel c={ctx} />
                   <section className="space-y-3">
-                    <div role="tablist" className="flex gap-1 border-b border-edge-default">
+                    <div role="tablist" className={tabRowClass}>
                       {(['comments', 'history', 'worklog'] as Tab[]).map((t) => (
-                        <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={cn('-mb-px border-b-2 px-2.5 pb-1.5 text-[12.5px] font-medium', tab === t ? 'border-brand-500 text-content' : 'border-transparent text-content-muted hover:text-content')}>
+                        <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={tabClass(tab === t, { className: 'text-[12.5px]' })}>
                           {t === 'comments' ? 'Comments' : t === 'history' ? 'History' : 'Work log'}
                         </button>
                       ))}

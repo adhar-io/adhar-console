@@ -13,6 +13,8 @@ import {
   useCan,
   usePublicUrl,
   useToast,
+  segmentClass,
+  segmentedTrackClass,
   useToolPublicUrl,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
@@ -1359,7 +1361,7 @@ function GitOpsSection({ ctx }: { ctx: Ctx }) {
       actions={
         <>
           {choices.length > 1 ? (
-            <div role="tablist" aria-label="Environment" className="inline-flex rounded-md border border-edge-default bg-surface-sunken/50 p-0.5">
+            <div role="tablist" aria-label="Environment" className={segmentedTrackClass}>
               {choices.map((c) => (
                 <button
                   key={c.key}
@@ -1367,10 +1369,7 @@ function GitOpsSection({ ctx }: { ctx: Ctx }) {
                   role="tab"
                   aria-selected={c.key === sel?.key}
                   onClick={() => setPick(c.key)}
-                  className={cn(
-                    'rounded px-2 py-0.5 text-[11px] font-medium transition-colors pointer-coarse:py-2',
-                    c.key === sel?.key ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content',
-                  )}
+                  className={segmentClass(c.key === sel?.key, { size: 'xs' })}
                 >
                   {c.label}
                 </button>

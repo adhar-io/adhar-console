@@ -63,7 +63,7 @@ export function ModeToggle({
             three arbitrary classes so the two cannot drift apart. */}
         <span
           aria-hidden
-          className="absolute left-0.5 top-0.5 h-7 w-9 rounded-full bg-surface-raised shadow-sm ring-1 ring-edge-default transition-transform duration-200 ease-out motion-reduce:transition-none"
+          className="absolute left-0.5 top-0.5 h-7 w-9 rounded-full bg-surface-raised ring-1 ring-edge-default transition-transform duration-200 ease-out motion-reduce:transition-none"
           style={{ transform: `translateX(calc(${index} * 2.25rem))` }}
         />
         <Seg active={mode === 'light'} onClick={() => commit('light')} label="Light" tone="text-amber-500">

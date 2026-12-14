@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useRouter } from '@tanstack/react-router'
 import { CONSOLE_PERMISSIONS, EmptyState, ErrorBoundary, PageHeader, SETTINGS_CATEGORIES, useAccessReview } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { tabClass } from '@adhar/shell-ui'
 import { PrimaryButton } from './components/section-shell.tsx'
 import { Organization } from './views/organization.tsx'
 import { Members } from './views/members.tsx'
@@ -240,7 +241,7 @@ export default function WorkspaceHome({ section: urlSection }: { section?: strin
 
       {/* The tabs and the page they open are one white surface, set on the
           tinted canvas — the tab row is that surface's header. */}
-      <section className="overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+      <section className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
         {activeGroup ? <CategoryTabs group={activeGroup} active={activeItem?.id} onPick={go} /> : null}
         <div id="settings-panel" role="tabpanel" aria-label={activeItem?.label} className="min-w-0 space-y-6 p-5 sm:p-6">
           {/* One page failing must not blank the whole settings screen. */}
@@ -277,7 +278,7 @@ function CategoryTabs({ group, active, onPick }: { group: Group; active?: Sectio
   }
   return (
     <div>
-      <div className="overflow-x-auto border-b border-edge-default px-3 pt-2 [scrollbar-width:none]">
+      <div className="overflow-x-auto border-b border-edge-default px-3 pt-2.5 [scrollbar-width:none]">
         <div
           role="tablist"
           aria-label={group.label}
@@ -300,25 +301,19 @@ function CategoryTabs({ group, active, onPick }: { group: Group; active?: Sectio
                 tabIndex={on ? 0 : -1}
                 title={it.description}
                 onClick={() => onPick(it.id)}
-                className={cn(
-                  'group relative inline-flex items-center gap-2 whitespace-nowrap rounded-t-lg border-b-2 px-3.5 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
-                  on
-                    ? danger
-                      ? 'border-rose-600 bg-rose-50/60 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
-                      : 'border-brand-600 bg-brand-50/60 text-brand-700 dark:border-brand-400 dark:bg-brand-500/10 dark:text-brand-300'
-                    : danger
-                      ? 'border-transparent text-rose-700/80 hover:border-rose-300 hover:text-rose-700 dark:text-rose-300/80'
-                      : 'border-transparent text-content-muted hover:border-edge-strong hover:bg-surface-sunken/60 hover:text-content',
-                )}
+                // The shared Tabs look (packages/shell-ui/src/ui-styles.ts): a quiet
+                // rounded target and a short indicator bar on the strip's rule.
+                className={tabClass(on, { tone: danger ? 'danger' : 'brand', className: 'group gap-2' })}
               >
                 <span
                   className={cn(
-                    'flex h-6 w-6 items-center justify-center rounded-md transition-colors',
+                    // A plain glyph, not a filled tile: the row is tabs, not buttons.
+                    'flex h-4 w-4 items-center justify-center transition-colors [&>svg]:h-4 [&>svg]:w-4',
                     on
                       ? danger
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-brand-600 text-white shadow-sm shadow-brand-600/30'
-                      : 'bg-surface-sunken text-content-subtle group-hover:text-content',
+                        ? 'text-rose-600 dark:text-rose-300'
+                        : 'text-brand-600 dark:text-brand-400'
+                      : 'text-content-subtle group-hover:text-content',
                   )}
                 >
                   {it.icon}

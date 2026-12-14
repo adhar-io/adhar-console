@@ -206,7 +206,7 @@ function ProjectCard({ row, cover, lead, active, onOpen, onPick }: { row: Portfo
   return (
     <article
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-xl border bg-surface-raised shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+        'group relative flex flex-col overflow-hidden rounded-xl border bg-surface-raised shadow-sm transition-colors duration-150 motion-reduce:transition-none',
         active ? 'border-brand-400/70 ring-1 ring-brand-400/30' : 'border-edge-default hover:border-edge-strong',
       )}
     >
@@ -214,7 +214,7 @@ function ProjectCard({ row, cover, lead, active, onOpen, onPick }: { row: Portfo
       <ProjectCover project={p} src={cover} />
       <div className="pointer-events-none relative z-10 -mt-6 flex flex-1 flex-col gap-3 px-4 pb-4">
         <div className="flex items-end justify-between gap-2">
-          <span className="rounded-lg bg-surface-raised p-0.5 shadow-md ring-1 ring-edge-subtle">
+          <span className="rounded-lg bg-surface-raised p-0.5 shadow-sm ring-1 ring-edge-subtle">
             <ProjectMark project={p} />
           </span>
           <span className="flex items-center gap-1.5 pb-0.5">
@@ -312,7 +312,7 @@ function ProjectCover({ project, src }: { project: plane.Project; src?: string }
             referrerPolicy="no-referrer"
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
-            className={cn('absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100', loaded ? 'opacity-100' : 'opacity-0')}
+            className={cn('absolute inset-0 h-full w-full object-cover transition-opacity duration-500 motion-reduce:transition-none', loaded ? 'opacity-100' : 'opacity-0')}
           />
         )
         : null}

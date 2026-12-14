@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DrawerWidenButton, LokiIcon, Spinner, StatusBadge, type StatusKind, useDrawerWidth, useOverlayDismiss } from '@adhar/shell-ui'
+import { DrawerWidenButton, LokiIcon, Spinner, StatusBadge, type StatusKind, useDrawerWidth, useOverlayDismiss, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { lgtm } from '@adhar/api-clients'
 import {
@@ -371,7 +371,7 @@ export function LogDetailDrawer({
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label="Log line details">
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px] dark:bg-black/60" />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="border-b border-edge-default bg-surface-raised px-5 py-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
@@ -403,7 +403,7 @@ export function LogDetailDrawer({
               <IconBtn label="Close" onClick={onClose}><IconX /></IconBtn>
             </div>
           </div>
-          <div className="mt-3 flex items-center gap-1 rounded-lg bg-surface-sunken p-1">
+          <div className={cn(segmentedTrackClass, 'mt-3 flex')}>
             {(
               [
                 ['fields', `Fields${fields.length ? ` · ${fields.length}` : ''}`],
@@ -415,10 +415,7 @@ export function LogDetailDrawer({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={cn(
-                  'h-7 rounded-md px-3 text-[12px] font-medium transition-colors',
-                  tab === id ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-                )}
+                className={segmentClass(tab === id, { size: 'sm', className: 'px-3' })}
               >
                 {label}
               </button>

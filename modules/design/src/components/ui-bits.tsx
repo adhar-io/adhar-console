@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Modal } from '@adhar/shell-ui'
+import { Button, Modal, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 
 /**
  * Small UI atoms shared by the Design editors (ADRs, Diagrams, Whiteboard,
@@ -183,7 +183,7 @@ export function Segmented<T extends string>({
   size?: 'xs' | 'sm'
 }) {
   return (
-    <div className="inline-flex items-center gap-0.5 rounded-lg border border-edge-default bg-surface-sunken/60 p-0.5">
+    <div className={segmentedTrackClass}>
       {options.map((o) => (
         <button
           key={o.id}
@@ -191,11 +191,7 @@ export function Segmented<T extends string>({
           title={o.title}
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`rounded-md ${size === 'xs' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]'} font-medium transition ${
-            value === o.id
-              ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default'
-              : 'text-content-muted hover:text-content'
-          }`}
+          className={segmentClass(value === o.id, { size })}
         >
           {o.label}
         </button>

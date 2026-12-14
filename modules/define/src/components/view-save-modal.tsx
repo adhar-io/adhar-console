@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Modal, useOptionalUser, useToast } from '@adhar/shell-ui'
-import { cn } from '@adhar/utils'
+import { Button, Modal, segmentClass, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { KINDS, type SavedView, storeError, useCreateDoc, usePutDoc, type ViewDefault } from '../data/work-store.ts'
 import type { ViewDoc } from '../data/work-views.ts'
 import { ConsoleSide } from './work-ui.tsx'
@@ -82,7 +81,7 @@ export function ViewSaveModal({
     }
   }
 
-  const seg = (on: boolean) => cn('flex-1 rounded-md px-2 py-1.5 text-[12px] font-medium', on ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content')
+  const seg = (on: boolean) => segmentClass(on, { size: 'md', className: 'flex-1 px-2 text-[12px]' })
 
   return (
     <Modal

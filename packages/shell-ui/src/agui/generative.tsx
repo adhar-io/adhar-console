@@ -438,7 +438,7 @@ function PullRequestProposal({ props: p, href }: { props: Props; href: string })
           href={href}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12px] font-semibold text-white shadow-sm shadow-violet-600/25 transition-colors hover:bg-violet-700"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-violet-700"
         >
           {cta}
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 17 17 7M8 7h9v9" /></svg>
@@ -622,7 +622,7 @@ function RuntimeApproval({ props: p }: { props: Props }) {
             type="button"
             disabled={phase === 'sending' || !taskId}
             onClick={() => void decide(true)}
-            className="inline-flex h-8 items-center rounded-lg bg-violet-600 px-3 text-[12px] font-semibold text-white shadow-sm shadow-violet-600/25 transition-colors hover:bg-violet-700 disabled:opacity-50"
+            className="inline-flex h-8 items-center rounded-lg bg-violet-600 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-violet-700 disabled:opacity-50"
           >
             {phase === 'sending' ? 'Sending…' : 'Approve and run'}
           </button>

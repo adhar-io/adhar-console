@@ -405,7 +405,7 @@ function OnboardingWizard() {
                     className={cn(
                       'relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition-all duration-300',
                       done && 'bg-brand-600 text-white',
-                      active && 'bg-brand-600 text-white ring-4 ring-brand-500/20 shadow-md shadow-brand-600/30',
+                      active && 'bg-brand-600 text-white ring-4 ring-brand-500/20',
                       !done && !active && 'bg-surface-raised text-content-subtle ring-1 ring-inset ring-edge-strong',
                     )}
                   >
@@ -439,7 +439,7 @@ function OnboardingWizard() {
 
         <main className="flex-1">
           {emailNotice ? (
-            <div role="status" className="mb-4 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 shadow-sm dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <div role="status" className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 shadow-sm dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
               <span className="mt-0.5 shrink-0"><IconAlert /></span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold">{emailNotice.title}</p>
@@ -600,7 +600,7 @@ function StepAccount({
   let identity: ReactNode
   if (session) {
     identity = (
-      <div className="flex items-center gap-4 rounded-2xl border border-edge-subtle bg-linear-to-br from-brand-50 dark:from-brand-500/10 via-surface-raised to-accent-50/40 dark:to-accent-500/5 p-4 sm:p-5">
+      <div className="flex items-center gap-4 rounded-xl border border-edge-subtle bg-surface-sunken/50 p-4 sm:p-5">
         <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand-500 to-accent-500 text-lg font-semibold text-white shadow-sm">
           {initials(session.user.name)}
         </span>
@@ -632,7 +632,7 @@ function StepAccount({
     )
   } else if (authed === null) {
     identity = (
-      <div className="flex items-center gap-3 rounded-2xl border border-edge-subtle bg-surface-sunken/50 px-4 py-4 text-sm text-content-muted">
+      <div className="flex items-center gap-3 rounded-xl border border-edge-subtle bg-surface-sunken/50 px-4 py-4 text-sm text-content-muted">
         <span className="text-brand-600 dark:text-brand-400">
           <MiniSpinner />
         </span>
@@ -641,7 +641,7 @@ function StepAccount({
     )
   } else if (!configured) {
     identity = (
-      <div className="flex flex-col gap-4 rounded-2xl border border-edge-subtle bg-linear-to-br from-brand-50 dark:from-brand-500/10 via-surface-raised to-accent-50/40 dark:to-accent-500/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-edge-subtle bg-surface-sunken/50 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="text-[15px] font-semibold text-content">Walk the setup with a demo session</div>
           <p className="mt-1 text-[12px] leading-relaxed text-content-muted">
@@ -659,7 +659,7 @@ function StepAccount({
     identity = (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr] lg:items-start">
         {/* The account card — the one thing this step is for. */}
-        <div className="relative overflow-hidden rounded-2xl border border-edge-default bg-surface-raised p-5 shadow-sm sm:p-6">
+        <div className="relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm sm:p-6">
           <span
             aria-hidden
             className="pointer-events-none absolute inset-x-0 -top-20 h-32 opacity-70 blur-2xl"
@@ -670,7 +670,7 @@ function StepAccount({
           />
           <div className="relative">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-brand-500 to-accent-500 text-white shadow-md shadow-brand-600/25">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-brand-500 to-accent-500 text-white">
                 <IconUserPlus />
               </span>
               <div className="min-w-0">
@@ -690,7 +690,7 @@ function StepAccount({
                     type="button"
                     onClick={onCreateAccount}
                     disabled={busy !== null}
-                    className="group relative flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl bg-linear-to-r from-brand-600 to-accent-600 px-4 text-sm font-semibold text-white shadow-lg shadow-brand-600/25 ring-1 ring-inset ring-white/15 transition-all hover:shadow-brand-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-80"
+                    className="group relative flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl bg-linear-to-r from-brand-600 to-accent-600 px-4 text-sm font-semibold text-white ring-1 ring-inset ring-white/15 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-80"
                   >
                     <span
                       aria-hidden
@@ -751,7 +751,7 @@ function StepAccount({
         </div>
 
         {/* What the account unlocks, in three lines — so the ask has a reason. */}
-        <div className="rounded-2xl border border-edge-subtle bg-surface-sunken/50 p-5">
+        <div className="rounded-xl border border-edge-subtle bg-surface-sunken/50 p-5">
           <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-content-subtle">
             Why an account first
           </div>
@@ -1029,7 +1029,7 @@ function StepInvitation({
       </label>
 
       {preview ? (
-        <div className="rounded-2xl border border-edge-default bg-surface-raised p-5 shadow-sm">
+        <div className="rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm">
           {preview.kind === 'create-org' ? (
             <>
               <div className="text-[15px] font-semibold text-content">Create a new organization</div>

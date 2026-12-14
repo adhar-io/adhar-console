@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Badge, Button, Can, canResource, type Column, DataTable, EmptyState, SearchInput } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { type CatalogEntry, catalogEntries, type Home, runStats, type RunStats } from '../data/catalog.ts'
 import { WORKFLOWS } from '../data/gvr.ts'
 import { type Scope, ScopeWatches, TemplateWatches, useRuns, useTemplates } from '../data/hooks.ts'
@@ -111,9 +112,9 @@ function ArgoCatalog({ scope, q, onQuery, onOpenRun, onHistory, onDesign }: {
         <label className="flex items-center gap-1.5 text-sm text-content-muted">
           <input type="checkbox" className="accent-brand-600" checked={approvals} onChange={(e) => setApprovals(e.currentTarget.checked)} /> Has approvals
         </label>
-        <div className="ml-auto inline-flex rounded-lg border border-edge-default p-0.5 text-xs" role="tablist" aria-label="Layout">
+        <div className={cn(segmentedTrackClass, 'ml-auto')} role="tablist" aria-label="Layout">
           {(['cards', 'table'] as const).map((v) => (
-            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cn('rounded-md px-2.5 py-1 capitalize', view === v ? 'bg-surface-sunken font-medium text-content' : 'text-content-muted')}>
+            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={segmentClass(view === v, { size: 'sm', className: 'capitalize' })}>
               {v}
             </button>
           ))}

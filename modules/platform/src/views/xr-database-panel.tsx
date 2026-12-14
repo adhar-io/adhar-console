@@ -16,6 +16,7 @@ import {
 import { kube } from '@adhar/api-clients/k8s'
 import type { KubeList } from '@adhar/api-clients/k8s'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { age, formatBytes } from '../data/format.ts'
 import { watchOf } from '../data/live.ts'
 import { composedRefs, type XrLike } from '../data/xr-ops.ts'
@@ -241,7 +242,7 @@ function CnpgInsight({ name, namespace, cluster }: { name: string; namespace?: s
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="text-xs font-medium uppercase tracking-wide text-content-subtle">Traffic</div>
-                <div className="inline-flex rounded-lg border border-edge-default p-0.5" role="tablist" aria-label="Window">
+                <div className={segmentedTrackClass} role="tablist" aria-label="Window">
                   {(Object.keys(RANGES) as RangeKey[]).map((k) => (
                     <button
                       key={k}
@@ -249,12 +250,7 @@ function CnpgInsight({ name, namespace, cluster }: { name: string; namespace?: s
                       role="tab"
                       aria-selected={range === k}
                       onClick={() => setRange(k)}
-                      className={cn(
-                        'rounded-md px-2 py-0.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400/40',
-                        range === k
-                          ? 'bg-surface-raised text-content shadow-sm'
-                          : 'text-content-muted hover:text-content',
-                      )}
+                      className={segmentClass(range === k, { size: 'xs' })}
                     >
                       {k}
                     </button>

@@ -47,7 +47,7 @@ export function RolesPermissions() {
       <SettingsCard title="Roles" description="Who holds each role is the membership of its Keycloak group.">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {ALL_ROLES.map((r) => (
-            <div key={r} className="rounded-2xl border border-edge-default bg-surface-raised p-4 shadow-sm">
+            <div key={r} className="rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <StatusBadge kind={ROLE_TONE[r]}>{ROLE_LABEL[r]}</StatusBadge>
                 <Code>{ROLE_GROUP[r](slug)}</Code>

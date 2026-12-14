@@ -18,6 +18,7 @@ import {
   useOverlayDismiss,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { interactiveCardClass } from '@adhar/shell-ui'
 import { client, useActiveCluster, useActiveNamespace } from '../data/client.ts'
 import { age } from '../data/format.ts'
 import { useXrds, type XrdInfo } from '../data/xrds.ts'
@@ -195,7 +196,7 @@ export function PlatformCatalog() {
   // XRD discovery failed outright (not merely empty) — be honest.
   if (xrdsQ.isError) {
     return (
-      <div className="rounded-2xl border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-12 text-center">
+      <div className="rounded-xl border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-12 text-center">
         <p className="text-sm font-medium text-content">Couldn’t discover Adhar Resources</p>
         <p className="mt-1 text-[12px] text-content-muted">
           {(xrdsQ.error as Error).message}. The Crossplane apiextensions API must be reachable to
@@ -237,7 +238,7 @@ export function PlatformCatalog() {
           ))}
         </div>
       ) : tiles.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-edge-default bg-surface-raised px-6 py-12 text-center">
+        <div className="rounded-xl border border-dashed border-edge-default bg-surface-raised px-6 py-12 text-center">
           <p className="text-sm font-medium text-content">No Adhar Resources installed</p>
           <p className="mt-1 text-[12px] text-content-muted">
             No <code className="font-mono">CompositeResourceDefinitions</code> are registered on this
@@ -245,7 +246,7 @@ export function PlatformCatalog() {
           </p>
         </div>
       ) : visibleFamilies.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-edge-default bg-surface-raised px-6 py-12 text-center">
+        <div className="rounded-xl border border-dashed border-edge-default bg-surface-raised px-6 py-12 text-center">
           <p className="text-sm font-medium text-content">No kinds match your filters</p>
           <p className="mt-1 text-[12px] text-content-muted">
             Try a different search term{withResourcesOnly ? ', clear the “with resources” toggle,' : ''}{' '}
@@ -608,13 +609,8 @@ function KindCard({
   return (
     <article
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised p-4 shadow-sm',
-        'transition-[transform,box-shadow,border-color] duration-150 ease-smooth',
-        'hover:border-brand-200 dark:hover:border-brand-500/25 hover:shadow-md',
-        // The lift is a pointer affordance. Unguarded, `hover:` sticks after a
-        // tap on touch devices and the card stays raised until you tap
-        // elsewhere — so it only applies where hover really exists.
-        '[@media(hover:hover)]:hover:-translate-y-0.5',
+        'group relative flex flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm',
+        interactiveCardClass,
       )}
     >
       {/* A hairline of the family's colour — enough to group the cards visually
@@ -642,7 +638,7 @@ function KindCard({
           <button
             type="button"
             onClick={onBrowse}
-            className="outline-none after:absolute after:inset-0 after:rounded-2xl"
+            className="outline-none after:absolute after:inset-0 after:rounded-xl"
             aria-label={`Browse ${info.humanPlural}`}
           >
             {managed ? info.humanPlural : sectionForXrd(info).label}

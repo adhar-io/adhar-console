@@ -887,7 +887,7 @@ function CoverageTile({
   return (
     // A column, with the body taking the slack: a tile whose sub-line is one
     // line shorter than its row-mate's still pins its bar to the bottom edge.
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <div className="flex flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       <div className="flex flex-1 items-start justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
         <div className="min-w-0 flex-1">
           {/* Two tiles across a 390px screen leave ~85px beside a 32px icon,
@@ -996,7 +996,7 @@ function PinChip({ entity, onPick }: { entity: Entity; onPick(e: Entity): void }
     <button
       type="button"
       onClick={() => onPick(entity)}
-      className="group inline-flex items-center gap-2 rounded-full border border-edge-default bg-surface-raised py-1 pl-1 pr-3 text-left text-[12px] shadow-sm transition-all duration-200 hover:-translate-y-px hover:border-brand-300/70 hover:shadow-md"
+      className="group inline-flex items-center gap-2 rounded-full border border-edge-default bg-surface-raised py-1 pl-1 pr-3 text-left text-[12px] shadow-sm transition-colors duration-200 hover:border-brand-300/70"
     >
       <KindGlyph kind={entity.kind} type={entity.spec.type} />
       <span className="truncate font-medium text-content">
@@ -1049,12 +1049,12 @@ function SystemCard({ summary, onPick }: { summary: SystemSummary; onPick(e: Ent
     <button
       type="button"
       onClick={() => onPick(system)}
-      className="group relative flex h-full flex-col items-stretch overflow-hidden rounded-2xl border border-edge-default bg-surface-raised text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300/70 hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand-500"
+      className="group relative flex h-full flex-col items-stretch overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-left shadow-sm transition-colors duration-200 hover:border-brand-300/70 focus-visible:outline-2 focus-visible:outline-brand-500"
     >
       {/* `flex-1` so every card's stat strip sits on its bottom edge. Without
           it a two-line description pushed one card's strip lower than its
           neighbours', and a row of cards lost its baseline. */}
-      <div className="relative flex-1 bg-linear-to-br from-brand-50/60 to-surface-raised px-5 py-5 dark:from-brand-500/8">
+      <div className="relative flex-1 px-5 py-5">
         <div className="flex items-start justify-between gap-2">
           <KindGlyph kind="System" size="lg" />
           {ownerName ? (
@@ -1141,7 +1141,7 @@ function DomainCard({
 }) {
   const ownerName = domain.spec.owner ? parseRef(domain.spec.owner).name : null
   return (
-    <article className="group flex h-full flex-col rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <article className="group flex h-full flex-col rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       <header className="flex items-start justify-between gap-3 border-b border-edge-subtle px-5 py-4">
         <button
           type="button"
@@ -1262,7 +1262,7 @@ function TeamCard({
     <button
       type="button"
       onClick={() => onPick(group)}
-      className="group flex flex-col items-stretch gap-3 rounded-2xl border border-edge-default bg-surface-raised p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300/70 hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand-500"
+      className="group flex flex-col items-stretch gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 text-left transition-colors duration-200 hover:border-brand-300/70 focus-visible:outline-2 focus-visible:outline-brand-500"
     >
       <div className="flex items-start justify-between gap-2">
         <KindGlyph kind="Group" size="lg" />
@@ -1896,7 +1896,7 @@ function FilterPopover({
     <div
       role="dialog"
       aria-label="Filters"
-      className="pop-in absolute left-0 top-full z-30 mt-2 w-[24rem] overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-xl"
+      className="pop-in absolute left-0 top-full z-30 mt-2 w-[24rem] overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg"
     >
       <header className="flex items-center justify-between border-b border-edge-subtle bg-surface-sunken/40 px-4 py-2.5">
         <div className="flex items-center gap-2 text-[12px]">
@@ -2859,9 +2859,9 @@ function EntityCard({
         // A card is a raised surface, so it gets a hairline ring and a soft
         // shadow rather than a 1px border. The border read as a table cell at
         // five-across, and the grid looked like a spreadsheet.
-        'border border-edge-default bg-surface-raised shadow-sm ring-1 ring-black/[0.02] dark:ring-white/[0.03]',
-        'transition-[transform,box-shadow,border-color] duration-200 ease-out',
-        'hover:-translate-y-0.5 hover:border-brand-300/70 hover:shadow-lg hover:shadow-brand-900/5',
+        'border border-edge-default bg-surface-raised shadow-sm',
+        'transition-[border-color,background-color] duration-200 ease-out',
+        'hover:border-brand-300/70',
         'active:translate-y-0 active:duration-75 motion-reduce:transform-none motion-reduce:transition-none',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
       )}
@@ -3784,7 +3784,7 @@ function EntityDrawer({
       />
       <aside
         className={cn(
-          'relative flex h-full w-full flex-col overflow-hidden shadow-2xl sm:border-l sm:border-edge-default',
+          'relative flex h-full w-full flex-col overflow-hidden shadow-xl sm:border-l sm:border-edge-default',
           // Raw reads as a document: white, not the tinted canvas the other tabs' cards sit on.
           effectiveTab === 'raw' ? 'bg-surface-raised' : 'bg-surface-canvas',
           width.className,
@@ -3795,7 +3795,7 @@ function EntityDrawer({
           it, so it carries a tint of its own. Flat and borderless, it read as
           the first row of the content rather than as the frame around it.
         */}
-        <header className="relative border-b border-edge-default bg-linear-to-b from-surface-raised to-surface-raised/60 px-4 py-3 sm:px-6 sm:py-4">
+        <header className="relative border-b border-edge-default bg-surface-raised px-4 py-3 sm:px-6 sm:py-4">
           {/* On a phone the action cluster takes the first row on its own and the
               title gets the full width beneath it; from sm up it sits to the
               right of the title as before. */}

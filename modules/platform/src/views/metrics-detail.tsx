@@ -15,6 +15,7 @@ import {
   TimeSeriesChart,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { usePersistentVolumeClaims, usePersistentVolumes, usePodMetrics, usePods, useStorageClasses } from '../data/hooks.ts'
 import { formatBytes, formatCpu, parseQuantity } from '../data/format.ts'
 
@@ -230,9 +231,9 @@ export function TrendsDetail() {
       title="Trends"
       hint="Prometheus · cAdvisor, kube-state-metrics and node-exporter"
       actions={
-        <div className="inline-flex rounded-lg border border-edge-default bg-surface-sunken p-0.5">
+        <div className={segmentedTrackClass}>
           {RANGES.map((r) => (
-            <button key={r.id} type="button" onClick={() => setRange(r.id)} className={cn('h-7 rounded-md px-2.5 text-[11px] font-medium', range === r.id ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content')}>
+            <button key={r.id} type="button" onClick={() => setRange(r.id)} className={segmentClass(range === r.id, { size: 'sm' })}>
               {r.id}
             </button>
           ))}

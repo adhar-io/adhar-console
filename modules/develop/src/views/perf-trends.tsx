@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Card, CardBody, CardHeader, TimeSeriesChart } from '@adhar/shell-ui'
+import { Card, CardBody, CardHeader, TimeSeriesChart, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn, formatAbsolute } from '@adhar/utils'
 import { fmtMetric, type MetricKey, type RunRecord } from '../data/perf-results.ts'
 import type { GateVerdict } from '../data/perf-gate.ts'
@@ -38,7 +38,7 @@ export function TrendsSection({ records, verdictOf, nowMs }: {
           <div className="flex flex-wrap items-center gap-2">
             <div className="text-[12px] font-semibold text-content">Trend · last 30 days</div>
             <span className="text-[11px] text-content-subtle">one line per test, the five most recently run</span>
-            <div role="radiogroup" aria-label="Metric" className="ml-auto flex overflow-hidden rounded-md border border-edge-default text-[11px]">
+            <div role="radiogroup" aria-label="Metric" className={cn(segmentedTrackClass, 'ml-auto')}>
               {TREND_METRICS.map(([k, l]) => (
                 <button
                   key={k}
@@ -46,7 +46,7 @@ export function TrendsSection({ records, verdictOf, nowMs }: {
                   role="radio"
                   aria-checked={metric === k}
                   onClick={() => setMetric(k)}
-                  className={cn('px-2 py-0.5', metric === k ? 'bg-surface-sunken font-medium text-content' : 'text-content-muted hover:text-content')}
+                  className={segmentClass(metric === k, { size: 'xs' })}
                 >
                   {l}
                 </button>

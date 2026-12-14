@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, DocStoreError, DrawerWidenButton, EmptyState, Spinner, StatusBadge, type StatusKind, useDrawerWidth, useElementWidth, useOverlayDismiss } from '@adhar/shell-ui'
+import { Button, DocStoreError, DrawerWidenButton, EmptyState, Spinner, StatusBadge, type StatusKind, useDrawerWidth, segmentClass, segmentedTrackClass, useElementWidth, useOverlayDismiss } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, memberInitials, useMembers } from '../data/plane.ts'
@@ -161,7 +161,7 @@ export function Meter({ value, max = 100, tone = 'brand', className, label }: { 
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ value: T; label: ReactNode }>; onChange(v: T): void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 rounded-lg border border-edge-default bg-surface-sunken p-0.5">
+    <div role="radiogroup" aria-label={label} className={cn(segmentedTrackClass, 'shrink-0')}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -169,10 +169,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn(
-            'rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors',
-            value === o.value ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content',
-          )}
+          className={segmentClass(value === o.value, { size: 'sm' })}
         >
           {o.label}
         </button>
@@ -557,7 +554,7 @@ export function SidePanel({ title, eyebrow, meta, actions, onClose, children, wi
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="border-b border-edge-default bg-surface-raised px-4 py-4 sm:px-6">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">

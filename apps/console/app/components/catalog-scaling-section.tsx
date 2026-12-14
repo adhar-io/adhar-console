@@ -9,6 +9,8 @@ import {
   Spinner,
   useAccessReview,
   useToast,
+  segmentClass,
+  segmentedTrackClass,
   useToolPublicUrl,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
@@ -809,7 +811,7 @@ function ScaleDialog({ app, env, envLabel, current, initial, title, onClose, onA
       }
     >
       <div className="space-y-4">
-        <div className="inline-flex rounded-lg border border-edge-default bg-surface-sunken p-0.5" role="radiogroup" aria-label="How instances are decided">
+        <div className={segmentedTrackClass} role="radiogroup" aria-label="How instances are decided">
           {(['fixed', 'auto'] as const).map((m) => (
             <button
               key={m}
@@ -817,10 +819,7 @@ function ScaleDialog({ app, env, envLabel, current, initial, title, onClose, onA
               role="radio"
               aria-checked={mode === m}
               onClick={() => setMode(m)}
-              className={cn(
-                'rounded-md px-3 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 pointer-coarse:py-2.5',
-                mode === m ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-              )}
+              className={segmentClass(mode === m, { size: 'sm' })}
             >
               {m === 'fixed' ? 'Fixed instances' : 'Autoscale'}
             </button>

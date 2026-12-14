@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CONSOLE_PERMISSIONS, EmptyState, Spinner, useAccessReview } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { fmtMoney, useAllocation, type AllocationDimension, type AllocationRow } from '../data/billing.ts'
 import {
   SecondaryButton,
@@ -83,7 +84,7 @@ export function CostAllocation() {
         <StatTile label="Dimension" value={DIMS.find((d) => d.value === dim)?.label ?? '—'} />
       </div>
 
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-edge-default bg-surface-raised p-0.5">
+      <div className={cn(segmentedTrackClass, 'flex-wrap')}>
         {DIMS.map((d) => {
           const on = dim === d.value
           return (
@@ -91,12 +92,7 @@ export function CostAllocation() {
               key={d.value}
               type="button"
               onClick={() => setDim(d.value)}
-              className={cn(
-                'inline-flex h-7 items-center rounded-md px-2.5 text-[12px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
-                on
-                  ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/40'
-                  : 'text-content-muted hover:bg-surface-sunken hover:text-content',
-              )}
+              className={segmentClass(on, { size: 'sm' })}
             >
               {d.label}
             </button>

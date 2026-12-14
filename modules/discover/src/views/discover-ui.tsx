@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DrawerWidenButton, useDrawerWidth, useOverlayDismiss } from '@adhar/shell-ui'
+import { DrawerWidenButton, useDrawerWidth, useOverlayDismiss, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 
 /**
@@ -24,7 +24,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string
 }) {
   return (
-    <div role="tablist" aria-label={ariaLabel} className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-edge-default bg-surface-raised p-0.5">
+    <div role="tablist" aria-label={ariaLabel} className={cn(segmentedTrackClass, 'flex-wrap')}>
       {options.map((o) => (
         <button
           key={o.id}
@@ -32,13 +32,7 @@ export function Segmented<T extends string>({
           role="tab"
           aria-selected={value === o.id}
           onClick={() => onChange(o.id)}
-          className={cn(
-            'inline-flex items-center gap-1 rounded-md font-medium transition-colors',
-            size === 'xs' ? 'h-6 px-2 text-[11px] pointer-coarse:h-9' : 'h-7 px-2.5 text-[12px] pointer-coarse:h-9',
-            value === o.id
-              ? 'bg-surface-sunken text-content shadow-sm ring-1 ring-edge-default'
-              : 'text-content-muted hover:text-content',
-          )}
+          className={segmentClass(value === o.id, { size })}
         >
           {o.label}
           {o.count !== undefined ? <span className="font-mono text-[10px] tabular-nums text-content-subtle">{o.count}</span> : null}
@@ -77,7 +71,7 @@ export function Drawer({
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px] dark:bg-black/60" onClick={onClose} />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', wide.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', wide.className)}>
         <header className="flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-5 py-4">
           <div className="min-w-0">
             {badges ? <div className="flex flex-wrap items-center gap-2">{badges}</div> : null}

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { cn } from '@adhar/utils'
+import { segmentClass, segmentedTrackClass } from './ui-styles.ts'
 import {
   type Facet,
   type FacetOption,
@@ -414,7 +415,7 @@ function FilterPopover({
     <div
       role="dialog"
       aria-labelledby={titleId}
-      className="pop-in absolute right-0 top-full z-30 mt-2 w-88 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-xl sm:left-0 sm:right-auto"
+      className="pop-in absolute right-0 top-full z-30 mt-2 w-88 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg sm:left-0 sm:right-auto"
     >
       <header className="flex items-center justify-between border-b border-edge-subtle bg-surface-sunken/40 px-4 py-2.5">
         <div className="flex items-center gap-2 text-[12px]">
@@ -560,7 +561,7 @@ function ViewSwitch<V extends string>({
     <div
       role="group"
       aria-label="View mode"
-      className="hidden h-9 items-center gap-0.5 rounded-md border border-edge-default bg-surface-raised p-0.5 shadow-xs sm:inline-flex"
+      className={cn(segmentedTrackClass, 'hidden h-9 sm:inline-flex')}
     >
       {options.map((o) => (
         <button
@@ -570,13 +571,7 @@ function ViewSwitch<V extends string>({
           title={o.label}
           aria-label={o.label}
           aria-pressed={value === o.value}
-          className={cn(
-            'inline-flex h-7.5 w-8 items-center justify-center rounded-[5px] transition',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/50',
-            value === o.value
-              ? 'bg-surface-sunken text-content shadow-[inset_0_0_0_1px_var(--color-edge-default)]'
-              : 'text-content-subtle hover:bg-surface-sunken hover:text-content',
-          )}
+          className={segmentClass(value === o.value, { size: 'md', className: 'w-8 px-0' })}
         >
           {o.icon}
         </button>

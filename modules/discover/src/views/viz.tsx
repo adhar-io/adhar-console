@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { Card, CardBody, CardHeader, Spinner, TimeSeriesChart, type Threshold, type TimeSeries } from '@adhar/shell-ui'
+import { Card, CardBody, CardHeader, Spinner, TimeSeriesChart, type Threshold, type TimeSeries, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { Health } from '../data/golden-signals.ts'
 import { routeClick } from '../data/discover-links.ts'
@@ -335,7 +335,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-edge-default bg-surface-raised p-0.5">
+    <div role="group" aria-label={ariaLabel} className={cn(segmentedTrackClass, 'shrink-0')}>
       {options.map((o) => (
         <button
           key={o.id}
@@ -343,13 +343,8 @@ export function Segmented<T extends string>({
           title={o.title}
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
-          className={cn(
-            // 21px is a mouse size; on touch each segment is a 36px target.
-            'rounded px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-9 pointer-coarse:px-3',
-            value === o.id
-              ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
-              : 'text-content-muted hover:bg-surface-sunken hover:text-content',
-          )}
+          // A mouse size; on touch each segment is a 36px target.
+          className={segmentClass(value === o.id, { size: 'xs', className: 'pointer-coarse:px-3' })}
         >
           {o.label}
         </button>

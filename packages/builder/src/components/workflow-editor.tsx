@@ -158,8 +158,8 @@ export function WorkflowEditor({ content, onChange }: WorkflowEditorProps) {
               globalThis.addEventListener('mousemove', onMove);
               globalThis.addEventListener('mouseup', onUp);
             }}>
-            <div className={`rounded-xl border-2 bg-card shadow-md transition-all ${
-              selectedStep === step.id ? 'border-primary shadow-lg ring-2 ring-primary/20' :
+            <div className={`rounded-xl border-2 bg-card shadow-sm transition-all ${
+              selectedStep === step.id ? 'border-primary ring-2 ring-primary/20' :
               step.type === 'trigger' ? 'border-emerald-400/50' :
               step.type === 'condition' ? 'border-amber-400/50' :
               'border-border'

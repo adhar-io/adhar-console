@@ -12,6 +12,8 @@ import {
   useActiveNamespace,
   useToast,
   useToolPublicUrl,
+  segmentClass,
+  segmentedTrackClass,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts'
@@ -240,7 +242,7 @@ function WorkerDrawer({ group, worker, onSelect, onClose }: { group: WorkerGroup
           </div>
           {group.cells.length > 1
             ? (
-              <div className='flex flex-wrap items-center gap-1.5' role='tablist' aria-label='Environment'>
+              <div className={cn(segmentedTrackClass, 'flex-wrap')} role='tablist' aria-label='Environment'>
                 {group.cells.map((c) => (
                   <button
                     key={c.worker.key}
@@ -248,10 +250,7 @@ function WorkerDrawer({ group, worker, onSelect, onClose }: { group: WorkerGroup
                     role='tab'
                     aria-selected={c.worker.key === worker.key}
                     onClick={() => onSelect(c.worker.namespace)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium',
-                      c.worker.key === worker.key ? 'border-content bg-surface-sunken text-content' : 'border-edge-default text-content-muted hover:border-edge-strong',
-                    )}
+                    className={segmentClass(c.worker.key === worker.key, { size: 'sm', className: 'gap-1.5' })}
                   >
                     {c.env}
                   </button>

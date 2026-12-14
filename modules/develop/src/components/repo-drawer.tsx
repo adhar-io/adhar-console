@@ -21,6 +21,8 @@ import {
   DrawerWidenButton,
   useDrawerWidth,
   useOverlayDismiss,
+  segmentClass,
+  segmentedTrackClass,
 } from '@adhar/shell-ui';
 import { dirOf, resolveReadmeImage } from '../data/readme-assets.ts';
 import { cn, formatRelative } from '@adhar/utils';
@@ -114,7 +116,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
   return createPortal(
     <div className='fixed inset-0 z-[60] flex justify-end' role='dialog' aria-modal='true'>
       <button type='button' aria-label='Close' className='absolute inset-0 bg-scrim/40 backdrop-blur-[2px]' onClick={onClose} />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className='flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4'>
           <div className='flex min-w-0 items-start gap-3'>
             <RepoMark name={r.name} />
@@ -730,9 +732,9 @@ function IssuesTab({ repo: r }: { repo: gitea.Repo }) {
 
 function StateSwitch({ value, onChange }: { value: 'open' | 'closed' | 'all'; onChange(v: 'open' | 'closed' | 'all'): void }) {
   return (
-    <div className='flex items-center rounded-lg border border-edge-default bg-surface-raised p-0.5 text-[11px]'>
+    <div className={segmentedTrackClass}>
       {(['open', 'closed', 'all'] as const).map((s) => (
-        <button key={s} type='button' onClick={() => onChange(s)} aria-pressed={value === s} className={cn('rounded-md px-2 py-0.5 capitalize', value === s ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-subtle hover:text-content')}>
+        <button key={s} type='button' onClick={() => onChange(s)} aria-pressed={value === s} className={segmentClass(value === s, { size: 'xs', className: 'capitalize' })}>
           {s}
         </button>
       ))}

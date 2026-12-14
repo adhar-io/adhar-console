@@ -427,7 +427,7 @@ function DiagramCard({
   return (
     <div
       ref={ref}
-      className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm transition hover:border-edge-strong hover:shadow-md"
+      className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm transition-colors hover:border-edge-strong"
     >
       <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Open ${d.title}`}>
         {/* White paper in both themes: Mermaid renders a fixed light theme. */}

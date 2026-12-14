@@ -14,6 +14,7 @@ import {
   useOverlayDismiss,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { interactiveCardClass } from '@adhar/shell-ui'
 import type { argocd } from '@adhar/api-clients'
 import { useApplications, useStages } from '../data/delivery.ts'
 import { ProjectEnvironments } from './project-environments.tsx'
@@ -286,7 +287,7 @@ function ClusterPanel({
 }) {
   const fleet = cluster.fleet
   return (
-    <section className='overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm'>
+    <section className='overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm'>
       {/* Header — identity and where it physically runs. */}
       <div className='relative border-b border-edge-subtle px-4 py-3'>
         <div
@@ -417,7 +418,7 @@ function EnvCard({
     <button
       type='button'
       onClick={onOpen}
-      className='group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand-400 hover:shadow-md'
+      className={cn('group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-3 text-left shadow-sm', interactiveCardClass)}
     >
       {/* Health rail — the one colour that carries real meaning on this card. */}
       <span
@@ -501,7 +502,7 @@ function EnvDrawer({
       {/* A real token (`surface-base` is not one — Tailwind emitted no rule and
           the panel rendered transparent). The tinted canvas, so the white
           cards inside read as cards; the header stays raised white. */}
-      <aside className={cn('relative flex h-full w-full flex-col border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className='flex items-start gap-3 border-b border-edge-subtle bg-surface-raised px-5 py-4'>
           <div className='min-w-0 flex-1'>
             <div className='flex items-center gap-2 text-[11px] text-content-subtle'>

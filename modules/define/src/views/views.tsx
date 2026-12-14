@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, segmentClass, segmentedTrackClass, Spinner, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useProjects, useViews } from '../data/plane.ts'
 import { KINDS, type SavedView, storeError, useCreateDoc, usePutDoc, useRemoveDoc, type ViewDefault } from '../data/work-store.ts'
@@ -80,9 +80,9 @@ export function Views({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" className="inline-flex rounded-lg bg-surface-sunken p-0.5">
+        <div role="tablist" className={segmentedTrackClass}>
           {(['all', 'starred', 'mine', 'shared'] as const).map((t) => (
-            <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={cn('rounded-md px-2.5 py-1 text-[12px] font-medium capitalize', tab === t ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content')}>{t}</button>
+            <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={segmentClass(tab === t, { size: 'sm', className: 'capitalize' })}>{t}</button>
           ))}
         </div>
         <ConsoleSide title="Plane's public API has no views — saved by the console" />

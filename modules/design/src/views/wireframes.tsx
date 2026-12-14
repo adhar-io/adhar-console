@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, Card, CardBody, CardHeader, EmptyState, Field, Input, Modal, StatusBadge, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, Card, CardBody, CardHeader, EmptyState, Field, Input, Modal, segmentClass, segmentedTrackClass, StatusBadge, Textarea, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { defaultProjectFor, extractFence, htmlToNodes, PAGE_INSTRUCTIONS } from '@adhar/builder'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useRestoreDocs, useUpdate } from '../data/store.ts'
@@ -610,10 +610,10 @@ function CreateFrameModal({
         <Field label="Catalog component" hint="The application this screen is for — enables “Implement in repo”.">
           <ComponentSelect apps={apps} value={component} onChange={setComponent} />
         </Field>
-        <div className="inline-flex rounded-lg border border-edge-default p-0.5 text-xs">
+        <div className={segmentedTrackClass}>
           {(['template', 'ai'] as const).map((k) => (
             <button key={k} type="button" onClick={() => setMode(k)} aria-pressed={mode === k}
-              className={cn('rounded-md px-2.5 py-1 font-medium', mode === k ? 'bg-surface-sunken text-content' : 'text-content-muted hover:text-content')}>
+              className={segmentClass(mode === k, { size: 'sm' })}>
               {k === 'template' ? 'From a template' : 'Describe with Adhar AI'}
             </button>
           ))}

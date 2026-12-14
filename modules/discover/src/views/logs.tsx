@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { EmptyState, LokiIcon, Spinner, TimeSeriesChart } from '@adhar/shell-ui'
+import { EmptyState, LokiIcon, Spinner, TimeSeriesChart, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { availableHeight } from '../data/fill-height.ts'
 import type { lgtm } from '@adhar/api-clients'
@@ -620,13 +620,13 @@ export function Logs() {
 
           <span className="ml-auto flex items-center gap-1.5">
             {/* Reading mode lives here so the result pane needs no header of its own. */}
-            <span className="inline-flex items-center rounded-md border border-edge-default bg-surface-raised p-0.5">
+            <span className={segmentedTrackClass}>
               {(['stream', 'table', 'patterns'] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
                   onClick={() => setPrefs({ view: v })}
-                  className={cn('h-6 rounded px-2 text-[11px] font-medium capitalize transition-colors', prefs.view === v ? 'bg-brand-600 text-white' : 'text-content-muted hover:text-content')}
+                  className={segmentClass(prefs.view === v, { size: 'xs', className: 'capitalize' })}
                 >
                   {v}
                 </button>
@@ -817,7 +817,7 @@ export function Logs() {
                     setFollowing(true)
                     setUnseen(0)
                   }}
-                  className="sticky bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg"
+                  className="sticky bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm"
                 >
                   <IconChevron /> {unseen} new line{unseen === 1 ? '' : 's'}
                 </button>
@@ -1614,7 +1614,7 @@ function SavePopover({ query, onSave, onClose }: { query: string; onSave(name: s
 
 function RangeSelect({ sel, onPreset }: { sel: TimeSelection; onPreset(v: TimeRangeId): void }) {
   return (
-    <span className="inline-flex items-center rounded-md border border-edge-default bg-surface-raised p-0.5">
+    <span className={segmentedTrackClass}>
       {TIME_RANGES.map((r) => {
         const on = sel.kind === 'preset' && sel.id === r.id
         return (
@@ -1622,7 +1622,7 @@ function RangeSelect({ sel, onPreset }: { sel: TimeSelection; onPreset(v: TimeRa
             key={r.id}
             type="button"
             onClick={() => onPreset(r.id)}
-            className={cn('h-6 rounded px-1.5 text-[11px] font-medium transition-colors', on ? 'bg-brand-600 text-white' : 'text-content-muted hover:text-content')}
+            className={segmentClass(on, { size: 'xs', className: 'px-1.5' })}
           >
             {r.label}
           </button>

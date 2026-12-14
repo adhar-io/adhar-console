@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { Button, Modal, SearchInput } from '@adhar/shell-ui'
+import { Button, interactiveCardClass, Modal, SearchInput, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { SIZE_LABEL, type WidgetCategory, type WidgetDef, WIDGETS, type WidgetType } from '../data/dashboard-layout.ts'
 
@@ -36,7 +36,7 @@ export function WidgetPicker({ open, onClose, present, onAdd, onRemove }: {
           <div className="min-w-0 flex-1">
             <SearchInput value={q} onChange={setQ} placeholder="Search widgets…" block />
           </div>
-          <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 sm:pb-0" role="tablist" aria-label="Widget category">
+          <div className={cn(segmentedTrackClass, 'overflow-x-auto [scrollbar-width:none]')} role="tablist" aria-label="Widget category">
             {(['all', ...cats] as const).map((c) => (
               <button
                 key={c}
@@ -44,12 +44,7 @@ export function WidgetPicker({ open, onClose, present, onAdd, onRemove }: {
                 role="tab"
                 aria-selected={cat === c}
                 onClick={() => setCat(c)}
-                className={cn(
-                  'shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors',
-                  cat === c
-                    ? 'border-brand-400 bg-brand-50 text-brand-800 dark:border-brand-500/50 dark:bg-brand-500/15 dark:text-brand-200'
-                    : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content',
-                )}
+                className={segmentClass(cat === c, { size: 'sm' })}
               >
                 {c === 'all' ? 'All' : c}
               </button>
@@ -72,8 +67,8 @@ function PickerCard({ def, on, onAdd, onRemove }: { def: WidgetDef; on: boolean;
   return (
     <li
       className={cn(
-        'group flex flex-col overflow-hidden rounded-xl border bg-surface-raised transition-all',
-        on ? 'border-brand-300/70 dark:border-brand-500/40' : 'border-edge-default hover:-translate-y-0.5 hover:border-edge-strong hover:shadow-md',
+        'group flex flex-col overflow-hidden rounded-xl border bg-surface-raised',
+        on ? 'border-brand-300/70 dark:border-brand-500/40' : cn('border-edge-default', interactiveCardClass),
       )}
     >
       <div className={cn('relative flex h-28 items-end justify-center border-b pb-3 border-edge-subtle', on ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'bg-surface-sunken/50')}>

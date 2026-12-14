@@ -12,6 +12,8 @@ import {
   type Threshold,
   type TimeSeries,
   usePublicUrl,
+  segmentClass,
+  segmentedTrackClass,
   useToolPublicUrl,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
@@ -432,7 +434,7 @@ export function EntityMetrics({
           <h3 className="text-sm font-semibold text-content" title={`Prometheus · ${scope} · refreshes once per sample step`}>Live metrics</h3>
           <div className="flex flex-wrap items-center gap-2">
             {environments?.length ? (
-              <div className="inline-flex items-center rounded-lg border border-edge-default bg-surface-sunken p-0.5" role="group" aria-label="Environment">
+              <div className={segmentedTrackClass} role="group" aria-label="Environment">
                 {environments.map((e) => (
                   <button
                     key={e.key}
@@ -440,26 +442,20 @@ export function EntityMetrics({
                     aria-pressed={environment === e.key}
                     disabled={!onEnvironment || environments.length === 1}
                     onClick={() => onEnvironment?.(e.key)}
-                    className={cn(
-                      'h-7 rounded-md px-2.5 text-[11px] font-medium transition-colors disabled:cursor-default',
-                      environment === e.key ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-                    )}
+                    className={segmentClass(environment === e.key, { size: 'sm', className: 'text-[11px] disabled:cursor-default' })}
                   >
                     {e.label}
                   </button>
                 ))}
               </div>
             ) : null}
-            <div className="inline-flex items-center rounded-lg border border-edge-default bg-surface-sunken p-0.5">
+            <div className={segmentedTrackClass}>
               {RANGES.map((r) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => onRange(r.id)}
-                  className={cn(
-                    'h-7 rounded-md px-2.5 text-[11px] font-medium transition-colors',
-                    range === r.id ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-                  )}
+                  className={segmentClass(range === r.id, { size: 'sm', className: 'text-[11px]' })}
                 >
                   {r.label}
                 </button>

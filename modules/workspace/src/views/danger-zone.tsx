@@ -69,7 +69,7 @@ function DeleteOrganization({ orgName, orgSlug, loading }: { orgName: string; or
   const groups = orgSlug ? `org-${orgSlug}, org-${orgSlug}-admin and every ws-team-${orgSlug}.* team group` : 'its member, admin and team groups'
 
   return (
-    <div className="rounded-2xl border border-rose-400 bg-rose-50/60 p-5 dark:border-rose-800 dark:bg-rose-950/30">
+    <div className="rounded-xl border border-rose-400 bg-rose-50/60 p-5 dark:border-rose-800 dark:bg-rose-950/30">
       <div className="text-sm font-semibold text-rose-900 dark:text-rose-200">Delete organization</div>
       <p className="mt-1 text-[12px] text-rose-800 dark:text-rose-300/90">
         Permanently deletes the organization's console records — teams, projects, tokens and approvals — and its

@@ -11,6 +11,7 @@ import {
   Textarea,
   useMediaQuery,
   useToast,
+  segmentedTrackClass,
 } from '@adhar/shell-ui';
 import { cn, formatRelative } from '@adhar/utils';
 import type { gitea } from '@adhar/api-clients';
@@ -367,7 +368,7 @@ export function RepoList() {
 
           <SortMenu sort={prefs.sort} dir={prefs.dir} onSort={setSort} onDir={(d) => setPrefs((p) => ({ ...p, dir: d }))} label={sortDef.label} />
 
-          <div className='flex items-center rounded-lg border border-edge-default bg-surface-app p-0.5' role='radiogroup' aria-label='Layout'>
+          <div className={segmentedTrackClass} role='radiogroup' aria-label='Layout'>
             <LayoutBtn on={prefs.layout === 'grid'} onClick={() => setPrefs((p) => ({ ...p, layout: 'grid' }))} title='Grid'><IconGrid /></LayoutBtn>
             <LayoutBtn on={prefs.layout === 'table'} onClick={() => setPrefs((p) => ({ ...p, layout: 'table' }))} title='Table'><IconList /></LayoutBtn>
             <LayoutBtn on={prefs.layout === 'compact'} onClick={() => setPrefs((p) => ({ ...p, layout: 'compact' }))} title='Compact list'><IconRows /></LayoutBtn>
@@ -683,7 +684,7 @@ const RepoCard = memo(function RepoCard({ repo: r, prs, selected, actions }: { r
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       {...intent}
       className={cn(
-        'group relative flex h-full min-h-56 flex-col overflow-hidden rounded-xl border bg-surface-raised text-left shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-edge-strong hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:translate-y-0 active:shadow-sm',
+        'group relative flex h-full min-h-56 flex-col overflow-hidden rounded-xl border bg-surface-raised text-left shadow-sm transition-colors duration-150 hover:border-edge-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
         selected ? 'border-brand-400 ring-2 ring-brand-500/25' : r.archived ? 'border-edge-subtle opacity-80' : 'border-edge-default',
       )}
     >

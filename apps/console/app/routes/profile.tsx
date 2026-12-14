@@ -24,6 +24,8 @@ import {
   THEMES,
   useCan,
   useOrganizations,
+  segmentClass,
+  segmentedTrackClass,
   useToast,
 } from '@adhar/shell-ui'
 import { formatAbsolute, formatRelative } from '@adhar/utils'
@@ -745,7 +747,7 @@ function AppearanceSection({ prefs, loading }: { prefs: ProfilePrefs; loading: b
             <div
               role="radiogroup"
               aria-label="Density"
-              className="inline-flex items-center rounded-lg border border-edge-default bg-surface-raised p-0.5 text-xs font-medium shadow-sm"
+              className={segmentedTrackClass}
             >
               {(
                 [
@@ -761,11 +763,7 @@ function AppearanceSection({ prefs, loading }: { prefs: ProfilePrefs; loading: b
                     role="radio"
                     aria-checked={active}
                     onClick={() => set({ density: id as Density })}
-                    className={`rounded-md px-3 py-1.5 transition-colors ${
-                      active
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'text-content-muted hover:bg-surface-sunken hover:text-content'
-                    }`}
+                    className={segmentClass(active, { size: 'sm' })}
                   >
                     {label}
                   </button>

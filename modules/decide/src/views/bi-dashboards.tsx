@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast, tabClass, tabListClass, tabStripClass } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
@@ -272,7 +272,7 @@ function DashboardLibrary() {
 function DashboardTile({ d, starred, onOpen, onStar }: { d: metabase.MbSearchItem; starred: boolean; onOpen(): void; onStar(): void }) {
   const updated = d.updated_at ?? d.last_edited_at
   return (
-    <article className="group relative flex flex-col gap-2 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-[border-color,box-shadow] hover:border-brand-300 hover:shadow-md dark:hover:border-brand-500/50">
+    <article className="group relative flex flex-col gap-2 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:border-edge-strong">
       <div className="flex items-start gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-700 dark:text-brand-300">
           <Icon name="dashboard" size={18} />
@@ -579,8 +579,8 @@ function DashboardViewer({ id }: { id: number }) {
         ) : null}
 
         {tabs.length > 1 ? (
-          <div className="border-b border-edge-default">
-            <div role="tablist" aria-label="Dashboard tabs" className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none]">
+          <div className={tabStripClass}>
+            <div role="tablist" aria-label="Dashboard tabs" className={tabListClass}>
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -588,10 +588,7 @@ function DashboardViewer({ id }: { id: number }) {
                   type="button"
                   aria-selected={activeTab?.id === t.id}
                   onClick={() => setParams({ tab: String(t.id) })}
-                  className={cn(
-                    'whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-medium transition-colors',
-                    activeTab?.id === t.id ? 'border-brand-500 text-content' : 'border-transparent text-content-muted hover:text-content',
-                  )}
+                  className={tabClass(activeTab?.id === t.id)}
                 >
                   {t.name}
                 </button>

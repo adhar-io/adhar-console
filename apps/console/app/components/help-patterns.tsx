@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { DrawerWidenButton, Markdown, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
+import { DrawerWidenButton, interactiveCardClass, Markdown, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { CATEGORIES, CATEGORY_BLURB, type Category, matchesPattern, type Pattern } from '~/data/patterns.ts'
 import { PATTERNS } from '~/data/patterns-content.ts'
@@ -102,7 +102,7 @@ function PatternCard({ pattern: p, onOpen }: { pattern: Pattern; onOpen(): void 
     <button
       type="button"
       onClick={onOpen}
-      className={cn('group flex h-full flex-col rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md', st.ring)}
+      className={cn('group flex h-full flex-col rounded-xl border border-edge-default bg-surface-raised p-4 text-left', interactiveCardClass, st.ring)}
     >
       <div className="flex items-center justify-between gap-2">
         <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold', st.chip)}>
@@ -185,7 +185,7 @@ function PatternReader({ pattern: p, list, onOpen }: { pattern: Pattern; list: P
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label={p.title}>
       <button type="button" aria-label="Close" className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]" onClick={close} />
-      <article ref={panelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-2xl outline-none', width.className)}>
+      <article ref={panelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-app shadow-xl outline-none', width.className)}>
         <header className="border-b border-edge-default bg-surface-raised px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold', st.chip)}>

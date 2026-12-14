@@ -14,6 +14,8 @@ import {
   usePublicBaseDomain,
   useToast,
   useToolPublicUrl,
+  segmentClass,
+  segmentedTrackClass,
 } from '@adhar/shell-ui'
 import { cn, crStatus, formatAbsolute, formatDuration, formatRelative } from '@adhar/utils'
 import { CloseButton, Drawer, Segmented } from '../components/list-kit.tsx'
@@ -181,7 +183,7 @@ export function FunctionDrawer(props: FunctionDrawerProps) {
           </div>
           {group.cells.length
             ? (
-              <div className='flex flex-wrap items-center gap-1.5' role='tablist' aria-label='Environment'>
+              <div className={cn(segmentedTrackClass, 'flex-wrap')} role='tablist' aria-label='Environment'>
                 {envs.map((e) => {
                   const c = group.cells.find((x) => x.env === e)
                   const on = c && c === cell
@@ -194,14 +196,7 @@ export function FunctionDrawer(props: FunctionDrawerProps) {
                       disabled={!c}
                       onClick={() => c && onSelect(c)}
                       title={c ? `${c.state.label} — ${c.fn.metadata.namespace}/${c.fn.metadata.name}` : `Not deployed to ${e}`}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors',
-                        on
-                          ? 'border-content bg-surface-sunken text-content'
-                          : c
-                          ? 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content'
-                          : 'cursor-not-allowed border-dashed border-edge-default text-content-subtle opacity-60',
-                      )}
+                      className={segmentClass(Boolean(on), { size: 'sm', className: 'gap-1.5' })}
                     >
                       <span className={cn('h-1.5 w-1.5 rounded-full', c ? DOT[c.state.health] : 'bg-content-subtle/40')} />
                       <span className='capitalize'>{e}</span>

@@ -185,7 +185,7 @@ const EntityNode = memo(function EntityNode({ data }: NodeProps<Node<EntityData>
         className={cn(
           'relative flex w-[196px] items-stretch overflow-hidden rounded-xl border bg-surface-raised text-left shadow-sm transition-[box-shadow] duration-150',
           isRoot
-            ? 'border-brand-500 shadow-lg shadow-brand-500/20 ring-4 ring-brand-500/20'
+            ? 'border-brand-500 ring-4 ring-brand-500/20'
             : onPath
               ? 'border-brand-500 ring-2 ring-brand-500/40'
               : focused

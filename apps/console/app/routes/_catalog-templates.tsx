@@ -16,6 +16,8 @@ import {
   useAccessReview,
   useGiteaOrg,
   useToolPublicUrl,
+  segmentClass,
+  segmentedTrackClass,
   useToast,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
@@ -411,7 +413,7 @@ function TemplateList({
 }) {
   const hasFilters = filterCount > 0 || text.length > 0
   return (
-    <aside className="flex max-h-[calc(100vh-9rem)] flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <aside className="flex max-h-[calc(100vh-9rem)] flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       <div className="flex items-center gap-2 border-b border-edge-subtle p-3">
         <div className="relative h-9 flex-1">
           <input
@@ -668,7 +670,7 @@ function FilterButton({
         <div
           role="dialog"
           aria-label="Filters"
-          className="pop-in absolute right-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xl"
+          className="pop-in absolute right-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg"
         >
           <div className="flex items-center justify-between border-b border-edge-subtle bg-surface-sunken/40 px-4 py-2.5">
             <div className="flex items-center gap-2 text-[12px]">
@@ -795,7 +797,7 @@ function RecentChip({
     <button
       type="button"
       onClick={onPick}
-      className="group inline-flex items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised py-0.5 pl-0.5 pr-2.5 text-left text-[11px] shadow-sm transition-all duration-200 hover:-translate-y-px hover:border-brand-300/70 hover:shadow-md"
+      className="group inline-flex items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised py-0.5 pl-0.5 pr-2.5 text-left text-[11px] shadow-sm transition-colors duration-200 hover:border-brand-300/70"
     >
       <span
         className={cn(
@@ -828,12 +830,12 @@ function TemplateDetail({
   const tone = TONES[template.tone]
   const custom = isUserTemplate(template.id)
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+    <article className="flex h-full flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       <header className={cn('relative overflow-hidden bg-linear-to-br px-7 py-7', tone.card)}>
         <div className="flex items-start gap-5">
           <span
             className={cn(
-              'inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br shadow-lg',
+              'inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br',
               tone.glyph,
             )}
           >
@@ -875,7 +877,7 @@ function TemplateDetail({
                   <button
                     type="button"
                     onClick={onUse}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-white shadow-md transition-colors hover:bg-brand-700 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
                   >
                     <span className="text-white">
                       <IconWand />
@@ -1009,7 +1011,7 @@ function Badges({ template }: { template: CatalogTemplate }) {
 
 function NoSelection() {
   return (
-    <div className="flex items-center justify-center rounded-2xl border border-dashed border-edge-default bg-surface-raised p-12 text-center text-sm text-content-muted shadow-sm">
+    <div className="flex items-center justify-center rounded-xl border border-dashed border-edge-default bg-surface-raised p-12 text-center text-sm text-content-muted shadow-sm">
       Pick a template from the left to preview it here.
     </div>
   )
@@ -1035,7 +1037,7 @@ function TemplatesLoading({ gitea, onRetry }: { gitea: GiteaTemplateStatus; onRe
         role="status"
         aria-live="polite"
         aria-busy="true"
-        className="relative overflow-hidden rounded-2xl border border-edge-default bg-surface-raised px-4 py-3.5 shadow-sm"
+        className="relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised px-4 py-3.5 shadow-sm"
       >
         <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:items-center">
           <span className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-500/15 dark:bg-brand-500/10 dark:text-brand-300">
@@ -1069,7 +1071,7 @@ function TemplatesLoading({ gitea, onRetry }: { gitea: GiteaTemplateStatus; onRe
       </div>
 
       <div aria-hidden className="grid grid-cols-1 gap-5 lg:grid-cols-[22rem_1fr]">
-        <aside className="flex flex-col overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm">
+        <aside className="flex flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
           <div className="flex items-center gap-2 border-b border-edge-subtle p-3">
             <span className="skeleton-shimmer block h-9 flex-1 rounded-lg" />
             <span className="skeleton-shimmer block h-9 w-9 rounded-lg" />
@@ -1096,7 +1098,7 @@ function TemplatesLoading({ gitea, onRetry }: { gitea: GiteaTemplateStatus; onRe
             <span className="skeleton-shimmer block h-2.5 w-20 rounded" />
           </div>
         </aside>
-        <div className="hidden overflow-hidden rounded-2xl border border-edge-default bg-surface-raised shadow-sm sm:block">
+        <div className="hidden overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm sm:block">
           <div className="border-b border-edge-subtle bg-surface-sunken/40 px-7 py-7">
             <div className="flex items-start gap-5">
               <span className="skeleton-shimmer h-16 w-16 shrink-0 rounded-2xl" />
@@ -1164,7 +1166,7 @@ function TemplatesEmpty({
     <div
       role={failed ? 'alert' : undefined}
       className={cn(
-        'flex flex-col items-center justify-center gap-4 rounded-2xl border bg-surface-raised p-6 text-center shadow-sm sm:p-12',
+        'flex flex-col items-center justify-center gap-4 rounded-xl border bg-surface-raised p-6 text-center shadow-sm sm:p-12',
         failed ? 'border-rose-200 dark:border-rose-500/30' : 'border-dashed border-edge-default',
       )}
     >
@@ -1282,37 +1284,37 @@ function IconInbox() {
 const TONES: Record<CatalogTemplate['tone'], { card: string; glyph: string; ring: string }> = {
   brand: {
     card: 'from-brand-50/70 dark:from-brand-500/10 to-surface-raised',
-    glyph: 'from-brand-500 to-brand-700 text-white shadow-brand-500/20',
+    glyph: 'from-brand-500 to-brand-700 text-white',
     ring: 'ring-brand-200/70',
   },
   emerald: {
     card: 'from-emerald-50/70 dark:from-emerald-500/10 to-surface-raised',
-    glyph: 'from-emerald-500 to-emerald-700 text-white shadow-emerald-500/20',
+    glyph: 'from-emerald-500 to-emerald-700 text-white',
     ring: 'ring-emerald-200/70',
   },
   sky: {
     card: 'from-sky-50/70 dark:from-sky-500/10 to-surface-raised',
-    glyph: 'from-sky-500 to-sky-700 text-white shadow-sky-500/20',
+    glyph: 'from-sky-500 to-sky-700 text-white',
     ring: 'ring-sky-200/70',
   },
   amber: {
     card: 'from-amber-50/70 dark:from-amber-500/10 to-surface-raised',
-    glyph: 'from-amber-500 to-amber-700 text-white shadow-amber-500/20',
+    glyph: 'from-amber-500 to-amber-700 text-white',
     ring: 'ring-amber-200/70',
   },
   violet: {
     card: 'from-violet-50/70 dark:from-violet-500/10 to-surface-raised',
-    glyph: 'from-violet-500 to-violet-700 text-white shadow-violet-500/20',
+    glyph: 'from-violet-500 to-violet-700 text-white',
     ring: 'ring-violet-200/70',
   },
   rose: {
     card: 'from-rose-50/70 dark:from-rose-500/10 to-surface-raised',
-    glyph: 'from-rose-500 to-rose-700 text-white shadow-rose-500/20',
+    glyph: 'from-rose-500 to-rose-700 text-white',
     ring: 'ring-rose-200/70',
   },
   slate: {
     card: 'from-slate-100/70 to-surface-raised',
-    glyph: 'from-slate-600 to-slate-800 text-white dark:text-surface-raised shadow-slate-600/20',
+    glyph: 'from-slate-600 to-slate-800 text-white dark:text-surface-raised',
     ring: 'ring-slate-300/70',
   },
 }
@@ -2876,7 +2878,7 @@ function RegisterTemplateModal({
         <div
           role="tablist"
           aria-label="Registration mode"
-          className="inline-flex rounded-full border border-edge-default bg-surface-sunken/60 p-0.5 text-[12px] font-medium"
+          className={segmentedTrackClass}
         >
           <ModeTab
             active={mode === 'url'}
@@ -3025,12 +3027,7 @@ function ModeTab({
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={cn(
-        'inline-flex h-8 items-center gap-2 rounded-full px-3 transition-all',
-        active
-          ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default'
-          : 'text-content-muted hover:text-content',
-      )}
+      className={segmentClass(active, { size: 'md', className: 'gap-2 text-[12px]' })}
     >
       <span>{label}</span>
       <span className="text-[10px] text-content-subtle">{sub}</span>

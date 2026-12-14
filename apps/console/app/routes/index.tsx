@@ -754,7 +754,7 @@ function LandingPage() {
           onCustomize={() => setCustomizeOpen(true)}
         />
         {visiblePanels.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-edge-default bg-surface-raised/40 px-6 py-12 text-center">
+          <div className="rounded-xl border border-dashed border-edge-default bg-surface-raised/40 px-6 py-12 text-center">
             <div className="text-sm font-medium text-content">Your overview is empty</div>
             <p className="mt-1 text-xs text-content-muted">
               Click "Customize" to pick panels.
@@ -866,7 +866,7 @@ function Hero({
 }) {
   return (
     <section
-      className="rise-in relative overflow-hidden rounded-2xl border border-brand-900/40 px-4 py-7 text-white shadow-lg sm:px-8 sm:py-10"
+      className="rise-in relative overflow-hidden rounded-2xl border border-brand-900/40 px-4 py-7 text-white shadow-sm sm:px-8 sm:py-10"
       style={{
         backgroundImage:
           'radial-gradient(ellipse at top left, var(--color-brand-500), transparent 60%), linear-gradient(135deg, var(--color-brand-900), var(--color-brand-950))',
@@ -947,11 +947,11 @@ function HeroLink({
   // the inner <span> so nothing in the cascade can wash the label out.
   const isPrimary = variant === 'primary'
   const cls = isPrimary
-    ? 'bg-surface-raised shadow-sm ring-1 ring-inset ring-edge-default hover:bg-surface-sunken hover:shadow-md'
+    ? 'bg-surface-raised shadow-sm ring-1 ring-inset ring-edge-default hover:bg-surface-sunken'
     : 'border border-white/60 bg-white/15 text-white backdrop-blur-sm hover:border-white hover:bg-white/25'
   const labelColor = isPrimary ? 'text-content' : 'text-white'
   const className = cn(
-    'inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-semibold tracking-tight transition-all duration-150 sm:gap-2 sm:px-4 sm:text-sm',
+    'inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-semibold tracking-tight transition-colors duration-150 sm:gap-2 sm:px-4 sm:text-sm',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50',
     labelColor,
     cls,
@@ -1477,7 +1477,7 @@ function ClusterSnapshotPanel() {
               : `${s.policy.pass.toLocaleString()} pass`
 
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-edge-default bg-surface-raised p-5 shadow-sm">
+    <div className="flex h-full flex-col rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
           <span
@@ -1841,7 +1841,7 @@ function DoraPanel() {
       {tiles.map((s) => (
         <div
           key={s.label}
-          className="group relative min-w-0 overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-all duration-150 ease-smooth hover:-translate-y-0.5 hover:border-edge-strong hover:shadow-md sm:p-5"
+          className="group relative min-w-0 overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors duration-150 ease-smooth hover:border-edge-strong sm:p-5"
         >
           <div className="relative z-10">
             <div className="flex items-center justify-between gap-2">
@@ -2080,7 +2080,7 @@ function PinnedAppsPanel() {
     .map((id) => resolved.find((a) => a.id === id))
     .filter((a): a is ResolvedApp => !!a)
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-edge-default bg-surface-raised p-5 shadow-sm">
+    <div className="flex h-full flex-col rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-semibold text-content">Pinned apps</div>
@@ -2138,7 +2138,7 @@ function PinnedAppsPanel() {
                 href={a.url}
                 target="_blank"
                 rel="noreferrer"
-                className={`group relative flex flex-col items-center gap-2 overflow-hidden rounded-xl border border-edge-default bg-linear-to-br ${tint} p-4 text-center transition-all hover:-translate-y-0.5 hover:border-brand-200 dark:hover:border-brand-500/25 hover:shadow-md`}
+                className={`group relative flex flex-col items-center gap-2 overflow-hidden rounded-xl border border-edge-default bg-linear-to-br ${tint} p-4 text-center transition-colors hover:border-brand-200 dark:hover:border-brand-500/25`}
               >
                 <span
                   aria-hidden
@@ -2337,7 +2337,7 @@ function CustomizeSheet({
         role="dialog"
         aria-modal="true"
         aria-label="Customize overview"
-        className={`relative flex h-full w-full flex-col border-l border-edge-default bg-surface-raised shadow-2xl ${width.className}`}
+        className={`relative flex h-full w-full flex-col border-l border-edge-default bg-surface-raised shadow-xl ${width.className}`}
       >
         <header className="flex items-start justify-between gap-4 border-b border-edge-default px-5 py-4">
           <div>

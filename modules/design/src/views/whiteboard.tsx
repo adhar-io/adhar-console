@@ -244,7 +244,7 @@ function TemplateGrid({ onPick }: { onPick(t: BoardTemplate): void }) {
           key={t.id}
           type="button"
           onClick={() => onPick(t)}
-          className="group rounded-xl border border-edge-default bg-surface-raised p-3 text-left transition hover:border-brand-300 hover:shadow-md"
+          className="group rounded-xl border border-edge-default bg-surface-raised p-3 text-left transition-colors hover:border-edge-strong"
         >
           <TemplateThumb t={t} />
           <div className="mt-2 text-[13px] font-semibold text-content">{t.name}</div>

@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, PageHeader, StatusBadge, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageHeader, segmentClass, segmentedTrackClass, StatusBadge, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import {
@@ -256,7 +256,7 @@ function WidgetFrame({ w, span, editing, ghost, handle, onResize, onRemove, ctx 
   if (!editing && !ghost) return body
   const current = sizeOfSpan(span)
   return (
-    <div className={cn('group/w relative h-full rounded-xl transition-shadow', !ghost && 'outline-2 outline-offset-2 outline-dashed outline-brand-300/70 hover:shadow-lg hover:outline-brand-400 dark:outline-brand-500/40 dark:hover:outline-brand-400/70')}>
+    <div className={cn('group/w relative h-full rounded-xl transition-colors', !ghost && 'outline-2 outline-offset-2 outline-dashed outline-brand-300/70 hover:outline-brand-400 dark:outline-brand-500/40 dark:hover:outline-brand-400/70')}>
       {/* The widget stays live underneath but inert, so the whole card drags. */}
       <div className="pointer-events-none h-full select-none" aria-hidden inert>{body}</div>
       <div className="absolute inset-x-0 top-0 z-10 flex h-11 items-center gap-1 rounded-t-xl border-b border-brand-200/80 bg-surface-raised/95 pl-1.5 pr-1.5 backdrop-blur-sm dark:border-brand-500/30">
@@ -265,7 +265,7 @@ function WidgetFrame({ w, span, editing, ghost, handle, onResize, onRemove, ctx 
         {!ghost
           ? (
             <>
-              <div role="group" aria-label={`Width of ${def.title}`} className="hidden items-center rounded-md border border-edge-default bg-surface-sunken/60 p-0.5 md:flex">
+              <div role="group" aria-label={`Width of ${def.title}`} className={cn(segmentedTrackClass, 'hidden md:flex')}>
                 {SIZES.map((s) => (
                   <button
                     key={s}
@@ -274,10 +274,7 @@ function WidgetFrame({ w, span, editing, ghost, handle, onResize, onRemove, ctx 
                     aria-label={SIZE_LABEL[s]}
                     title={SIZE_LABEL[s]}
                     onClick={() => onResize(s)}
-                    className={cn(
-                      'h-6 min-w-7 rounded px-1.5 text-[11px] font-semibold tabular-nums transition-colors',
-                      current === s ? 'bg-surface-raised text-brand-700 shadow-sm ring-1 ring-edge-default dark:text-brand-200' : 'text-content-muted hover:text-content',
-                    )}
+                    className={segmentClass(current === s, { size: 'xs', className: 'min-w-7 px-1.5 font-semibold tabular-nums' })}
                   >
                     {SIZE_GLYPH[s]}
                   </button>

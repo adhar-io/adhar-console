@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, EmptyState, Skeleton, useAssistAction, useAssistReadable, useCan, useOverlayDismiss, useToast, DrawerWidenButton, useDrawerWidth } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
+import { tabClass, tabListClass } from '@adhar/shell-ui'
 import { useAbortRollout, usePromoteRollout, useRetryRollout } from '../data/delivery.ts'
 import { rolloutControlChecks } from '../data/access.ts'
 import { rolloutFacts, rolloutPromoteRisk, rolloutPromoteSummary } from '../data/assist-facts.ts'
@@ -68,7 +69,7 @@ export function RolloutDetail({
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label={`${app.app} rollouts`}>
       <button type="button" aria-label="Close" className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className={cn('relative flex h-full w-full min-w-0 flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full min-w-0 flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="border-b border-edge-default bg-surface-raised px-4 pt-4 sm:px-6">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -94,7 +95,7 @@ export function RolloutDetail({
           </div>
 
           {/* Environment switcher — dev → test → prod, each with its state. */}
-          <div role="tablist" aria-label="Environment" className="-mx-1 mt-3 flex gap-1 overflow-x-auto px-1">
+          <div role="tablist" aria-label="Environment" className={cn(tabListClass, '-mx-1 mt-3 px-1')}>
             {app.envs.map((e) => {
               const active = e.id === env.id
               return (
@@ -104,12 +105,7 @@ export function RolloutDetail({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onEnv(e)}
-                  className={cn(
-                    'flex shrink-0 items-center gap-2 border-b-2 px-3 pb-2.5 pt-1.5 text-[13px] font-medium transition-colors',
-                    active
-                      ? 'border-brand-600 text-content dark:border-brand-400'
-                      : 'border-transparent text-content-muted hover:text-content',
-                  )}
+                  className={tabClass(active, { className: 'gap-2' })}
                 >
                   {envLabel(app, e)}
                   <PhasePill phase={e.view.phase} aborted={e.view.aborted} className="px-1.5 text-[11px]" />

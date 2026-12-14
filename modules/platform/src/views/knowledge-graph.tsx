@@ -302,7 +302,7 @@ function Overview({ onCentre, onKind }: { onCentre(id: string): void; onKind(kin
 
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-      <div className="relative overflow-hidden rounded-2xl border border-edge-default bg-surface-raised p-4 shadow-sm">
+      <div className="relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 opacity-[0.07] dark:opacity-[0.12]"
@@ -344,7 +344,7 @@ function Overview({ onCentre, onKind }: { onCentre(id: string): void; onKind(kin
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-col rounded-2xl border border-edge-default bg-surface-raised p-4 shadow-sm">
+      <div className="flex min-h-0 flex-col rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">Needs attention</span>
           {unhealthy.length ? (

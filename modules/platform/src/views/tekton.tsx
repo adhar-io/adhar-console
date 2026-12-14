@@ -1053,7 +1053,7 @@ function GraphNode({
     vis.dashed && 'border-dashed',
     vis.id === 'cancelled' && 'opacity-80',
     onClick &&
-      'cursor-pointer hover:shadow-md hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-brand-500',
+      'cursor-pointer hover:border-edge-strong focus-visible:outline-2 focus-visible:outline-brand-500',
     selected && 'ring-2 ring-brand-500/50',
     vis.running && 'pulse-ring dag-node-active',
   );
@@ -1815,7 +1815,7 @@ function PipelineRunDrawer(
         className='absolute inset-0 bg-scrim/40 backdrop-blur-[2px]'
         onClick={onClose}
       />
-      <aside ref={runPanelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside ref={runPanelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className='flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4'>
           <div className='min-w-0'>
             <div className='text-xs font-semibold uppercase tracking-wider text-content-subtle'>
@@ -2285,13 +2285,12 @@ function BlueOceanStages({
                   title={`${n.name} — ${n.label}`}
                   className={cn(
                     'adhar-dag-node absolute flex items-center gap-2.5 rounded-full border bg-surface-raised px-3 text-left shadow-sm transition-all',
-                    'hover:-translate-y-0.5 hover:shadow-lg',
                     // One neutral outline. `vis.borderTone` is a `border-l-<hue>`
                     // class, which on a pill paints a coloured arc down the left
                     // edge — a second vertical colour bar competing with the
                     // accent strip that used to sit on the right. Status lives in
                     // the glyph now; the container stays quiet.
-                    isSel ? 'border-brand-400 ring-2 ring-brand-400/40' : 'border-edge-default',
+                    isSel ? 'border-brand-400 ring-2 ring-brand-400/40' : 'border-edge-default hover:border-edge-strong',
                     n.isFinally && 'border-dashed',
                   )}
                   style={{
@@ -2840,7 +2839,7 @@ function PipelineDrawer({
         className='absolute inset-0 bg-scrim/40 backdrop-blur-[2px]'
         onClick={onClose}
       />
-      <aside ref={pipelinePanelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside ref={pipelinePanelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className='flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4'>
           <div className='min-w-0'>
             <div className='text-xs font-semibold uppercase tracking-wider text-content-subtle'>
@@ -3217,7 +3216,7 @@ function TaskDrawer({ task, onClose }: { task: TektonTaskObj; onClose(): void })
         className='absolute inset-0 bg-scrim/40 backdrop-blur-[2px]'
         onClick={onClose}
       />
-      <aside ref={taskPanelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside ref={taskPanelRef} tabIndex={-1} className={cn('relative flex h-full w-full flex-col overflow-hidden outline-none border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className='flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4'>
           <div className='min-w-0'>
             <div className='text-xs font-semibold uppercase tracking-wider text-content-subtle'>

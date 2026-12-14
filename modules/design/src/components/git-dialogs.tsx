@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Modal, useToast } from '@adhar/shell-ui'
+import { Button, Modal, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
 import { useRouter } from '@tanstack/react-router'
 import { prHref } from '../data/platform.ts'
 import {
@@ -266,7 +266,7 @@ export function CommitToRepoModal({
     >
       <div className="space-y-4">
         <RepoBranchFields repo={repo} setRepo={setRepo} branch={branch} setBranch={setBranch} open={open} />
-        <div className="inline-flex rounded-lg border border-edge-default p-0.5" role="radiogroup" aria-label="How to write the change">
+        <div className={segmentedTrackClass} role="radiogroup" aria-label="How to write the change">
           {([['pr', 'Pull request'], ['direct', 'Commit to branch']] as const).map(([id, label]) => (
             <button
               key={id}
@@ -274,7 +274,7 @@ export function CommitToRepoModal({
               role="radio"
               aria-checked={mode === id}
               onClick={() => setMode(id)}
-              className={`rounded-md px-2.5 py-1 text-[12px] ${mode === id ? 'bg-surface-sunken font-semibold text-content' : 'text-content-muted hover:text-content'}`}
+              className={segmentClass(mode === id, { size: 'sm' })}
             >
               {label}
             </button>

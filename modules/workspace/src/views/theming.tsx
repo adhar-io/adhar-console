@@ -57,7 +57,7 @@ export function Theming() {
             Color mode
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-edge-default bg-surface-raised p-4">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-edge-default bg-surface-raised p-4">
           <ModeToggle variant="segmented" />
           <p className="text-xs text-content-muted">
             Light, dark, or follow your operating-system preference. Tracks live when set to System.
@@ -71,7 +71,7 @@ export function Theming() {
             Workspace default
           </h3>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-edge-default bg-surface-raised p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-edge-default bg-surface-raised p-4">
           <div className="min-w-0 text-xs text-content-muted">
             {ws.isLoading ? (
               <span className="inline-block h-3 w-56 animate-pulse rounded bg-surface-sunken" aria-label="Loading" />
@@ -168,10 +168,10 @@ function ThemeCard({
       onClick={onSelect}
       aria-pressed={active}
       className={cn(
-        'group relative flex flex-col rounded-xl border bg-surface-raised p-4 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
+        'group relative flex flex-col rounded-xl border bg-surface-raised p-4 text-left shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
         active
           ? 'border-brand-500 ring-2 ring-brand-500/25'
-          : 'border-edge-default hover:-translate-y-0.5 hover:border-edge-strong hover:shadow-md',
+          : 'border-edge-default hover:border-edge-strong',
       )}
     >
       <div

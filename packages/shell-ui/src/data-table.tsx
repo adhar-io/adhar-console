@@ -938,7 +938,7 @@ function Anchored({
       <div className="fixed inset-0 z-[60]" aria-hidden onClick={onClose} />
       <div
         style={{ position: 'fixed', top: pos.top, left: pos.left, width }}
-        className="z-[61] max-h-72 overflow-y-auto rounded-lg border border-edge-default bg-surface-raised p-1 shadow-xl"
+        className="z-[61] max-h-72 overflow-y-auto rounded-lg border border-edge-default bg-surface-raised p-1 shadow-lg"
       >
         {children}
       </div>

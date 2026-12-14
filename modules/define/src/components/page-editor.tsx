@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { memberDisplayName, useMembers } from '../data/plane.ts'
 import { IssueSearch } from './issue-search.tsx'
@@ -152,9 +153,9 @@ export function PageEditor({
         <button type="button" onClick={() => setPicker((p) => !p)} className={cn('rounded px-1.5 py-1 text-[12px] font-semibold text-content-muted hover:bg-surface-sunken hover:text-content', picker && 'bg-surface-sunken text-content')} title="Insert a Plane issue">
           # Issue
         </button>
-        <div className="ml-auto flex rounded-md border border-edge-default p-0.5 text-[11px]">
+        <div className={cn(segmentedTrackClass, 'ml-auto')}>
           {(['write', 'split', 'preview'] as Mode[]).map((m) => (
-            <button key={m} type="button" onClick={() => setMode(m)} className={cn('rounded px-2 py-0.5 capitalize', mode === m ? 'bg-surface-sunken font-semibold text-content' : 'text-content-muted', m === 'split' && 'hidden lg:block')}>
+            <button key={m} type="button" onClick={() => setMode(m)} className={segmentClass(mode === m, { size: 'xs', className: cn('capitalize', m === 'split' && 'hidden lg:inline-flex') })}>
               {m}
             </button>
           ))}

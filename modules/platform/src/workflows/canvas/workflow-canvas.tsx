@@ -130,8 +130,8 @@ const RunNodeCard = memo(function RunNodeCard({ data }: NodeProps<RunFlowNode>) 
       aria-label={`${node.label}: ${node.awaitingApproval ? 'waiting for approval' : node.phase ?? 'not started'}`}
       onClick={() => data.onSelect?.(node.id)}
       className={cn(
-        'wf-run-node relative flex h-[88px] w-[248px] cursor-pointer flex-col rounded-xl border bg-surface-raised text-left shadow-sm transition-shadow',
-        selected ? 'border-brand-500 shadow-md' : 'border-edge-default hover:shadow-md',
+        'wf-run-node relative flex h-[88px] w-[248px] cursor-pointer flex-col rounded-xl border bg-surface-raised text-left shadow-sm transition-colors',
+        selected ? 'border-brand-500' : 'border-edge-default hover:border-edge-strong',
         node.dim && 'opacity-60',
       )}
       style={{ boxShadow: `0 0 0 ${selected ? 3 : 2}px ${ring}${node.dim ? '55' : ''}` }}

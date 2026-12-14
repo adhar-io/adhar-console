@@ -14,6 +14,9 @@ import {
   useToast,
   type Column,
   type StatusKind,
+  tabClass,
+  tabListClass,
+  tabStripClass,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { CrdMissing } from '../components/crd-missing.tsx'
@@ -139,9 +142,9 @@ export function Performance() {
   const inFlight = items.filter(isRunning).length
 
   const tabs = (
-    <div className="flex flex-wrap items-center gap-2 border-b border-edge-default">
+    <div className={cn(tabStripClass, 'flex flex-wrap items-center gap-2')}>
       {/* One scrolling row on a phone: six tabs are wider than 390px. */}
-      <div className="-mb-px flex min-w-0 max-w-full gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Performance Center">
+      <div className={cn(tabListClass, 'max-w-full')} role="tablist" aria-label="Performance Center">
         {PERF_TABS.map(([id, label]) => (
           <button
             key={id}
@@ -165,10 +168,7 @@ export function Performance() {
               if (id !== 'results') setResultsFor(undefined)
               if (id !== 'schedules') setScheduleFor(undefined)
             }}
-            className={cn(
-              'shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-medium transition-colors',
-              tab === id ? 'border-brand-600 text-content' : 'border-transparent text-content-muted hover:text-content',
-            )}
+            className={tabClass(tab === id)}
           >
             {label}
             {id === 'runs' && inFlight ? <span className="ml-1.5 rounded-full bg-brand-600 px-1.5 text-[10px] tabular-nums text-white">{inFlight}</span> : null}

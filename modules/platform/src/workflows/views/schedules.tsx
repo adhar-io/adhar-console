@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Badge, Button, Can, canResource, type Column, DataTable, EmptyState, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
+import { tabClass, tabRowClass } from '@adhar/shell-ui'
 import type { Capabilities } from '../data/api.ts'
 import { entryOf } from '../data/catalog.ts'
 import { formatFire } from '../data/cron.ts'
@@ -287,9 +288,9 @@ function ScheduleDrawer({ row, runs, scope, onClose, onOpenRun, onOpenTemporalRu
           <p className="text-xs text-content-subtle">This schedule is declared by the durable workflow {row.template} and kept by the namespace's interpreter. Change it in the definition (Git in test and prod, a draft in dev); its runs are in Runs.</p>
         ) : null}
         {cannotEdit ? <p role="alert" className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">{cannotEdit}</p> : null}
-        <div className="flex gap-1 border-b border-edge-subtle text-xs" role="tablist">
+        <div className={cn(tabRowClass, 'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} role="tablist">
           {(row.engine === 'argo' ? (['history', 'yaml'] as const) : (['yaml'] as const)).map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t || row.engine === 'temporal'} onClick={() => setTab(t)} className={cn('px-2 py-1', (tab === t || row.engine === 'temporal') ? 'border-b-2 border-brand-600 font-medium text-content' : 'text-content-muted')}>{t === 'history' ? 'History' : 'YAML'}</button>
+            <button key={t} type="button" role="tab" aria-selected={tab === t || row.engine === 'temporal'} onClick={() => setTab(t)} className={tabClass(tab === t || row.engine === 'temporal')}>{t === 'history' ? 'History' : 'YAML'}</button>
           ))}
         </div>
         {row.engine === 'argo' && tab === 'history' ? (

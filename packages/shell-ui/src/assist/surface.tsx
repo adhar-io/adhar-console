@@ -555,7 +555,7 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
           'pop-in relative flex w-full flex-col overflow-hidden bg-surface-app transition-[border-radius] duration-200',
           edge
             ? 'h-dvh max-w-none rounded-none'
-            : 'h-[94vh] max-w-[1500px] rounded-2xl border border-edge-default shadow-[0_48px_96px_-24px_rgba(15,23,42,0.55)]',
+            : 'h-[94vh] max-w-[1500px] rounded-2xl border border-edge-default shadow-2xl',
         )}
       >
         {frame}
@@ -573,7 +573,7 @@ function Sheet({ side, label, onClose, children }: { side: 'left' | 'right'; lab
   return (
     <div className="absolute inset-0 z-20 flex" role="dialog" aria-modal="true" aria-label={label}>
       <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={onClose} className="fade-in absolute inset-0 bg-scrim/40 backdrop-blur-[2px]" />
-      <div className={cn('rise-in relative flex h-full w-[min(88vw,360px)] flex-col overflow-hidden bg-surface-app shadow-2xl', side === 'left' ? 'mr-auto border-r border-edge-default' : 'ml-auto border-l border-edge-default')}>
+      <div className={cn('rise-in relative flex h-full w-[min(88vw,360px)] flex-col overflow-hidden bg-surface-app shadow-xl', side === 'left' ? 'mr-auto border-r border-edge-default' : 'ml-auto border-l border-edge-default')}>
         {children}
       </div>
     </div>
@@ -604,7 +604,7 @@ function ShortcutsMenu() {
     <div ref={ref} className="relative">
       <IconToggle on={open} onClick={() => setOpen((o) => !o)} title="Keyboard shortcuts"><IconKeyboard /></IconToggle>
       {open ? (
-        <div className="pop-in absolute right-0 top-full z-30 mt-1.5 w-64 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xl">
+        <div className="pop-in absolute right-0 top-full z-30 mt-1.5 w-64 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg">
           <div className="border-b border-edge-subtle px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">Shortcuts</div>
           <ul className="p-1.5">
             {SHORTCUTS.map(([k, what]) => (

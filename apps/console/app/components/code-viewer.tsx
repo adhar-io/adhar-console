@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, useToast } from '@adhar/shell-ui'
+import { Button, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { hasServerNoise, type Rendered, stripServerNoise, toJsonWithPaths, toYamlWithPaths } from '~/data/k8s-yaml.ts'
 import { applyConsoleTheme, CONSOLE_THEME, loadMonaco, type MonacoApi, type MonacoEditorInstance } from './monaco-loader.ts'
@@ -331,7 +331,7 @@ export function Segmented<T extends string>({
   ariaLabel: string
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex rounded-md border border-edge-default bg-surface-sunken p-0.5">
+    <div role="radiogroup" aria-label={ariaLabel} className={segmentedTrackClass}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -340,10 +340,7 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           title={o.title}
           onClick={() => onChange(o.value)}
-          className={cn(
-            'rounded px-2 py-0.5 text-xs font-medium transition-colors',
-            value === o.value ? 'bg-surface-raised text-content shadow-sm ring-1 ring-edge-default' : 'text-content-muted hover:text-content',
-          )}
+          className={segmentClass(value === o.value, { size: 'xs' })}
         >
           {o.label}
         </button>

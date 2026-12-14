@@ -989,7 +989,7 @@ function PackDetail({
         className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] text-content-subtle">
@@ -1204,7 +1204,7 @@ function PolicyDetail({ policy: p, onClose }: { policy: kyverno.Policy; onClose(
         className="absolute inset-0 bg-scrim/40 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-2xl', width.className)}>
+      <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
         <header className="flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] text-content-subtle">
@@ -1334,14 +1334,14 @@ function Tile({
   accent?: 'slate' | 'emerald' | 'rose' | 'amber' | 'violet'
 }) {
   const cls = {
-    slate: 'from-slate-50 to-surface-raised text-content',
-    emerald: 'from-emerald-50 dark:from-emerald-500/10 to-surface-raised text-emerald-700 dark:text-emerald-300',
-    rose: 'from-rose-50 dark:from-rose-500/10 to-surface-raised text-rose-700 dark:text-rose-300',
-    amber: 'from-amber-50 dark:from-amber-500/10 to-surface-raised text-amber-700 dark:text-amber-300',
-    violet: 'from-violet-50 dark:from-violet-500/10 to-surface-raised text-violet-700 dark:text-violet-300',
+    slate: 'text-content',
+    emerald: 'text-emerald-700 dark:text-emerald-300',
+    rose: 'text-rose-700 dark:text-rose-300',
+    amber: 'text-amber-700 dark:text-amber-300',
+    violet: 'text-violet-700 dark:text-violet-300',
   }[accent]
   return (
-    <Card className={`bg-linear-to-br ${cls} ring-1 ring-inset ring-edge-subtle`}>
+    <Card className={cls}>
       <CardBody className="space-y-1 p-4">
         <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-content-subtle">
           {label}

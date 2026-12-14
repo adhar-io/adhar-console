@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, PageHeader, SearchInput, Select, Skeleton, Spinner, useGiteaOrg, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageHeader, SearchInput, Select, Skeleton, Spinner, useGiteaOrg, useToast, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { BuilderApp, defaultProjectFor, normalizeProject, type BuilderController, type BuilderSaveEvent, type ThemePreset } from '@adhar/builder'
 import type { BuilderProject } from '@adhar/builder/project'
@@ -130,10 +130,10 @@ function RepoLibrary({ onOpen }: { onOpen(fullName: string, branch?: string): vo
           <div className='flex flex-wrap items-center gap-3'>
             <SearchInput value={query} onChange={setQuery} placeholder='Search apps and repositories…' block={false} className='w-full sm:w-80' />
             {anyApps && (
-              <div className='inline-flex rounded-lg border border-edge-default p-0.5 text-xs'>
+              <div className={segmentedTrackClass}>
                 {(['all', 'apps'] as const).map((k) => (
                   <button key={k} type='button' onClick={() => setScope(k)}
-                    className={cn('rounded-md px-2.5 py-1 font-medium', scope === k ? 'bg-surface-sunken text-content' : 'text-content-muted hover:text-content')}>
+                    className={segmentClass(scope === k, { size: 'sm' })}>
                     {k === 'all' ? 'All repositories' : 'Platform apps'}
                   </button>
                 ))}

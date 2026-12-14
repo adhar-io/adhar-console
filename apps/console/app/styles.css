@@ -173,42 +173,36 @@
   /*
    * ─ Elevation ─
    *
-   * Tailwind's defaults are neutral black at a single opacity, which on a
-   * blue-tinted surface reads as grey smudge: the shadow is the one part of
-   * a raised element that is not in the palette, so it is the part that makes
-   * the palette look accidental. These carry the brand's navy hue, and each
-   * level is two shadows — a tight contact shadow that defines the edge, and
-   * a wider ambient one that gives the distance. One blurred shadow can do
-   * either but not both, which is why `shadow-sm` alone always looked soft
-   * rather than crisp.
+   * Flat by design (Dec 2026). Surfaces are separated by their BORDER and by
+   * the canvas/raised contrast, not by a drop shadow: with ~700 `shadow-*`
+   * uses, any visible blur on the resting steps made every card, button and
+   * tile float, and the page read as busy. So:
    *
-   * Opacity rises with distance on purpose: a card lifted further off the
-   * page occludes more light, and keeping it constant is what makes big
-   * shadows read as fog.
+   *   2xs / xs / sm   resting surfaces — a single hairline of contact shadow,
+   *                   there to crisp the bottom edge, never to lift
+   *   md / lg         hover and small popovers — a short, tight shadow
+   *   xl / 2xl        things that really are above the page (menus, drawers,
+   *                   dialogs) — one soft ambient shadow, kept shallow
+   *
+   * The navy hue stays (neutral black reads as grey smudge on these blue-tinted
+   * surfaces). Change the look here, not per component.
    */
-  --shadow-2xs: 0 1px 1px oklch(0.25 0.05 265 / 0.04);
-  --shadow-xs: 0 1px 2px oklch(0.25 0.05 265 / 0.06);
-  --shadow-sm: 0 1px 2px oklch(0.25 0.05 265 / 0.07), 0 2px 6px oklch(0.25 0.05 265 / 0.05);
-  --shadow-md: 0 2px 4px oklch(0.25 0.05 265 / 0.07), 0 6px 14px oklch(0.25 0.05 265 / 0.07);
-  --shadow-lg: 0 3px 6px oklch(0.25 0.05 265 / 0.08), 0 12px 26px oklch(0.25 0.05 265 / 0.09);
-  --shadow-xl: 0 6px 12px oklch(0.25 0.05 265 / 0.09), 0 22px 44px oklch(0.25 0.05 265 / 0.11);
-  --shadow-2xl: 0 10px 20px oklch(0.25 0.05 265 / 0.11), 0 36px 68px oklch(0.25 0.05 265 / 0.16);
-  --inset-shadow-sm: inset 0 1px 2px oklch(0.25 0.05 265 / 0.07);
+  --shadow-2xs: 0 0 0 0 transparent;
+  --shadow-xs: 0 1px 0 oklch(0.25 0.05 265 / 0.03);
+  --shadow-sm: 0 1px 1px oklch(0.25 0.05 265 / 0.04);
+  --shadow-md: 0 2px 6px -2px oklch(0.25 0.05 265 / 0.08);
+  --shadow-lg: 0 4px 12px -4px oklch(0.25 0.05 265 / 0.10);
+  --shadow-xl: 0 8px 24px -8px oklch(0.25 0.05 265 / 0.14);
+  --shadow-2xl: 0 16px 40px -12px oklch(0.25 0.05 265 / 0.18);
+  --inset-shadow-sm: inset 0 1px 1px oklch(0.25 0.05 265 / 0.05);
 
   /*
-   * Elevation for the two chrome surfaces that frame the app.
-   *
-   * The ramp above casts DOWNWARD, which is right for a card lying on the
-   * page and useless for a full-height sidebar: the shadow falls off the
-   * bottom of the screen and nothing lands beside it. The rail casts
-   * sideways instead, so the column reads as sitting above the content it
-   * scrolls past rather than being a region of it.
-   *
-   * Both are deliberately shallow. These surfaces are permanent — a shadow
-   * you look at all day should register as depth, not as a drop.
+   * The sidebar and top bar are permanent chrome: their hairline border is the
+   * whole separation. Kept as tokens (both are referenced by name) so a theme
+   * can give them depth again without touching the components.
    */
-  --shadow-rail: 1px 0 2px oklch(0.25 0.05 265 / 0.05), 6px 0 20px -10px oklch(0.25 0.05 265 / 0.12);
-  --shadow-bar: 0 1px 2px oklch(0.25 0.05 265 / 0.05), 0 6px 18px -10px oklch(0.25 0.05 265 / 0.12);
+  --shadow-rail: 0 0 0 0 transparent;
+  --shadow-bar: 0 0 0 0 transparent;
 
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -781,18 +775,17 @@ body {
    * against `surface-app`, and the rim light that `--color-edge` gives the
    * element's own border does the rest.
    */
-  --shadow-2xs: 0 1px 1px oklch(0 0 0 / 0.20);
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.28);
-  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.32), 0 2px 6px oklch(0 0 0 / 0.24);
-  --shadow-md: 0 2px 4px oklch(0 0 0 / 0.34), 0 6px 14px oklch(0 0 0 / 0.30);
-  --shadow-lg: 0 3px 6px oklch(0 0 0 / 0.36), 0 12px 26px oklch(0 0 0 / 0.36);
-  --shadow-xl: 0 6px 12px oklch(0 0 0 / 0.40), 0 22px 44px oklch(0 0 0 / 0.44);
-  --shadow-2xl: 0 10px 20px oklch(0 0 0 / 0.46), 0 36px 68px oklch(0 0 0 / 0.56);
-  --inset-shadow-sm: inset 0 1px 2px oklch(0 0 0 / 0.30);
-
-  /* Near-black and heavier, for the same reason the ramp above is. */
-  --shadow-rail: 1px 0 2px oklch(0 0 0 / 0.30), 8px 0 24px -10px oklch(0 0 0 / 0.55);
-  --shadow-bar: 0 1px 2px oklch(0 0 0 / 0.30), 0 8px 22px -10px oklch(0 0 0 / 0.50);
+  /* Flat, as in light: borders carry the resting steps; only overlays cast. */
+  --shadow-2xs: 0 0 0 0 transparent;
+  --shadow-xs: 0 0 0 0 transparent;
+  --shadow-sm: 0 1px 1px oklch(0 0 0 / 0.20);
+  --shadow-md: 0 2px 6px -2px oklch(0 0 0 / 0.36);
+  --shadow-lg: 0 4px 12px -4px oklch(0 0 0 / 0.42);
+  --shadow-xl: 0 8px 24px -8px oklch(0 0 0 / 0.50);
+  --shadow-2xl: 0 16px 40px -12px oklch(0 0 0 / 0.58);
+  --inset-shadow-sm: inset 0 1px 1px oklch(0 0 0 / 0.24);
+  --shadow-rail: 0 0 0 0 transparent;
+  --shadow-bar: 0 0 0 0 transparent;
 
   --color-edge: oklch(0.245 0.026 265);
   --color-edge-subtle: oklch(0.225 0.022 265);

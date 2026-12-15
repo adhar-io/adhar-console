@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   DataTable,
   EmptyState,
@@ -90,9 +91,9 @@ export function PaymentMethods() {
       actions={
         readDenied ? null : (
           <RequirePermission check={MANAGE}>
-            <PrimaryButton onClick={() => setAdding((v) => !v)} disabled={dbGone}>
+            <Button variant="primary" onClick={() => setAdding((v) => !v)} disabled={dbGone}>
               <IconPlus /> Add method
-            </PrimaryButton>
+            </Button>
           </RequirePermission>
         )
       }

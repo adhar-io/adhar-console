@@ -83,7 +83,8 @@ export interface AutomationDoc {
   repos?: string[]
   /** PR keys (`org/repo#12:merged`) already acted on. */
   processed?: string[]
-  log?: Array<{ at: string; rule: string; issue: string; summary: string }>
+  /** Newest first. `ruleId` is absent on entries written before 2026-12-15. */
+  log?: Array<{ at: string; rule: string; ruleId?: string; issue: string; summary: string }>
 }
 
 export interface Retro {

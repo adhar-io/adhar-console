@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, DataTable, EmptyState, Input, Select, Spinner, StatusBadge, Tabs, useToast } from '@adhar/shell-ui'
+import { Button, DataTable, EmptyState, Input, PageActions, Select, Spinner, StatusBadge, Tabs, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { useGeneric } from '../data/hooks.ts'
 import { age } from '../data/format.ts'
@@ -170,13 +170,13 @@ function KindPanel({ kind, namespace, onBack }: { kind: KindDef; namespace?: str
               {kind.gvr.group}/{kind.gvr.version} · {kind.gvr.resource}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter by name or namespace…" className="w-56" aria-label="Filter objects" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter by name or namespace…" className="w-56" aria-label="Filter objects" />
+          <PageActions>
             {/* House rule: a spinner, never "Refreshing…" text, while a refetch is in flight. */}
-            <Button size="sm" variant="secondary" onClick={() => q.refetch()} disabled={q.isFetching} aria-busy={q.isFetching}>
+            <Button variant="secondary" onClick={() => q.refetch()} disabled={q.isFetching} aria-busy={q.isFetching}>
               {q.isFetching ? <Spinner size={13} /> : null} Refresh
             </Button>
-          </div>
+          </PageActions>
         </div>
         {!q.isError && all.length ? (
           <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by health">

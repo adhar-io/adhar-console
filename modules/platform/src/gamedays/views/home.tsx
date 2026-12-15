@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Badge, Button, Checkbox, EmptyState, Skeleton, StatusBadge, Tabs, useToast } from '@adhar/shell-ui'
+import { Badge, Button, Checkbox, EmptyState, PageActions, Skeleton, StatusBadge, Tabs, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { useChaosParams } from '../../data/chaos-nav.ts'
 import { useScope } from '../../workflows/data/hooks.ts'
@@ -48,14 +48,15 @@ export function GameDaysHome({ onOpenRun, initialQuick, onQuickClosed }: { onOpe
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-content">Game days</h2>
-          <p className="text-[12px] text-content-muted">Planned, staged failure exercises: hypotheses per fault, checkpoints between stages, a guard that aborts on its own, and a report that is frozen when the run ends.</p>
-        </div>
+      <div>
+        <h2 className="text-sm font-semibold text-content">Game days</h2>
+        <p className="text-[12px] text-content-muted">Planned, staged failure exercises: hypotheses per fault, checkpoints between stages, a guard that aborts on its own, and a report that is frozen when the run ends.</p>
+      </div>
+      {/* This tab's own actions, in the page header while the tab is open. */}
+      <PageActions>
         <Button variant="secondary" onClick={() => setQuick([])}>Quick game day</Button>
         <Button variant="primary" onClick={() => setNewPlan({ parameters: { objective: '', environment: 'test', mode: 'attended', stages: [{ name: 'stage-1', faults: [] }] } })}>New plan</Button>
-      </div>
+      </PageActions>
       <LeverBanner settings={safety.data} />
       <Tabs<Tab>
         value={tab}

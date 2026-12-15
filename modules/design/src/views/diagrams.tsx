@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Modal, Select, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, Select, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   KIND,
@@ -246,26 +246,27 @@ export function Diagrams() {
               { value: 'title', label: 'Title A–Z' },
             ]}
           />
-          <Button size="sm" onClick={() => setGalleryOpen(true)} leading={<Icon name="template" />}>
-            Templates
-          </Button>
-          <Button size="sm" onClick={() => setAiOpen(true)} leading={<SparkIcon />}>
-            Ask Adhar AI
-          </Button>
-          <Button size="sm" onClick={() => setGenerateOpen(true)} leading={<Icon name="split" />}>
-            Generate from platform
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => create({ title: 'Untitled diagram', source: TEMPLATES.flowchart[2].source, type: 'flowchart' })}
-            leading={<Icon name="plus" />}
-            loading={createDiag.isPending}
-          >
-            New diagram
-          </Button>
         </div>
       </div>
+      <PageActions>
+        <Button variant="secondary" onClick={() => setGalleryOpen(true)} leading={<Icon name="template" />}>
+          Templates
+        </Button>
+        <Button variant="secondary" onClick={() => setAiOpen(true)} leading={<SparkIcon />}>
+          Ask Adhar AI
+        </Button>
+        <Button variant="secondary" onClick={() => setGenerateOpen(true)} leading={<Icon name="split" />}>
+          Generate from platform
+        </Button>
+        <Button
+          variant="primary"
+          onClick={() => create({ title: 'Untitled diagram', source: TEMPLATES.flowchart[2].source, type: 'flowchart' })}
+          leading={<Icon name="plus" />}
+          loading={createDiag.isPending}
+        >
+          New diagram
+        </Button>
+      </PageActions>
       {list.length === 0
         ? (
           <EmptyState

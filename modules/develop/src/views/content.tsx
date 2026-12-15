@@ -4,6 +4,7 @@ import {
   Button,
   DataTable,
   EmptyState,
+  PageActions,
   Spinner,
   StatusBadge,
   useIntegration,
@@ -62,7 +63,7 @@ export function Content() {
   const selected = types.data?.find((t) => t.uid === selectedUid) ?? types.data?.[0]
 
   const header = (
-    <div className="flex flex-wrap items-center justify-between gap-2">
+    <>
       <div className="flex gap-1">
         {([['entries', 'Entries'], ['media', 'Media'], ['api', 'API']] as Array<[Tab, string]>).map(([id, label]) => (
           <button
@@ -78,17 +79,19 @@ export function Content() {
           </button>
         ))}
       </div>
-      {adminUrl ? (
-        <a
-          href={adminUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-md border border-edge-default bg-surface-raised px-3 py-1.5 text-[12px] font-medium text-content shadow-sm hover:border-edge-strong"
-        >
-          Open Strapi admin ↗
-        </a>
-      ) : null}
-    </div>
+      <PageActions>
+        {adminUrl ? (
+          <a
+            href={adminUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-9 items-center rounded-md border border-edge-default bg-surface-raised px-4 text-sm font-medium text-content shadow-xs hover:border-edge-strong hover:bg-surface-sunken"
+          >
+            Open Strapi admin ↗
+          </a>
+        ) : null}
+      </PageActions>
+    </>
   )
 
   if (connected === false) {
@@ -324,9 +327,12 @@ function Entries({ ct, adminUrl }: { ct: ContentType; adminUrl: string }) {
               <option value="published">Published only</option>
             </select>
           ) : null}
-          <Button size="sm" variant="primary" onClick={() => setEditing({ documentId: null })}>New entry</Button>
         </div>
       </div>
+      {/* `order-last`: stays right of "Open Strapi admin" however the two arrive in the header. */}
+      <PageActions>
+        <Button variant="primary" className="order-last" onClick={() => setEditing({ documentId: null })}>New entry</Button>
+      </PageActions>
 
       {q.isLoading ? (
         <div className="flex items-center gap-2 rounded-xl border border-edge-default bg-surface-raised p-6 text-sm text-content-muted shadow-sm">

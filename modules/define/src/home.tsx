@@ -30,7 +30,6 @@ const MyWork = lazy(() => import('./views/my-work.tsx').then((m) => ({ default: 
 const Reports = lazy(() => import('./views/reports.tsx').then((m) => ({ default: m.Reports })))
 const Releases = lazy(() => import('./views/releases.tsx').then((m) => ({ default: m.Releases })))
 const ProjectDetail = lazy(() => import('./components/project-detail.tsx').then((m) => ({ default: m.ProjectDetail })))
-const Automation = lazy(() => import('./views/automation.tsx').then((m) => ({ default: m.Automation })))
 
 type Section =
   | 'dashboard'
@@ -48,7 +47,6 @@ type Section =
   | 'my-work'
   | 'reports'
   | 'releases'
-  | 'automation'
 
 const SECTIONS: Record<Section, { label: string; description: string }> = {
   dashboard: {
@@ -86,10 +84,6 @@ const SECTIONS: Record<Section, { label: string; description: string }> = {
   releases: {
     label: 'Releases',
     description: 'Versions that ship together — dates, progress, burndown and generated release notes.',
-  },
-  automation: {
-    label: 'Automation',
-    description: 'Console-side rules — when work moves or a pull request merges, update it.',
   },
   pages: {
     label: 'Pages',
@@ -130,7 +124,6 @@ const PROJECT_SCOPED: Set<Section> = new Set([
   'okrs',
   'reports',
   'releases',
-  'automation',
 ])
 
 export default function DefineHome({ section }: { section?: string } = {}) {
@@ -280,7 +273,6 @@ export default function DefineHome({ section }: { section?: string } = {}) {
         {active === 'roadmap' && <Roadmap projectId={activeProjectId} />}
         {active === 'okrs' && <Okrs projectId={activeProjectId} />}
         {active === 'releases' && <Releases projectId={activeProjectId} />}
-        {active === 'automation' && <Automation projectId={activeProjectId} />}
       </Suspense>
       <Suspense fallback={null}>
         {openProjectId ? (

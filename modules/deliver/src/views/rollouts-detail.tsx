@@ -95,7 +95,7 @@ export function RolloutDetail({
           </div>
 
           {/* Environment switcher — dev → test → prod, each with its state. */}
-          <div role="tablist" aria-label="Environment" className={cn(tabListClass, '-mx-1 mt-3 px-1')}>
+          <div role="tablist" aria-label="Environment" className={cn(tabListClass, '-mx-4 mt-3 w-auto rounded-none px-4 sm:-mx-6 sm:px-6')}>
             {app.envs.map((e) => {
               const active = e.id === env.id
               return (

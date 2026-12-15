@@ -258,8 +258,11 @@ export function Delta({ pct, invert = false }: { pct: number | null; invert?: bo
   )
 }
 
-/** "Open in PostHog" anchor (hidden until the public URL is known). */
-export function OpenInPostHog({ path = '', label = 'Open in PostHog' }: { path?: string; label?: string }) {
+/**
+ * "Open in PostHog" anchor (hidden until the public URL is known). `header`
+ * sizes it like the default buttons it sits beside in a page header.
+ */
+export function OpenInPostHog({ path = '', label = 'Open in PostHog', header = false }: { path?: string; label?: string; header?: boolean }) {
   const base = usePostHogUrl()
   if (!base) return null
   return (
@@ -267,7 +270,10 @@ export function OpenInPostHog({ path = '', label = 'Open in PostHog' }: { path?:
       href={`${base}${path}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-xs font-medium text-content hover:bg-surface-sunken"
+      className={cn(
+        'inline-flex items-center rounded-md border border-edge-default bg-surface-raised font-medium text-content hover:bg-surface-sunken',
+        header ? 'h-9 shrink-0 gap-2 whitespace-nowrap px-4 text-sm' : 'h-8 gap-1.5 px-3 text-xs',
+      )}
     >
       <PostHogMark size={14} /> {label} ↗
     </a>

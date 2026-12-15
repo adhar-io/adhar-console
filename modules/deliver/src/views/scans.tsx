@@ -8,6 +8,7 @@ import {
   type TabDef,
   CardBody,
   EmptyState,
+  PageActions,
   SearchInput,
   Spinner,
   StatusBadge,
@@ -218,17 +219,20 @@ export function ImageScans() {
             label="Search artifacts"
           />
         </div>
-        {summary.unscanned > 0 ? (
+      </div>
+      {/* Rendered only while the Images tab is the active one. */}
+      {summary.unscanned > 0 ? (
+        <PageActions>
           <Button
-            size="sm"
+            variant="secondary"
             onClick={scanAll}
             loading={busy === 'all'}
             disabled={busy !== null}
           >
             Scan {summary.unscanned} unscanned
           </Button>
-        ) : null}
-      </div>
+        </PageActions>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-content-subtle">
         <span>

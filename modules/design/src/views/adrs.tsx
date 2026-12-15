@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Markdown, Modal, StatusBadge, type StatusKind, useOptionalUser, useToast, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
+import { Button, EmptyState, Markdown, Modal, PageActions, StatusBadge, type StatusKind, useOptionalUser, useToast, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   KIND,
@@ -268,8 +268,9 @@ export function Adrs() {
           </button>
         ))}
       </div>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <PageActions>
         <Menu
+          size="md"
           label="Import"
           icon={<Icon name="upload" />}
           items={[
@@ -287,6 +288,7 @@ export function Adrs() {
           ]}
         />
         <Menu
+          size="md"
           label="Export"
           icon={<Icon name="download" />}
           items={[
@@ -302,13 +304,13 @@ export function Adrs() {
             },
           ]}
         />
-        <Button size="sm" leading={<SparkIcon />} onClick={() => setAiOpen(true)}>
+        <Button variant="secondary" leading={<SparkIcon />} onClick={() => setAiOpen(true)}>
           Ask Adhar AI
         </Button>
-        <Button size="sm" variant="primary" leading={<Icon name="plus" />} onClick={() => setCreateOpen(true)}>
+        <Button variant="primary" leading={<Icon name="plus" />} onClick={() => setCreateOpen(true)}>
           New ADR
         </Button>
-      </div>
+      </PageActions>
     </div>
   )
 

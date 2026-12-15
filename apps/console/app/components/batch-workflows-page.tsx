@@ -19,7 +19,8 @@ import {
  * Platform → Batch & Workflows → Workflows / Batch: the frame.
  *
  * Each row of the group is one page with its pages as tabs. The workflow tabs
- * are the Platform module's and the batch tabs the Develop module's, so the
+ * are the Platform module's, the batch tabs the Develop module's and the
+ * automation rules the Define module's, so the
  * header and the tab row are drawn here, by the host, from the registry the
  * sidebar reads, and only the body under the active tab is a remote. A tab
  * change swaps that body and nothing else.
@@ -56,6 +57,8 @@ export function BatchWorkflowsPage({ section }: { section: string }) {
           <div className='pt-4'>
             {page?.owner === 'batch'
               ? <RemoteModule key='batch' loader={loadBatch} label='Batch' fallback={<BodyLoading />} componentProps={{ section }} />
+              : page?.owner === 'automation'
+              ? <RemoteModule key='automation' loader={loadAutomation} label='Automation' fallback={<BodyLoading />} componentProps={{ section }} />
               : page?.owner === 'durable'
               ? <RemoteModule key='durable' loader={loadDurableWorkers} label='Durable workers' fallback={<BodyLoading />} componentProps={{ section }} />
               : <RemoteModule key='workflows' loader={loadWorkflows} label='Workflows' fallback={<BodyLoading />} componentProps={{ section }} />}
@@ -103,6 +106,10 @@ function loadBatch(): Promise<{ default: React.ComponentType }> {
 
 function loadDurableWorkers(): Promise<{ default: React.ComponentType }> {
   return import('develop/DurableWorkers') as Promise<{ default: React.ComponentType }>
+}
+
+function loadAutomation(): Promise<{ default: React.ComponentType }> {
+  return import('define/Automation') as Promise<{ default: React.ComponentType }>
 }
 
 function loadWorkflows(): Promise<{ default: React.ComponentType }> {

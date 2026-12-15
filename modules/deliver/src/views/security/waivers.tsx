@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { Button, EmptyState, Field, SearchInput, Select, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, PageActions, SearchInput, Select, Textarea, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import {
   describeWrites,
@@ -104,11 +104,12 @@ export function WaiversRegistry({ model }: { model: SecurityModel }) {
         >
           Expiring soon ({soonCount})
         </button>
-        <div className="ml-auto flex gap-2">
-          {access.canApprove ? <Button size="sm" onClick={doResync} loading={resync.isPending}>Re-sync to cluster</Button> : null}
-          <Button size="sm" onClick={() => download(`waivers-${new Date().toISOString().slice(0, 10)}.csv`, waiversCsv(rows))} disabled={!rows.length}>Export CSV</Button>
-        </div>
       </div>
+      {/* Rendered only while the Waivers tab is the active one. */}
+      <PageActions>
+        {access.canApprove ? <Button variant="secondary" onClick={doResync} loading={resync.isPending}>Re-sync to cluster</Button> : null}
+        <Button variant="secondary" onClick={() => download(`waivers-${new Date().toISOString().slice(0, 10)}.csv`, waiversCsv(rows))} disabled={!rows.length}>Export CSV</Button>
+      </PageActions>
 
       {!all.length ? (
         <EmptyState title="No waivers yet" description="Request one from a finding or a license — it shows up here with its review history." />

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Badge, Button, type Column, DataTable, EmptyState, Field, Input, Modal, Select, Tabs, Textarea, useToast, useToolPublicUrl } from '@adhar/shell-ui'
+import { Badge, Button, type Column, DataTable, EmptyState, Field, Input, Modal, PageActions, Select, Tabs, Textarea, useToast, useToolPublicUrl } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import type { Capabilities } from '../data/api.ts'
 import { LABEL, WORKFLOW_EVENT_BINDINGS } from '../data/gvr.ts'
@@ -52,14 +52,12 @@ export function TriggersPage({ scope, caps, onOpenRun, onOpenSchedules }: { scop
   const rows = q.data?.items ?? []
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-content-muted">A trigger starts a saved template without a person. In production, triggers are published through Git; here they are created in dev and test.</p>
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={onOpenSchedules}>Schedules</Button>
-          <Button size="sm" variant="secondary" disabled={!writable.length} title={writable.length ? undefined : 'No dev or test namespace in scope'} onClick={() => setCreating('bus')}>Subscribe to a platform event</Button>
-          <Button size="sm" disabled={!writable.length} title={writable.length ? undefined : 'No dev or test namespace in scope'} onClick={() => setCreating('webhook')}>New webhook</Button>
-        </div>
-      </div>
+      <p className="text-xs text-content-muted">A trigger starts a saved template without a person. In production, triggers are published through Git; here they are created in dev and test.</p>
+      <PageActions>
+        <Button variant="secondary" onClick={onOpenSchedules}>Schedules</Button>
+        <Button variant="secondary" disabled={!writable.length} title={writable.length ? undefined : 'No dev or test namespace in scope'} onClick={() => setCreating('bus')}>Subscribe to a platform event</Button>
+        <Button variant="primary" disabled={!writable.length} title={writable.length ? undefined : 'No dev or test namespace in scope'} onClick={() => setCreating('webhook')}>New webhook</Button>
+      </PageActions>
       <ScopeWatches gvr={WORKFLOW_EVENT_BINDINGS} mode={q.data?.mode} namespaces={scope.namespaces.map((n) => n.namespace)} denied={q.data?.denied} queryKeys={[queryKey]} throttleMs={5_000} />
       <ScopeLine scope={scope} mode={q.data?.mode} denied={q.data?.denied} />
       <Tabs<Tab>

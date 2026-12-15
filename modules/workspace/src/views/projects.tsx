@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   DataTable,
   EmptyState,
@@ -62,9 +63,9 @@ export function Projects() {
       writeCheck={CONSOLE_PERMISSIONS.projectsUpdate}
       actions={
         canCreate ? (
-          <PrimaryButton onClick={openCreate}>
+          <Button variant="primary" onClick={openCreate}>
             <IconPlus /> New project
-          </PrimaryButton>
+          </Button>
         ) : null
       }
     >

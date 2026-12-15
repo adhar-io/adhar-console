@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, Select, TabPanel, Tabs, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, Select, TabPanel, Tabs, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useUpdateIssue } from '../data/plane.ts'
@@ -76,10 +76,10 @@ export function MyWork() {
           {scope.projects.length} project{scope.projects.length === 1 ? '' : 's'}
           {scope.capped ? ` (first ${scope.projects.length} of ${scope.total})` : ''}
         </span>
-        <div className="flex items-center gap-2">
-            {mine.length ? <Button size="sm" onClick={() => drill.issues({ assignee: 'me', statusCategory: OPEN_CATEGORIES })}>Open in Issues</Button> : null}
-        </div>
       </div>
+      <PageActions>
+        {mine.length ? <Button variant="secondary" onClick={() => drill.issues({ assignee: 'me', statusCategory: OPEN_CATEGORIES })}>Open in Issues</Button> : null}
+      </PageActions>
       {err ? <SourceNote kind={err.kind} message={err.message} /> : null}
       {me.unmatched ? <SourceNote kind="other" title="You aren’t a Plane member yet" message={`No Plane member has your console email (${me.user.email}). Open Plane once and sign in with Keycloak — that adds you to the workspace. Until then nothing can be "yours" here.`} /> : null}
 

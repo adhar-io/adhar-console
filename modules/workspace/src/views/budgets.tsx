@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   EmptyState,
   Spinner,
@@ -95,9 +96,9 @@ export function Budgets() {
       actions={
         readDenied ? null : (
           <RequirePermission check={MANAGE}>
-            <PrimaryButton onClick={() => openEditor()} disabled={dbGone}>
+            <Button variant="primary" onClick={() => openEditor()} disabled={dbGone}>
               <IconPlus /> New budget
-            </PrimaryButton>
+            </Button>
           </RequirePermission>
         )
       }

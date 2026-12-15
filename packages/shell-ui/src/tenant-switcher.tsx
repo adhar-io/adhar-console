@@ -111,7 +111,7 @@ export function TenantSwitcher({
       onClick={() => setOpen((o) => !o)}
       title={active.name}
       aria-label={`Active organization: ${active.name}. Click to switch.`}
-      className="relative block rounded-lg bg-surface-hover/50 p-0.5 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+      className="relative block rounded-lg border border-edge-default bg-surface-hover/50 p-0.5 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
     >
       <OrgAvatar name={active.name} />
       {switching ? <BusyDot /> : null}
@@ -124,8 +124,8 @@ export function TenantSwitcher({
       aria-expanded={open}
       className={cn(
         'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors',
-        // A filled control on the white sidebar, like the search field.
-        'bg-surface-hover/50 hover:bg-surface-hover',
+        // A filled, outlined control on the white sidebar.
+        'border border-edge-default bg-surface-hover/50 hover:bg-surface-hover',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
       )}
     >

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast, tabClass, tabListClass, tabStripClass } from '@adhar/shell-ui'
+import { Button, PageActions, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast, tabClass, tabListClass, tabStripClass } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
@@ -178,16 +178,18 @@ function DashboardLibrary() {
             <option value="updated">Recently updated</option>
             <option value="name">Name</option>
           </select>
-          {mbUrl ? (
-            <a href={mbUrl} target="_blank" rel="noopener noreferrer" className="hidden h-9 items-center gap-1.5 rounded-md border border-edge-default px-3 text-xs font-medium text-content hover:bg-surface-sunken sm:inline-flex">
-              Metabase <Icon name="external" size={13} />
-            </a>
-          ) : null}
-          <Button variant="primary" size="sm" leading={<Icon name="plus" size={14} />} onClick={() => setCreating(true)}>
-            New dashboard
-          </Button>
         </div>
       </div>
+      <PageActions>
+        {mbUrl ? (
+          <a href={mbUrl} target="_blank" rel="noopener noreferrer" className="hidden h-9 items-center gap-1.5 rounded-md border border-edge-default px-3 text-xs font-medium text-content hover:bg-surface-sunken sm:inline-flex">
+            Metabase <Icon name="external" size={13} />
+          </a>
+        ) : null}
+        <Button variant="primary" leading={<Icon name="plus" size={14} />} onClick={() => setCreating(true)}>
+          New dashboard
+        </Button>
+      </PageActions>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <CollectionRail

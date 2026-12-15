@@ -4,6 +4,7 @@ import {
   Button,
   DataTable,
   EmptyState,
+  PageActions,
   POLL_FLOOR_MS,
   Spinner,
   StatusBadge,
@@ -418,9 +419,9 @@ function KindView({
 
   return (
     <div className="space-y-4">
-      {/* Kind header — identity on the left, actions on the right. */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      {/* Kind header — identity here; its actions sit in the page header (top right). */}
+      <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
             {onSwitchKind ? (
               <button
@@ -452,9 +453,8 @@ function KindView({
             ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <PageActions>
           <Button
-            size="sm"
             variant="secondary"
             onClick={onTogglePin}
             aria-pressed={pinned}
@@ -464,15 +464,16 @@ function KindView({
           >
             <span className="hidden sm:inline">{pinned ? 'Pinned' : 'Pin'}</span>
           </Button>
-          <Button size="sm" variant="secondary" onClick={copyList} leading={<TerminalGlyph />} aria-label="Copy kubectl command" title="Copy the equivalent kubectl get">
+          <Button variant="secondary" onClick={copyList} leading={<TerminalGlyph />} aria-label="Copy kubectl command" title="Copy the equivalent kubectl get">
             <span className="hidden sm:inline">kubectl</span>
           </Button>
-        </div>
+          <RefreshButton onClick={refetch} busy={table.isFetching && !loading} />
+        </PageActions>
       </div>
 
       {quick}
 
-      {/* Toolbar — phones: search + refresh, then selector + namespace; one row from sm. */}
+      {/* Toolbar — phones: search, then selector + namespace; one row from sm. */}
       <div className="flex flex-col gap-2 rounded-xl border border-edge-default bg-surface-raised p-2 shadow-sm sm:flex-row sm:items-center">
         <div className="flex min-w-0 items-center gap-2 sm:w-72 sm:shrink-0">
           <TextField
@@ -483,7 +484,6 @@ function KindView({
             icon={<SearchGlyph />}
             className="flex-1"
           />
-          <RefreshButton onClick={refetch} busy={table.isFetching && !loading} className="sm:hidden" />
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <TextField
@@ -497,14 +497,11 @@ function KindView({
           />
           {kind.namespaced ? <NamespaceSelect value={ns} onChange={onNamespace} /> : null}
         </div>
-        <div className="hidden items-center gap-3 sm:ml-auto sm:flex">
-          {filtered.length !== items.length ? (
-            <span className="font-mono text-[11px] tabular-nums text-content-subtle">
-              {filtered.length} / {items.length}
-            </span>
-          ) : null}
-          <RefreshButton onClick={refetch} busy={table.isFetching && !loading} />
-        </div>
+        {filtered.length !== items.length ? (
+          <span className="hidden font-mono text-[11px] tabular-nums text-content-subtle sm:ml-auto sm:inline">
+            {filtered.length} / {items.length}
+          </span>
+        ) : null}
       </div>
 
       {error ? (
@@ -871,21 +868,11 @@ function NamespaceSelect({ value, onChange }: { value?: string; onChange(ns?: st
   )
 }
 
-function RefreshButton({ onClick, busy, className }: { onClick(): void; busy?: boolean; className?: string }) {
+function RefreshButton({ onClick, busy }: { onClick(): void; busy?: boolean }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Refresh"
-      title="Relist and rewatch"
-      className={cn(
-        'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-edge-default bg-surface-raised text-content-muted transition-colors',
-        'hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300',
-        className,
-      )}
-    >
+    <Button variant="secondary" onClick={onClick} aria-label="Refresh" title="Relist and rewatch" className="w-9 px-0 text-content-muted">
       {busy ? <Spinner size={14} /> : <RefreshGlyph />}
-    </button>
+    </Button>
   )
 }
 

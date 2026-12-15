@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   DataTable,
   EmptyState,
@@ -110,9 +111,9 @@ export function CostCenters() {
       actions={
         readDenied ? null : (
           <RequirePermission check={MANAGE}>
-            <PrimaryButton onClick={() => openEditor()} disabled={dbGone}>
+            <Button variant="primary" onClick={() => openEditor()} disabled={dbGone}>
               <IconPlus /> New cost center
-            </PrimaryButton>
+            </Button>
           </RequirePermission>
         )
       }

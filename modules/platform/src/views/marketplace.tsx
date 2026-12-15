@@ -8,6 +8,7 @@ import {
   CONSOLE_PERMISSIONS,
   EmptyState,
   IcebergIcon,
+  PageActions,
   Skeleton,
   Spinner,
   StatusBadge,
@@ -335,20 +336,11 @@ function MarketplaceToolbar({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={loading}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content-muted transition-colors',
-                'hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300 disabled:cursor-not-allowed disabled:opacity-60',
-              )}
-            >
-              {isFetching ? <Spinner size={13} /> : <IconRefresh />}
+          <PageActions>
+            <Button variant="secondary" onClick={onRefresh} disabled={loading} leading={isFetching ? <Spinner size={13} /> : <IconRefresh />}>
               Refresh
-            </button>
-          </div>
+            </Button>
+          </PageActions>
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, Tabs, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, Tabs, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { useProject } from '../data/plane.ts'
@@ -189,7 +189,7 @@ function FilterRow({ data, filters, onChange }: { data: ReturnType<typeof usePro
   )
 }
 
-/** Report header: title, controls, CSV + link actions on the right. */
+/** Report header: title and controls. The shown report's CSV + link actions go to the page header. */
 function ReportHead({ title, subtitle, controls, csv, csvName }: { title: string; subtitle?: ReactNode; controls?: ReactNode; csv?(): Array<Record<string, unknown>>; csvName?: string }) {
   const toast = useToast()
   return (
@@ -198,12 +198,12 @@ function ReportHead({ title, subtitle, controls, csv, csvName }: { title: string
         <h2 className="text-[15px] font-semibold text-content">{title}</h2>
         {subtitle ? <p className="mt-0.5 text-[12px] text-content-muted">{subtitle}</p> : null}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {controls}
+      {controls ? <div className="flex flex-wrap items-center gap-2">{controls}</div> : null}
+      <PageActions>
         {csv
           ? (
             <Button
-              size="sm"
+              variant="secondary"
               onClick={() => {
                 const rows = csv()
                 if (!rows.length) return toast.info('Nothing to export')
@@ -215,7 +215,6 @@ function ReportHead({ title, subtitle, controls, csv, csvName }: { title: string
           )
           : null}
         <Button
-          size="sm"
           variant="ghost"
           onClick={() => {
             void navigator.clipboard?.writeText(defineLink({})).then(() => toast.success('Link copied'))
@@ -223,7 +222,7 @@ function ReportHead({ title, subtitle, controls, csv, csvName }: { title: string
         >
           Copy link
         </Button>
-      </div>
+      </PageActions>
     </div>
   )
 }

@@ -114,7 +114,7 @@ export function NamespacesView() {
         }
         actions={
           canCreate ? (
-            <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+            <Button variant="primary" onClick={() => setCreating(true)}>
               Create namespace
             </Button>
           ) : null

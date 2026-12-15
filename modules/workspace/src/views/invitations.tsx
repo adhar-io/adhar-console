@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DataTable, EmptyState, Modal, useToast } from '@adhar/shell-ui'
+import { Button, DataTable, EmptyState, Modal, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { useTeams, useWorkspaceMe } from '../data/client.ts'
 import {
@@ -47,10 +47,10 @@ export function Invitations() {
       title="Invitations"
       description="People join an organisation with an invitation: for a role, optionally a team, optionally only for one email address. The token is shown once and stored only as a hash."
       actions={
-        <div className="flex gap-2">
-          {isAdmin ? <PrimaryButton onClick={() => setIssuing('join-org')}>Invite people</PrimaryButton> : null}
-          {staff ? <SecondaryButton onClick={() => setIssuing('create-org')}>Invite to create an organisation</SecondaryButton> : null}
-        </div>
+        <>
+          {isAdmin ? <Button variant="primary" onClick={() => setIssuing('join-org')}>Invite people</Button> : null}
+          {staff ? <Button variant="secondary" onClick={() => setIssuing('create-org')}>Invite to create an organisation</Button> : null}
+        </>
       }
     >
       {isAdmin ? (

@@ -290,14 +290,9 @@ function Header({ onRegister }: { onRegister(): void }) {
         >
           ← Back to Catalog
         </Link>
-        <button
-          type="button"
-          onClick={onRegister}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-[12px] font-semibold text-content shadow-sm transition-colors hover:border-edge-strong hover:bg-surface-sunken"
-        >
-          <IconUpload />
-          <span>Register template</span>
-        </button>
+        <Button variant="primary" onClick={onRegister} leading={<IconUpload />}>
+          Register template
+        </Button>
       </div>
     </header>
   )
@@ -831,140 +826,113 @@ function TemplateDetail({
 }) {
   const tone = TONES[template.tone]
   const custom = isUserTemplate(template.id)
+  const produces = `${template.produces.kind.toLowerCase()}:${String(template.produces.type)}`
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
-      <header className={cn('relative overflow-hidden bg-linear-to-br px-7 py-7', tone.card)}>
-        <div className="flex items-start gap-5">
-          <span
-            className={cn(
-              'inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br',
-              tone.glyph,
-            )}
-          >
-            <span className="text-[14px] font-bold tracking-wider">{template.glyph}</span>
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-[22px] font-semibold tracking-tight text-content">
-                    {template.title}
-                  </h2>
-                  <Badges template={template} />
-                  {custom ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-violet-800 dark:text-violet-300">
-                      Custom
-                    </span>
-                  ) : null}
-                </div>
-                <div className="mt-1 font-mono text-[11px] text-content-subtle">
-                  produces {template.produces.kind.toLowerCase()}:{String(template.produces.type)}
-                  {template.family === 'function' ? ' · serverless Function in every environment (scale-to-zero)' : null}
-                  {template.family === 'batch' ? ' · a batch job in every environment (on a schedule, or on demand)' : null}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {onRemove ? (
-                  <button
-                    type="button"
-                    onClick={onRemove}
-                    className="inline-flex h-9 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content-muted shadow-sm transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
-                    title="Remove this custom template"
-                  >
-                    <IconTrash />
-                    <span>Remove</span>
-                  </button>
-                ) : null}
-                {onUse ? (
-                  <button
-                    type="button"
-                    onClick={onUse}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand-600 px-4 text-[13px] font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
-                  >
-                    <span className="text-white">
-                      <IconWand />
-                    </span>
-                    <span className="text-white">Use this template</span>
-                  </button>
-                ) : useDenied ? (
-                  <span className="max-w-[16rem] text-right text-[11px] leading-snug text-content-subtle">
-                    Creating applications needs access — ask a platform admin.
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-content-muted">
-              {template.description}
-            </p>
+      {/* One fixed row: glyph, name, actions. The title truncates, so "Use
+          this template" sits in the same top-right spot whichever template is
+          open. Only where the pane is too narrow to keep a readable title do
+          the actions drop to a row of their own, still right-aligned. */}
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-edge-subtle px-6 py-5 sm:px-7">
+        <span
+          className={cn(
+            'inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-linear-to-br',
+            tone.glyph,
+          )}
+        >
+          <span className="text-[12px] font-bold tracking-wider">{template.glyph}</span>
+        </span>
+        <div className="min-w-[9rem] flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-[20px] font-semibold tracking-tight text-content" title={template.title}>
+              {template.title}
+            </h2>
+            <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">
+              <Badges template={template} />
+              {custom ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-violet-800 dark:bg-violet-500/10 dark:text-violet-300">
+                  Custom
+                </span>
+              ) : null}
+            </span>
+          </div>
+          <div className="mt-0.5 truncate font-mono text-[11px] text-content-subtle" title={`produces ${produces}`}>
+            produces {produces}
           </div>
         </div>
-
-        <dl className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-edge-subtle/70 pt-4 text-[11px]">
-          <Stat
-            icon={<LangDot lang={template.language} />}
-            label="Language"
-            value={LANGUAGE_LABEL[template.language]}
-          />
-          <Stat
-            icon={<IconClock />}
-            label="Time to scaffold"
-            value={template.estimateMinutes ? `~${template.estimateMinutes} min` : '—'}
-          />
-          <Stat
-            icon={<IconForm />}
-            label="Wizard steps"
-            value={String(template.steps.length)}
-          />
-          <Stat
-            icon={<IconPlay />}
-            label="Actions"
-            value={String(template.actions.length)}
-          />
-          <Stat
-            icon={<IconUsers />}
-            label="Maintained by"
-            value={template.owner}
-            mono
-          />
-        </dl>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {onRemove ? (
+            <Button variant="secondary" onClick={onRemove} leading={<IconTrash />} title="Remove this custom template">
+              <span className="hidden md:inline">Remove</span>
+            </Button>
+          ) : null}
+          {onUse ? (
+            <Button variant="primary" onClick={onUse} leading={<IconWand />}>
+              Use this template
+            </Button>
+          ) : useDenied ? (
+            <span className="max-w-[14rem] text-right text-[11px] leading-snug text-content-subtle">
+              Creating applications needs access — ask a platform admin.
+            </span>
+          ) : null}
+        </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto">
-        {template.tags.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 border-b border-edge-subtle px-7 py-4">
-            {template.tags.map((t) => (
-              <span
-                key={t}
-                className="rounded-md bg-surface-sunken px-1.5 py-0.5 text-[10px] font-medium text-content-muted"
-              >
-                {t}
-              </span>
-            ))}
-          </div>
-        ) : null}
+      <div className="flex-1 space-y-6 overflow-y-auto px-6 py-6 sm:px-7">
+        <section>
+          <p className="max-w-3xl text-[14px] leading-relaxed text-content-muted">{template.description}</p>
+          {template.family === 'function' || template.family === 'batch' ? (
+            <p className="mt-2 text-[12px] text-content-subtle">
+              {template.family === 'function'
+                ? 'Runs as a serverless Function in every environment (scale-to-zero).'
+                : 'Runs as a batch job in every environment (on a schedule, or on demand).'}
+            </p>
+          ) : null}
+          {template.tags.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {template.tags.map((t) => (
+                <span key={t} className="rounded-md bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-content-muted">
+                  {t}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </section>
 
-        <section className="px-7 py-5">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-subtle">
-            What you'll get
-          </h3>
-          <ul className="mt-3 space-y-1">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          <Stat icon={<LangDot lang={template.language} />} label="Language" value={LANGUAGE_LABEL[template.language]} />
+          <Stat icon={<IconClock />} label="Time to scaffold" value={template.estimateMinutes ? `~${template.estimateMinutes} min` : '—'} />
+          <Stat icon={<IconForm />} label="Wizard steps" value={String(template.steps.length)} />
+          <Stat icon={<IconPlay />} label="Actions" value={String(template.actions.length)} />
+          <Stat icon={<IconUsers />} label="Maintained by" value={template.owner} mono />
+        </dl>
+
+        <section>
+          <h3 className="text-[13px] font-semibold text-content">What you'll get</h3>
+          <p className="mt-0.5 text-[12px] text-content-subtle">
+            {template.actions.length === 1 ? 'One step runs' : `${template.actions.length} steps run`} in order when you create from this template.
+          </p>
+          <ol className="mt-4">
             {template.actions.map((a, i) => (
-              <li
-                key={i}
-                className="flex items-start gap-3 rounded-md px-2 py-1.5 text-[13px] hover:bg-surface-sunken/40"
-              >
-                <span className="mt-1 inline-flex h-1.5 w-1.5 shrink-0 rounded-full bg-brand-400" />
-                <div className="min-w-0">
-                  <div className="text-content">{a.title}</div>
+              <li key={i} className="relative flex gap-3.5 pb-4 last:pb-0">
+                {/* The line joining one step to the next. */}
+                {i < template.actions.length - 1 ? (
+                  <span aria-hidden className="absolute bottom-0 left-3 top-7 w-px bg-edge-subtle" />
+                ) : null}
+                <span className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold tabular-nums text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                  {i + 1}
+                </span>
+                <div className="min-w-0 pt-0.5">
+                  <div className="text-[13px] font-medium text-content">{a.title}</div>
                   {a.detail ? (
-                    <div className="mt-0.5 truncate font-mono text-[11px] text-content-subtle">
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-content-subtle" title={a.detail}>
                       {a.detail}
                     </div>
                   ) : null}
                 </div>
               </li>
             ))}
-          </ul>
+          </ol>
         </section>
       </div>
     </article>
@@ -983,12 +951,14 @@ function Stat({
   mono?: boolean
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-content-subtle">{icon}</span>
-      <span className="text-content-subtle">{label}</span>
-      <span className={cn('font-semibold text-content', mono && 'font-mono text-[12px]')}>
+    <div className="min-w-0 rounded-lg bg-surface-canvas px-3 py-2.5">
+      <dt className="flex items-center gap-1.5 text-[11px] text-content-subtle">
+        {icon}
+        <span className="truncate">{label}</span>
+      </dt>
+      <dd className={cn('mt-1 truncate text-[13px] font-semibold text-content', mono && 'font-mono text-[12px]')} title={value}>
         {value}
-      </span>
+      </dd>
     </div>
   )
 }
@@ -1239,7 +1209,7 @@ function TemplatesEmpty({
             Open {source} ↗
           </a>
         ) : null}
-        <Button size="sm" variant="secondary" onClick={onRegister} leading={<IconUpload />}>
+        <Button size="sm" variant="primary" onClick={onRegister} leading={<IconUpload />}>
           Register template
         </Button>
       </div>

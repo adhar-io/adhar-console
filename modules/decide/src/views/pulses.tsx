@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Checkbox, EmptyState, Field, Input, Modal, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, PageActions, Checkbox, EmptyState, Field, Input, Modal, Spinner, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
@@ -76,12 +76,12 @@ export function Pulses() {
           Times in {tz ?? 'Metabase’s report timezone'}
           {tz ? '' : ' (not reported)'}
         </span>
-        <div className="ml-auto">
-          <Button variant="primary" size="sm" leading={<Icon name="plus" size={14} />} onClick={() => (view === 'alerts' ? setEditAlert('new') : setEditSub('new'))}>
-            {view === 'alerts' ? 'New alert' : 'New subscription'}
-          </Button>
-        </div>
       </div>
+      <PageActions>
+        <Button variant="primary" leading={<Icon name="plus" size={14} />} onClick={() => (view === 'alerts' ? setEditAlert('new') : setEditSub('new'))}>
+          {view === 'alerts' ? 'New alert' : 'New subscription'}
+        </Button>
+      </PageActions>
 
       {noChannels ? (
         <div role="status" className="flex items-start gap-2 rounded-lg bg-amber-50/70 p-3 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">

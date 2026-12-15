@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Modal, PrometheusIcon, useElementWidth, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, PrometheusIcon, useElementWidth, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import {
   type AlertGroup,
@@ -134,12 +134,12 @@ export function Alerts() {
             { id: 'routing', label: 'Routing' },
           ]}
         />
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="primary" leading={<IconPlus />} onClick={() => setSilenceDraft([])}>
-            New silence
-          </Button>
-        </div>
       </div>
+      <PageActions>
+        <Button variant="primary" leading={<IconPlus />} onClick={() => setSilenceDraft([])}>
+          New silence
+        </Button>
+      </PageActions>
 
       {tab === 'alerts' ? (
         <AlertsTab q={q} counts={counts} onSilence={(m) => setSilenceDraft(m)} silences={silences.data ?? []} />

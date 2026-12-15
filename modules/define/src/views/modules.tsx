@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, type Column, DataTable, EmptyState, Field, Input, SearchInput, Select, StatusBadge, type StatusKind, Tabs, useToast } from '@adhar/shell-ui'
+import { Button, type Column, DataTable, EmptyState, Field, Input, PageActions, SearchInput, Select, StatusBadge, type StatusKind, Tabs, useToast } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useArchivedModules, useDeleteModule, useModuleLifecycle, useModules, useProject, useProjectMembers } from '../data/plane.ts'
 import { toWorkItem, useEpicActions, useModulesIssueIds, usePlanIssues } from '../data/planning-plane.ts'
@@ -126,8 +126,10 @@ export function Modules({ projectId }: { projectId?: string }) {
           onChange={(e) => setStatus(e.target.value)}
           options={[{ value: 'active', label: 'Open epics' }, { value: 'all', label: 'All statuses' }, ...Object.entries(EPIC_STATUS).map(([value, m]) => ({ value, label: m.label }))]}
         />
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>New epic</Button>
       </div>
+      <PageActions>
+        <Button variant="primary" onClick={() => setCreateOpen(true)}>New epic</Button>
+      </PageActions>
       {(q.data ?? []).length === 0
         ? <EmptyState icon={<EmptyIcon name="epic" />} title="No epics yet" description="Epics group the work items of one deliverable, with a lead, dates and progress." />
         : (

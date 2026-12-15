@@ -4,6 +4,7 @@ import {
   EmptyState,
   GrafanaIcon,
   Markdown,
+  PageActions,
   Spinner,
   useElementWidth,
   useToast,
@@ -189,7 +190,7 @@ export function GrafanaBoard({
   return (
     <div className="space-y-4">
       <VizStyle />
-      {/* Board chrome — title left, actions right. */}
+      {/* Board chrome — title left, time controls right; actions are in the page header. */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <button type="button" onClick={onBack} className="text-[11px] font-medium text-content-muted hover:text-content">
@@ -228,22 +229,24 @@ export function GrafanaBoard({
               <option key={r} value={r}>{r ? `Every ${r}` : 'Auto-refresh off'}</option>
             ))}
           </select>
-          <Button size="sm" onClick={() => setTick((t) => t + 1)} title="Refresh now">
-            ↻ Refresh
-          </Button>
-          <Button size="sm" onClick={copyLink}>Copy link</Button>
-          {openUrl ? (
-            <a
-              href={openUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-xs font-medium text-content hover:bg-surface-sunken"
-            >
-              <GrafanaIcon size={14} /> Open in Grafana ↗
-            </a>
-          ) : null}
         </div>
       </div>
+      <PageActions>
+        <Button variant="secondary" onClick={() => setTick((t) => t + 1)} title="Refresh now">
+          ↻ Refresh
+        </Button>
+        <Button variant="secondary" onClick={copyLink}>Copy link</Button>
+        {openUrl ? (
+          <a
+            href={openUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-edge-default bg-surface-raised px-4 text-sm font-medium text-content hover:bg-surface-sunken"
+          >
+            <GrafanaIcon size={14} /> Open in Grafana ↗
+          </a>
+        ) : null}
+      </PageActions>
 
       {variables.some((v) => (v.def.hide ?? 0) < 2) ? (
         <div className="flex flex-wrap items-end gap-3">

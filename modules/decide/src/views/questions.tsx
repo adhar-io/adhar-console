@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, EmptyState, SearchInput, Skeleton, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, PageActions, EmptyState, SearchInput, Skeleton, Spinner, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
@@ -180,11 +180,13 @@ function QuestionBrowser() {
             <option value="views">Most viewed</option>
             <option value="name">Name</option>
           </select>
-          <Button variant="primary" size="sm" leading={<Icon name="sql" size={14} />} onClick={() => go('sql')}>
-            New SQL query
-          </Button>
         </div>
       </div>
+      <PageActions>
+        <Button variant="primary" leading={<Icon name="sql" size={14} />} onClick={() => go('sql')}>
+          New SQL query
+        </Button>
+      </PageActions>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <CollectionRail

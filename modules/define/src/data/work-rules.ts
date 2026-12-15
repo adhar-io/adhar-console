@@ -93,7 +93,7 @@ export function useWorkRules(projectIds: string[], states: StateInfo[]): WorkRul
       await patchDoc<AutomationDoc>(KIND.automation, after.project, (cur) => ({
         ...(cur ?? { rules: [] }),
         rules: cur?.rules ?? [],
-        log: [...res.fired.map((f) => ({ at, rule: f.name, issue: after.id, summary: Object.keys(res.patch).join(', ') })), ...(cur?.log ?? [])].slice(0, 50),
+        log: [...res.fired.map((f) => ({ at, rule: f.name, ruleId: f.id, issue: after.id, summary: Object.keys(res.patch).join(', ') })), ...(cur?.log ?? [])].slice(0, 50),
       }))
       qc.invalidateQueries({ queryKey: ['plane', 'issues', slug, after.project] })
       qc.invalidateQueries({ queryKey: ['plane', 'issues-lite', slug, after.project] })

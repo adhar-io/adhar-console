@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '@adhar/utils'
 
 /**
@@ -48,7 +49,40 @@ export function PageHeader({
       </div>
       {/* Wraps rather than overflowing on a phone, where three actions are
           wider than the screen. */}
-      {actions ? <div className="flex max-w-full flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">{actions}</div> : null}
+      {/* Always present: the page under this header sends its own actions
+          here with `PageActions`. Collapses while it has nothing in it. A long
+          set of actions wraps onto a second line, right-aligned, rather than
+          squeezing the title. */}
+      <div className="flex max-w-full flex-wrap items-center gap-2 sm:max-w-[75%] sm:shrink-0 sm:justify-end has-[>[data-slot=page-actions]:only-child:empty]:hidden">
+        <div data-slot="page-actions" className="contents" />
+        {actions}
+      </div>
     </header>
   )
+}
+
+/**
+ * Puts a page's action buttons in the top-right corner of its `PageHeader`.
+ *
+ * A module draws one header for all of its sections and each section is its
+ * own view, so the view cannot pass `actions` to the header. It renders
+ * `<PageActions>` instead, anywhere in its tree, and the buttons appear in the
+ * header's action area. House rule: a page's actions live top right, the main
+ * one as the primary button.
+ *
+ * Renders nothing when no header is on screen (a view shown on its own).
+ */
+export function PageActions({ children }: { children?: ReactNode }) {
+  const [slot, setSlot] = useState<Element | null>(null)
+  // No dependency list on purpose: the header can be replaced while this view
+  // stays mounted, so the target is re-checked after every render (cheap —
+  // the state only changes when the element does).
+  useLayoutEffect(() => {
+    if (typeof document === 'undefined') return
+    if (slot?.isConnected) return
+    const all = document.querySelectorAll('[data-slot="page-actions"]')
+    const next = all.length ? all[all.length - 1] : null
+    if (next !== slot) setSlot(next)
+  })
+  return slot ? createPortal(children, slot) : null
 }

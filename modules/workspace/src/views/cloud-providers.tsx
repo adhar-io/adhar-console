@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CONSOLE_PERMISSIONS, DataTable, EmptyState, StatusBadge, type StatusKind, useCan, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, DataTable, EmptyState, StatusBadge, type StatusKind, useCan, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   CLOUD_BY_ID,
@@ -79,9 +79,9 @@ export function CloudProviders() {
       writeCheck={CONSOLE_PERMISSIONS.orgUpdate}
       actions={
         canEdit ? (
-          <PrimaryButton onClick={() => setAdding(true)}>
+          <Button variant="primary" onClick={() => setAdding(true)}>
             <IconPlus /> Connect cloud
-          </PrimaryButton>
+          </Button>
         ) : null
       }
     >

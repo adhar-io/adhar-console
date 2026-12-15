@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, Modal, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { usePlaneWorkspace } from '@adhar/shell-ui'
 import { useMeMember, type WorkItem } from '../data/work-hooks.ts'
@@ -242,12 +242,14 @@ export function Issues({ projectId, appliedQuery }: Props) {
             Group: <span className="font-medium text-content">{GROUP_OPTIONS.find((g) => g.id === groupBy)?.label}</span>
           </button>
           <button ref={colsBtn} type="button" onClick={() => setMenu('columns')} className="inline-flex h-8 items-center gap-1 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] text-content-muted hover:text-content" aria-label="Columns"><IconColumns /> <span className="hidden sm:inline">Columns</span></button>
-          <Button size="sm" leading={<IconDownload />} onClick={() => exportCsv(items)} disabled={!items.length}>CSV</Button>
           <Button size="sm" variant="ghost" onClick={() => setHelpOpen(true)} aria-label="Keyboard shortcuts" leading={<IconKeyboard />}><span className="hidden sm:inline">Shortcuts</span></Button>
-          <Button size="sm" onClick={() => setSaveOpen('new')}>Save view</Button>
-          <Button size="sm" variant="primary" leading={<IconPlus />} onClick={() => setCreateOpen(true)}>New item <Kbd>C</Kbd></Button>
         </div>
       </div>
+      <PageActions>
+        <Button variant="secondary" leading={<IconDownload />} onClick={() => exportCsv(items)} disabled={!items.length}>CSV</Button>
+        <Button variant="secondary" onClick={() => setSaveOpen('new')}>Save view</Button>
+        <Button variant="primary" leading={<IconPlus />} onClick={() => setCreateOpen(true)}>New item <Kbd>C</Kbd></Button>
+      </PageActions>
 
       <IssueQueryBar value={jql} onRun={run} ctx={scope.ctx} compiled={scope.compiled} inputRef={queryInput} quick={quick} onQuick={setQuick} count={items.length} total={scope.all.length} busy={scope.isFetching && !scope.isLoading} />
 

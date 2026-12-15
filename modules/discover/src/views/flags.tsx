@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, Modal, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   type Experiment,
@@ -92,11 +92,11 @@ export function Flags() {
           <option value="on">Enabled</option>
           <option value="off">Disabled</option>
         </select>
-        <div className="ml-auto flex items-center gap-2">
-          <OpenInPostHog path="/feature_flags" />
-          <Button size="sm" variant="primary" onClick={() => setEditing('new')}>New flag</Button>
-        </div>
       </div>
+      <PageActions>
+        <OpenInPostHog path="/feature_flags" header />
+        <Button variant="primary" onClick={() => setEditing('new')}>New flag</Button>
+      </PageActions>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="Flags" value={fmtNum(parsed.length)} />

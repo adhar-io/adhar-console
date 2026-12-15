@@ -92,6 +92,7 @@ export function Menu({
   items,
   align = 'right',
   variant = 'secondary',
+  size = 'sm',
   icon,
   ariaLabel,
 }: {
@@ -99,6 +100,8 @@ export function Menu({
   items: (MenuItem | 'separator')[]
   align?: 'left' | 'right'
   variant?: 'secondary' | 'ghost'
+  /** `md` when the menu is a page action in the page header. */
+  size?: 'sm' | 'md'
   icon?: React.ReactNode
   ariaLabel?: string
 }) {
@@ -120,7 +123,7 @@ export function Menu({
   return (
     <div className="relative" ref={ref}>
       <Button
-        size="sm"
+        size={size}
         variant={variant}
         onClick={() => setOpen((o) => !o)}
         leading={icon}

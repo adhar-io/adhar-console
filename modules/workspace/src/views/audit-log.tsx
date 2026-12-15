@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   DrawerWidenButton,
   EmptyState,
@@ -20,7 +21,7 @@ import {
   type AuditParams,
   type WsAuditEvent,
 } from '../data/client.ts'
-import { PrimaryButton, SecondaryButton, StatTile, ViewShell } from '../components/section-shell.tsx'
+import { SecondaryButton, StatTile, ViewShell } from '../components/section-shell.tsx'
 
 /**
  * Audit log — built for millions of events.
@@ -170,9 +171,10 @@ export function AuditLog() {
     <ViewShell
       title="Audit log"
       description="Every privileged workspace mutation, persisted as workspace.audit documents. Filters, search and paging run in the database, so this stays fast at any volume."
-      actions={
+      // The Live switch is a view toggle, so it stays on the title row; Export
+      // is the page's action and goes to the page header.
+      aside={
         access.allowed ? (
-        <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             aria-pressed={live}
@@ -190,13 +192,16 @@ export function AuditLog() {
             <span className={cn('h-2 w-2 rounded-full', live ? 'animate-pulse bg-emerald-500' : 'bg-content-subtle')} />
             Live
           </button>
+        ) : null
+      }
+      actions={
+        access.allowed ? (
           <ExportMenu
             disabled={events.length === 0 || exporting}
             total={total}
             onPage={(k) => exportRows(events, k, `audit-log-page-${page + 1}`)}
             onAll={exportAll}
           />
-        </div>
         ) : null
       }
     >
@@ -477,9 +482,9 @@ function ExportMenu({ disabled, total, onPage, onAll }: { disabled: boolean; tot
   const [open, setOpen] = useState(false)
   return (
     <div className="relative">
-      <PrimaryButton disabled={disabled} onClick={() => setOpen((o) => !o)}>
+      <Button variant="primary" disabled={disabled} onClick={() => setOpen((o) => !o)}>
         <IconDownload /> Export
-      </PrimaryButton>
+      </Button>
       {open ? (
         <>
           <div className="fixed inset-0 z-55" aria-hidden onClick={() => setOpen(false)} />

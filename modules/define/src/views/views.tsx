@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, segmentClass, segmentedTrackClass, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, segmentClass, segmentedTrackClass, Spinner, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useProjects, useViews } from '../data/plane.ts'
 import { KINDS, type SavedView, storeError, useCreateDoc, usePutDoc, useRemoveDoc, type ViewDefault } from '../data/work-store.ts'
@@ -88,9 +88,11 @@ export function Views({
         <ConsoleSide title="Plane's public API has no views — saved by the console" />
         <div className="ml-auto flex items-center gap-2">
           <SearchInput value={search} onChange={setSearch} placeholder="Search views…" />
-          <Button size="sm" variant="primary" leading={<IconPlus />} onClick={() => setEditing('new')}>New view</Button>
         </div>
       </div>
+      <PageActions>
+        <Button variant="primary" leading={<IconPlus />} onClick={() => setEditing('new')}>New view</Button>
+      </PageActions>
 
       {legacyViews.length ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-edge-default bg-surface-sunken/50 px-3 py-2 text-[12.5px] text-content-muted">

@@ -38,5 +38,8 @@ export function legacyRedirect(phase: string, search: Record<string, unknown>): 
   // Durable workers moved from Develop into Platform → Batch & Workflows
   // (deep-link params kept: ns, worker).
   if (phase === 'develop' && section === 'workers') return { to: '/platform', search: { ...search, section: 'temporal-workers' } }
+  // Automation rules moved from Define into Platform → Batch & Workflows
+  // (deep-link params kept: project).
+  if (phase === 'define' && section === 'automation') return { to: '/platform', search: { ...search, section: 'automation' } }
   return null
 }

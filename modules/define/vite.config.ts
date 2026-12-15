@@ -6,5 +6,6 @@ export default defineRemoteConfig({
   moduleDir: import.meta.dirname!,
   exposes: {
     './Home': './src/home.tsx',
+    './Automation': './src/automation-entry.tsx',
   },
 })

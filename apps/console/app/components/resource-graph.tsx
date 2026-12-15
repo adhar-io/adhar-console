@@ -1202,7 +1202,7 @@ export function NodeSidePanel<T extends string>({ node, tabs, tab, onTab, onClos
             {node.status.sync || node.status.prune ? <span className="text-[11px]"><SyncMark sync={node.status.sync} prune={node.status.prune} /></span> : null}
             {actions ? <span className="ml-auto">{actions}</span> : null}
           </div>
-          <nav className={cn(tabListClass, 'mt-2')} role="tablist" aria-label="Detail section">
+          <nav className={cn(tabListClass, '-mx-4 mt-3 w-auto rounded-none px-4')} role="tablist" aria-label="Detail section">
             {tabs.map((t) => (
               <button
                 key={t.value}

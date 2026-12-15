@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { Icon } from '../components/ui-bits.tsx'
-import { Badge, Button, EmptyState, Input, Modal, Select, Tabs, Textarea, useToast } from '@adhar/shell-ui'
+import { Icon, Menu } from '../components/ui-bits.tsx'
+import { Badge, Button, EmptyState, Input, Modal, PageActions, Select, Tabs, Textarea, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   KIND,
@@ -234,21 +234,26 @@ export function Tokens() {
           <Button size="sm" variant="ghost" onClick={reset} leading={<IconReset size={12} />} title={project ? 'Drop this project\'s overrides' : 'Replace the set with the Adhar starter tokens'}>
             {project ? 'Reset to workspace' : 'Reset'}
           </Button>
-          <AskAiButton onClick={() => setAiOpen(true)}>Palette with AI</AskAiButton>
-          <Button size="sm" onClick={() => setSaveOpen(true)} leading={<IconHistory size={12} />}>
-            Save version
-          </Button>
-          <Button size="sm" onClick={() => setImportOpen(true)} leading={<IconUpload size={12} />}>
-            Import
-          </Button>
-          <Button size="sm" onClick={() => setParams({ tab: 'code' })} leading={<IconDownload size={12} />}>
-            Export
-          </Button>
-          <Button size="sm" variant="primary" onClick={() => setPublishOpen(true)}>
-            Publish
-          </Button>
         </div>
       </div>
+      <PageActions>
+        <AskAiButton size="md" onClick={() => setAiOpen(true)}>Palette with AI</AskAiButton>
+        <Button variant="secondary" onClick={() => setSaveOpen(true)} leading={<IconHistory size={12} />}>
+          Save version
+        </Button>
+        {/* One menu for the two transfer actions, so the header stays on one line. */}
+        <Menu
+          label="Import / export"
+          size="md"
+          items={[
+            { label: 'Import tokens…', icon: <IconUpload size={12} />, onSelect: () => setImportOpen(true) },
+            { label: 'Export as code', icon: <IconDownload size={12} />, onSelect: () => setParams({ tab: 'code' }) },
+          ]}
+        />
+        <Button variant="primary" onClick={() => setPublishOpen(true)}>
+          Publish
+        </Button>
+      </PageActions>
 
       <Tabs<Tab>
         tabs={tabDefs.map((t) => ({ id: t.id, label: t.label, badge: t.badge }))}

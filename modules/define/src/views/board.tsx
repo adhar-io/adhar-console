@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue } from '../data/plane.ts'
@@ -199,11 +199,11 @@ export function Board({ projectId }: { projectId?: string }) {
           }}
         />
         <Segmented label="Density" value={compact ? 'compact' : 'comfortable'} options={[['comfortable', 'Comfortable'], ['compact', 'Compact']]} onChange={(v) => { setCompact(v === 'compact'); lsSet('compact', v === 'compact') }} />
-        <div className="ml-auto flex items-center gap-1.5">
-          <Button size="sm" variant={wipEdit ? 'primary' : 'secondary'} onClick={() => setWipEdit((w) => !w)}>{wipEdit ? 'Done' : 'WIP limits'}</Button>
-          <Button size="sm" variant="primary" leading={<IconPlus />} onClick={() => setCreateIn({})}>New item <Kbd>C</Kbd></Button>
-        </div>
       </div>
+      <PageActions>
+        <Button variant={wipEdit ? 'primary' : 'secondary'} onClick={() => setWipEdit((w) => !w)}>{wipEdit ? 'Done' : 'WIP limits'}</Button>
+        <Button variant="primary" leading={<IconPlus />} onClick={() => setCreateIn({})}>New item <Kbd>C</Kbd></Button>
+      </PageActions>
       <IssueQueryBar value={jql} onRun={(q) => { setJql(q); setParams({ q: q || undefined }) }} ctx={scope.ctx} compiled={scope.compiled} inputRef={queryInput} quick={quick} onQuick={setQuick} count={scope.items.length} total={scope.all.length} busy={scope.isFetching && !scope.isLoading} />
       {wipEdit ? <p className="flex items-center gap-2 text-[11.5px] text-content-subtle">Set a work-in-progress limit per column — the column turns red when it's exceeded. <ConsoleSide title="Plane has no WIP limits; the console keeps them per board" /></p> : null}
       {!rankable ? <p className="text-[11.5px] text-content-subtle">The query sorts cards with ORDER BY, so dragging within a column won't re-rank — drop on another column to change status.</p> : null}

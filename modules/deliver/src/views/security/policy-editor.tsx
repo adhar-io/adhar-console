@@ -80,6 +80,7 @@ export function PolicyEditor({ model }: { model: SecurityModel }) {
             ? <>Stored in <code>adhar-system/scan-policy-global</code>.</>
             : <>No global policy exists yet — showing the defaults.</>}
         </p>
+        {/* A form's save stays with its form, not in the page header. */}
         <div className="ml-auto pb-0.5">
           {canEdit ? <Button variant="primary" onClick={submit} loading={save.isPending}>Save policy</Button> : null}
         </div>

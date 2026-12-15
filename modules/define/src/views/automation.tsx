@@ -8,5 +8,6 @@ import { AutomationEditor } from '../components/automation-editor.tsx'
  */
 export function Automation({ projectId }: { projectId?: string }) {
   if (!projectId) return <EmptyState icon={<EmptyIcon name="folder" />} title="Pick a project" description="Automation rules belong to a project." />
-  return <AutomationEditor projectId={projectId} />
+  // The page view: its actions go to the page header.
+  return <AutomationEditor projectId={projectId} page />
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CONSOLE_PERMISSIONS, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   INTEGRATION_TYPES,
@@ -60,9 +60,9 @@ export function Integrations() {
       writeCheck={WRITE}
       actions={
         <RequirePermission check={WRITE}>
-          <PrimaryButton onClick={openCreate}>
+          <Button variant="primary" onClick={openCreate}>
             <IconPlus /> Add integration
-          </PrimaryButton>
+          </Button>
         </RequirePermission>
       }
     >

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, Modal, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue } from '../data/plane.ts'
@@ -141,10 +141,10 @@ export function Backlog({ projectId }: { projectId?: string }) {
   return (
     <WorkRulesProvider value={rules}>
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <Button size="sm" onClick={() => setNewSprint(true)} leading={<IconPlus />}>Create sprint</Button>
-        <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)} leading={<IconPlus />}>New item <Kbd>C</Kbd></Button>
-      </div>
+      <PageActions>
+        <Button variant="secondary" onClick={() => setNewSprint(true)} leading={<IconPlus />}>Create sprint</Button>
+        <Button variant="primary" onClick={() => setCreateOpen(true)} leading={<IconPlus />}>New item <Kbd>C</Kbd></Button>
+      </PageActions>
       <IssueQueryBar value={jql} onRun={(q) => { setJql(q); setParams({ q: q || undefined }) }} ctx={scope.ctx} compiled={scope.compiled} inputRef={queryInput} quick={quick} onQuick={setQuick} count={items.length} total={allProject.length} busy={scope.isFetching && !scope.isLoading} />
       {unresolved ? <p className="text-[11.5px] text-amber-700 dark:text-amber-300">Items carry Plane estimates, but this Plane build's public API doesn't expose estimate points, so the console can't read their values — commitment is counted in items.</p> : null}
 

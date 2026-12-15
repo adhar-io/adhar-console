@@ -7,6 +7,7 @@ import {
   DrawerWidenButton,
   EmptyState,
   Modal,
+  PageActions,
   SearchInput,
   Select,
   useDrawerWidth,
@@ -219,18 +220,18 @@ export function Personas() {
             },
           ]}
         />
-        <div className="ml-auto flex items-center gap-2">
-          {items.length ? (
-            <Button size="sm" variant="ghost" onClick={exportAll} leading={<IconDownload size={12} />}>
-              Export
-            </Button>
-          ) : null}
-          <AskAiButton onClick={() => setAiOpen(true)}>Draft with AI</AskAiButton>
-          <Button size="sm" variant="primary" onClick={() => setTemplatesOpen(true)} leading={<IconPlus size={12} />}>
-            New persona
-          </Button>
-        </div>
       </div>
+      <PageActions>
+        {items.length ? (
+          <Button variant="ghost" onClick={exportAll} leading={<IconDownload size={12} />}>
+            Export
+          </Button>
+        ) : null}
+        <AskAiButton size="md" onClick={() => setAiOpen(true)}>Draft with AI</AskAiButton>
+        <Button variant="primary" onClick={() => setTemplatesOpen(true)} leading={<IconPlus size={12} />}>
+          New persona
+        </Button>
+      </PageActions>
 
       {tags.length ? (
         <div className="flex flex-wrap items-center gap-1.5">

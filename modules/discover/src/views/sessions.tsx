@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { EmptyState } from '@adhar/shell-ui'
+import { EmptyState, PageActions } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   type DateRangeId,
@@ -67,8 +67,10 @@ export function Sessions() {
         </select>
         <Toggle label="Console errors" on={errorsOnly} onChange={setErrorsOnly} />
         <Toggle label="Not watched" on={unwatched} onChange={setUnwatched} />
-        <div className="ml-auto"><OpenInPostHog path="/replay/recent" label="Open replays" /></div>
       </div>
+      <PageActions>
+        <OpenInPostHog path="/replay/recent" label="Open replays" header />
+      </PageActions>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="Recordings" value={fmtNum(list.length)} hint={list.length === all.length ? `latest ${all.length}${q.data?.hasNext ? '+' : ''} in range` : `of ${all.length} loaded`} />

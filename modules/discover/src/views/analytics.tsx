@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { BarChart, Button, Modal, type TimeSeries, useToast } from '@adhar/shell-ui'
+import { BarChart, Button, Modal, PageActions, type TimeSeries, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import {
   averageRetention,
@@ -94,10 +94,10 @@ where timestamp >= now() - interval ${rangeHours(range) * 2} hour${and}`,
         <RangePicker value={range} onChange={setRange} />
         <EventPicker value={keyEvent} onChange={setKeyEvent} label="Key event (lifecycle, retention)" />
         <FilterBar filters={filters} onChange={setFilters} />
-        <div className="ml-auto">
-          <OpenInPostHog path="/insights" />
-        </div>
       </div>
+      <PageActions>
+        <OpenInPostHog path="/insights" header />
+      </PageActions>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatTile label="DAU" value={fmtNum(last(dau))} hint="unique users, latest day" />

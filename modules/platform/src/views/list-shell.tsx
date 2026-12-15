@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import { cn } from '@adhar/utils'
-import { Button, EmptyState, Spinner } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, Spinner } from '@adhar/shell-ui'
 
 /**
  * Headlamp-style toolbar wrapping any resource list. Provides:
  *
  *   ┌──────────────────────────────────────────────────────────────────┐
- *   │ [Title]  N visible / M total          [search] [filters] [refresh]│
+ *   │ [Title]  N visible / M total                    [search] [filters]│
  *   ├──────────────────────────────────────────────────────────────────┤
  *   │ <DataTable> (or any list body)                                   │
  *   └──────────────────────────────────────────────────────────────────┘
@@ -16,6 +16,8 @@ import { Button, EmptyState, Spinner } from '@adhar/shell-ui'
  * - `onRefresh` shows a manual refresh button; while a refetch is in flight,
  *   the spinner replaces the icon. (House rule: no "updated Xs ago" chrome —
  *   lists are watch-fed, so freshness is the default, not a status.)
+ * - Refresh and `actions` are the page's actions: they are drawn in the page
+ *   header's top-right corner (`PageActions`), not in this toolbar.
  * - `error` is the list's failure. With nothing read yet the body becomes a
  *   "couldn't list" state with a retry, so a failed read never paints the
  *   view's own "No pods" empty state — the two are different facts.
@@ -39,7 +41,7 @@ export interface ListShellProps {
   searchPlaceholder?: string
   /** Status / type / labels — rendered between search and refresh. */
   filters?: ReactNode
-  /** Right-aligned actions (e.g. "Create"). */
+  /** Page actions (e.g. "Create") — shown in the page header, after Refresh. */
   actions?: ReactNode
   /** Subtitle / caption shown beneath the title. */
   caption?: ReactNode
@@ -109,27 +111,23 @@ export function ListShell({
 
         {filters ? <div className="order-4 flex flex-wrap items-center gap-1.5 sm:order-none">{filters}</div> : null}
 
-        {/* On a phone the actions ride the title row; search and filters take a row each. */}
-        <div className="order-2 ml-auto flex flex-wrap items-center justify-end gap-2 sm:order-none">
-          {onRefresh ? (
-            <button
-              type="button"
-              onClick={onRefresh}
-              aria-label="Refresh"
-              disabled={loading}
-              className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-lg border border-edge-default bg-surface-raised text-content-muted transition-colors',
-                'hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
-                'disabled:cursor-not-allowed disabled:opacity-60',
-              )}
-            >
-              {isFetching ? <Spinner size={14} /> : <RefreshGlyph />}
-            </button>
-          ) : null}
-          {actions}
-        </div>
       </div>
+      <PageActions>
+        {onRefresh ? (
+          // `order-first`: a view above this list may send its own actions to
+          // the header too; Refresh stays ahead of them whichever mounts first.
+          <Button
+            variant="secondary"
+            onClick={onRefresh}
+            disabled={loading}
+            leading={isFetching ? <Spinner size={14} /> : <RefreshGlyph />}
+            className="order-first"
+          >
+            Refresh
+          </Button>
+        ) : null}
+        {actions}
+      </PageActions>
       {failed ? <ListError title={title ? `Couldn't list ${title}` : "Couldn't load this list"} error={error} onRetry={onRefresh} /> : children}
     </div>
   )

@@ -463,6 +463,7 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
               <Welcome
                 runtime={runtime}
                 configured={state.configured}
+                notConfiguredReason={state.notConfiguredReason}
                 agent={agent}
                 agents={state.agents}
                 navHint={navHint}

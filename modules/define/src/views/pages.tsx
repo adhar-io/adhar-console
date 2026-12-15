@@ -1,6 +1,6 @@
 import { type DragEvent, useEffect, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, docStore, EmptyState, Field, Input, Modal, Select, StatusBadge, Textarea, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, docStore, EmptyState, Field, Input, Modal, PageActions, Select, StatusBadge, Textarea, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { useProject, useProjects } from '../data/plane.ts'
@@ -87,8 +87,10 @@ export function Pages({ projectId }: { projectId?: string }) {
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search pages…" aria-label="Search pages" className="h-8 max-w-xs text-[13px]" />
           <ConsoleSideBadge label="Console-side wiki" />
         </div>
-        <Button variant="primary" size="sm" onClick={() => setCreating({ parent: null })}>New page</Button>
       </div>
+      <PageActions>
+        <Button variant="primary" onClick={() => setCreating({ parent: null })}>New page</Button>
+      </PageActions>
 
       {all.error ? <SourceNote {...classifyError(all.error)} /> : null}
 

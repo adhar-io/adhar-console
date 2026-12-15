@@ -5,6 +5,7 @@ import {
   type Column,
   DataTable,
   EmptyState,
+  PageActions,
   SearchInput,
   Select,
   StatusBadge,
@@ -109,8 +110,10 @@ export function Projects({ activeId, onPick }: Props) {
           onChange={(v) => setParams({ layout: v === 'cards' ? undefined : v })}
           options={[{ value: 'cards', label: 'Cards' }, { value: 'table', label: 'Table' }]}
         />
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>New project</Button>
       </div>
+      <PageActions>
+        <Button variant="primary" onClick={() => setCreateOpen(true)}>New project</Button>
+      </PageActions>
 
       {rows.length
         ? (

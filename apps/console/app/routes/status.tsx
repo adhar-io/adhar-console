@@ -152,7 +152,7 @@ function StatusPage() {
                 Connection lost · showing last snapshot
               </span>
             ) : null}
-            <Button size="sm" variant="secondary" onClick={() => q.refetch()} loading={q.isFetching}>
+            <Button variant="secondary" onClick={() => q.refetch()} loading={q.isFetching}>
               Refresh
             </Button>
           </div>

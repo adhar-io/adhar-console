@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, type Column, DataTable, EmptyState, Field, Input, Markdown, Modal, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, type Column, DataTable, EmptyState, Field, Input, Markdown, Modal, PageActions, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
 import { useLabels, useModules, useProject } from '../data/plane.ts'
 import { toWorkItem, useDefineNotify, useModulesIssueIds, usePlanIssues } from '../data/planning-plane.ts'
@@ -98,8 +98,10 @@ export function Releases({ projectId }: { projectId?: string }) {
           onChange={(e) => setStatus(e.target.value)}
           options={[{ value: 'open', label: 'Unreleased' }, { value: 'released', label: 'Released' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]}
         />
-        <Button variant="primary" onClick={() => setCreating(true)}>New release</Button>
       </div>
+      <PageActions>
+        <Button variant="primary" onClick={() => setCreating(true)}>New release</Button>
+      </PageActions>
       {all.length === 0
         ? <EmptyState icon={<EmptyIcon name="release" />} title="No releases yet" description="A release groups the work items that ship together, tracks its date and generates release notes." action={<Button size="sm" onClick={() => setCreating(true)}>New release</Button>} />
         : <DataTable tableId="define-releases" columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={(r) => params({ release: r.id }, { push: true })} empty={<EmptyState compact title="No releases in this view" />} />}

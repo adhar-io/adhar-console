@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, useCan, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, useCan, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   isDbUnavailable,
@@ -56,9 +56,9 @@ export function Tokens() {
       writeCheck={CONSOLE_PERMISSIONS.tokensCreate}
       actions={
         canCreate ? (
-          <PrimaryButton onClick={() => setCreateOpen(true)}>
+          <Button variant="primary" onClick={() => setCreateOpen(true)}>
             <IconPlus /> New token
-          </PrimaryButton>
+          </Button>
         ) : null
       }
     >

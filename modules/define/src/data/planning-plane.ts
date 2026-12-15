@@ -500,7 +500,7 @@ export function useRunAutomation(projectId?: string) {
         fn: (cur) => ({
           ...(cur ?? { rules: [] }),
           rules: cur?.rules ?? [],
-          log: [...res.fired.map((f) => ({ at, rule: f.name, issue: e.after.id, summary: Object.keys(res.patch).join(', ') })), ...(cur?.log ?? [])].slice(0, 50),
+          log: [...res.fired.map((f) => ({ at, rule: f.name, ruleId: f.id, issue: e.after.id, summary: Object.keys(res.patch).join(', ') })), ...(cur?.log ?? [])].slice(0, 50),
         }),
       })
       return res
@@ -521,7 +521,7 @@ export function toItemView(i: { id: string; state: string; priority: string; lab
 /**
  * Pull-request automation: read recent pull requests of the repositories the
  * project watches in Gitea, find work item keys (`CON-42`) in their titles,
- * branches and bodies, and run the `pr-merged` / `pr-opened` rules once per
+ * branches and bodies, and run the `pr-merged` / `pr-opened` / `pr-closed` rules once per
  * PR. Runs when someone presses "Sync now" — the console has no background
  * worker for this.
  */
@@ -545,7 +545,7 @@ export function useGitSync(projectId?: string, identifier?: string) {
         if (!org || !repo) continue
         const prs = await giteaClient.listPullRequests(org, repo, 'all')
         for (const pr of prs.slice(0, 50)) {
-          const kind = pr.merged || pr.merged_at ? 'pr-merged' : pr.state === 'open' ? 'pr-opened' : null
+          const kind = pr.merged || pr.merged_at ? 'pr-merged' : pr.state === 'open' ? 'pr-opened' : pr.state === 'closed' ? 'pr-closed' : null
           if (!kind) continue
           const pk = `${full}#${pr.number}:${kind}`
           if (processed.has(pk)) continue
@@ -559,7 +559,7 @@ export function useGitSync(projectId?: string, identifier?: string) {
             if (!res.fired.length || !Object.keys(res.patch).length) continue
             await planning.patchIssue(slug, projectId!, issue.id, res.patch)
             applied++
-            for (const f of res.fired) log.push({ at: new Date().toISOString(), rule: f.name, issue: issue.id, summary: `${full}#${pr.number} → ${Object.keys(res.patch).join(', ')}` })
+            for (const f of res.fired) log.push({ at: new Date().toISOString(), rule: f.name, ruleId: f.id, issue: issue.id, summary: `${full}#${pr.number} → ${Object.keys(res.patch).join(', ')}` })
           }
         }
       }

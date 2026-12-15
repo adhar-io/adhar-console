@@ -30,3 +30,9 @@ Deno.test('Batch moved from Develop to Platform → Batch & Workflows, its old v
     { to: '/platform', search: { section: 'batch-tonight', job: 'prod/importer' } },
   )
 })
+
+Deno.test('Automation moved from Define to Platform → Batch & Workflows, its project kept', () => {
+  assertEquals(legacyRedirect('define', { section: 'automation' }), { to: '/platform', search: { section: 'automation' } })
+  assertEquals(legacyRedirect('define', { section: 'automation', project: 'p1' }), { to: '/platform', search: { section: 'automation', project: 'p1' } })
+  assertEquals(legacyRedirect('platform', { section: 'automation' }), null)
+})

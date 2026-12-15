@@ -354,7 +354,7 @@ function BrowseModal({ info, onClose }: { info: XrdInfo; onClose(): void }) {
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <XrList config={configFromXrd(info)} />
+          <XrList config={configFromXrd(info)} embedded />
         </div>
       </div>
     </div>,

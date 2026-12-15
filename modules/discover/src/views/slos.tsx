@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { Button, EmptyState, Modal, PrometheusIcon, Spinner, TimeSeriesChart, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, PrometheusIcon, Spinner, TimeSeriesChart, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { useTelemetrySources } from '../data/observability.ts'
 import {
@@ -125,10 +125,10 @@ export function Slos() {
             service={serviceFilter} <span aria-hidden>×</span>
           </button>
         ) : null}
-        <div className="ml-auto">
-          <Button size="sm" variant="primary" leading={<IconPlus />} onClick={() => setEditing('new')}>New SLO</Button>
-        </div>
       </div>
+      <PageActions>
+        <Button variant="primary" leading={<IconPlus />} onClick={() => setEditing('new')}>New SLO</Button>
+      </PageActions>
 
       {defs.isLoading ? <LoadingCard label="Loading SLO definitions…" /> : defs.isError ? (
         <SourceError tool="Console database" error={defs.error} onRetry={() => defs.refetch()} />

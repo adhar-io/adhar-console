@@ -10,6 +10,7 @@ import {
   Field,
   Input,
   Modal,
+  PageActions,
   Select,
   StatusBadge,
   useToast,
@@ -214,14 +215,11 @@ export function SchedulesView({ insights, presetTest }: { insights: PerfInsights
             browser needed.
           </div>
         </div>
-        {tests.length
-          ? (
-            <Button className="ml-auto" size="sm" variant="primary" onClick={() => setEditing('new')}>
-              New schedule
-            </Button>
-          )
-          : null}
       </div>
+      {/* Secondary up there: the Performance Center header already has its primary. */}
+      <PageActions>
+        {tests.length ? <Button variant="secondary" onClick={() => setEditing('new')}>New schedule</Button> : null}
+      </PageActions>
 
       <UpcomingStrip schedules={schedules} nowMs={nowMs} />
 

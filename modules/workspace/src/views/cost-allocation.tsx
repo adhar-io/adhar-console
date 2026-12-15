@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { CONSOLE_PERMISSIONS, EmptyState, Spinner, useAccessReview } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, EmptyState, Spinner, useAccessReview } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { fmtMoney, useAllocation, type AllocationDimension, type AllocationRow } from '../data/billing.ts'
 import {
-  SecondaryButton,
   SettingsCard,
   StatTile,
   ViewShell,
@@ -59,9 +58,9 @@ export function CostAllocation() {
       title="Cost allocation"
       description={description}
       actions={
-        <SecondaryButton onClick={() => exportCsv(dim, rows)} disabled={rows.length === 0}>
+        <Button variant="secondary" onClick={() => exportCsv(dim, rows)} disabled={rows.length === 0}>
           <IconDownload /> Export CSV
-        </SecondaryButton>
+        </Button>
       }
     >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

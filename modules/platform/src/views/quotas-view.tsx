@@ -8,6 +8,7 @@ import {
   Field,
   Input,
   Modal,
+  PageActions,
   Select,
   StatusBadge,
   Tabs,
@@ -139,20 +140,6 @@ export function QuotasView({ namespace }: { namespace?: string }) {
         value={tab}
         onChange={setTab}
         ariaLabel="Quota and limits"
-        actions={
-          <div className="flex items-center gap-2">
-            {canLimit ? (
-              <Button size="sm" variant="secondary" onClick={() => setCreating({ kind: 'limits', namespace })}>
-                New limit range
-              </Button>
-            ) : null}
-            {canQuota ? (
-              <Button size="sm" variant="primary" onClick={() => setCreating({ kind: 'quota', namespace })}>
-                New quota
-              </Button>
-            ) : null}
-          </div>
-        }
       >
         {(active) =>
           active === 'quotas' ? (
@@ -169,6 +156,18 @@ export function QuotasView({ namespace }: { namespace?: string }) {
             />
           )}
       </Tabs>
+      <PageActions>
+        {canLimit ? (
+          <Button variant="secondary" onClick={() => setCreating({ kind: 'limits', namespace })}>
+            New limit range
+          </Button>
+        ) : null}
+        {canQuota ? (
+          <Button variant="primary" onClick={() => setCreating({ kind: 'quota', namespace })}>
+            New quota
+          </Button>
+        ) : null}
+      </PageActions>
 
       {creating?.kind === 'quota' ? (
         <CreateQuotaModal namespaces={namespaces} initialNamespace={creating.namespace} existing={quotaList} onClose={() => setCreating(null)} />

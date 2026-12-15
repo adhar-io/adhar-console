@@ -14,6 +14,7 @@ import {
   Input,
   Modal,
   ModeToggle,
+  PageActions,
   PageHeader,
   Select,
   Skeleton,
@@ -915,17 +916,18 @@ function TokensSection() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionTitle
-          title="Personal access tokens"
-          description="For CLIs and scripts acting as you. Only a SHA-256 hash is stored — the secret is shown once."
-        />
-        {canCreate ? (
-          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+      {/* The section's one action sits top right, in the page header (house rule). */}
+      {canCreate ? (
+        <PageActions>
+          <Button variant="primary" onClick={() => setCreateOpen(true)}>
             New token
           </Button>
-        ) : null}
-      </div>
+        </PageActions>
+      ) : null}
+      <SectionTitle
+        title="Personal access tokens"
+        description="For CLIs and scripts acting as you. Only a SHA-256 hash is stored — the secret is shown once."
+      />
 
       {q.isError ? (
         <TokenErrorState error={q.error} retry={() => q.refetch()} />

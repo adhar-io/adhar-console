@@ -154,12 +154,17 @@ export interface TabsListProps {
   'aria-label'?: string
   'aria-labelledby'?: string
   className?: string
+  /**
+   * Drawer look: the track runs edge to edge with square corners, and its
+   * tabs are inset by these amounts so they still line up with the content.
+   */
+  inset?: { left: number; right: number }
   children?: ReactNode
 }
 
 const FADE = '1.75rem'
 
-export function TabsList({ className, children, ...aria }: TabsListProps) {
+export function TabsList({ className, inset, children, ...aria }: TabsListProps) {
   const ctx = useTabs('TabsList')
   const { value, variant, setSliding } = ctx
   const segmented = variant === 'segmented'
@@ -288,7 +293,21 @@ export function TabsList({ className, children, ...aria }: TabsListProps) {
     ? `linear-gradient(to right, ${fade.left ? `transparent, black ${FADE}` : 'black, black'}, ${fade.right ? `black calc(100% - ${FADE}), transparent` : 'black'})`
     : undefined
 
+  // More tabs than fit: an arrow appears on each side that has tabs out of
+  // view, and moves the row most of a screenful. Pointer-only — the keyboard
+  // already walks every tab with the arrow keys, and the row follows.
+  const page = (dir: -1 | 1) => {
+    const el = ref.current
+    if (!el) return
+    const left = el.scrollLeft + dir * Math.max(120, el.clientWidth * 0.7)
+    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    else el.scrollLeft = left
+  }
+
   return (
+    <div data-slot="tabs-list-wrap" className={cn('relative min-w-0 max-w-full', segmented ? 'w-fit' : 'w-full', className)}>
+      {fade.left ? <ScrollArrow dir={-1} onClick={() => page(-1)} /> : null}
+      {fade.right ? <ScrollArrow dir={1} onClick={() => page(1)} /> : null}
     <div
       ref={ref}
       role="tablist"
@@ -296,7 +315,11 @@ export function TabsList({ className, children, ...aria }: TabsListProps) {
       data-slot="tabs-list"
       {...aria}
       onKeyDown={onKeyDown}
-      style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+      data-flush={inset ? '' : undefined}
+      style={{
+        ...(mask ? { maskImage: mask, WebkitMaskImage: mask } : null),
+        ...(inset ? { paddingLeft: Math.max(4, inset.left), paddingRight: Math.max(4, inset.right) } : null),
+      }}
       className={cn(
         'relative flex min-w-0 max-w-full items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         // The track: a soft grey well the white active tab sits in.
@@ -305,7 +328,7 @@ export function TabsList({ className, children, ...aria }: TabsListProps) {
         // holds; the tabs keep their own width and sit at the start. The
         // compact segmented control is only as wide as its segments.
         segmented ? 'w-fit gap-0.5 p-0.5' : 'w-full gap-1 p-1',
-        className,
+        inset && 'rounded-none',
       )}
     >
       {box ? (
@@ -322,6 +345,34 @@ export function TabsList({ className, children, ...aria }: TabsListProps) {
       ) : null}
       {children}
     </div>
+    </div>
+  )
+}
+
+/** One of the two arrows over the ends of a tab row that has scrolled-off tabs. */
+function ScrollArrow({ dir, onClick }: { dir: -1 | 1; onClick(): void }) {
+  return (
+    <button
+      type="button"
+      // Not a tab stop and not announced: it only scrolls, and every tab is
+      // already reachable from the keyboard.
+      tabIndex={-1}
+      aria-hidden
+      data-slot="tabs-scroll"
+      // Never focused: it would take focus from the tab row, and it unmounts
+      // when the row reaches its end.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={cn(
+        'absolute top-1/2 z-10 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md',
+        'bg-surface-raised text-content-muted shadow-sm transition-colors duration-150 ease-smooth hover:text-content dark:bg-surface-hover',
+        dir < 0 ? 'left-1' : 'right-1',
+      )}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={dir < 0 ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'} />
+      </svg>
+    </button>
   )
 }
 
@@ -412,11 +463,11 @@ export function TabsContent({ value, forceMount, className, children }: TabsCont
 }
 
 /**
- * The white panel a page's tab content sits on, for pages that draw the tab
- * row and the content separately (`<Tabs tabs={…} />` with no render function,
- * or a hand-built row). Content rendered by `Tabs` / `TabsContent` already has
- * it. The surface itself is one structural rule in the app stylesheet, keyed
- * on `data-slot="tabs-content"`, so every tabbed page shares one look.
+ * Wrapper for a page's tab content when the page draws the tab row and the
+ * content separately (`<Tabs tabs={…} />` with no render function, or a
+ * hand-built row). It has no surface of its own: tab content sits directly on
+ * the page, and the cards inside it are the white surfaces. It only marks the
+ * content `data-slot="tabs-content"`, like `Tabs` and `TabsContent` do.
  */
 export function TabPanel({ className, children }: { className?: string; children?: ReactNode }) {
   return (
@@ -483,6 +534,11 @@ function TabsFromList<T extends string>({
     if (value === undefined) setInternal(next as T)
   }
 
+  // Hooks first: the count must not depend on `orientation`.
+  const rowRef = useRef<HTMLDivElement>(null)
+  // A row with actions is not pulled to the drawer's edges: its buttons would touch them.
+  const inset = useDrawerFlush(rowRef, orientation !== 'vertical' && normalise(variant) === 'default' && !actions)
+
   if (orientation === 'vertical') {
     return <VerticalTabs tabs={visibleTabs} active={active} setActive={setActive} ariaLabel={ariaLabel} className={className}>{children}</VerticalTabs>
   }
@@ -491,8 +547,8 @@ function TabsFromList<T extends string>({
     <TabsRoot value={active} onValueChange={setActive} variant={variant} className={cn('space-y-4', className)}>
       {/* With actions, a phone stacks them above the tab list (which keeps
           the full width to scroll) instead of squeezing both into one row. */}
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <TabsList aria-label={ariaLabel} className={actions && normalise(variant) !== 'segmented' ? 'sm:w-auto sm:flex-1' : undefined}>
+      <div ref={rowRef} className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <TabsList aria-label={ariaLabel} inset={inset ?? undefined} className={actions && normalise(variant) !== 'segmented' ? 'sm:w-auto sm:flex-1' : undefined}>
           {visibleTabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id} disabled={t.disabled}>
               {t.icon}
@@ -503,11 +559,57 @@ function TabsFromList<T extends string>({
         </TabsList>
         {actions ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div> : null}
       </div>
-      {/* No render function, no panel: the page draws the content itself
-          (in a `TabPanel`), and an empty panel would show as a blank card. */}
+      {/* No render function, no panel: the page draws the content itself. */}
       {children ? <ActivePanel active={active}>{children(active)}</ActivePanel> : null}
     </TabsRoot>
   )
+}
+
+/**
+ * A drawer's main tab row is part of the drawer's frame, not of its content:
+ * it sits directly under the header, runs edge to edge and has square corners.
+ * Drawers are hand-built with different paddings, so the row measures how far
+ * it sits from the edges of the drawer's scrolling body and pulls itself out
+ * by exactly that much. The content below keeps its spacing.
+ *
+ * Applies only to a first-level row inside a drawer (`role="dialog"` docked
+ * with `justify-end`); returns the side insets for the tabs, or null.
+ */
+function useDrawerFlush(rowRef: { current: HTMLDivElement | null }, enabled: boolean): { left: number; right: number } | null {
+  const [inset, setInset] = useState<{ left: number; right: number } | null>(null)
+  useLayoutEffect(() => {
+    const row = rowRef.current
+    if (!enabled || !row || typeof getComputedStyle !== 'function') return
+    const dialog = row.closest('[role="dialog"]')
+    if (!dialog || !dialog.classList.contains('justify-end')) return
+    // A tab set inside another tab's content is second-level: left alone.
+    if (row.parentElement?.closest('[data-slot="tabs-content"]')) return
+    let body: HTMLElement | null = row.parentElement
+    while (body && body !== dialog && !/(auto|scroll)/.test(getComputedStyle(body).overflowY)) body = body.parentElement
+    if (!body || body === dialog) return
+    const scroller = body
+    const measure = () => {
+      row.style.marginLeft = row.style.marginRight = row.style.marginTop = ''
+      const b = scroller.getBoundingClientRect()
+      const r = row.getBoundingClientRect()
+      const edge = b.left + scroller.clientLeft
+      const left = Math.max(0, r.left - edge)
+      const right = Math.max(0, edge + scroller.clientWidth - r.right)
+      const top = r.top - b.top - scroller.clientTop + scroller.scrollTop
+      row.style.marginLeft = `${-left}px`
+      row.style.marginRight = `${-right}px`
+      // Only the body's own top padding is closed; anything drawn above the
+      // tabs (a notice, a summary) keeps its place.
+      if (top > 0 && top <= parseFloat(getComputedStyle(scroller).paddingTop) + 0.5) row.style.marginTop = `${-top}px`
+      setInset((cur) => (cur && cur.left === left && cur.right === right ? cur : { left, right }))
+    }
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(scroller)
+    return () => ro.disconnect()
+  }, [enabled, rowRef])
+  return inset
 }
 
 /** The shorthand's single panel: its content swaps, and eases in when it does. */

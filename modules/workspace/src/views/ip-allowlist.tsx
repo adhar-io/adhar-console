@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CONSOLE_PERMISSIONS, DataTable, EmptyState, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, DataTable, EmptyState, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   isValidCidr,
@@ -44,14 +44,14 @@ export function IpAllowlist() {
       writeCheck={WRITE}
       actions={
         <RequirePermission check={WRITE}>
-          <PrimaryButton
+          <Button variant="primary"
             onClick={() => {
               setEditing(null)
               setAdding(true)
             }}
           >
             <IconPlus /> Add CIDR
-          </PrimaryButton>
+          </Button>
         </RequirePermission>
       }
     >

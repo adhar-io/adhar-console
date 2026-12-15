@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, Card, CardBody, CardHeader, EmptyState, Field, Input, Modal, segmentClass, segmentedTrackClass, StatusBadge, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, Card, CardBody, CardHeader, EmptyState, Field, Input, Modal, PageActions, segmentClass, segmentedTrackClass, StatusBadge, Textarea, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { defaultProjectFor, extractFence, htmlToNodes, PAGE_INSTRUCTIONS } from '@adhar/builder'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useRestoreDocs, useUpdate } from '../data/store.ts'
@@ -119,13 +119,13 @@ export function Wireframes() {
           {inReview ? ` · ${inReview} in review` : ''}
           {all.items.length > list.length ? ` · ${all.items.length - list.length} outside ${scope.label}` : ''}
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <AskAiButton onClick={() => { setAiCreate(true); setCreateOpen(true) }}>Describe a screen</AskAiButton>
-          <Button size="sm" variant="primary" onClick={() => { setAiCreate(false); setCreateOpen(true) }} leading={<IconPlus />}>
-            New frame
-          </Button>
-        </div>
       </div>
+      <PageActions>
+        <AskAiButton size="md" onClick={() => { setAiCreate(true); setCreateOpen(true) }}>Describe a screen</AskAiButton>
+        <Button variant="primary" onClick={() => { setAiCreate(false); setCreateOpen(true) }} leading={<IconPlus />}>
+          New frame
+        </Button>
+      </PageActions>
 
       {list.length === 0 ? (
         <EmptyState

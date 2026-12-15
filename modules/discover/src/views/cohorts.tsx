@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, Modal, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, Spinner, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   buildCohortFilters,
@@ -60,11 +60,11 @@ export function Cohorts() {
           <option value="dynamic">Dynamic</option>
           <option value="static">Static</option>
         </select>
-        <div className="ml-auto flex items-center gap-2">
-          <OpenInPostHog path="/cohorts" />
-          <Button size="sm" variant="primary" onClick={() => setEditing('new')}>New cohort</Button>
-        </div>
       </div>
+      <PageActions>
+        <OpenInPostHog path="/cohorts" header />
+        <Button variant="primary" onClick={() => setEditing('new')}>New cohort</Button>
+      </PageActions>
 
       {total === 0 ? (
         <EmptyState

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CONSOLE_PERMISSIONS, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { interactiveCardClass } from '@adhar/shell-ui'
 import {
@@ -54,15 +54,13 @@ export function Teams() {
       title="Teams"
       description={`Teams group this organization's members for project access. Each team is the Keycloak group ws-team-${org}.<team> — membership lives there, and cluster RBAC binds that group.`}
       writeCheck={CONSOLE_PERMISSIONS.teamsUpdate}
+      aside={me.data && !me.data.keycloakConfigured ? <StatusBadge kind="paused">Keycloak not configured</StatusBadge> : null}
       actions={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {me.data && !me.data.keycloakConfigured ? <StatusBadge kind="paused">Keycloak not configured</StatusBadge> : null}
-          {canCreate ? (
-            <PrimaryButton onClick={() => setCreateOpen(true)}>
-              <IconPlus /> New team
-            </PrimaryButton>
-          ) : null}
-        </div>
+        canCreate ? (
+          <Button variant="primary" onClick={() => setCreateOpen(true)}>
+            <IconPlus /> New team
+          </Button>
+        ) : null
       }
     >
       {teams.isError ? (

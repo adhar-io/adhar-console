@@ -6,6 +6,7 @@ import {
   Field,
   Input,
   Modal,
+  PageActions,
   SearchInput,
   Select,
   Textarea,
@@ -166,40 +167,26 @@ export function Journeys() {
 
   return (
     <div className="space-y-4">
+      <PageActions>
+        <Button variant="primary" onClick={() => setCreateOpen(true)} leading={<IconPlus size={12} />}>
+          New journey
+        </Button>
+      </PageActions>
       {all.items.length === 0 ? (
-        <>
-          <div className="flex justify-end">
-            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)} leading={<IconPlus size={12} />}>
+        <EmptyState
+          icon={<Icon name="journey" size={22} />}
+          title="No journey maps yet"
+          description="Map how a persona moves through your product — what they do, think and feel at each stage — to find the pain points worth fixing."
+          action={
+            <Button size="sm" onClick={() => setCreateOpen(true)} leading={<IconPlus size={12} />}>
               New journey
             </Button>
-          </div>
-          <EmptyState
-            icon={<Icon name="journey" size={22} />}
-            title="No journey maps yet"
-            description="Map how a persona moves through your product — what they do, think and feel at each stage — to find the pain points worth fixing."
-            action={
-              <Button size="sm" onClick={() => setCreateOpen(true)} leading={<IconPlus size={12} />}>
-                New journey
-              </Button>
-            }
-          />
-        </>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
           <aside className="space-y-2">
-            <div className="flex items-center gap-2">
-              <SearchInput value={q} onChange={setQ} placeholder="Find a journey" className="min-w-0 flex-1" shortcut={false} />
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => setCreateOpen(true)}
-                aria-label="New journey"
-                title="New journey"
-                className="px-2"
-              >
-                <IconPlus size={13} />
-              </Button>
-            </div>
+            <SearchInput value={q} onChange={setQ} placeholder="Find a journey" shortcut={false} />
             <nav className="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-0.5 lg:overflow-visible lg:pb-0" aria-label="Journeys">
               {visible.map((j) => {
                 const p = personas.find((x) => x.id === j.persona)

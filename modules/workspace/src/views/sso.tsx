@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   testOidcDiscovery,
@@ -58,9 +58,9 @@ export function Sso() {
       writeCheck={WRITE}
       actions={
         <RequirePermission check={WRITE}>
-          <PrimaryButton onClick={openCreate}>
+          <Button variant="primary" onClick={openCreate}>
             <IconPlus /> Add provider config
-          </PrimaryButton>
+          </Button>
         </RequirePermission>
       }
     >

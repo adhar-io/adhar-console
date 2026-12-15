@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, StatusBadge, useCan, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   ENVIRONMENT_KINDS,
@@ -47,14 +47,14 @@ export function Environments() {
       writeCheck={CONSOLE_PERMISSIONS.projectsUpdate}
       actions={
         canEdit ? (
-          <PrimaryButton
+          <Button variant="primary"
             onClick={() => {
               setEditing(null)
               setAdding(true)
             }}
           >
             <IconPlus /> New environment
-          </PrimaryButton>
+          </Button>
         ) : null
       }
     >

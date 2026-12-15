@@ -239,11 +239,11 @@ export default function WorkspaceHome({ section: urlSection }: { section?: strin
 
       {activeGroup?.caption ? <p className="-mt-5 text-[13px] text-content-muted">{activeGroup.caption}</p> : null}
 
-      {/* The tabs and the page they open are one white surface, set on the
-          tinted canvas — the tab row is that surface's header. */}
+      {/* The page sits directly on the canvas under its tab row; the cards
+          inside it are the white surfaces. */}
       <section className="space-y-4">
         {activeGroup ? <CategoryTabs group={activeGroup} active={activeItem?.id} onPick={go} /> : null}
-        <div id="settings-panel" role="tabpanel" aria-label={activeItem?.label} className="min-w-0 space-y-6 rounded-xl bg-surface-raised p-5 sm:p-6">
+        <div id="settings-panel" role="tabpanel" aria-label={activeItem?.label} className="min-w-0 space-y-6">
           {/* One page failing must not blank the whole settings screen. */}
           <ErrorBoundary key={activeItem?.id}>
             {/* A personal tenant has no organisation to configure: one state

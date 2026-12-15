@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Card, Sparkline } from '@adhar/shell-ui'
+import { Button, Card, PageActions, Sparkline } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { lgtm } from '@adhar/api-clients'
 import {
@@ -206,11 +206,13 @@ export function Dashboard() {
         ) : null}
         <div className="ml-auto flex items-center gap-2">
           <MiniSelect ariaLabel="Auto-refresh" value={refresh} onChange={setRefresh} options={REFRESH_OPTIONS} />
-          <Button size="sm" className="w-8 px-0 sm:w-auto sm:px-2.5" onClick={refreshAll} leading={<IconRefresh />} aria-label="Refresh now">
-            <span className="hidden sm:inline">Refresh</span>
-          </Button>
         </div>
       </div>
+      <PageActions>
+        <Button variant="secondary" onClick={refreshAll} leading={<IconRefresh />} aria-label="Refresh now">
+          Refresh
+        </Button>
+      </PageActions>
 
       <SourceLine names={namesQ} src={src} detected={detected} deploys={deploys.length} argoError={apps.isError} />
 

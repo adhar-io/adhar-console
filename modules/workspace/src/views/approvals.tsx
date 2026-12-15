@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   DataTable,
   EmptyState,
@@ -70,9 +71,9 @@ export function Approvals() {
       // Raising a request is a member action — the BFF does not guard
       // POST /api/workspace/approvals, so the button is offered to everyone.
       actions={
-        <PrimaryButton onClick={() => setRequestOpen(true)}>
+        <Button variant="primary" onClick={() => setRequestOpen(true)}>
           <IconPlus /> Request approval
-        </PrimaryButton>
+        </Button>
       }
     >
       {requests.isError ? (

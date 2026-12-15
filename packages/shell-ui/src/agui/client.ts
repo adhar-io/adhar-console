@@ -107,15 +107,41 @@ export interface AiConfig {
 
 let configCache: AiConfig | null = null
 
+/**
+ * The console's AI settings. Only a CONFIGURED answer is cached.
+ *
+ * Every answer used to be cached for the life of the page, failures included,
+ * so one unreadable response — an SSO redirect served as HTML while the session
+ * refreshed, a 5xx during a rollout, a network blip — told the person "AI isn't
+ * configured on this cluster yet (set AI_BASE_URL / AI_MODEL)" until they
+ * reloaded, on a cluster whose server answered `configured: true` the whole
+ * time (DigitalOcean, 2026-12-15). A "not configured" from the server is not
+ * cached either: the model Secret is published after the console starts, and
+ * the next open should see it.
+ */
 export async function getAiConfig(): Promise<AiConfig> {
   if (configCache) return configCache
+  let cfg: AiConfig
   try {
     const res = await fetch('/api/ai/config', { credentials: 'include', headers: { accept: 'application/json' } })
-    configCache = res.ok ? ((await res.json()) as AiConfig) : { configured: false }
+    if (!res.ok) {
+      cfg = { configured: false, reason: `The console could not read its AI settings (HTTP ${res.status}); it asks again when you reopen this panel.` }
+    } else {
+      const body = (await res.json()) as AiConfig
+      cfg = body && typeof body === 'object' && typeof body.configured === 'boolean'
+        ? body
+        : { configured: false, reason: 'The console could not read its AI settings (an unexpected answer); it asks again when you reopen this panel.' }
+    }
   } catch {
-    configCache = { configured: false }
+    cfg = { configured: false, reason: 'The console could not read its AI settings (the request failed or the answer was not JSON — often a signed-out session); it asks again when you reopen this panel.' }
   }
-  return configCache
+  if (cfg.configured) configCache = cfg
+  return cfg
+}
+
+/** For tests: forget the cached settings. */
+export function resetAiConfigCache() {
+  configCache = null
 }
 
 /** One thing adhar-ai's operators concluded on their own, without being asked. */

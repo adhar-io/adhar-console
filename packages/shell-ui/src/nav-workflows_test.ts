@@ -15,7 +15,7 @@ const home = await Deno.readTextFile(new URL('../../../modules/platform/src/home
 
 const row = nav.slice(nav.indexOf("id: 'platform-workflows'"), nav.indexOf("id: 'platform-resources'"))
 
-Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resources, with a Workflows, a Batch and a Durable workers row', () => {
+Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resources, with a Workflows, a Batch, a Durable workers and an Automation row', () => {
   const level1 = [...nav.matchAll(/\n {6}\{\n(?: {8}\/\/.*\n)* {8}id: '([a-z-]+)'/g)].map((m) => m[1])
   const at = level1.indexOf('platform-workflows')
   assert(at > 0, 'no platform-workflows row')
@@ -25,7 +25,7 @@ Deno.test('the Batch & Workflows group sits between Kubernetes and Adhar Resourc
   assert(/roles: LIFECYCLE_ROLES/.test(row))
   assert(/children: BATCH_WORKFLOWS_GROUPS\.map/.test(row), 'one row per group')
   assert(/alsoActiveFor: \[\.\.\.g\.pages\.slice\(1\)/.test(row), 'a row stays lit on every tab of its page')
-  assertEquals(BATCH_WORKFLOWS_GROUPS.map((g) => g.label), ['Workflows', 'Batch', 'Durable workers'])
+  assertEquals(BATCH_WORKFLOWS_GROUPS.map((g) => g.label), ['Workflows', 'Batch', 'Durable workers', 'Automation'])
   for (const g of BATCH_WORKFLOWS_GROUPS) assert(g.pages.every((p) => p.owner === g.id), g.id)
 })
 
@@ -53,4 +53,21 @@ Deno.test('Durable workers live in Platform → Batch & Workflows, not in Develo
   assert(/'\.\/DurableWorkers': '\.\/src\/durable-workers-entry\.tsx'/.test(vite), 'develop exposes the entry')
   const redirects = await Deno.readTextFile(new URL('../../../apps/console/app/data/legacy-redirects.ts', import.meta.url))
   assert(/section === 'workers'\) return \{ to: '\/platform', search: \{ \.\.\.search, section: 'temporal-workers' \} \}/.test(redirects), 'old /develop?section=workers links redirect')
+})
+
+Deno.test('Automation lives in Platform → Batch & Workflows, not in Define, and old links follow it', async () => {
+  const page = BATCH_WORKFLOWS_PAGES.find((p) => p.id === 'automation')
+  assert(page && page.owner === 'automation', 'automation is a Batch & Workflows page')
+  assert(isBatchWorkflowsSection('automation'))
+  assertEquals(BATCH_WORKFLOWS_GROUPS.map((g) => g.id), ['workflows', 'batch', 'durable', 'automation'])
+  assert(!/define\.automation/.test(nav), 'no Automation row left under Define')
+  const frame = await Deno.readTextFile(new URL('../../../apps/console/app/components/batch-workflows-page.tsx', import.meta.url))
+  assert(/page\?\.owner === 'automation'[\s\S]*loadAutomation/.test(frame), 'the frame renders the automation page')
+  assert(/import\('define\/Automation'\)/.test(frame))
+  const vite = await Deno.readTextFile(new URL('../../../modules/define/vite.config.ts', import.meta.url))
+  assert(/'\.\/Automation': '\.\/src\/automation-entry\.tsx'/.test(vite), 'define exposes the entry')
+  const defineHome = await Deno.readTextFile(new URL('../../../modules/define/src/home.tsx', import.meta.url))
+  assert(!/'automation'/.test(defineHome), 'Define no longer serves the section')
+  const redirects = await Deno.readTextFile(new URL('../../../apps/console/app/data/legacy-redirects.ts', import.meta.url))
+  assert(/phase === 'define' && section === 'automation'\) return \{ to: '\/platform'/.test(redirects), 'old /define?section=automation links redirect')
 })

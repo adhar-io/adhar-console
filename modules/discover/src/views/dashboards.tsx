@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, GrafanaIcon, Modal, Spinner, useToast, useToolPublicUrl } from '@adhar/shell-ui'
+import { Button, EmptyState, GrafanaIcon, Modal, PageActions, Spinner, useToast, useToolPublicUrl } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import {
   groupLibrary,
@@ -104,7 +104,7 @@ function Library({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: filters left, actions right. */}
+      {/* Toolbar: filters. The page's actions are in the header. */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
           <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-content-subtle"><SearchIcon /></span>
@@ -136,20 +136,20 @@ function Library({
         >
           ★ Starred
         </button>
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" onClick={() => setImportOpen(true)}>Import JSON</Button>
-          {grafanaBase ? (
-            <a
-              href={grafanaBase}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2.5 text-sm font-medium text-content transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
-            >
-              <GrafanaIcon size={14} /> Open Grafana ↗
-            </a>
-          ) : null}
-        </div>
       </div>
+      <PageActions>
+        <Button variant="secondary" onClick={() => setImportOpen(true)}>Import JSON</Button>
+        {grafanaBase ? (
+          <a
+            href={grafanaBase}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-edge-default bg-surface-raised px-4 text-sm font-medium text-content transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+          >
+            <GrafanaIcon size={14} /> Open Grafana ↗
+          </a>
+        ) : null}
+      </PageActions>
 
       {allTags.length ? (
         <div className="flex flex-wrap items-center gap-1">

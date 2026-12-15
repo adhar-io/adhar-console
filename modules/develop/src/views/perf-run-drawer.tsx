@@ -472,7 +472,7 @@ function TabBar({ tab, onTab, running, errors, only }: { tab: RunTab; onTab(t: R
       aria-label="Run details"
       // shrink-0: the scrolling body is flex-1; without it the header and
       // tabs get squeezed and the subtitle draws over the tab row.
-      className={cn(tabRowClass, 'shrink-0 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] sm:[mask-image:none] [&::-webkit-scrollbar]:hidden')}
+      className={cn(tabRowClass, 'shrink-0 overflow-x-auto rounded-none px-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] sm:[mask-image:none] [&::-webkit-scrollbar]:hidden')}
     >
       {tabs.map(([id, label], i) => (
         <button

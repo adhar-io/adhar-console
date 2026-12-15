@@ -87,13 +87,16 @@
    */
   --color-surface-app: oklch(1 0 0);
   /*
-   * The default page content area keeps the faint blue tint (the old
-   * `surface-app`), so pages read as a tinted canvas with white cards on it.
+   * The default page content area is a soft blue-grey, clearly a step away
+   * from white: borderless white cards and the white chrome are told apart
+   * from the page by this difference, with only a faint shadow to help.
    * Only AppShell's standard content <main> uses it; the shell chrome,
    * full-bleed pages, drawers and panels stay on `surface-app`.
    */
-  --color-surface-canvas: oklch(0.981 0.008 260);
-  --color-surface-sunken: oklch(0.968 0.012 260);
+  --color-surface-canvas: oklch(0.970 0.010 260);
+  /* A step below the canvas, so a well reads on the page as well as on a
+     white card. */
+  --color-surface-sunken: oklch(0.957 0.013 260);
   --color-surface-raised: oklch(1 0 0);
   /*
    * A table header's fill: between `sunken` and `raised`, the same mix
@@ -684,56 +687,6 @@ body {
 }
 .dark :where(.rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.border-edge-default, .border-edge-subtle):where([class*='shadow-lg'], [class*='shadow-xl'], [class*='shadow-2xl']):not(.border-dashed) {
   border-color: var(--color-edge-default);
-}
-
-/*
- * Tab panels.
- *
- * The content of a page's main tabs sits on one white panel under the grey
- * tab track — the same pairing the settings pages use. `Tabs`, `TabsContent`
- * and `TabPanel` all mark their content `data-slot="tabs-content"`, so the
- * panel is drawn here once instead of in every page.
- *
- * Not a panel: second-level (`segmented`) tabs, tabs inside a drawer, dialog
- * or side panel (those already sit on a white surface), a tab set nested in
- * another panel, and a panel with nothing in it.
- *
- * Cards INSIDE a panel would be white on white, so there they turn into flat
- * tinted wells (page colour, no shadow): one raised surface, never a card
- * floating on a card. Menus and popovers keep their own surface.
- */
-[data-slot='tabs-content'][data-variant='default']:not(:empty, [hidden], [role='dialog'] *, aside *, [data-slot='tabs-content'] *) {
-  border-radius: 0.75rem;
-  background-color: var(--color-surface-raised);
-  box-shadow: var(--shadow-sm);
-  padding: 1rem;
-}
-@media (min-width: 640px) {
-  [data-slot='tabs-content'][data-variant='default']:not(:empty, [hidden], [role='dialog'] *, aside *, [data-slot='tabs-content'] *) {
-    padding: 1.25rem;
-  }
-}
-[data-slot='tabs-content'][data-variant='default']:not([role='dialog'] *, aside *)
-  :where(div, li, section, article, aside, details, a, button, form, table):where(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.border-edge-default, .border-edge-subtle):where(.bg-surface-raised, :not([class*='bg-'])):not(
-    .border-dashed,
-    [role='menu'],
-    [role='listbox'],
-    [role='dialog'],
-    [role='dialog'] *,
-    [role='combobox'],
-    [role='textbox'],
-    [contenteditable],
-    [class*='shadow-lg'],
-    [class*='shadow-xl'],
-    [class*='shadow-2xl'],
-    [class*='focus-within:'],
-    [class*='focus:border'],
-    [class*='ring-'],
-    button.rounded-lg,
-    a.rounded-lg
-  ) {
-  background-color: var(--color-surface-canvas);
-  box-shadow: none;
 }
 
 /*

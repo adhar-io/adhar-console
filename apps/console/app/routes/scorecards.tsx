@@ -420,6 +420,12 @@ function ScorecardsDashboard() {
             ) : null}
           </span>
         }
+        // The page's one action sits top right (house rule), as the primary.
+        actions={platform.configured ? (
+          <Can check={CONSOLE_PERMISSIONS.scorecardsRun}>
+            <RerunButton onDone={() => void queryClient.invalidateQueries({ queryKey: ['platform-scorecards'] })} />
+          </Can>
+        ) : undefined}
       />
 
       {/*
@@ -465,7 +471,6 @@ function ScorecardsDashboard() {
         // One invalidation covers both queries: the history key is nested under
         // the same ['platform-scorecards'] prefix, so a finished run refreshes
         // the score and the trend together rather than leaving them disagreeing.
-        onRefetch={() => void queryClient.invalidateQueries({ queryKey: ['platform-scorecards'] })}
         fleet={scorecards.length ? (
               <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-5">
               {categoryAverages.map(({ cat, score, count }) => {
@@ -1079,13 +1084,11 @@ function PlatformStrip({
   platform,
   averages,
   history,
-  onRefetch,
   fleet,
 }: {
   platform: PlatformScorecardsState
   averages: Array<{ cat: (typeof PLATFORM_CATEGORIES)[number]; score: number | null; count: number }>
   history: ScorecardHistoryEntry[]
-  onRefetch(): void
   fleet?: ReactNode
 }) {
   const pending = platform.isLoading && !platform.configured
@@ -1110,9 +1113,6 @@ function PlatformStrip({
             <span className="text-[11px] text-content-subtle" title={when?.title}>
               {when ? `scorer ran ${when.label}` : 'last run unknown'}
             </span>
-            <Can check={CONSOLE_PERMISSIONS.scorecardsRun}>
-              <RerunButton onDone={onRefetch} />
-            </Can>
           </div>
         ) : null}
       </div>
@@ -1273,23 +1273,15 @@ function RerunButton({ onDone }: { onDone(): void }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={() => void run()}
-        disabled={busy}
-        className={cn(
-          'inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2.5 py-1.5',
-          'text-[11px] font-medium text-content-muted shadow-sm transition-colors',
-          'hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-hover/50',
-          'disabled:cursor-not-allowed disabled:opacity-60',
-        )}
-        title="Create a Job from the scorer CronJob and grade every application now"
-      >
-        <IconRefresh spinning={busy} />
-        {busy ? 'Starting…' : 'Re-evaluate'}
-      </button>
-    </div>
+    <Button
+      variant="primary"
+      onClick={() => void run()}
+      disabled={busy}
+      leading={<IconRefresh spinning={busy} />}
+      title="Create a Job from the scorer CronJob and grade every application now"
+    >
+      {busy ? 'Starting…' : 'Re-evaluate'}
+    </Button>
   )
 }
 

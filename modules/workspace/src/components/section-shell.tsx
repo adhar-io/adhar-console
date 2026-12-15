@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@adhar/utils'
-import type { AccessCheck } from '@adhar/shell-ui'
+import { PageActions, type AccessCheck } from '@adhar/shell-ui'
 import { ReadOnlyPill } from './role-gate.tsx'
 
 /**
@@ -10,11 +10,11 @@ import { ReadOnlyPill } from './role-gate.tsx'
  * subviews stay focused on their forms / tables.
  */
 /**
- * Header action slot. Every settings page keeps its title + description on the
- * LEFT and its buttons on the RIGHT of the same row — including forms whose
- * Save/Reset controls live deep inside a nested editor: those render
- * `<ViewActions>` and are portalled up here. (See the UI conventions: actions
- * belong in the page header, never stranded at the bottom of a card.)
+ * Form action slot. A settings page's own actions (`actions`: New, Add,
+ * Invite, Export…) go to the top-right corner of the Settings page header.
+ * A form's Save/Reset controls stay with the form instead: they render
+ * `<ViewActions>` and are portalled to the RIGHT of this page's title row,
+ * never stranded at the bottom of a card.
  */
 const ActionSlotContext = createContext<HTMLDivElement | null>(null)
 
@@ -22,12 +22,16 @@ export function ViewShell({
   title,
   description,
   actions,
+  aside,
   writeCheck,
   children,
 }: {
   title: string
   description?: ReactNode
+  /** Page-level action buttons — shown top right, in the Settings page header. */
   actions?: ReactNode
+  /** Status or a view toggle that stays on the right of this title row. */
+  aside?: ReactNode
   /**
    * The permission(s) writes on this page need (CONSOLE_PERMISSIONS entries).
    * When the user does not hold them a "Read only" pill explains why the page
@@ -58,17 +62,18 @@ export function ViewShell({
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 sm:justify-end">
-            {actions}
+            {aside}
             <div ref={setSlot} className="contents" />
           </div>
         </div>
+        {actions ? <PageActions>{actions}</PageActions> : null}
         {children}
       </div>
     </ActionSlotContext.Provider>
   )
 }
 
-/** Render page-level actions into the enclosing ViewShell header (right side). */
+/** Render a form's Save/Reset controls on the right of the enclosing ViewShell's title row. */
 export function ViewActions({ children }: { children: ReactNode }) {
   const slot = useContext(ActionSlotContext)
   return slot ? createPortal(children, slot) : null

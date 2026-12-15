@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Button, EmptyState, useOptionalUser } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, useOptionalUser } from '@adhar/shell-ui'
 import { approvalsFor } from '../data/approvals.ts'
 import type { Capabilities } from '../data/api.ts'
 import { catalogEntries } from '../data/catalog.ts'
@@ -94,16 +94,14 @@ function ArgoOverview({ scope, caps, platform, onOpenRun, onSection }: {
     <div className="space-y-6">
       <ScopeWatches gvr={WORKFLOWS} mode={runs.data?.mode} namespaces={scope.namespaces.map((n) => n.namespace)} denied={runs.data?.denied} queryKeys={[runs.queryKey]} />
       <TemplateWatches scope={scope} mode={t.data?.crons.mode} queryKey={t.queryKey} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ScopeLine scope={scope} mode={runs.data?.mode} denied={runs.data?.denied} />
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => onSection('workflow-catalog')}>Run a template</Button>
-          <Button size="sm" variant="secondary" onClick={() => onSection('workflow-catalog')}>Browse catalog</Button>
-          <Button size="sm" variant="ghost" onClick={() => onSection('workflow-runs')}>All runs</Button>
-          <Button size="sm" variant="ghost" onClick={() => onSection('workflow-schedules')}>Schedules</Button>
-          <Button size="sm" variant="ghost" onClick={() => onSection('workflow-triggers')}>Triggers</Button>
-        </div>
-      </div>
+      <ScopeLine scope={scope} mode={runs.data?.mode} denied={runs.data?.denied} />
+      <PageActions>
+        <Button variant="primary" onClick={() => onSection('workflow-catalog')}>Run a template</Button>
+        <Button variant="secondary" onClick={() => onSection('workflow-catalog')}>Browse catalog</Button>
+        <Button variant="ghost" onClick={() => onSection('workflow-runs')}>All runs</Button>
+        <Button variant="ghost" onClick={() => onSection('workflow-schedules')}>Schedules</Button>
+        <Button variant="ghost" onClick={() => onSection('workflow-triggers')}>Triggers</Button>
+      </PageActions>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <KpiCard label="Running now" value={k.running} onClick={() => onSection('workflow-runs', { view: 'active' })} />
         <KpiCard label="Queued" value={k.queued} hint="Pending (parallelism)" tone={k.queued ? 'warn' : 'default'} />

@@ -204,7 +204,7 @@ export function AutoscalingView({ namespace }: { namespace?: string }) {
         searchPlaceholder="Search by name or target…"
         actions={
           canCreate ? (
-            <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+            <Button variant="primary" onClick={() => setCreating(true)}>
               Create HPA
             </Button>
           ) : null

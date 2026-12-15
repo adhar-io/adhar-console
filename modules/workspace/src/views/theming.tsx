@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cn, formatRelative } from '@adhar/utils'
 import {
+  Button,
   applyTheme,
   CONSOLE_PERMISSIONS,
   DEFAULT_THEME_ID,
@@ -48,7 +49,7 @@ export function Theming() {
     <ViewShell
       title="Appearance"
       description="Pick a palette for the console. Your choice applies instantly on this device; saving it as the workspace default persists it in the tenant document store so teammates can adopt it."
-      actions={<SecondaryButton onClick={reset}>Reset to default</SecondaryButton>}
+      actions={<Button variant="secondary" onClick={reset}>Reset to default</Button>}
     >
 
       <section>

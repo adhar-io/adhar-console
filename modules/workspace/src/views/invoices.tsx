@@ -1,4 +1,5 @@
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   DataTable,
   EmptyState,
@@ -79,13 +80,13 @@ export function Invoices() {
       actions={
         readDenied ? null : (
           <>
-            <SecondaryButton onClick={() => exportCsv(all)} disabled={all.length === 0}>
+            <Button variant="secondary" onClick={() => exportCsv(all)} disabled={all.length === 0}>
               <IconDownload /> Export CSV
-            </SecondaryButton>
+            </Button>
             {canManage ? (
-              <PrimaryButton onClick={runGenerate} disabled={generate.isPending || dbGone}>
+              <Button variant="primary" onClick={runGenerate} disabled={generate.isPending || dbGone}>
                 {generate.isPending ? 'Generating…' : 'Generate current period'}
-              </PrimaryButton>
+              </Button>
             ) : null}
           </>
         )

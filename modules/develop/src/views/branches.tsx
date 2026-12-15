@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, useToast } from '@adhar/shell-ui';
+import { Button, Checkbox, EmptyState, Field, Input, Modal, PageActions, PageHeader, Select, useToast } from '@adhar/shell-ui';
 import { cn, formatRelative } from '@adhar/utils';
 import type { gitea } from '@adhar/api-clients';
 import {
@@ -78,8 +78,8 @@ export function Branches() {
         badge={<RepoPicker value={repo} onChange={setRepo} />}
         actions={
           <>
-            {prBlocked ? null : <Button size='sm' variant='secondary' onClick={() => setNewPr('')}>New pull request</Button>}
-            <Button variant='primary' size='sm' onClick={() => setCreating('')}><IconPlus /> New branch</Button>
+            {prBlocked ? null : <Button variant='secondary' onClick={() => setNewPr('')}>New pull request</Button>}
+            <Button variant='primary' onClick={() => setCreating('')}><IconPlus /> New branch</Button>
           </>
         }
       />
@@ -206,6 +206,9 @@ function BranchBrowser({ repo, onNewBranch, onNewPr }: { repo: string; onNewBran
   return (
     <SwapFrame pending={q.isPlaceholderData} className='space-y-4'>
     <div className='space-y-4'>
+      <PageActions>
+        <RefreshButton onRefresh={() => Promise.all([q.refetch(), prs.refetch()])} />
+      </PageActions>
       <div className='grid grid-cols-2 gap-2 sm:grid-cols-5'>
         <StatTile label='Branches' value={counts.total} on={filter === 'all'} onClick={() => setFilter('all')} hint={def ? `default ${def}` : undefined} />
         <StatTile label='Active' value={counts.active} tone='emerald' hint='commits in 14 days' on={filter === 'active'} onClick={() => setFilter(filter === 'active' ? 'all' : 'active')} />
@@ -237,7 +240,6 @@ function BranchBrowser({ repo, onNewBranch, onNewPr }: { repo: string; onNewBran
               />
             </div>
             <SortMenu sorts={SORTS} sort={sort.key} dir={sort.dir} onSort={(key, dir) => setSort({ key, dir })} />
-            <RefreshButton onRefresh={() => Promise.all([q.refetch(), prs.refetch()])} />
           </div>
           <div className='mt-2 px-0.5 text-[11px] text-content-subtle'>
             {list.length === others.length ? `${others.length} other branch${others.length === 1 ? '' : 'es'}` : `${list.length} of ${others.length}`}
@@ -310,7 +312,6 @@ function RefreshButton({ onRefresh }: { onRefresh(): Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   return (
     <Button
-      size='sm'
       variant='secondary'
       loading={busy}
       aria-label='Refresh'

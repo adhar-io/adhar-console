@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   DataTable,
   EmptyState,
@@ -130,15 +131,13 @@ export function Members() {
         </>
       }
       writeCheck={CONSOLE_PERMISSIONS.membersInvite}
+      aside={me.data && !me.data.keycloakConfigured ? <StatusBadge kind="paused">Keycloak not configured</StatusBadge> : null}
       actions={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {me.data && !me.data.keycloakConfigured ? <StatusBadge kind="paused">Keycloak not configured</StatusBadge> : null}
-          {canAdd ? (
-            <PrimaryButton onClick={() => setAddOpen(true)}>
-              <IconPlus /> Add people
-            </PrimaryButton>
-          ) : null}
-        </div>
+        canAdd ? (
+          <Button variant="primary" onClick={() => setAddOpen(true)}>
+            <IconPlus /> Add people
+          </Button>
+        ) : null
       }
     >
       {staff && unverified.data?.mail.configured === false ? (

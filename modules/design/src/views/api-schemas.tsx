@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, interactiveCardClass, Markdown, Modal, StatusBadge, TabPanel, tabClass, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, interactiveCardClass, Markdown, Modal, PageActions, StatusBadge, TabPanel, tabClass, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useUpdate } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
@@ -354,25 +354,28 @@ export function ApiSchemas() {
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <SearchBox value={search} onChange={setSearch} placeholder="Search specs…" className="w-56" />
-          <Menu
-            label="Import"
-            icon={<Icon name="upload" />}
-            items={[
-              { label: 'From URL…', onSelect: () => setUrlOpen(true) },
-              { label: 'From a Gitea repository…', onSelect: () => setRepoOpen(true) },
-              {
-                label: 'Upload a file…',
-                onSelect: async () => {
-                  const f = await pickTextFile('.yaml,.yml,.json')
-                  if (f) createFrom(f.text, { source: `file:${f.name}` })
-                },
-              },
-            ]}
-          />
-          <Button size="sm" leading={<SparkIcon />} onClick={() => setAiOpen(true)}>Ask Adhar AI</Button>
-          <Button size="sm" variant="primary" leading={<Icon name="plus" />} onClick={() => setNewOpen(true)}>New spec</Button>
         </div>
       </div>
+      <PageActions>
+        <Menu
+          size="md"
+          label="Import"
+          icon={<Icon name="upload" />}
+          items={[
+            { label: 'From URL…', onSelect: () => setUrlOpen(true) },
+            { label: 'From a Gitea repository…', onSelect: () => setRepoOpen(true) },
+            {
+              label: 'Upload a file…',
+              onSelect: async () => {
+                const f = await pickTextFile('.yaml,.yml,.json')
+                if (f) createFrom(f.text, { source: `file:${f.name}` })
+              },
+            },
+          ]}
+        />
+        <Button variant="secondary" leading={<SparkIcon />} onClick={() => setAiOpen(true)}>Ask Adhar AI</Button>
+        <Button variant="primary" leading={<Icon name="plus" />} onClick={() => setNewOpen(true)}>New spec</Button>
+      </PageActions>
 
       {list.length === 0
         ? (

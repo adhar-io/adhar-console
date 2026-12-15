@@ -179,14 +179,6 @@ export function Performance() {
           </button>
         ))}
       </div>
-      {tab === 'runs' && !crdMissing
-        ? (
-          <div className="ml-auto flex items-center gap-1.5 pb-1">
-            <ClearFinished runs={items} />
-            {canStartScript ? <Button size="sm" variant="secondary" onClick={() => setCreating({})}>Run a ConfigMap script</Button> : null}
-          </div>
-        )
-        : null}
     </div>
   )
 
@@ -233,12 +225,21 @@ export function Performance() {
         title="Performance Center"
         actions={
           <>
-            <Button size="sm" variant="secondary" onClick={() => { runs.refetch() }} loading={runs.isRefetching} aria-label="Refresh" title="Refresh">
+            <Button variant="secondary" onClick={() => { runs.refetch() }} loading={runs.isRefetching} aria-label="Refresh" title="Refresh">
               {runs.isRefetching ? null : <IconRefresh />}
             </Button>
+            {/* The Runs tab's own actions: only while that tab is the one shown. */}
+            {tab === 'runs' && !crdMissing
+              ? (
+                <>
+                  <ClearFinished runs={items} />
+                  {canStartScript ? <Button variant="secondary" onClick={() => setCreating({})}>Run a ConfigMap script</Button> : null}
+                </>
+              )
+              : null}
             {/* A new test is a commit to the app repository — Gitea authorises it. */}
-            <Button size="sm" variant="secondary" onClick={() => { setTab('tests'); setNewTestToken((n) => n + 1) }}>New test</Button>
-            {canQuick ? <Button variant="primary" size="sm" onClick={() => setQuick(true)}>Quick test</Button> : null}
+            <Button variant="secondary" onClick={() => { setTab('tests'); setNewTestToken((n) => n + 1) }}>New test</Button>
+            {canQuick ? <Button variant="primary" onClick={() => setQuick(true)}>Quick test</Button> : null}
           </>
         }
       />
@@ -371,7 +372,6 @@ function ClearFinished({ runs }: { runs: TestRun[] }) {
   if (!done.length) return null
   return (
     <Button
-      size="sm"
       variant="ghost"
       disabled={clear.isPending}
       onBlur={() => setArmed(false)}

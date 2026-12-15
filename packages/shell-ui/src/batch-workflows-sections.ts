@@ -1,7 +1,7 @@
 /**
- * Platform → Batch & Workflows: a sidebar group with three rows — Workflows,
- * Batch and Durable workers — each opening one page whose tabs are that row's
- * pages.
+ * Platform → Batch & Workflows: a sidebar group with four rows — Workflows,
+ * Batch, Durable workers and Automation — each opening one page whose tabs
+ * are that row's pages.
  *
  * Argo Workflows and Spring Batch are both "run this, on a schedule or on
  * demand, and show me how it went", so they share a group. Their pages come
@@ -15,7 +15,7 @@
  * `/develop?section=batch&view=…` (legacy-redirects.ts maps those over).
  */
 
-export type BatchWorkflowsOwner = 'workflows' | 'batch' | 'durable'
+export type BatchWorkflowsOwner = 'workflows' | 'batch' | 'durable' | 'automation'
 
 export interface BatchWorkflowsPage {
   id: string
@@ -51,10 +51,13 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   // Durable workflows (Temporal, design 0029): the teams' workers, their runs and approvals.
   // The Develop module's view (its worker data layer stays there), like Batch.
   { id: 'temporal-workers', label: 'Workers', owner: 'durable', description: 'Temporal workers across environments: their identity on the platform’s Temporal, runs, and the approvals taken on them.' },
+  // Automation rules (moved here from Define, 2026-12-15): "when work moves or a pull
+  // request merges, update it" — the Define module's view, like Batch is Develop's.
+  { id: 'automation', label: 'Rules', owner: 'automation', description: 'Console-side rules: when work moves or a pull request merges, update it.' },
 ]
 
 /**
- * The group's two rows, in sidebar order; each one's page shows its pages as tabs.
+ * The group's rows, in sidebar order; each one's page shows its pages as tabs.
  *
  * `aliases` are sections the row's page also serves without a tab, so the
  * row holds the highlight there rather than the page's default row. None
@@ -64,6 +67,7 @@ export const BATCH_WORKFLOWS_GROUPS: ReadonlyArray<{ id: BatchWorkflowsOwner; la
   { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows'), aliases: [] },
   { id: 'batch', label: 'Batch', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'batch'), aliases: [] },
   { id: 'durable', label: 'Durable workers', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'durable'), aliases: [] },
+  { id: 'automation', label: 'Automation', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'automation'), aliases: [] },
 ]
 
 /**

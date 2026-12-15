@@ -413,6 +413,13 @@ function storedModel(): string {
   }
 }
 
+let configInFlight: Promise<void> | null = null
+/** When the settings were last asked for, so a "not configured" is not re-asked by every mount. */
+let configAskedAt = 0
+const CONFIG_REASK_MS = 10_000
+/** Server history is synced once per page, but only counts once AI could actually be read. */
+let historySynced = false
+
 let state: State = {
   configured: false,
   configLoaded: false,
@@ -851,8 +858,24 @@ export const assistStore = {
     set(patch)
   },
 
-  async loadConfig() {
-    if (state.configLoaded) return
+  loadConfig(): Promise<void> {
+    // Settled only once AI is configured: a "not configured" (or an unreadable
+    // answer) is asked again on a later open instead of sticking for the life
+    // of the page — see getAiConfig. Not on every mount, though: several
+    // components ask at once and each page mounts a few, so a negative answer
+    // stands for a few seconds.
+    if (state.configLoaded && state.configured) return Promise.resolve()
+    if (configInFlight) return configInFlight
+    if (state.configLoaded && Date.now() - configAskedAt < CONFIG_REASK_MS) return Promise.resolve()
+    configAskedAt = Date.now()
+    configInFlight = this.loadConfigOnce().finally(() => {
+      configInFlight = null
+    })
+    return configInFlight
+  },
+
+  async loadConfigOnce() {
+    const first = !state.configLoaded
     const c = await getAiConfig()
     const agents = c.agents ?? []
     // Now that the real roster is known, resolve properly: an explicit choice
@@ -866,7 +889,11 @@ export const assistStore = {
     // A remembered model the platform no longer offers falls back to the
     // default instead of following the browser around.
     const models = Array.isArray(c.models) ? c.models.filter((m): m is string => typeof m === 'string' && !!m) : []
-    const modelChoice = models.includes(state.modelChoice) && state.modelChoice !== c.model ? state.modelChoice : ''
+    // A read that failed lists no models at all: that says nothing about the
+    // remembered choice, so it is kept (from storage if an earlier failed read
+    // already cleared it) until a real list arrives.
+    const remembered = state.modelChoice || storedModel()
+    const modelChoice = models.length ? (models.includes(remembered) && remembered !== c.model ? remembered : '') : remembered
     set({
       configured: c.configured,
       notConfiguredReason: c.configured ? undefined : (typeof c.reason === 'string' ? c.reason : undefined),
@@ -884,7 +911,12 @@ export const assistStore = {
     }
     // History from the server (per user); the local copy shows meanwhile and
     // stays when the server cannot keep history.
-    void syncServerHistory().catch(() => {})
+    // Tried on the first answer whatever it says, and once more on the first
+    // configured answer if that came later (a session mid-refresh fails both).
+    if (first || (c.configured && !historySynced)) {
+      if (c.configured) historySynced = true
+      void syncServerHistory().catch(() => {})
+    }
     // Not awaited: what the operators noticed is worth showing, but nobody
     // should wait on the runtime to start typing a question.
     if (agents.some((a) => a.delegated)) {

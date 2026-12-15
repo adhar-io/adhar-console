@@ -8,6 +8,7 @@ import {
   CardHeader,
   DataTable,
   EmptyState,
+  PageActions,
   POLL_FLOOR_MS,
   Spinner,
   StatusBadge,
@@ -486,9 +487,12 @@ function b64Decode(value: string): { ok: boolean; text: string } {
 export function XrList({
   config,
   namespace,
+  embedded = false,
 }: {
   config: XrKindConfig
   namespace?: string
+  /** Shown inside a dialog, not as a page: its actions stay in its own toolbar. */
+  embedded?: boolean
 }) {
   const q = useGeneric(config.gvr, config.gvr.namespaced ? namespace : undefined)
   const qc = useQueryClient()
@@ -790,6 +794,21 @@ export function XrList({
     }
   }
 
+  // The page's actions: top right of the page header, or — embedded in a
+  // dialog — at the end of the list's own toolbar.
+  const listActions = (size?: 'sm') => (
+    <>
+      <Button size={size} variant="secondary" onClick={() => q.refetch()} disabled={q.isFetching}>
+        Refresh
+      </Button>
+      {canProvision ? (
+        <Button size={size} variant="primary" onClick={() => setProvisioning(true)}>
+          Provision {config.singular}
+        </Button>
+      ) : null}
+    </>
+  )
+
   return (
     <>
       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
@@ -818,16 +837,7 @@ export function XrList({
           {shown.length === rows.length ? `${rows.length}` : `${shown.length} of ${rows.length}`}{' '}
           {rows.length === 1 ? 'item' : 'items'}
         </span>
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={() => q.refetch()} disabled={q.isFetching}>
-            Refresh
-          </Button>
-          {canProvision ? (
-            <Button size="sm" variant="primary" onClick={() => setProvisioning(true)}>
-              Provision {config.singular}
-            </Button>
-          ) : null}
-        </div>
+        {embedded ? <div className="ml-auto flex items-center gap-2">{listActions('sm')}</div> : <PageActions>{listActions()}</PageActions>}
       </div>
       <BulkBar
         gvr={config.gvr}

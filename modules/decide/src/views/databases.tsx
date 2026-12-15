@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, SearchInput, Skeleton, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, PageActions, EmptyState, SearchInput, Skeleton, Spinner, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
@@ -119,14 +119,16 @@ function DatabaseList() {
   }
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-[12px] text-content-muted">
-        <span>{list.length} database{list.length === 1 ? '' : 's'}</span>
-        {mbUrl && me.data?.is_superuser ? (
-          <a className="inline-flex items-center gap-1 font-medium text-content hover:underline" href={`${mbUrl}/admin/databases`} target="_blank" rel="noopener noreferrer">
-            Manage in Metabase <Icon name="external" size={12} />
-          </a>
-        ) : null}
+      <div className="text-[12px] text-content-muted">
+        {list.length} database{list.length === 1 ? '' : 's'}
       </div>
+      {mbUrl && me.data?.is_superuser ? (
+        <PageActions>
+          <a className="inline-flex h-9 items-center gap-1.5 rounded-md border border-edge-default px-3 text-xs font-medium text-content hover:bg-surface-sunken" href={`${mbUrl}/admin/databases`} target="_blank" rel="noopener noreferrer">
+            Manage in Metabase <Icon name="external" size={13} />
+          </a>
+        </PageActions>
+      ) : null}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
         {list.map((d) => {
           const tables = d.tables ?? []

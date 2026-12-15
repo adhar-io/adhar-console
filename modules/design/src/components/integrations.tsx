@@ -431,7 +431,7 @@ export function ReviewBadge({ review }: { review?: DesignReview }) {
 /* ───────────────────────────── Adhar AI ───────────────────────────── */
 
 /** "Ask Adhar AI" button that explains itself when AI isn't configured. */
-export function AskAiButton({ onClick, children = 'Ask Adhar AI', size = 'sm' }: { onClick(): void; children?: ReactNode; size?: 'xs' | 'sm' }) {
+export function AskAiButton({ onClick, children = 'Ask Adhar AI', size = 'sm' }: { onClick(): void; children?: ReactNode; size?: 'xs' | 'sm' | 'md' }) {
   const off = useAiConfigured() === false
   return (
     <Button

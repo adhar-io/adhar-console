@@ -30,9 +30,12 @@ export function Welcome({
   agents,
   navHint,
   runtime,
+  notConfiguredReason,
   onPick,
 }: {
   configured: boolean
+  /** The server's (or the client's) reason AI is off; replaces the generic hint. */
+  notConfiguredReason?: string
   agent?: AgentInfo
   agents: AgentInfo[]
   navHint?: CommandItem
@@ -43,7 +46,7 @@ export function Welcome({
   return (
     <div className="relative flex w-full flex-1 flex-col">
       <div className="@container relative mx-auto w-full max-w-5xl">
-        <Hero configured={configured} agents={agents} agent={agent} runtime={runtime} navHint={navHint} onPick={onPick} />
+        <Hero configured={configured} agents={agents} agent={agent} runtime={runtime} navHint={navHint} notConfiguredReason={notConfiguredReason} onPick={onPick} />
       </div>
     </div>
   )
@@ -67,7 +70,7 @@ export function Welcome({
  * own, and when the runtime is unreachable it says so and reports what the
  * console's agents can still do instead of showing empty counters.
  */
-function Hero({ configured, agents, agent, runtime, navHint, onPick }: { configured: boolean; agents: AgentInfo[]; agent?: AgentInfo; runtime: RuntimeInfo | null; navHint?: CommandItem; onPick(prompt: string): void }) {
+function Hero({ configured, agents, agent, runtime, navHint, notConfiguredReason, onPick }: { configured: boolean; agents: AgentInfo[]; agent?: AgentInfo; runtime: RuntimeInfo | null; navHint?: CommandItem; notConfiguredReason?: string; onPick(prompt: string): void }) {
   return (
     <section
       aria-labelledby="adhar-ai-landing-heading"
@@ -93,7 +96,7 @@ function Hero({ configured, agents, agent, runtime, navHint, onPick }: { configu
       >
         {configured
           ? `${agents.length || 'Specialist'} agents read your cluster, delivery, policies and cost with your permissions, cite the platform’s own knowledge, and turn any change into a pull request for you to review.`
-          : 'AI isn’t configured on this cluster yet (set AI_BASE_URL / AI_MODEL). Type any page, app or setting to jump straight to it.'}
+          : `${notConfiguredReason ?? 'AI isn’t configured on this cluster yet (set AI_BASE_URL / AI_MODEL).'} Type any page, app or setting to jump straight to it.`}
       </p>
 
       {!configured && navHint ? (

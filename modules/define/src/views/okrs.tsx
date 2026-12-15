@@ -3,6 +3,7 @@ import {
   Button,
   EmptyState,
   Modal,
+  PageActions,
   Select,
   StatusBadge,
   useOptionalUser,
@@ -185,8 +186,10 @@ export function Okrs({ projectId }: { projectId?: string }) {
           </label>
           <ConsoleSideBadge />
         </div>
-        <Button variant='primary' size='sm' onClick={() => setEditing('new')}>New objective</Button>
       </div>
+      <PageActions>
+        <Button variant='primary' onClick={() => setEditing('new')}>New objective</Button>
+      </PageActions>
 
       {q.isLoading
         ? <Loading label='Loading objectives…' />

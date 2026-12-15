@@ -4,6 +4,7 @@ import {
   Button,
   EmptyState,
   Input,
+  PageActions,
   Select,
   Spinner,
   useClickOutside,
@@ -406,9 +407,11 @@ export function DeliveryFlow() {
             count={platform.length}
             onChange={(v) => setParams({ platform: v ? '1' : undefined })}
           />
-          <Button size='sm' onClick={copyLink} disabled={!app && !showPlatform}>Copy link</Button>
         </div>
       </div>
+      <PageActions>
+        <Button variant='secondary' onClick={copyLink} disabled={!app && !showPlatform}>Copy link</Button>
+      </PageActions>
 
       {platform.length && !showPlatform
         ? (

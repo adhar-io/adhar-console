@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, SearchInput, Skeleton } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, SearchInput, Skeleton } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { DesignScope } from '../data/design-scope.ts'
 import { useRepoComponentScans, type RepoScan } from '../data/repo-components-scan.ts'
@@ -44,10 +44,10 @@ export function ProjectComponents({ scope, shellNames }: { scope: DesignScope; s
         <span className="text-xs text-content-muted">
           {total} component{total === 1 ? '' : 's'} in {targets.length} repositor{targets.length === 1 ? 'y' : 'ies'}
         </span>
-        <div className="ml-auto">
-          <Button size="sm" variant="ghost" onClick={() => scans.forEach((s) => void s.refetch())}>Rescan</Button>
-        </div>
       </div>
+      <PageActions>
+        <Button variant="ghost" onClick={() => scans.forEach((s) => void s.refetch())}>Rescan</Button>
+      </PageActions>
       {targets.map((t, i) => (
         <RepoBlock
           key={t.fullName}

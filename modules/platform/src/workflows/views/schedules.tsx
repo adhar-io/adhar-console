@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Badge, Button, Can, canResource, type Column, DataTable, EmptyState, useToast } from '@adhar/shell-ui'
+import { Badge, Button, Can, canResource, type Column, DataTable, EmptyState, PageActions, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { tabClass, tabRowClass } from '@adhar/shell-ui'
 import type { Capabilities } from '../data/api.ts'
@@ -360,7 +360,9 @@ export function NewScheduleButton({ scope }: { scope: Scope }) {
   const ns = scope.namespaces.find((n) => n.role !== 'platform')?.namespace ?? ''
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>New schedule</Button>
+      <PageActions>
+        <Button variant="primary" onClick={() => setOpen(true)}>New schedule</Button>
+      </PageActions>
       {open ? <ScheduleDialog initial={defaultScheduleForm('', ns)} title="New schedule" namespaces={scope.namespaces} onClose={() => setOpen(false)} /> : null}
     </>
   )
@@ -369,10 +371,8 @@ export function NewScheduleButton({ scope }: { scope: Scope }) {
 export function SchedulesPage(props: Parameters<typeof SchedulesView>[0]) {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-content-muted">Schedules are published through Git like templates. Suspend in dev patches the live schedule; elsewhere it opens a pull request.</p>
-        {props.caps.installed ? <NewScheduleButton scope={props.scope} /> : null}
-      </div>
+      <p className="text-xs text-content-muted">Schedules are published through Git like templates. Suspend in dev patches the live schedule; elsewhere it opens a pull request.</p>
+      {props.caps.installed ? <NewScheduleButton scope={props.scope} /> : null}
       <SchedulesView {...props} />
     </div>
   )

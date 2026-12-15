@@ -306,9 +306,9 @@ export function Okrs({ projectId }: { projectId?: string }) {
 
 const LEVEL_BADGE: Record<OkrLevel, string> = {
   company:
-    'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-200 dark:ring-violet-500/30',
+    'bg-violet-50 text-violet-700 ring-transparent dark:bg-violet-500/10 dark:text-violet-200',
   team:
-    'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-200 dark:ring-sky-500/30',
+    'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-200',
   individual: 'bg-surface-sunken text-content-muted ring-edge-default',
 };
 

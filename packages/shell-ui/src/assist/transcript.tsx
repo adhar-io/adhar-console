@@ -130,7 +130,7 @@ function Turn({
         ))}
 
         {entry.error ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300">
+          <div className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
             {entry.error}
           </div>
         ) : null}
@@ -162,7 +162,7 @@ function Followups({ items, onSend }: { items: string[]; onSend(prompt: string):
           key={q}
           type="button"
           onClick={() => onSend(q)}
-          className="group/fu inline-flex max-w-full items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised px-3 py-1 text-left text-[12px] text-content-muted transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-content dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
+          className="group/fu inline-flex max-w-full items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised px-3 py-1 text-left text-[12px] text-content-muted transition-colors hover:bg-brand-50/60 hover:text-content dark:hover:bg-brand-500/10"
         >
           <span className="truncate">{q}</span>
           <span className="shrink-0 text-content-subtle opacity-0 transition-opacity group-hover/fu:opacity-100"><IconReturn size={10} /></span>
@@ -447,9 +447,9 @@ function ToolChip({ call }: { call: ToolCallView }) {
         className={cn(
           'inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors',
           failed
-            ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'
+            ? 'border-transparent bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
             : call.status === 'running'
-              ? 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300'
+              ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
               : 'border-edge-subtle bg-surface-raised text-content-muted hover:border-edge-default hover:text-content',
         )}
       >
@@ -563,13 +563,13 @@ export function AskCard() {
   const [text, setText] = useState('')
   if (!pendingAsk) return null
   return (
-    <div className="rise-in ml-10 rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 dark:border-sky-500/30 dark:bg-sky-500/10">
+    <div className="rise-in ml-10 rounded-xl bg-sky-50/70 p-3.5 dark:bg-sky-500/10">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">The agent needs your decision</div>
       <p className="mt-1 text-[13px] leading-relaxed text-content">{pendingAsk.question}</p>
       {pendingAsk.options.length ? (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {pendingAsk.options.map((o) => (
-            <button key={o} type="button" onClick={() => assistStore.answerAsk(o)} className="rounded-lg border border-sky-300 bg-surface-raised px-3 py-1.5 text-[12px] font-medium text-sky-800 transition-colors hover:bg-sky-100 dark:border-sky-500/40 dark:text-sky-200 dark:hover:bg-sky-500/10">
+            <button key={o} type="button" onClick={() => assistStore.answerAsk(o)} className="rounded-lg border border-edge-default bg-surface-raised px-3 py-1.5 text-[12px] font-medium text-sky-800 transition-colors hover:bg-sky-100 dark:text-sky-200 dark:hover:bg-sky-500/10">
               {o}
             </button>
           ))}
@@ -610,8 +610,8 @@ export function ApprovalCard() {
       className={cn(
         'rise-in ml-10 rounded-xl border p-3.5',
         danger
-          ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
-          : 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10',
+          ? 'border-transparent bg-rose-50/70 dark:bg-rose-500/10'
+          : 'border-transparent bg-amber-50/70 dark:bg-amber-500/10',
       )}
     >
       <div className={cn('text-[10px] font-semibold uppercase tracking-wider', danger ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300')}>

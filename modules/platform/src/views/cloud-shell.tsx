@@ -360,7 +360,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
       )}
     >
       {restorable.length && sessions.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-[12px] text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-50/60 px-3 py-2 text-[12px] text-brand-900 dark:bg-brand-500/10 dark:text-brand-100">
           <IconHistory />
           <span>
             You had <strong>{restorable.length}</strong> session{restorable.length === 1 ? '' : 's'} open last time:{' '}
@@ -728,7 +728,7 @@ function Launcher({
         toolsLoading ? (
           <p className="text-[11px] text-content-subtle">Looking for the tools pod ({TOOLS_LABEL} in {TOOLS_NAMESPACE})…</p>
         ) : !toolsPod || !toolsContainer ? (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+          <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
             <p className="font-medium">Cluster tools pod not deployed.</p>
             <p className="mt-0.5 opacity-80">
               A Running pod labeled <code className="font-mono">{TOOLS_LABEL}</code> in <code className="font-mono">{TOOLS_NAMESPACE}</code> with kubectl/k9s/helm is required. Use <strong>Pod exec</strong> meanwhile.
@@ -1132,7 +1132,7 @@ function BroadcastBar({ count, onSend, onClose }: { count: number; onSend(text: 
         setText('')
         globalThis.setTimeout(() => setSent(null), 2000)
       }}
-      className="flex items-center gap-2 border-b border-amber-300/60 bg-amber-50/70 px-2 py-1.5 dark:border-amber-500/30 dark:bg-amber-500/10"
+      className="flex items-center gap-2 bg-amber-50/70 px-2 py-1.5 dark:bg-amber-500/10"
     >
       <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-200"><IconBroadcast /> Broadcast</span>
       <input
@@ -1255,7 +1255,7 @@ function WorkbenchEmpty({
               type="button"
               onClick={onCluster}
               disabled={!toolsReady}
-              className="rounded-xl border border-edge-default bg-surface-app p-3 text-left transition-colors hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-xl border border-edge-default bg-surface-app p-3 text-left transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <div className="text-[12px] font-medium text-content">Cluster shell</div>
               <div className="mt-0.5 text-[11px] leading-relaxed text-content-subtle">
@@ -1266,7 +1266,7 @@ function WorkbenchEmpty({
           <button
             type="button"
             onClick={onLaunch}
-            className="rounded-xl border border-edge-default bg-surface-app p-3 text-left transition-colors hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+            className="rounded-xl border border-edge-default bg-surface-app p-3 text-left transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
           >
             <div className="text-[12px] font-medium text-content">Pod shell</div>
             <div className="mt-0.5 text-[11px] leading-relaxed text-content-subtle">
@@ -1340,7 +1340,7 @@ function IconBtn({ label, onClick, active = false, disabled = false, children }:
       onClick={onClick}
       className={cn(
         'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        active ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
+        active ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >
       {children}

@@ -396,7 +396,7 @@ export function SqlEditor() {
           </select>
         </label>
         {editing.data ? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-md bg-brand-50 px-2 py-1 text-[12px] text-brand-800 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:text-brand-200 dark:ring-brand-500/30">
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-md bg-brand-50 px-2 py-1 text-[12px] text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
             <Icon name="edit" size={12} />
             <span className="truncate">Editing “{editing.data.name}”</span>
             <button type="button" aria-label="Stop editing" title="Detach from the saved question" onClick={() => { loadedQuestion.current = null; setParams({ question: undefined }) }} className="ml-0.5 hover:text-content">
@@ -712,7 +712,7 @@ function SqlErrorView({ message, sql }: { message: string; sql: string }) {
   const pos = errorPosition(message, sql)
   const line = pos ? sql.split('\n')[pos.line - 1] : undefined
   return (
-    <div role="alert" className="space-y-2 rounded-lg border border-rose-300/60 bg-rose-50/60 p-3 dark:border-rose-500/30 dark:bg-rose-500/10">
+    <div role="alert" className="space-y-2 rounded-lg bg-rose-50/60 p-3 dark:bg-rose-500/10">
       <div className="flex items-center gap-1.5 text-[13px] font-medium text-rose-800 dark:text-rose-200">
         <Icon name="warning" size={14} /> The database rejected the query{pos ? ` at line ${pos.line}, column ${pos.column}` : ''}
       </div>

@@ -62,7 +62,7 @@ import {
   USER_CONTAINER,
   deliveryRows,
 } from '../data/functions-model.ts'
-import { ExternalLink, Facts, Note, Section } from './function-bits.tsx'
+import { AppLink, ExternalLink, Facts, Note, Section } from './function-bits.tsx'
 import { ConfigurationTab, DeleteTab, InvokeTab } from './function-ops.tsx'
 
 /**
@@ -837,7 +837,7 @@ function BuildsTab({ app }: { app: string }) {
               <tbody className='divide-y divide-edge-subtle'>
                 {rows.slice(0, 25).map((r) => (
                   <tr key={`${r.namespace}/${r.name}`}>
-                    <td className={cn(TD, 'font-mono')}><a href={r.href} className='text-brand-700 hover:underline dark:text-brand-300'>{r.name}</a></td>
+                    <td className={cn(TD, 'font-mono')}><AppLink href={r.href} className='text-brand-700 hover:underline dark:text-brand-300'>{r.name}</AppLink></td>
                     <td className={TD}><StatusBadge kind={BUILD_BADGE[r.state]}>{r.state}</StatusBadge></td>
                     <td className={cn(TD, 'font-mono')}>{r.revision ? r.revision.slice(0, 7) : '—'}</td>
                     <td className={cn(TD, 'whitespace-nowrap text-content-subtle')}>{r.started ? formatRelative(r.started) : '—'}</td>
@@ -864,11 +864,11 @@ function DeliveryTab({ app, project, envs, group }: { app: string; project?: str
   return (
     <div className='space-y-4'>
       <div className='flex flex-wrap items-center gap-3 text-[12px]'>
-        <a href={deployTab} className='inline-flex h-8 items-center rounded-md bg-brand-600 px-3 font-semibold text-white shadow-sm hover:bg-brand-700 hover:text-white visited:text-white'>
+        <AppLink href={deployTab} className='inline-flex h-8 items-center rounded-md bg-brand-600 px-3 font-semibold text-white shadow-sm hover:bg-brand-700 hover:text-white visited:text-white'>
           Promote · open the Deploy tab
-        </a>
-        <ExternalLink href={`/deliver?section=performance&app=${encodeURIComponent(app)}`}>Performance</ExternalLink>
-        <ExternalLink href={`/deliver?section=chaos&app=${encodeURIComponent(app)}`}>Chaos</ExternalLink>
+        </AppLink>
+        <ExternalLink href={`/deliver?section=performance&view=readiness&app=${encodeURIComponent(app)}`}>Performance</ExternalLink>
+        <ExternalLink href={`/deliver?section=chaos&tab=reports&app=${encodeURIComponent(app)}`}>Chaos</ExternalLink>
         {project ? <ExternalLink href={`/deliver?section=environments&project=${encodeURIComponent(project)}`}>Project environments</ExternalLink> : null}
       </div>
       {!project

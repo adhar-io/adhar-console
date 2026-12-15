@@ -24,6 +24,7 @@ import { age } from '../data/format.ts'
 import { useXrds, type XrdInfo } from '../data/xrds.ts'
 import { isManaged, useManagedKinds } from '../data/managed-kinds.ts'
 import { sectionForXrd } from '../data/xr-registry.ts'
+import { inAppLink, platformHref } from '../data/nav.ts'
 import {
   configFromXrd,
   curationFor,
@@ -196,7 +197,7 @@ export function PlatformCatalog() {
   // XRD discovery failed outright (not merely empty) — be honest.
   if (xrdsQ.isError) {
     return (
-      <div className="rounded-xl border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-12 text-center">
+      <div className="rounded-xl bg-rose-50/70 dark:bg-rose-500/10 px-6 py-12 text-center">
         <p className="text-sm font-medium text-content">Couldn’t discover Adhar Resources</p>
         <p className="mt-1 text-[12px] text-content-muted">
           {(xrdsQ.error as Error).message}. The Crossplane apiextensions API must be reachable to
@@ -411,7 +412,7 @@ function Hero({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-edge-default bg-linear-to-br from-brand-50/70 dark:from-brand-500/10 via-surface-raised to-surface-raised p-4 shadow-sm sm:p-5">
+    <div className="relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm sm:p-5">
       <div
         aria-hidden
         className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-brand-400/10 blur-3xl"
@@ -613,12 +614,6 @@ function KindCard({
         interactiveCardClass,
       )}
     >
-      {/* A hairline of the family's colour — enough to group the cards visually
-          without another badge competing for space. */}
-      <div
-        aria-hidden
-        className={cn('pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-linear-to-r', familyTone)}
-      />
       <div className="flex items-start justify-between gap-3">
         <div
           className={cn(
@@ -657,11 +652,11 @@ function KindCard({
             <Skeleton height={44} rounded="lg" />
           </div>
         ) : notInstalled ? (
-          <div className="rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50/70 dark:bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200">
+          <div className="rounded-lg bg-amber-50/70 dark:bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200">
             <span className="font-semibold">Not installed</span> — this XRD isn’t registered yet.
           </div>
         ) : failed ? (
-          <div className="rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-800 dark:text-rose-300">
+          <div className="rounded-lg bg-rose-50/70 dark:bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-800 dark:text-rose-300">
             <span className="font-semibold">Couldn’t load</span> — {error?.message ?? 'request failed'}
           </div>
         ) : total === 0 ? (
@@ -723,7 +718,7 @@ function KindCard({
         </button>
         {page ? (
           <a
-            href={`/platform?section=${page.id}`}
+            {...inAppLink(platformHref(page.id))}
             title={`Open the ${page.label} page — filters, bulk actions, operations`}
             className="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-edge-default bg-surface-raised px-2.5 text-xs font-medium text-content shadow-sm outline-none transition-colors hover:border-edge-strong hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-brand-500/40"
           >

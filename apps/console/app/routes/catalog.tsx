@@ -79,10 +79,11 @@ function CatalogPage() {
       {isCreate ? (
         <CatalogTemplates
           initialFamily={search.family}
+          initialQuery={search.q}
           onCreated={() =>
             void navigate({
               to: '/catalog',
-              search: (prev) => ({ ...prev, section: undefined, family: undefined }),
+              search: (prev) => ({ ...prev, section: undefined, family: undefined, q: undefined }),
             })
           }
         />

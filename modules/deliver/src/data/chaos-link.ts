@@ -28,10 +28,3 @@ export function freightCommit(f: Pick<kargo.Freight, 'images' | 'commits'>): str
 export function chaosReportsHref(sha: string, app?: string): string {
   return `/deliver?section=chaos&tab=reports&commit=${encodeURIComponent(sha)}${app ? `&app=${encodeURIComponent(app)}` : ''}`
 }
-
-/** Same-tab navigation through the host router (it listens to popstate). */
-export function openChaosReports(sha: string, app?: string): void {
-  if (typeof history === 'undefined') return
-  history.pushState(history.state, '', chaosReportsHref(sha, app))
-  globalThis.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
-}

@@ -270,7 +270,7 @@ function CreateTokenModal({
                   onClick={() => toggleScope(s)}
                   className={
                     on
-                      ? 'flex items-center justify-between rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:border-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
+                      ? 'flex items-center justify-between rounded-lg border border-transparent bg-brand-50 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
                       : 'flex items-center justify-between rounded-lg border border-edge-default bg-surface-raised px-2.5 py-1.5 text-left font-mono text-[11px] text-content-muted hover:bg-surface-sunken'
                   }
                 >
@@ -321,7 +321,7 @@ function ShowOnceModal({
             {minted.item.name} · scopes: {minted.item.scopes.join(', ')}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 font-mono text-[12px] text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <code className="min-w-0 flex-1 truncate rounded-md bg-emerald-50 px-3 py-2 font-mono text-[12px] text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
               {minted.token}
             </code>
             <SecondaryButton onClick={() => navigator.clipboard?.writeText(minted.token)}>

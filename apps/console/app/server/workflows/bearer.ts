@@ -3,7 +3,13 @@ import { getJwks, getServerAuthConfig } from '@adhar/auth/server'
 import type { K8sIdentity } from '../k8s/gateway.ts'
 
 /**
- * CLI bearers for `/api/workflows/temporal/*` ONLY (design 0029 D-11, V-31).
+ * CLI bearers for `/api/workflows/temporal/*` (design 0029 D-11, V-31) and for
+ * the Argo Workflows actions only argo-server serves — retry, resubmit,
+ * approve/reject and the archive, the routes `authz.ts CLI_BEARER_OPS` names
+ * (design 0026 drift 19). `adhar workflow` performs those through this BFF so
+ * that the SSAR as the caller and the approver policy run on a server for
+ * every surface: the API server's service proxy to argo-server would need
+ * `services/proxy`, and argo-server enforces no approver rule.
  *
  * No other `/api/*` route accepts a bearer, and this one does not reuse
  * `verifyAccessToken` (`packages/auth/src/server.ts`), which deliberately skips

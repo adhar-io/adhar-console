@@ -121,7 +121,7 @@ export function VariantStrip({ variants, activeVariantId, onSelect, onRemove, on
         <button type='button'
           onClick={onRegenerate}
           disabled={loading}
-          className='shrink-0 flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border hover:border-primary hover:bg-primary/5 transition-all disabled:opacity-50'
+          className='shrink-0 flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border hover:bg-primary/5 transition-all disabled:opacity-50'
           style={{ width: 112, aspectRatio: '16/10' }}
           title='Generate more variants'
         >

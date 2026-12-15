@@ -14,9 +14,9 @@ import { IconArrowRight, IconX } from './ux-kit.tsx'
 
 const STATUS_TONE: Record<IssueStatus, string> = {
   backlog: 'bg-surface-sunken text-content-muted ring-edge-default',
-  todo: 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300',
-  'in-progress': 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300',
-  done: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300',
+  todo: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
+  'in-progress': 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  done: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
   cancelled: 'bg-surface-sunken text-content-subtle line-through ring-edge-default',
   unknown: 'bg-surface-sunken text-content-subtle ring-edge-default',
 }
@@ -385,8 +385,8 @@ export function usePullState(pr: Pick<RepoPullRef, 'repo' | 'number'> | undefine
 }
 
 const PR_TONE: Record<PrState, string> = {
-  open: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300',
-  merged: 'bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-500/10 dark:text-violet-300',
+  open: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  merged: 'bg-violet-50 text-violet-700 ring-transparent dark:bg-violet-500/10 dark:text-violet-300',
   closed: 'bg-surface-sunken text-content-muted ring-edge-default',
 }
 
@@ -408,9 +408,9 @@ export function PrBadge({ pr, showRepo = true }: { pr: RepoPullRef; showRepo?: b
 
 export const REVIEW_META: Record<ReviewState, { label: string; tone: string }> = {
   draft: { label: 'Draft', tone: 'bg-surface-sunken text-content-muted ring-edge-default' },
-  'in-review': { label: 'In review', tone: 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300' },
-  approved: { label: 'Approved', tone: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300' },
-  'changes-requested': { label: 'Changes requested', tone: 'bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-300' },
+  'in-review': { label: 'In review', tone: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300' },
+  approved: { label: 'Approved', tone: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300' },
+  'changes-requested': { label: 'Changes requested', tone: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300' },
 }
 
 export function ReviewBadge({ review }: { review?: DesignReview }) {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Button,
@@ -38,6 +38,7 @@ import {
 
 import { shortRepo, sourceRef } from '../data/source-ref.ts'
 import { argoAppCheck } from '../data/access.ts'
+import { useUrlParam, writeUrlParam } from '../data/url-param.ts'
 import { categoryTally, matchesCategory } from '../data/app-category.ts'
 import { afterRender, argoAppFacts, argoRefreshRisk, argoRefreshSummary, argoSyncRisk, argoSyncSummary } from '../data/assist-facts.ts'
 
@@ -64,10 +65,10 @@ type CardTone = 'ok' | 'warn' | 'bad' | 'busy' | 'idle'
 
 /** Chip fill per tone — same palette as StatusBadge so cards and drawer agree. */
 const TONE_CHIP: Record<CardTone, string> = {
-  ok: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/25',
-  warn: 'bg-amber-50 text-amber-800 ring-amber-600/25 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/25',
-  bad: 'bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-400/25',
-  busy: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-400/25',
+  ok: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  warn: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  bad: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
+  busy: 'bg-indigo-50 text-indigo-700 ring-transparent dark:bg-indigo-500/10 dark:text-indigo-300',
   idle: 'bg-slate-100 text-slate-600 ring-slate-500/20 dark:bg-slate-400/10 dark:text-slate-300 dark:ring-slate-400/25',
 }
 /** Solid fill per tone — the accent rail and the resource-meter segments. */
@@ -148,7 +149,17 @@ export function ArgoApps() {
   const refresh = useRefreshApplication()
   const terminate = useTerminateOperation()
   const toast = useToast()
-  const [openName, setOpenName] = useState<string | null>(null)
+  // `?app=<name>` — the open application, in the URL: a signal, a toast or
+  // another page's link lands on this app's panel, and a reload keeps it.
+  const linkedApp = useUrlParam('app')
+  const [openName, setOpenNameState] = useState<string | null>(linkedApp ?? null)
+  const setOpenName = (name: string | null) => {
+    setOpenNameState(name)
+    writeUrlParam('app', name ?? undefined)
+  }
+  useEffect(() => {
+    setOpenNameState(linkedApp ?? null)
+  }, [linkedApp])
   const [search, setSearch] = useState('')
   const [syncF, setSyncF] = useState<SyncFilter>('all')
   const [healthF, setHealthF] = useState<HealthFilter>('all')
@@ -395,7 +406,7 @@ export function ArgoApps() {
 
       {/* ── bulk bar ── */}
       {selected.size > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-[12px] dark:border-brand-500/30 dark:bg-brand-500/10">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50/60 px-3 py-2 text-[12px] dark:bg-brand-500/10">
           <span className="font-medium text-content">{selected.size} selected</span>
           <Button size="sm" variant="primary" onClick={bulkSync} loading={sync.isPending} leading={<IconSync />}>
             Sync selected
@@ -449,7 +460,7 @@ export function ArgoApps() {
               <button
                 type="button"
                 onClick={clearFilters}
-                className="rounded-lg border border-edge-default bg-surface-raised px-3 py-1.5 text-xs font-medium text-content transition-colors hover:border-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+                className="rounded-lg border border-edge-default bg-surface-raised px-3 py-1.5 text-xs font-medium text-content transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
               >
                 Clear filters
               </button>
@@ -584,7 +595,7 @@ function FilterPill({
         'inline-flex items-center gap-1.5 rounded-full border px-2.5 font-medium transition-colors',
         subtle ? 'h-7 text-[11px]' : 'h-8 text-[12px]',
         on
-          ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-200'
+          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >
@@ -657,7 +668,7 @@ function StatTile({ label, value, hint, tone, active = false, onClick }: { label
       disabled={!onClick}
       className={cn(
         'flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors',
-        active ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
+        active ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
         !onClick && 'cursor-default',
       )}
     >
@@ -1105,7 +1116,7 @@ function AppDetail({ app: a, onClose }: { app: argocd.Application; onClose(): vo
           </div>
           ) : null}
           {confirmDelete && canDelete ? (
-            <div className="mt-3 rounded-xl border border-rose-200/70 bg-rose-50/40 p-3 text-[12px] dark:border-rose-500/30 dark:bg-rose-500/10">
+            <div className="mt-3 rounded-xl bg-rose-50/40 p-3 text-[12px] dark:bg-rose-500/10">
               <div className="font-semibold text-rose-800 dark:text-rose-200">Delete {name}?</div>
               <p className="mt-0.5 text-content-muted">
                 With cascade, ArgoCD also deletes the {a.status.resources.total} resources it manages in {a.spec.destination.namespace || 'the cluster'}. Without cascade the Application is removed and the resources stay (orphaned).
@@ -1134,7 +1145,7 @@ function AppDetail({ app: a, onClose }: { app: argocd.Application; onClose(): vo
           </Card>
 
           {a.status.operationState ? (
-            <Card className={cn(a.status.operationState.phase === 'Failed' || a.status.operationState.phase === 'Error' ? 'border-rose-200/60 bg-rose-50/30 dark:border-rose-500/30 dark:bg-rose-500/10' : '')}>
+            <Card className={cn(a.status.operationState.phase === 'Failed' || a.status.operationState.phase === 'Error' ? 'border-transparent bg-rose-50/30 dark:bg-rose-500/10' : '')}>
               <CardHeader>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-brand-700 dark:text-brand-300">Last operation</div>
               </CardHeader>
@@ -1150,7 +1161,7 @@ function AppDetail({ app: a, onClose }: { app: argocd.Application; onClose(): vo
           ) : null}
 
           {a.status.conditions.length ? (
-            <Card className="border-rose-200/60 bg-rose-50/30 dark:border-rose-500/30 dark:bg-rose-500/10">
+            <Card className="border-transparent bg-rose-50/30 dark:bg-rose-500/10">
               <CardHeader>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-rose-700 dark:text-rose-300">Conditions</div>
               </CardHeader>
@@ -1278,7 +1289,7 @@ function AppDetail({ app: a, onClose }: { app: argocd.Application; onClose(): vo
           </Card>
 
           {a.status.health.message ? (
-            <Card className="border-rose-200/60 bg-rose-50/30 dark:bg-rose-500/10 dark:border-rose-500/30">
+            <Card className="border-transparent bg-rose-50/30 dark:bg-rose-500/10">
               <CardHeader>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-rose-700 dark:text-rose-300">
                   Health message
@@ -1410,7 +1421,7 @@ function HistoryRow({
     <li
       className={cn(
         'flex items-center gap-3 rounded-lg border p-2.5',
-        h.current ? 'border-brand-300 bg-brand-50/40 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-edge-subtle bg-surface-raised',
+        h.current ? 'border-transparent bg-brand-50/40 dark:bg-brand-500/10' : 'border-edge-subtle bg-surface-raised',
       )}
     >
       <div className="min-w-0 flex-1">

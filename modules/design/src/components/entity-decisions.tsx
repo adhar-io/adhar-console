@@ -5,6 +5,7 @@ import { KIND, type Listed, useCollection } from '../data/store.ts'
 import { type AdrDoc, formatAdrNumber, STATUS_LABEL } from '../data/adr.ts'
 import { inReview } from '../data/adr-sync.ts'
 import { normalizeRef } from '../data/platform-model.ts'
+import { useInAppClick } from '../data/deep-link.ts'
 import type { AdrStatus } from '../data/types.ts'
 
 /**
@@ -44,6 +45,7 @@ export function adrHref(id: string): string {
 
 export function EntityDecisions({ entityRef, limit = 8, emptyText }: { entityRef: string; limit?: number; emptyText?: string }) {
   const { decisions, isLoading, error } = useEntityDecisions(entityRef)
+  const inApp = useInAppClick()
   if (isLoading) return <div className="text-[12px] text-content-subtle">Loading decisions…</div>
   if (error) return <div className="text-[12px] text-rose-600 dark:text-rose-400">Decisions unavailable: {error.message}</div>
   if (!decisions.length) {
@@ -54,7 +56,7 @@ export function EntityDecisions({ entityRef, limit = 8, emptyText }: { entityRef
       {decisions.slice(0, limit).map((a) => (
         <li key={a.id} className="flex items-start gap-2 text-[12.5px]">
           <StatusBadge kind={inReview(a) ? 'progressing' : STATUS_KIND[a.status]}>{inReview(a) ? 'In review' : STATUS_LABEL[a.status]}</StatusBadge>
-          <a href={adrHref(a.id)} className="min-w-0 flex-1 truncate text-content hover:underline">
+          <a href={adrHref(a.id)} onClick={inApp} className="min-w-0 flex-1 truncate text-content hover:underline">
             <span className="font-mono text-[10.5px] text-content-subtle">{formatAdrNumber(a.number)}</span> {a.title}
           </a>
           <span className="shrink-0 text-[10.5px] text-content-subtle">{formatRelative(a._updatedAt ?? a.updated_at)}</span>

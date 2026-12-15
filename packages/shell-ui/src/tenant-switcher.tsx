@@ -111,7 +111,7 @@ export function TenantSwitcher({
       onClick={() => setOpen((o) => !o)}
       title={active.name}
       aria-label={`Active organization: ${active.name}. Click to switch.`}
-      className="relative block rounded-lg p-0.5 ring-1 ring-edge-default transition-all hover:ring-edge-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+      className="relative block rounded-lg bg-surface-hover/50 p-0.5 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
     >
       <OrgAvatar name={active.name} />
       {switching ? <BusyDot /> : null}
@@ -123,8 +123,9 @@ export function TenantSwitcher({
       aria-haspopup="listbox"
       aria-expanded={open}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-lg border px-2 py-1.5 text-left transition-all',
-        'border-edge-default bg-surface-raised shadow-sm hover:border-edge-strong hover:bg-surface-sunken',
+        'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors',
+        // A filled control on the white sidebar, like the search field.
+        'bg-surface-hover/50 hover:bg-surface-hover',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
       )}
     >
@@ -634,7 +635,7 @@ function DialogFrame({
 function ErrorNote({ text }: { text: string | null }) {
   if (!text) return null
   return (
-    <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300">
+    <p className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
       {text}
     </p>
   )

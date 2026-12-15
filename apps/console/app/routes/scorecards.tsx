@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  RouteLink,
   AppShell,
   AreaChart,
   Button,
@@ -293,11 +294,11 @@ function ScorecardsDashboard() {
                 {s.entity.metadata.title ?? s.entity.metadata.name}
               </span>
               {evaluating.has(s.entityRef) ? (
-                <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 ring-1 ring-inset ring-brand-600/20 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/30">
+                <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                   evaluating
                 </span>
               ) : pendingRefs.has(s.entityRef) ? (
-                <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+                <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
                   fix pending
                 </span>
               ) : null}
@@ -583,11 +584,11 @@ function sortCards(cards: Scorecard[], by: SortKey): Scorecard[] {
 /* ─────────── tones ─────────── */
 
 const GRADE_TONE: Record<Grade, string> = {
-  A: 'bg-emerald-50 text-emerald-700 ring-emerald-600/25 dark:bg-emerald-500/10 dark:text-emerald-300',
-  B: 'bg-sky-50 text-sky-700 ring-sky-600/25 dark:bg-sky-500/10 dark:text-sky-300',
-  C: 'bg-amber-50 text-amber-800 ring-amber-600/25 dark:bg-amber-500/10 dark:text-amber-300',
-  D: 'bg-orange-50 text-orange-800 ring-orange-600/25 dark:bg-orange-500/10 dark:text-orange-300',
-  F: 'bg-rose-50 text-rose-700 ring-rose-600/25 dark:bg-rose-500/10 dark:text-rose-300',
+  A: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  B: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
+  C: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  D: 'bg-orange-50 text-orange-800 ring-transparent dark:bg-orange-500/10 dark:text-orange-300',
+  F: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
 }
 
 const GRADE_BAR: Record<Grade, string> = {
@@ -712,7 +713,7 @@ function GradeDistribution({
               title={on ? 'Clear grade filter' : `Show only grade ${g}`}
               className={cn(
                 'flex items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors',
-                on ? 'bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-500/10 dark:ring-brand-500/60' : 'hover:bg-surface-sunken',
+                on ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken',
               )}
             >
               <GradeBadge grade={g} />
@@ -912,7 +913,7 @@ function ScorecardDrawer({
               <CardBody className="space-y-2.5">
                 {topFixes.map((c) => (
                   <div key={c.id} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
                       <IconAlert />
                     </span>
                     <div className="min-w-0">
@@ -998,8 +999,8 @@ function CheckRow({ check, fix }: { check: Check; fix?: ReactNode }) {
         className={cn(
           'mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-1',
           check.pass
-            ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30'
-            : 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30',
+            ? 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300'
+            : 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
         )}
       >
         {check.pass ? <IconCheck /> : <IconX />}
@@ -1039,7 +1040,7 @@ function SourceBadge({ source }: { source: ScoreSource }) {
       className={cn(
         'inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
         platform
-          ? 'bg-brand-50 text-brand-700 ring-brand-600/20 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/30'
+          ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/10 dark:text-brand-300'
           : 'bg-surface-sunken text-content-muted ring-edge-subtle',
       )}
     >
@@ -1194,7 +1195,7 @@ function PlatformStrip({
             <div className="flex items-start gap-3">
               {/* Information, not a warning: the page still works, it is just
                   scoring from a different source. */}
-              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/30">
+              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                 <IconAlert />
               </span>
               <div className="min-w-0">
@@ -1280,7 +1281,7 @@ function RerunButton({ onDone }: { onDone(): void }) {
         className={cn(
           'inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2.5 py-1.5',
           'text-[11px] font-medium text-content-muted shadow-sm transition-colors',
-          'hover:border-brand-200 hover:text-brand-700 dark:hover:border-brand-500/25 dark:hover:text-brand-300',
+          'hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-hover/50',
           'disabled:cursor-not-allowed disabled:opacity-60',
         )}
         title="Create a Job from the scorer CronJob and grade every application now"
@@ -1615,12 +1616,12 @@ function PlatformPanel({
         {service.evidence ? <EvidenceSummary evidence={service.evidence} /> : null}
         {service.kind === 'application'
           ? (
-            <a
+            <RouteLink
               className="inline-block text-[12px] font-medium text-brand-600 hover:underline"
               href={`/deliver?section=performance&view=readiness&app=${encodeURIComponent(service.name)}`}
             >
               Open the performance & resilience report →
-            </a>
+            </RouteLink>
           )
           : null}
 
@@ -1637,8 +1638,8 @@ function PlatformPanel({
                       !sig.applicable
                         ? 'bg-surface-sunken text-content-subtle ring-edge-subtle'
                         : passed
-                          ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30'
-                          : 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30',
+                          ? 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300'
+                          : 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
                     )}
                   >
                     {!sig.applicable ? <IconDash /> : passed ? <IconCheck /> : <IconX />}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import {
+  RouteLink,
   Button,
   Checkbox,
   CONSOLE_PERMISSIONS,
@@ -173,7 +174,7 @@ export function CheckFix({
     const url = pub(pending.pr?.url)
     return (
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
           {pendingLabel(pending)}
         </span>
         {url ? (
@@ -191,9 +192,9 @@ export function CheckFix({
   if (action.kind === 'link') {
     return (
       <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[11px]">
-        <a href={action.href} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+        <RouteLink href={action.href} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
           {action.label} →
-        </a>
+        </RouteLink>
         <span className="text-content-muted">{action.explain}</span>
       </div>
     )
@@ -269,7 +270,7 @@ function ModeToggle({ mode, onChange }: { mode: 'pr' | 'commit'; onChange(m: 'pr
       aria-pressed={mode === m}
       className={cn(
         'flex min-w-0 flex-1 flex-col items-start rounded-md px-2.5 py-1.5 text-left ring-1 ring-inset transition-colors',
-        mode === m ? 'bg-brand-50 ring-brand-400 dark:bg-brand-500/10 dark:ring-brand-500/60' : 'ring-edge-default hover:bg-surface-sunken',
+        mode === m ? 'bg-brand-50 ring-transparent dark:bg-brand-500/10' : 'ring-edge-default hover:bg-surface-sunken',
       )}
     >
       <span className="text-[12px] font-medium text-content">{label}</span>
@@ -450,7 +451,7 @@ export function MetadataFixPanel({
     : ''
 
   return (
-    <section aria-label="Fix catalog metadata" className="rounded-xl border border-brand-200 bg-surface-raised p-4 shadow-sm dark:border-brand-500/30">
+    <section aria-label="Fix catalog metadata" className="rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-content">Fix catalog metadata</h3>

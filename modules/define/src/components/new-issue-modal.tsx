@@ -182,7 +182,7 @@ export function NewIssueModal({
           </select>
           <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Template">
             {templates.map((t) => (
-              <button key={t.id} type="button" role="radio" aria-checked={templateId === t.id} onClick={() => applyTemplate(t.id)} className={cn('rounded-full border px-2.5 py-0.5 text-[12px] font-medium', templateId === t.id ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:text-content')}>
+              <button key={t.id} type="button" role="radio" aria-checked={templateId === t.id} onClick={() => applyTemplate(t.id)} className={cn('rounded-full border px-2.5 py-0.5 text-[12px] font-medium', templateId === t.id ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:text-content')}>
                 {t.name}
               </button>
             ))}

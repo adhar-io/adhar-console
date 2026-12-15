@@ -4,6 +4,7 @@ import { ResourcePlaybooks } from '../components/resource-playbooks.tsx'
 import { useXrds, type XrdInfo } from '../data/xrds.ts'
 import { isManaged } from '../data/managed-kinds.ts'
 import { age } from '../data/format.ts'
+import { inAppLink, platformHref } from '../data/nav.ts'
 import { columnsFor, columnValue, formatColumnValue, sectionForXrd, type XrColumn } from '../data/xr-registry.ts'
 
 /**
@@ -251,7 +252,7 @@ export function XrListForKind({
             Adhar Platform Crossplane stack to provision it, or browse the{' '}
             <a
               className="text-brand-700 underline hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200"
-              href="?section=catalog"
+              {...inAppLink(platformHref('catalog'))}
             >
               Adhar Resources catalog
             </a>{' '}

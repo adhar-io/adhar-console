@@ -19,6 +19,7 @@ import {
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts'
+import { AppLink } from './function-bits.tsx'
 import { StatTile } from '../components/list-kit.tsx'
 import {
   FUNCTIONS_KEY,
@@ -179,7 +180,7 @@ export function Functions({ mode = 'develop' }: { mode?: FunctionsMode } = {}) {
 
   const createAccess = useAccessReview(CONSOLE_PERMISSIONS.applicationsCreate)
   const newFunction = createAccess.allowed
-    ? <a href={NEW_FUNCTION_HREF} className={BUTTON_PRIMARY}>New function</a>
+    ? <AppLink href={NEW_FUNCTION_HREF} className={BUTTON_PRIMARY}>New function</AppLink>
     : !createAccess.loading
     ? (
       <span
@@ -436,7 +437,7 @@ function NoFunctions({ action, compact = false }: { action?: ReactNode; compact?
       action={
         <>
           {action}
-          <a href='/catalog?section=create' className={BUTTON_SECONDARY}>Browse all templates</a>
+          <AppLink href='/catalog?section=create' className={BUTTON_SECONDARY}>Browse all templates</AppLink>
         </>
       }
     />

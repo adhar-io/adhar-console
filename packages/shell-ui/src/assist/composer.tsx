@@ -40,7 +40,6 @@ export function Composer({
   busy,
   configured,
   notConfiguredReason,
-  runtime,
   agents,
   agentId,
   onAgent,
@@ -54,7 +53,17 @@ export function Composer({
   commands,
   inputRef,
   onArrow,
+  onToggleThreads,
+  threadsOpen,
+  onToggleInspector,
+  inspectorOpen,
 }: {
+  /** Open/close the conversation list; the button is omitted without it. */
+  onToggleThreads?(): void
+  threadsOpen?: boolean
+  /** Open/close the inspector; the button is omitted without it. */
+  onToggleInspector?(): void
+  inspectorOpen?: boolean
   value: string
   onChange(v: string): void
   onSubmit(): void
@@ -63,8 +72,6 @@ export function Composer({
   configured: boolean
   /** Why AI is off (server-reported), as the tooltip of the "not configured" line. */
   notConfiguredReason?: string
-  /** The external runtime's state — shown as one dot beside the composer. */
-  runtime?: { configured?: boolean; reachable?: boolean } | null
   agents: AgentInfo[]
   agentId: string
   onAgent(id: string): void
@@ -133,9 +140,12 @@ export function Composer({
         field rather than to the full-width bar.
       */}
       <div className="relative mx-auto w-full max-w-3xl">
-      {/* ── controls row ── */}
-      {configured && agents.length ? (
-        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+      {/* ── one row above the field: what answers (agent, autonomy, model,
+          context) on the left, the panels on the right. Real controls only —
+          no shortcut legends and no runtime light. ── */}
+      <div className="mb-2 flex min-h-7 flex-wrap items-center gap-1.5">
+        {configured && agents.length ? (
+          <>
           <AgentMenu agents={agents} agentId={agentId} busy={busy} onPick={onAgent} />
           {agent?.delegated ? <AutonomyPicker value={autonomy} busy={busy} onPick={onAutonomy} /> : null}
           <ModelPicker busy={busy} />
@@ -161,12 +171,30 @@ export function Composer({
               ))}
             </span>
           ) : null}
-          <span className="ml-auto hidden items-center gap-1 text-[10px] text-content-subtle lg:inline-flex">
-            <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">/</kbd> commands
-            <kbd className="ml-1.5 rounded border border-edge-default bg-surface-sunken px-1 font-mono">@</kbd> agents
+          </>
+        ) : !configured ? (
+          <span className="px-1 text-[11px] text-content-subtle" title={notConfiguredReason}>AI is not configured — search & navigate still work</span>
+        ) : null}
+        {navHint && value.trim() && !menu ? (
+          <button type="button" onClick={onOpenNavHint} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] text-content-subtle hover:bg-surface-sunken hover:text-content">
+              <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">⌘⏎</kbd> open <span className="font-medium text-content">{navHint.label}</span>
+            </button>
+        ) : null}
+        {onToggleThreads || onToggleInspector ? (
+          <span className="ml-auto hidden shrink-0 items-center gap-1 text-[11px] text-content-subtle sm:inline-flex">
+            {onToggleThreads ? (
+              <button type="button" onClick={onToggleThreads} aria-pressed={threadsOpen} title="Conversations (⌘[)" className={cn('inline-flex h-7 items-center gap-1 rounded-md px-2 font-medium transition-colors hover:bg-surface-hover hover:text-content', threadsOpen && 'bg-surface-hover text-content')}>
+                Conversations
+              </button>
+            ) : null}
+            {onToggleInspector ? (
+              <button type="button" onClick={onToggleInspector} aria-pressed={inspectorOpen} title="Inspector (⌘])" className={cn('inline-flex h-7 items-center gap-1 rounded-md px-2 font-medium transition-colors hover:bg-surface-hover hover:text-content', inspectorOpen && 'bg-surface-hover text-content')}>
+                Inspector
+              </button>
+            ) : null}
           </span>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {/* ── menus ── */}
       {menu && menuLen ? (
@@ -206,7 +234,7 @@ export function Composer({
         the global input ring (`outline-none focus:ring-0`), so the field reads
         as a single control rather than a box inside a box.
       */}
-      <div className={cn('flex items-end gap-2 rounded-2xl border bg-surface-app px-3 py-2 transition-[box-shadow,border-color]', busy ? 'border-edge-subtle' : 'border-edge-default focus-within:border-brand-400 focus-within:ring-[3px] focus-within:ring-brand-500/15')}>
+      <div className={cn('flex items-end gap-2 rounded-2xl border bg-surface-raised px-3 py-2 shadow-(--shadow-field) transition-[box-shadow,border-color]', busy ? 'border-transparent' : 'border-transparent focus-within:border-brand-400 focus-within:ring-[3px] focus-within:ring-brand-500/15')}>
         <span className={cn('mb-1.5 text-brand-600 dark:text-brand-400', busy && 'animate-pulse')}><SparkIcon size={16} /></span>
         <textarea
           ref={inputRef}
@@ -260,70 +288,6 @@ export function Composer({
         )}
       </div>
 
-      {/* ── hint line ── */}
-      <div className="mt-1.5 hidden items-center justify-between px-1 text-[10px] text-content-subtle sm:flex">
-        <span>
-          {navHint && value.trim() && !menu ? (
-            <button type="button" onClick={onOpenNavHint} className="inline-flex items-center gap-1 rounded px-1 hover:bg-surface-sunken hover:text-content">
-              <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">⌘⏎</kbd> open <span className="font-medium text-content">{navHint.label}</span>
-            </button>
-          ) : configured ? (
-            <span className="inline-flex items-center gap-2">
-              {/* The one fact about the runtime worth having at a glance, next
-                  to the box you type into. The landing used to carry a panel
-                  of MCP / tool / grounding counters instead — seen once, on a
-                  screen you leave immediately, and never when it matters. The
-                  counters are still a click away under `/tools`. */}
-              {runtime?.configured
-                ? (
-                  <span
-                    title={runtime.reachable
-                      ? 'adhar-ai runtime reachable'
-                      : 'adhar-ai runtime unreachable — answers come from the console agents'}
-                    className={cn(
-                      'inline-flex shrink-0 items-center gap-1 font-medium',
-                      runtime.reachable
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-rose-700 dark:text-rose-300',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'h-1.5 w-1.5 rounded-full',
-                        runtime.reachable ? 'bg-emerald-500' : 'bg-rose-500',
-                      )}
-                    />
-                    {runtime.reachable ? 'Live' : 'Down'}
-                  </span>
-                )
-                : null}
-            </span>
-          ) : (
-            <span title={notConfiguredReason}>AI is not configured — search & navigate still work</span>
-          )}
-        </span>
-        {/*
-          The rail shortcuts are listed here because on the /ai page they are
-          the ONLY way to open the conversation list and the inspector — that
-          page carries no chrome at all, by design. In the overlay they are
-          redundant with the header buttons, which is harmless; a shortcut
-          worth knowing is worth showing in both.
-        */}
-        <span className="hidden items-center gap-2.5 sm:inline-flex">
-          <span>
-            <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">⌘[</kbd>{' '}
-            conversations
-          </span>
-          <span>
-            <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">⌘]</kbd>{' '}
-            inspector
-          </span>
-          <span>
-            <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">⇧⏎</kbd>{' '}
-            newline
-          </span>
-        </span>
-      </div>
       </div>
     </div>
   )
@@ -422,7 +386,7 @@ function VoiceButton({ value, onChange, disabled, onDone }: { value: string; onC
       className={cn(
         'mb-0.5 flex h-8 w-8 items-center justify-center rounded-lg transition-colors disabled:opacity-40',
         listening
-          ? 'bg-rose-50 text-rose-600 ring-1 ring-rose-300 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/40'
+          ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300'
           : denied
             ? 'text-content-subtle line-through'
             : 'text-content-subtle hover:bg-surface-sunken hover:text-content',

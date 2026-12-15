@@ -311,7 +311,7 @@ export function SecondaryButton({
       className={cn(
         'inline-flex h-9 items-center gap-1.5 rounded-lg border bg-surface-raised px-3 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50',
         tone === 'rose'
-          ? 'border-rose-200 text-rose-700 hover:border-rose-300 hover:bg-rose-50 focus-visible:ring-rose-400/40 dark:border-rose-500/30 dark:text-rose-300 dark:hover:border-rose-500/50 dark:hover:bg-rose-500/10'
+          ? 'border-edge-default text-rose-700 hover:bg-rose-50 focus-visible:ring-rose-400/40 dark:text-rose-300 dark:hover:bg-rose-500/10'
           : 'border-edge-default text-content hover:border-edge-strong hover:bg-surface-sunken focus-visible:ring-brand-400/40',
       )}
     >

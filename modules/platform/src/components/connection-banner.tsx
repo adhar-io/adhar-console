@@ -87,7 +87,7 @@ function NotConnected({ error, onRetry }: { error: unknown; onRetry: () => void 
 function ClusterMark({ pulse }: { pulse?: boolean }) {
   return (
     <span
-      className={`inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-500/10 text-brand-600 ring-1 ring-inset ring-brand-500/20 dark:text-brand-300 ${
+      className={`inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-500/10 text-brand-600 dark:text-brand-300 ${
         pulse ? 'motion-safe:animate-pulse' : ''
       }`}
     >
@@ -107,10 +107,10 @@ function ClusterMark({ pulse }: { pulse?: boolean }) {
  */
 function ClusterIllustration({ unauthorized }: { unauthorized?: boolean }) {
   const tint = unauthorized
-    ? 'text-amber-500 bg-amber-500/10 ring-amber-500/20'
-    : 'text-brand-500 bg-brand-500/10 ring-brand-500/20 dark:text-brand-300'
+    ? 'text-amber-500 bg-amber-500/10'
+    : 'text-brand-500 bg-brand-500/10 dark:text-brand-300'
   return (
-    <div className={`relative flex h-24 w-24 items-center justify-center rounded-3xl ring-1 ring-inset ${tint}`}>
+    <div className={`relative flex h-24 w-24 items-center justify-center rounded-3xl ${tint}`}>
       <svg width="56" height="56" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M24 4 8 13v18l16 9 16-9V13L24 4Z" opacity="0.9" />
         <circle cx="24" cy="24" r="4.5" />

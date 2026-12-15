@@ -370,22 +370,22 @@ export function useDeleteEnvironment() {
 
 export const CLOUD_TONE_TILE: Record<CloudProvider['tone'], string> = {
   amber:
-    'bg-linear-to-br from-amber-100 to-amber-50 text-amber-700 ring-amber-200 dark:from-amber-500/20 dark:to-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30',
-  sky: 'bg-linear-to-br from-sky-100 to-sky-50 text-sky-700 ring-sky-200 dark:from-sky-500/20 dark:to-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30',
+    'bg-linear-to-br from-amber-100 to-amber-50 text-amber-700 ring-transparent dark:from-amber-500/20 dark:to-amber-500/10 dark:text-amber-300',
+  sky: 'bg-linear-to-br from-sky-100 to-sky-50 text-sky-700 ring-transparent dark:from-sky-500/20 dark:to-sky-500/10 dark:text-sky-300',
   violet:
-    'bg-linear-to-br from-violet-100 to-violet-50 text-violet-700 ring-violet-200 dark:from-violet-500/20 dark:to-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30',
+    'bg-linear-to-br from-violet-100 to-violet-50 text-violet-700 ring-transparent dark:from-violet-500/20 dark:to-violet-500/10 dark:text-violet-300',
   emerald:
-    'bg-linear-to-br from-emerald-100 to-emerald-50 text-emerald-700 ring-emerald-200 dark:from-emerald-500/20 dark:to-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30',
-  rose: 'bg-linear-to-br from-rose-100 to-rose-50 text-rose-700 ring-rose-200 dark:from-rose-500/20 dark:to-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30',
+    'bg-linear-to-br from-emerald-100 to-emerald-50 text-emerald-700 ring-transparent dark:from-emerald-500/20 dark:to-emerald-500/10 dark:text-emerald-300',
+  rose: 'bg-linear-to-br from-rose-100 to-rose-50 text-rose-700 ring-transparent dark:from-rose-500/20 dark:to-rose-500/10 dark:text-rose-300',
   slate: 'bg-linear-to-br from-slate-200 to-slate-100 text-slate-700 ring-slate-300',
 }
 
 export const CLOUD_TONE_CHIP: Record<CloudProvider['tone'], string> = {
-  amber: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30',
-  sky: 'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30',
-  violet: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30',
+  amber: 'bg-amber-50 text-amber-700 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  sky: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
+  violet: 'bg-violet-50 text-violet-700 ring-transparent dark:bg-violet-500/10 dark:text-violet-300',
   emerald:
-    'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30',
-  rose: 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30',
+    'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  rose: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
   slate: 'bg-slate-100 text-slate-700 ring-slate-300',
 }

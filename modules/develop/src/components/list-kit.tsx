@@ -452,7 +452,7 @@ export function GiteaError({ what, error, onRetry, retrying = false, compact = f
 }) {
   const reason = error instanceof Error ? error.message : error ? String(error) : 'Gitea did not answer.';
   return (
-    <div role='alert' className={cn('flex flex-col items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/60 text-left dark:border-rose-500/30 dark:bg-rose-500/10', compact ? 'p-3' : 'p-5')}>
+    <div role='alert' className={cn('flex flex-col items-start gap-2 rounded-xl bg-rose-50/60 text-left dark:bg-rose-500/10', compact ? 'p-3' : 'p-5')}>
       <div className='text-sm font-semibold text-rose-800 dark:text-rose-200'>Couldn't load {what} from Gitea</div>
       <p className='max-w-prose break-words text-[12px] text-rose-900/80 dark:text-rose-200/80'>{reason}</p>
       <Button size='xs' variant='secondary' loading={retrying} onClick={onRetry}>Retry</Button>

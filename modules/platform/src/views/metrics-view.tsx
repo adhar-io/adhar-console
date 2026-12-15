@@ -87,7 +87,7 @@ export function MetricsView() {
   return (
     <div className="space-y-6">
       {!hasNodeMetrics ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-500/25 bg-amber-50/60 dark:bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
+        <div className="flex items-start gap-2.5 rounded-xl bg-amber-50/60 dark:bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
           <IconWarn />
           <span>
             <span className="font-semibold">metrics-server is not installed.</span> Live CPU and

@@ -408,7 +408,7 @@ function ToolsTab() {
     )
   }
   if (!runtime.reachable) {
-    return <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300">The runtime is configured but unreachable: {runtime.error}</div>
+    return <div className="rounded-xl bg-rose-50 p-3 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">The runtime is configured but unreachable: {runtime.error}</div>
   }
   const connected = runtime.mcp?.connected ?? []
   const unreachable = Object.entries(runtime.mcp?.unreachable ?? {})
@@ -423,7 +423,7 @@ function ToolsTab() {
             </li>
           ))}
           {unreachable.map(([s, why]) => (
-            <li key={s} title={why} className="flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/60 px-2 py-1.5 text-[11px] text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300">
+            <li key={s} title={why} className="flex items-center gap-1.5 rounded-lg bg-rose-50/60 px-2 py-1.5 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
               <span className="h-1.5 w-1.5 rounded-full bg-rose-500" /> {DOMAIN_LABEL[s] ?? s}
             </li>
           ))}
@@ -527,7 +527,7 @@ function NavTab({ results, query, active, onHover, onPick, all }: { results: Com
                 type="button"
                 onMouseEnter={() => onHover(i)}
                 onClick={() => onPick(item)}
-                className={cn('group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors', isActive ? 'bg-brand-50 text-content ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:ring-brand-500/30' : 'text-content-muted hover:bg-surface-sunken hover:text-content')}
+                className={cn('group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors', isActive ? 'bg-brand-50 text-content dark:bg-brand-500/10' : 'text-content-muted hover:bg-surface-sunken hover:text-content')}
               >
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center text-content-subtle [&>svg]:h-4 [&>svg]:w-4">{item.icon ?? <IconDot />}</span>
                 <span className="min-w-0 flex-1">

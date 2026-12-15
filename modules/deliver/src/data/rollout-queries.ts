@@ -109,8 +109,8 @@ export function useRolloutParams(): [RolloutParams, (patch: RolloutParams, opts?
         const next = read()
         return cur.app === next.app && cur.env === next.env ? cur : next
       })
-    globalThis.addEventListener('popstate', sync)
-    return () => globalThis.removeEventListener('popstate', sync)
+    globalThis.addEventListener('popstate', sync); globalThis.addEventListener('adhar:locationchange', sync)
+    return () => (globalThis.removeEventListener('popstate', sync), globalThis.removeEventListener('adhar:locationchange', sync))
   }, [])
   const set = useCallback((patch: RolloutParams, opts: { push?: boolean } = {}) => {
     if (typeof location === 'undefined') return

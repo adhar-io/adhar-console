@@ -17,11 +17,11 @@ import { confirmAction } from './confirm.tsx'
  */
 
 const COLORS: Array<{ id: string; swatch: string; card: string }> = [
-  { id: 'yellow', swatch: 'bg-amber-300', card: 'bg-amber-50 border-amber-200 dark:bg-amber-500/10 dark:border-amber-500/30' },
-  { id: 'green', swatch: 'bg-emerald-300', card: 'bg-emerald-50 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/30' },
-  { id: 'blue', swatch: 'bg-sky-300', card: 'bg-sky-50 border-sky-200 dark:bg-sky-500/10 dark:border-sky-500/30' },
-  { id: 'purple', swatch: 'bg-violet-300', card: 'bg-violet-50 border-violet-200 dark:bg-violet-500/10 dark:border-violet-500/30' },
-  { id: 'pink', swatch: 'bg-pink-300', card: 'bg-pink-50 border-pink-200 dark:bg-pink-500/10 dark:border-pink-500/30' },
+  { id: 'yellow', swatch: 'bg-amber-300', card: 'bg-amber-50 dark:bg-amber-500/10' },
+  { id: 'green', swatch: 'bg-emerald-300', card: 'bg-emerald-50 dark:bg-emerald-500/10' },
+  { id: 'blue', swatch: 'bg-sky-300', card: 'bg-sky-50 dark:bg-sky-500/10' },
+  { id: 'purple', swatch: 'bg-violet-300', card: 'bg-violet-50 dark:bg-violet-500/10' },
+  { id: 'pink', swatch: 'bg-pink-300', card: 'bg-pink-50 dark:bg-pink-500/10' },
   { id: 'gray', swatch: 'bg-slate-300', card: 'bg-surface-raised border-edge-default' },
 ]
 const style = (c?: string | null) => COLORS.find((x) => x.id === c) ?? COLORS[0]
@@ -107,7 +107,7 @@ function Note({ note: n }: { note: plane.Sticky }) {
   }
   const st = style(n.background_color)
   return (
-    <div className={cn('group flex min-h-36 flex-col rounded-xl border p-3 shadow-sm', st.card)}>
+    <div className={cn('group flex min-h-36 flex-col rounded-xl p-3 shadow-sm', st.card)}>
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}

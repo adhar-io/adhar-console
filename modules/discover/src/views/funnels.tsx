@@ -142,7 +142,7 @@ function SavedList({ list, loading, activeId, onPick, onNew }: { list: SavedInsi
                   onClick={() => onPick(i.id)}
                   className={cn(
                     'block w-full rounded-md border px-3 py-2 text-left',
-                    activeId === i.id ? 'border-brand-300 bg-brand-50 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-transparent hover:bg-surface-sunken',
+                    activeId === i.id ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-transparent hover:bg-surface-sunken',
                   )}
                 >
                   <div className="truncate text-[13px] font-medium text-content">{i.name || i.derived_name || 'Untitled funnel'}</div>

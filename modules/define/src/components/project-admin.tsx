@@ -606,7 +606,7 @@ export function ProjectArchive({ project, onArchived }: { project: plane.Project
   const toast = useToast()
   const archived = Boolean(project.archived_at)
   return (
-    <section className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 dark:border-rose-500/30 dark:bg-rose-500/5">
+    <section className="rounded-xl bg-rose-50/40 p-4 dark:bg-rose-500/5">
       <h3 className="text-[14px] font-semibold text-content">{archived ? 'Archived project' : 'Archive project'}</h3>
       <p className="mt-1 text-[12px] text-content-muted">
         {archived

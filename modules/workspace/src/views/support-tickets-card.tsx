@@ -101,7 +101,7 @@ function Editor({ initial, saved, updatedAt }: { initial: SupportTicketSettings;
                 aria-pressed={on}
                 className={
                   on
-                    ? 'rounded-full border border-brand-300 bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+                    ? 'rounded-full border border-transparent bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                     : 'rounded-full border border-edge-default px-2.5 py-1 text-[12px] text-content-muted hover:bg-surface-sunken'
                 }
               >

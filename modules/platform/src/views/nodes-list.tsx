@@ -146,7 +146,7 @@ export function NodesView() {
                   {roles.map((r) => (
                     <span
                       key={r}
-                      className="rounded-md bg-brand-50 dark:bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-200 dark:ring-brand-500/25"
+                      className="rounded-md bg-brand-50 dark:bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 dark:text-brand-300"
                     >
                       {r}
                     </span>
@@ -408,7 +408,7 @@ function NodeDrawer({
           </div>
         </header>
         {confirmCordon && canCordon ? (
-          <div className="flex flex-wrap items-center gap-3 border-b border-amber-200 dark:border-amber-500/25 bg-amber-50/70 dark:bg-amber-500/10 px-6 py-3" role="alert">
+          <div className="flex flex-wrap items-center gap-3 bg-amber-50/70 dark:bg-amber-500/10 px-6 py-3" role="alert">
             <div className="min-w-0 flex-1 text-sm">
               <div className="font-semibold text-amber-900 dark:text-amber-300">Cordon this node?</div>
               <div className="text-[12px] text-content-muted">
@@ -436,7 +436,7 @@ function NodeDrawer({
         ) : null}
         {confirmDrain && canDrain ? (
           <div
-            className="border-b border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-3"
+            className="bg-rose-50/70 dark:bg-rose-500/10 px-6 py-3"
             role="alertdialog"
             aria-label="Confirm drain"
           >

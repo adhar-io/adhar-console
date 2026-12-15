@@ -272,7 +272,7 @@ function ScalingRow({ appName, env, step, hpas, scaledObjects, scalersLoading, p
           <div className="flex items-center gap-1.5">
             <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-[9px] font-bold text-content-muted ring-1 ring-edge-default">{step}</span>
             <span className="truncate text-[13px] font-semibold text-content">{row.label}</span>
-            {prod ? <span className="rounded bg-amber-50 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">prod</span> : null}
+            {prod ? <span className="rounded bg-amber-50 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">prod</span> : null}
           </div>
           <div className="mt-0.5 truncate font-mono text-[10px] text-content-subtle" title={`${workload.kind} ${namespace}/${workload.name}`}>
             ns {namespace} · {workload.kind}
@@ -478,7 +478,7 @@ function Chip({ active, onClick, children, disabled, title }: { active?: boolean
       className={cn(
         'inline-flex min-h-7 items-center rounded-md border px-2 text-[12px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-9',
         active
-          ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-200'
+          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >
@@ -514,7 +514,7 @@ function FixedBlock({ value, controllable, dirty, preview, onChange, onCancel, o
         </div>
       </div>
       {dirty && preview ? (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-50/70 px-2.5 py-1.5 ring-1 ring-inset ring-brand-200/70 dark:bg-brand-500/10 dark:ring-brand-500/25">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-50/70 px-2.5 py-1.5 dark:bg-brand-500/10">
           <span className={cn('text-[12px] font-semibold tabular-nums', value === 0 ? 'text-rose-700 dark:text-rose-300' : 'text-brand-800 dark:text-brand-200')}>
             {preview}
             {value === 0 ? <span className="font-normal"> · takes the app offline</span> : null}
@@ -923,7 +923,7 @@ function ScaleDialog({ app, env, envLabel, current, initial, title, onClose, onA
         </div>
 
         {needConfirm && !unchanged ? (
-          <div className={cn('rounded-lg border px-3.5 py-3', needConfirm === 'offline' ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10' : 'border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/10')}>
+          <div className={cn('rounded-lg border px-3.5 py-3', needConfirm === 'offline' ? 'border-transparent bg-rose-50/60 dark:bg-rose-500/10' : 'border-transparent bg-amber-50/60 dark:bg-amber-500/10')}>
             <label className="block text-[12px] font-medium text-content" htmlFor="scale-confirm">
               {needConfirm === 'offline' ? `This takes ${app} offline in ${envLabel}.` : `${envLabel} is production.`} Type <span className="font-mono">{app}</span> to confirm.
             </label>

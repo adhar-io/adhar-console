@@ -239,7 +239,7 @@ export function DesignHero({ onGenerate, loading, devicePreview, onDeviceChange,
           </div>
 
           <div className='text-center'>
-            <div className='inline-flex items-center gap-2 px-2.5 py-1 mb-3 rounded-full bg-primary/8 border border-primary/15'>
+            <div className='inline-flex items-center gap-2 px-2.5 py-1 mb-3 rounded-full bg-primary/8'>
               <span className='w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse' />
               <span className='text-[10px] font-semibold tracking-wider uppercase text-primary'>AI design studio · Framework-agnostic</span>
             </div>
@@ -438,7 +438,7 @@ export function DesignHero({ onGenerate, loading, devicePreview, onDeviceChange,
                 key={sug.id}
                 onClick={() => useSuggestion(sug.prompt)}
                 disabled={loading}
-                className='group text-left p-3 rounded-xl border border-border/70 bg-card hover:border-primary/40 hover:bg-accent/20 transition-all disabled:opacity-40 active:scale-[0.98]'
+                className='group text-left p-3 rounded-xl border border-border/70 bg-card hover:bg-accent/20 transition-all disabled:opacity-40 active:scale-[0.98]'
                 style={{ animationDelay: `${i * 30}ms` }}
               >
                 <div className='w-8 h-8 rounded-lg bg-muted/40 group-hover:bg-primary/10 flex items-center justify-center text-muted-foreground group-hover:text-primary mb-2 transition-colors'>

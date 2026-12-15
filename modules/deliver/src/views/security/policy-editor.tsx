@@ -106,7 +106,7 @@ export function PolicyEditor({ model }: { model: SecurityModel }) {
                     onClick={() => set('mode', m)}
                     className={cn(
                       'rounded-lg border px-3 py-2 text-left text-[12px]',
-                      draft.mode === m ? 'border-brand-400 bg-brand-50 text-brand-900 dark:border-brand-500/50 dark:bg-brand-500/15 dark:text-brand-100' : 'border-edge-default text-content',
+                      draft.mode === m ? 'border-transparent bg-brand-50 text-brand-900 dark:bg-brand-500/15 dark:text-brand-100' : 'border-edge-default text-content',
                     )}
                   >
                     <div className="font-medium">{m === 'enforce' ? 'Enforce' : 'Warn'}</div>

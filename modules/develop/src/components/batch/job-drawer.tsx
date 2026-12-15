@@ -520,7 +520,7 @@ function DeleteSection({ application, name, onDeleted }: { application: string; 
   }
   return (
     <Section title={`Delete application ${application}`}>
-      <div className='space-y-3 rounded-xl border border-rose-200 p-4 dark:border-rose-500/25'>
+      <div className='space-y-3 rounded-xl border border-edge-default p-4'>
         <p className='text-[13px] text-content-muted'>
           Deleting <span className='font-mono'>{name}</span> here would not stick: Argo CD would put it back. It goes with its application, which removes it from every
           environment. Runs in progress are not stopped first, so stop any that matter.

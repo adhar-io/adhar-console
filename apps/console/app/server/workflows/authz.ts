@@ -75,6 +75,25 @@ export function checkFor(route: Route, lint?: LintRequest): AccessCheck | null {
   }
 }
 
+/**
+ * The routes a CLI bearer (`bearer.ts`) may call: exactly what `adhar workflow`
+ * needs argo-server for — retry, memoized resubmit, approve/reject and the
+ * archive (design 0026 drift 19). A bearer is the person, so each still asks
+ * the route's ONE check above as them, and approve still applies the approver
+ * policy. Everything else here (drafts, triggers, artifacts, lint, the
+ * platform-staff routes) stays a signed-in browser session's: those are the
+ * console's own pages, and a stolen CLI token should not reach them.
+ */
+export const CLI_BEARER_OPS: ReadonlySet<Route['op']> = new Set<Route['op']>([
+  'run.retry',
+  'run.resubmit',
+  'run.approve',
+  'archive.list',
+  'archive.get',
+  'archive.retry',
+  'archive.resubmit',
+])
+
 /** Mutations, recorded with `writeAudit` (design 0026 §6.10). */
 export const AUDIT_ACTION: Partial<Record<Route['op'], string>> = {
   'run.retry': 'workflow.retry',

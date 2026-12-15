@@ -453,7 +453,7 @@ export function Logs() {
             className={cn(
               'mt-1 inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-medium transition-colors',
               builderOpen
-                ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+                ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                 : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
             )}
           >
@@ -547,7 +547,7 @@ export function Logs() {
               className={cn(
                 'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors disabled:opacity-40',
                 live
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300'
+                  ? 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
                   : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
               )}
             >
@@ -573,7 +573,7 @@ export function Logs() {
               className={cn(
                 'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors',
                 sel.kind === 'absolute'
-                  ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+                  ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                   : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
               )}
             >
@@ -1393,7 +1393,7 @@ function Welcome({ onPick, onBrowse }: { onPick(q: string): void; onBrowse(): vo
             actually has, or write LogQL above.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <button type="button" onClick={onBrowse} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content-muted hover:border-brand-300 hover:text-content dark:hover:border-brand-500/30">
+            <button type="button" onClick={onBrowse} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content-muted hover:bg-surface-hover/50 hover:text-content">
               <IconTag /> Browse labels
             </button>
             <span className="text-[11px] text-content-subtle">
@@ -1408,7 +1408,7 @@ function Welcome({ onPick, onBrowse }: { onPick(q: string): void; onBrowse(): vo
               key={s.label}
               type="button"
               onClick={() => onPick(s.query)}
-              className="group min-w-0 rounded-lg border border-edge-default bg-surface-app p-2.5 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/5"
+              className="group min-w-0 rounded-lg bg-surface-sunken/70 p-2.5 text-left transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/5"
             >
               <div className="text-[12px] font-medium text-content">{s.label}</div>
               <code className="mt-1 block truncate font-mono text-[10px] text-brand-700 dark:text-brand-300">{s.query}</code>
@@ -1722,7 +1722,7 @@ function Toggle({ on, onClick, title, children }: { on: boolean; onClick(): void
       title={title}
       aria-label={title}
       onClick={onClick}
-      className={cn('inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-[11px] transition-colors', on ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-subtle hover:text-content')}
+      className={cn('inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-[11px] transition-colors', on ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-subtle hover:text-content')}
     >
       {children}
     </button>

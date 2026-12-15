@@ -560,7 +560,7 @@ function DeleteNamespaceBar({
   const isSystem = SYSTEM_NAMESPACES.has(name)
   return (
     <div
-      className="border-t border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-4"
+      className="bg-rose-50/70 dark:bg-rose-500/10 px-6 py-4"
       role="alert"
     >
       <div className="text-sm font-semibold text-rose-900 dark:text-rose-300">

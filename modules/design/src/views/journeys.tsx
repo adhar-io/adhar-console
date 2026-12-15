@@ -212,7 +212,7 @@ export function Journeys() {
                     aria-current={on ? 'page' : undefined}
                     className={cn(
                       'flex w-56 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors lg:w-full',
-                      on ? 'bg-brand-50 ring-1 ring-brand-200 dark:bg-brand-500/15 dark:ring-brand-400/30' : 'hover:bg-surface-sunken',
+                      on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-surface-sunken',
                     )}
                   >
                     {p ? (
@@ -930,7 +930,7 @@ function CreateJourneyModal({
                 className={cn(
                   'rounded-lg border p-3 text-left transition-colors',
                   template === t.id
-                    ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10'
+                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
                     : 'border-edge-default hover:border-edge-strong',
                 )}
               >

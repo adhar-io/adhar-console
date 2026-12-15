@@ -107,7 +107,7 @@ export function PrDrawer({ seed, repo, index, onClose, onOpenCommit }: {
             </div>
           </div>
           <div className='flex shrink-0 items-center gap-1.5'>
-            <a href={pr.html_url} target='_blank' rel='noopener noreferrer' className='inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:border-brand-400 hover:text-brand-700 dark:hover:text-brand-300'>
+            <a href={pr.html_url} target='_blank' rel='noopener noreferrer' className='inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300'>
               Gitea <IconExternal />
             </a>
             <CloseButton onClick={onClose} />
@@ -367,10 +367,10 @@ function MergeBox({ pr, repo, index, approvals, changes }: { pr: RepoPull; repo:
 
   const conflicts = pr.mergeable === false;
   const tone = conflicts ? 'rose' : changes ? 'amber' : 'emerald';
-  const ring = { rose: 'border-rose-300 dark:border-rose-500/40', amber: 'border-amber-300 dark:border-amber-500/40', emerald: 'border-emerald-300 dark:border-emerald-500/40' }[tone];
+  const ring = { rose: 'border-edge-default', amber: 'border-edge-default', emerald: 'border-edge-default' }[tone];
 
   return (
-    <div className={cn('overflow-hidden rounded-lg border-2 bg-surface-raised', ring)}>
+    <div className={cn('overflow-hidden rounded-lg border bg-surface-raised', ring)}>
       <ul className='divide-y divide-edge-subtle text-[12px]'>
         <Check ok={!changes} warn={!!changes} text={changes ? `${changes} reviewer${changes === 1 ? '' : 's'} requested changes` : approvals ? `${approvals} approval${approvals === 1 ? '' : 's'}` : 'No reviews yet'} />
         <Check ok={!conflicts} text={conflicts ? 'This branch has conflicts that must be resolved' : pr.mergeable ? 'No conflicts with the base branch' : 'Mergeability is still being checked'} />

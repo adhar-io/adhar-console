@@ -10,6 +10,11 @@ Deno.test('moved pages redirect to their new home', () => {
 Deno.test('deep-link params survive where the page itself moved', () => {
   assertEquals(legacyRedirect('develop', { section: 'performance', run: 'ns/r1' }), { to: '/deliver', search: { section: 'performance', run: 'ns/r1' } })
   assertEquals(legacyRedirect('deliver', { section: 'functions', fn: 'x' }), { to: '/develop', search: { section: 'functions', fn: 'x' } })
+  assertEquals(legacyRedirect('platform', { section: 'ci', run: 'ns/r1' }), { to: '/develop', search: { section: 'builds', run: 'ns/r1' } })
+  assertEquals(
+    legacyRedirect('platform', { section: 'chaos', tab: 'gamedays', gameday: 'ns/g1' }),
+    { to: '/deliver', search: { section: 'chaos', tab: 'gamedays', gameday: 'ns/g1' } },
+  )
 })
 
 Deno.test('current homes are left alone', () => {

@@ -86,7 +86,7 @@ function SignupPage() {
           </div>
 
           {error ? (
-            <div className="mt-4 rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-300">
+            <div className="mt-4 rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-300">
               {error}
             </div>
           ) : null}
@@ -128,15 +128,7 @@ function SignupPage() {
           </div>
 
           <p className="mt-5 text-center text-[11px] text-content-subtle">
-            By creating an account you agree to the{' '}
-            <a href="#terms" className="underline-offset-2 hover:underline">
-              Terms
-            </a>{' '}
-            and{' '}
-            <a href="#privacy" className="underline-offset-2 hover:underline">
-              Privacy Policy
-            </a>
-            .
+            By creating an account you agree to the Terms and Privacy Policy.
           </p>
         </div>
       </div>
@@ -147,7 +139,7 @@ function SignupPage() {
 function FeatureRow({ children }: { children: React.ReactNode }) {
   return (
     <li className="flex items-start gap-2.5">
-      <span className="mt-1 inline-flex h-4 w-4 flex-none items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-200">
+      <span className="mt-1 inline-flex h-4 w-4 flex-none items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M5 12l5 5 9-11" />
         </svg>

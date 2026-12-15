@@ -165,9 +165,9 @@ export function NotificationCenter() {
           list's own empty state. Only a failed REFRESH over a list already on
           screen needs this strip — the rows below are the last good read. */}
       {feed.isError && feed.data ? (
-        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-50/70 px-4 py-2.5 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50/70 px-4 py-2.5 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
           <span className="flex items-center gap-2"><IconInfo />Couldn't refresh the feed — showing the last list read.</span>
-          <button type="button" onClick={() => void feed.refetch()} className="rounded-md border border-amber-300/70 px-2 py-0.5 font-medium hover:bg-amber-100 dark:border-amber-500/40 dark:hover:bg-amber-500/20">Retry</button>
+          <button type="button" onClick={() => void feed.refetch()} className="rounded-md border border-edge-default px-2 py-0.5 font-medium hover:bg-amber-100 dark:hover:bg-amber-500/20">Retry</button>
         </div>
       ) : null}
       {/* stats — the same tile as the Scorecards page, and each one is a filter */}

@@ -259,6 +259,7 @@ export {
 } from './notifications.ts'
 export { KindIcon as NotificationKindIcon, NotificationCard, NotificationCenter } from './notification-center.tsx'
 export { routeTarget, type RouteTarget } from './notification-route.ts'
+export { RouteLink, routeLinkTarget, type RouteLinkTarget } from './route-link.tsx'
 export { docStore, DocStoreError, type StoredDoc } from './doc-store.ts'
 export {
   useAppConfig,
@@ -336,7 +337,8 @@ export {
   Checkbox,
   type SelectOption,
 } from './form.tsx'
-export { Tabs, type TabDef } from './tabs.tsx'
+export { FullscreenButton, useFullscreen } from './fullscreen-button.tsx'
+export { TabPanel, Tabs, TabsContent, TabsList, TabsTrigger, type TabDef, type TabsVariant } from './tabs.tsx'
 export {
   Card,
   CardHeader,

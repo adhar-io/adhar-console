@@ -146,7 +146,7 @@ function ProfilePage() {
 function NotPersistedNote({ show }: { show: boolean }) {
   if (!show) return null
   return (
-    <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+    <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
       Saved for this session only — the console server has no database configured. Connect a
       database (set <code className="font-mono">DATABASE_URL</code>) to persist preferences across
       devices and reloads.
@@ -704,7 +704,7 @@ function AppearanceSection({ prefs, loading }: { prefs: ProfilePrefs; loading: b
                   onClick={() => set({ themeId: t.id })}
                   className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                     active
-                      ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500/40 dark:bg-brand-500/10'
+                      ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
                       : 'border-edge-default bg-surface-raised hover:border-edge-strong hover:bg-surface-sunken'
                   }`}
                 >
@@ -1155,7 +1155,7 @@ function CreateTokenModal({
                   onClick={() => toggleScope(s)}
                   className={
                     on
-                      ? 'flex items-center justify-between rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:border-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
+                      ? 'flex items-center justify-between rounded-lg bg-brand-50 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
                       : 'flex items-center justify-between rounded-lg border border-edge-default bg-surface-raised px-2.5 py-1.5 text-left font-mono text-[11px] text-content-muted hover:bg-surface-sunken'
                   }
                 >
@@ -1217,7 +1217,7 @@ function ShowOnceModal({
             {minted.item.name} · scopes: {minted.item.scopes.join(', ')}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 font-mono text-[12px] text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <code className="min-w-0 flex-1 truncate rounded-md bg-emerald-50 px-3 py-2 font-mono text-[12px] text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
               {minted.token}
             </code>
             <Button size="sm" variant="primary" onClick={() => copy(minted.token)}>
@@ -1367,7 +1367,7 @@ function SecuritySection({
                 </div>
               </dl>
               {isDemo ? (
-                <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
                   Dev demo session — no Keycloak-backed cookie session behind this tab. In
                   production this shows your real SSO session.
                 </p>

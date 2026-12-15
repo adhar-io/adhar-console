@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  RouteLink,
   Button,
   Card,
   CardBody,
@@ -84,9 +85,10 @@ const FAMILY_ORDER = [
 /**
  * `initialFamily` pre-filters the list (`/catalog?section=create&family=function`
  * — Develop → Functions' "New function"). An unknown family falls back to all,
- * so a stale link never opens on an empty list.
+ * so a stale link never opens on an empty list. `initialQuery` seeds the text
+ * filter the same way (`&q=temporal` — Develop's "New worker").
  */
-export function CatalogTemplates({ onCreated, initialFamily }: { onCreated(): void; initialFamily?: string }) {
+export function CatalogTemplates({ onCreated, initialFamily, initialQuery }: { onCreated(): void; initialFamily?: string; initialQuery?: string }) {
   // Reactive snapshot — re-renders when the user registers a new template
   // via the modal (or removes one).
   const templates = useSyncExternalStore(
@@ -103,7 +105,7 @@ export function CatalogTemplates({ onCreated, initialFamily }: { onCreated(): vo
     initialFamily && (FAMILY_ORDER as readonly string[]).includes(initialFamily) ? initialFamily : 'all'
   )
   const [langFilter, setLangFilter] = useState<TemplateLanguage | 'all'>('all')
-  const [text, setText] = useState<string>('')
+  const [text, setText] = useState<string>(() => initialQuery ?? '')
   const [activeId, setActiveId] = useState<string | null>(null)
   const [wizardFor, setWizardFor] = useState<CatalogTemplate | null>(null)
   const [registerOpen, setRegisterOpen] = useState(false)
@@ -797,7 +799,7 @@ function RecentChip({
     <button
       type="button"
       onClick={onPick}
-      className="group inline-flex items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised py-0.5 pl-0.5 pr-2.5 text-left text-[11px] shadow-sm transition-colors duration-200 hover:border-brand-300/70"
+      className="group inline-flex items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised py-0.5 pl-0.5 pr-2.5 text-left text-[11px] shadow-sm transition-colors duration-200 hover:bg-surface-hover/50"
     >
       <span
         className={cn(
@@ -850,7 +852,7 @@ function TemplateDetail({
                   </h2>
                   <Badges template={template} />
                   {custom ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 dark:border-violet-500/25 bg-violet-50 dark:bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-violet-800 dark:text-violet-300">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-violet-800 dark:text-violet-300">
                       Custom
                     </span>
                   ) : null}
@@ -866,7 +868,7 @@ function TemplateDetail({
                   <button
                     type="button"
                     onClick={onRemove}
-                    className="inline-flex h-9 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content-muted shadow-sm transition-colors hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
+                    className="inline-flex h-9 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content-muted shadow-sm transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
                     title="Remove this custom template"
                   >
                     <IconTrash />
@@ -996,12 +998,12 @@ function Badges({ template }: { template: CatalogTemplate }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {template.popular ? (
-        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 dark:bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 ring-1 ring-amber-200">
+        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 dark:bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
           <IconStar /> popular
         </span>
       ) : null}
       {template.isNew ? (
-        <span className="rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-200">
+        <span className="rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
           new
         </span>
       ) : null}
@@ -1040,7 +1042,7 @@ function TemplatesLoading({ gitea, onRetry }: { gitea: GiteaTemplateStatus; onRe
         className="relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised px-4 py-3.5 shadow-sm"
       >
         <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:items-center">
-          <span className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-500/15 dark:bg-brand-500/10 dark:text-brand-300">
+          <span className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             <IconRepoBook />
             <span aria-hidden className="pulse-ring absolute inset-0 rounded-xl" />
           </span>
@@ -1167,7 +1169,7 @@ function TemplatesEmpty({
       role={failed ? 'alert' : undefined}
       className={cn(
         'flex flex-col items-center justify-center gap-4 rounded-xl border bg-surface-raised p-6 text-center shadow-sm sm:p-12',
-        failed ? 'border-rose-200 dark:border-rose-500/30' : 'border-dashed border-edge-default',
+        failed ? 'border-edge-default' : 'border-dashed border-edge-default',
       )}
     >
       <span
@@ -1770,9 +1772,9 @@ function Stepper({
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold',
               l.complete
-                ? 'border-emerald-300 bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                ? 'border-transparent bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                 : l.current
-                  ? 'border-brand-400 bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
+                  ? 'border-transparent bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
                   : 'border-edge-default bg-surface-raised text-content-subtle',
             )}
           >
@@ -1917,7 +1919,7 @@ function renderInput(
                 className={cn(
                   'rounded-full border px-2 py-0.5 text-[11px] font-medium transition',
                   active
-                    ? 'border-brand-300 bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
+                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
                     : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
                 )}
               >
@@ -2373,7 +2375,7 @@ function SuccessStep({
   const cloneUrl = repoUrl ? (repoUrl.endsWith('.git') ? repoUrl : `${repoUrl}.git`) : undefined
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-4 rounded-xl border border-emerald-200 dark:border-emerald-500/25 bg-emerald-50/70 dark:bg-emerald-500/10 p-4">
+      <div className="flex items-start gap-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 p-4">
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
           <IconCheck />
         </span>
@@ -2405,7 +2407,7 @@ function SuccessStep({
             <button
               type="button"
               onClick={onOpenCatalog}
-              className="inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-muted shadow-sm transition hover:border-brand-200 hover:text-brand-700 dark:hover:text-brand-300"
+              className="inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 py-1.5 text-xs font-medium text-content-muted shadow-sm transition hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-hover/50"
             >
               Open in catalog
             </button>
@@ -2449,18 +2451,18 @@ function SuccessStep({
 function OutputLink({ href, label, primary }: { href: string; label: string; primary?: boolean }) {
   const external = /^https?:/.test(href)
   return (
-    <a
+    <RouteLink
       href={href}
       {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold shadow-sm transition',
         primary
           ? 'bg-brand-600 text-white visited:text-white hover:bg-brand-700 hover:text-white'
-          : 'border border-edge-default bg-surface-raised text-content-muted hover:border-brand-200 hover:text-brand-700 dark:hover:text-brand-300',
+          : 'border border-edge-default bg-surface-raised text-content-muted hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-hover/50',
       )}
     >
       {label}
-    </a>
+    </RouteLink>
   )
 }
 
@@ -3001,7 +3003,7 @@ function RegisterTemplateModal({
         </FormField>
 
         {error ? (
-          <div className="rounded-md border border-rose-200 dark:border-rose-500/25 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-[12px] font-medium text-rose-700 dark:text-rose-300">
+          <div className="rounded-md bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-[12px] font-medium text-rose-700 dark:text-rose-300">
             {error}
           </div>
         ) : null}

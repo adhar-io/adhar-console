@@ -415,7 +415,7 @@ function BranchRow({ repo, branch: b, base, isDefault = false, compare = false, 
         <div className='w-36 shrink-0'>
           {pr
             ? (
-              <button type='button' onClick={() => onPr?.(pr)} className='inline-flex max-w-full items-center gap-1 rounded-md border border-edge-default px-2 py-1 text-[11px] font-medium text-content hover:border-brand-400'>
+              <button type='button' onClick={() => onPr?.(pr)} className='inline-flex max-w-full items-center gap-1 rounded-md border border-edge-default px-2 py-1 text-[11px] font-medium text-content hover:bg-surface-hover/50'>
                 <PrStateIcon state={prState(pr)} size={13} />
                 <span>#{pr.number}</span>
                 <span className='truncate capitalize text-content-muted'>{prState(pr)}</span>

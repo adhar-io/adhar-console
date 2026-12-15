@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { AppShell, PageHeader, useAppConfig, useDocsUrl } from '@adhar/shell-ui'
+import { RouteLink, AppShell, PageHeader, useAppConfig, useDocsUrl } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { PENDING_USER, useOptionalSession } from '@adhar/auth'
 import { getLayoutData } from '~/server/session.ts'
@@ -28,17 +28,17 @@ const MOD = IS_MAC ? '⌘' : 'Ctrl'
 
 type Tone = 'brand' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose' | 'teal' | 'indigo' | 'fuchsia' | 'slate'
 
-const TONE: Record<Tone, { chip: string; bar: string; wash: string; text: string }> = {
-  brand: { chip: 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300', bar: 'from-brand-500 to-indigo-500', wash: 'from-brand-500/10', text: 'text-brand-700 dark:text-brand-300' },
-  violet: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', bar: 'from-violet-500 to-fuchsia-500', wash: 'from-violet-500/10', text: 'text-violet-700 dark:text-violet-300' },
-  sky: { chip: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', bar: 'from-sky-500 to-cyan-500', wash: 'from-sky-500/10', text: 'text-sky-700 dark:text-sky-300' },
-  emerald: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', bar: 'from-emerald-500 to-teal-500', wash: 'from-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-300' },
-  amber: { chip: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', bar: 'from-amber-500 to-orange-500', wash: 'from-amber-500/10', text: 'text-amber-800 dark:text-amber-300' },
-  rose: { chip: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', bar: 'from-rose-500 to-pink-500', wash: 'from-rose-500/10', text: 'text-rose-700 dark:text-rose-300' },
-  teal: { chip: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300', bar: 'from-teal-500 to-emerald-500', wash: 'from-teal-500/10', text: 'text-teal-700 dark:text-teal-300' },
-  indigo: { chip: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300', bar: 'from-indigo-500 to-brand-500', wash: 'from-indigo-500/10', text: 'text-indigo-700 dark:text-indigo-300' },
-  fuchsia: { chip: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', bar: 'from-fuchsia-500 to-pink-500', wash: 'from-fuchsia-500/10', text: 'text-fuchsia-700 dark:text-fuchsia-300' },
-  slate: { chip: 'bg-slate-200 text-slate-800 dark:bg-slate-500/20 dark:text-slate-200', bar: 'from-slate-500 to-slate-700', wash: 'from-slate-500/10', text: 'text-content' },
+const TONE: Record<Tone, { chip: string; wash: string; text: string }> = {
+  brand: { chip: 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300', wash: 'from-brand-500/10', text: 'text-brand-700 dark:text-brand-300' },
+  violet: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', wash: 'from-violet-500/10', text: 'text-violet-700 dark:text-violet-300' },
+  sky: { chip: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', wash: 'from-sky-500/10', text: 'text-sky-700 dark:text-sky-300' },
+  emerald: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', wash: 'from-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-300' },
+  amber: { chip: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', wash: 'from-amber-500/10', text: 'text-amber-800 dark:text-amber-300' },
+  rose: { chip: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', wash: 'from-rose-500/10', text: 'text-rose-700 dark:text-rose-300' },
+  teal: { chip: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300', wash: 'from-teal-500/10', text: 'text-teal-700 dark:text-teal-300' },
+  indigo: { chip: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300', wash: 'from-indigo-500/10', text: 'text-indigo-700 dark:text-indigo-300' },
+  fuchsia: { chip: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', wash: 'from-fuchsia-500/10', text: 'text-fuchsia-700 dark:text-fuchsia-300' },
+  slate: { chip: 'bg-slate-200 text-slate-800 dark:bg-slate-500/20 dark:text-slate-200', wash: 'from-slate-500/10', text: 'text-content' },
 }
 
 const START_STYLE: Record<string, { tone: Tone; icon: IconName }> = {
@@ -226,8 +226,7 @@ function HelpPage() {
               const st = START_STYLE[c.title] ?? { tone: 'brand' as Tone, icon: 'spark' as IconName }
               const t = TONE[st.tone]
               return (
-                <a key={c.title} href={c.href} className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-colors hover:border-edge-strong">
-                  <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', t.bar)} />
+                <RouteLink key={c.title} href={c.href} className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-colors hover:border-edge-strong">
                   <span aria-hidden className={cn('pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100', t.wash)} />
                   <span className={cn('relative flex h-10 w-10 items-center justify-center rounded-xl', t.chip)}><Glyph name={st.icon} /></span>
                   <div className="relative mt-3 text-[15px] font-semibold text-content">{c.title}</div>
@@ -235,7 +234,7 @@ function HelpPage() {
                   <div className={cn('relative mt-3 inline-flex items-center gap-1 text-[12px] font-semibold', t.text)}>
                     {c.cta} <span className="transition-transform group-hover:translate-x-0.5">→</span>
                   </div>
-                </a>
+                </RouteLink>
               )
             })}
           </div>
@@ -249,13 +248,13 @@ function HelpPage() {
               const st = AREA_STYLE[a.name] ?? { tone: 'slate' as Tone, icon: 'layers' as IconName }
               const t = TONE[st.tone]
               return (
-                <a key={a.name} href={a.href} className="group flex items-start gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:border-edge-strong">
+                <RouteLink key={a.name} href={a.href} className="group flex items-start gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:border-edge-strong">
                   <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', t.chip)}><Glyph name={st.icon} /></span>
                   <span className="min-w-0">
                     <span className={cn('block text-[14px] font-semibold', t.text)}>{a.name}</span>
                     <span className="mt-0.5 block text-[12px] leading-snug text-content-muted">{a.what}</span>
                   </span>
-                </a>
+                </RouteLink>
               )
             })}
           </div>
@@ -368,7 +367,6 @@ function External({ title, body, href, tone, icon }: { title: string; body: stri
   const t = TONE[tone]
   return (
     <a href={href} target="_blank" rel="noreferrer" className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-colors hover:border-edge-strong">
-      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', t.bar)} />
       <div className="flex items-center gap-3">
         <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', t.chip)}><Glyph name={icon} /></span>
         <div className="text-sm font-semibold text-content">{title} ↗</div>

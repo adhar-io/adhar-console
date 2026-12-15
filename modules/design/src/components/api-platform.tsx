@@ -269,7 +269,7 @@ function RepoDiff({ diff, bump, base }: { diff: ReturnType<typeof diffSpecs>; bu
       </div>
       {diff.breaking.length
         ? (
-          <ul className="list-disc space-y-0.5 rounded-lg border border-rose-200 bg-rose-50 py-2 pl-7 pr-3 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+          <ul className="list-disc space-y-0.5 rounded-lg bg-rose-50 py-2 pl-7 pr-3 text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">
             {diff.breaking.map((b, i) => <li key={i}>{b}</li>)}
           </ul>
         )

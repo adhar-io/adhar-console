@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, Select, Tabs, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Select, TabPanel, Tabs, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useUpdateIssue } from '../data/plane.ts'
@@ -85,6 +85,7 @@ export function MyWork() {
 
       <Tabs tabs={tabs} value={tab} onChange={(t) => setParams({ tab: t === 'assigned' ? undefined : t })} ariaLabel="My work" />
 
+      <TabPanel className="space-y-4">
       {data.isLoading && !data.items.length ? <Loading label="Loading your work…" /> : null}
 
       {tab === 'assigned' ? <Inbox items={sorted(mine)} now={now} empty="Nothing open is assigned to you." watch={watch} states={data.states} /> : null}
@@ -167,6 +168,7 @@ export function MyWork() {
           </div>
         )
         : null}
+</TabPanel>
     </div>
   )
 }

@@ -277,7 +277,7 @@ function KindRow({
       className={cn(
         'group/row relative flex items-center rounded-md transition-colors',
         selected
-          ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/25'
+          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : highlighted
             ? 'bg-surface-sunken text-content'
             : 'text-content-muted hover:bg-surface-sunken hover:text-content',

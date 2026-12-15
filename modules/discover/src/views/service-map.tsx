@@ -616,7 +616,7 @@ function CanvasOverlay({ mode, promLabel, frame, collapsed, onExpand, pinned, un
     <>
       <div className="pointer-events-none absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5">
         {mode === 'metrics' ? (
-          <span className="pointer-events-auto rounded-full border border-brand-400/40 bg-surface-raised/95 px-2.5 py-1 text-[11px] font-medium text-brand-700 shadow-sm dark:text-brand-200">
+          <span className="pointer-events-auto rounded-full border border-edge-default bg-surface-raised/95 px-2.5 py-1 text-[11px] font-medium text-brand-700 shadow-sm dark:text-brand-200">
             1-minute metrics · {promLabel} — not live
           </span>
         ) : null}
@@ -626,7 +626,7 @@ function CanvasOverlay({ mode, promLabel, frame, collapsed, onExpand, pinned, un
           </span>
         ) : null}
         {frame && frame.lost > 0 ? (
-          <span className="rounded-full border border-amber-500/40 bg-surface-raised/95 px-2.5 py-1 text-[11px] text-amber-700 shadow-sm dark:text-amber-300">
+          <span className="rounded-full border border-edge-default bg-surface-raised/95 px-2.5 py-1 text-[11px] text-amber-700 shadow-sm dark:text-amber-300">
             Hubble dropped {frame.lost} events (buffer full)
           </span>
         ) : null}

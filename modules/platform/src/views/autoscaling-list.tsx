@@ -393,7 +393,7 @@ function HpaDrawer({ hpa, onClose }: { hpa: Hpa; onClose(): void }) {
 
         {confirmingDelete && canDelete ? (
           <div
-            className="flex flex-wrap items-center gap-3 border-b border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-3"
+            className="flex flex-wrap items-center gap-3 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-3"
             role="alert"
           >
             <div className="min-w-0 flex-1 text-sm">

@@ -197,7 +197,7 @@ export function IssueQueryBar({
               aria-pressed={on}
               title={f.jql}
               onClick={() => onQuick(on ? quick.filter((x) => x !== f.id) : [...quick, f.id])}
-              className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors', on ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content')}
+              className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors', on ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content')}
             >
               {f.label}
             </button>

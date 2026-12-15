@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useElementWidth } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { DLink } from './ui.tsx'
 
 /**
  * Decide's charts. Drawn at the container's measured pixel width and a fixed
@@ -382,7 +383,7 @@ export function RankBars({
                 </button>
               )
               : r.href
-              ? <a href={r.href} className="block rounded-md hover:bg-surface-sunken/60">{inner}</a>
+              ? <DLink href={r.href} className="block rounded-md hover:bg-surface-sunken/60">{inner}</DLink>
               : inner}
           </li>
         )

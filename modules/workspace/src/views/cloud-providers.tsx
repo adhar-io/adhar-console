@@ -274,7 +274,7 @@ function CloudTile({
   return (
     <div
       className={cn(
-        'group flex h-full flex-col gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:border-brand-300 dark:hover:border-brand-500/40',
+        'group flex h-full flex-col gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:bg-surface-hover/50',
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -288,7 +288,7 @@ function CloudTile({
           </div>
         </div>
         {connectionCount > 0 ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             {connectionCount}
           </span>

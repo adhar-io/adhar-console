@@ -15,6 +15,7 @@ import {
   type Column,
   type StatusKind,
   tabClass,
+  TabPanel,
   tabListClass,
   tabStripClass,
 } from '@adhar/shell-ui'
@@ -244,6 +245,7 @@ export function Performance() {
       <PerfOverview insights={insights} runs={items} testsUnread={suiteQ.isError && !suiteQ.data} runsUnread={runs.isError && !runs.data && !crdMissing} />
       {tabs}
 
+      <TabPanel className="space-y-4">
       {tab === 'overview'
         ? (
           <PerfDashboard
@@ -311,6 +313,7 @@ export function Performance() {
           </div>
         )}
 
+</TabPanel>
       {drawer}
       {creating
         ? (

@@ -127,7 +127,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 /** A small "console-side" tag for data Plane never sees. */
 export function ConsoleSide({ title = 'Stored by the console, not in Plane' }: { title?: string }) {
   return (
-    <span title={title} className="inline-flex items-center rounded-full bg-violet-50 px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wider text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30">
+    <span title={title} className="inline-flex items-center rounded-full bg-violet-50 px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wider text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
       console-side
     </span>
   )

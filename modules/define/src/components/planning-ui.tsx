@@ -65,7 +65,7 @@ export function Notice({ children, tone = 'muted' }: { children: ReactNode; tone
       className={cn(
         'rounded-lg border px-3 py-2 text-[12px]',
         tone === 'warn'
-          ? 'border-amber-300/60 bg-amber-50 text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200'
+          ? 'border-transparent bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200'
           : 'border-edge-default bg-surface-sunken text-content-muted',
       )}
     >

@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, interactiveCardClass, Markdown, Modal, StatusBadge, tabClass, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, interactiveCardClass, Markdown, Modal, StatusBadge, TabPanel, tabClass, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useUpdate } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
@@ -315,12 +315,14 @@ export function ApiSchemas() {
     return (
       <div className="space-y-4">
         {listTabs}
+        <TabPanel>
         <CatalogApis
           catalog={catalog}
           specs={list.map((s) => ({ id: s.id, name: s.name, entity: s.entity }))}
           onOpenSpec={(id) => open(id)}
           onImport={(sp) => createFrom(sp.document, { name: sp.name, source: sp.source, entity: sp.entity, git: sp.git })}
         />
+        </TabPanel>
       </div>
     )
   }
@@ -328,6 +330,7 @@ export function ApiSchemas() {
   return (
     <div className="space-y-4">
       {listTabs}
+      <TabPanel className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1">
           {(['all', ...kinds] as const).map((k) => (
@@ -338,7 +341,7 @@ export function ApiSchemas() {
               onClick={() => setKindFilter(k)}
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition ${
                 kindFilter === k
-                  ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+                  ? 'border-transparent bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                   : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content'
               }`}
             >
@@ -429,6 +432,7 @@ export function ApiSchemas() {
             })}
           </div>
         )}
+      </TabPanel>
 
       <NewSpecModal open={newOpen} onClose={() => setNewOpen(false)} busy={createSpec.isPending} onCreate={(doc, meta) => {
         setNewOpen(false)
@@ -515,7 +519,7 @@ function NewSpecModal({
               type="button"
               onClick={() => setStarter(s.id)}
               className={`rounded-lg border p-3 text-left transition ${
-                starter === s.id ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
+                starter === s.id ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
               }`}
             >
               <div className="text-[13px] font-semibold text-content">{s.label}</div>
@@ -788,7 +792,7 @@ function SpecEditor({
                 type="button"
                 onClick={() => setTab('problems')}
                 className={`flex items-center gap-3 border-t px-3 py-1.5 text-left text-[11.5px] ${
-                  errors ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300' : 'border-edge-subtle text-content-subtle'
+                  errors ? 'border-edge-subtle bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-300' : 'border-edge-subtle text-content-subtle'
                 }`}
               >
                 <span>{errors ? `${errors} error${errors === 1 ? '' : 's'}` : 'No errors'}</span>
@@ -1485,7 +1489,7 @@ function Changes({
             <>
               {diff.breaking.length
                 ? (
-                  <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 dark:border-rose-500/30 dark:bg-rose-500/10">
+                  <div className="rounded-lg bg-rose-50 p-3 dark:bg-rose-500/10">
                     <div className="mb-1 font-semibold text-rose-800 dark:text-rose-300">{diff.breaking.length} breaking change{diff.breaking.length === 1 ? '' : 's'}</div>
                     <ul className="list-disc space-y-0.5 pl-5 text-rose-800 dark:text-rose-300">
                       {diff.breaking.map((b, i) => <li key={i}>{b}</li>)}
@@ -1493,7 +1497,7 @@ function Changes({
                   </div>
                 )
                 : (
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  <div className="rounded-lg bg-emerald-50 p-3 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
                     No breaking changes detected — this looks backwards compatible.
                   </div>
                 )}

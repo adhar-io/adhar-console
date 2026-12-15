@@ -90,7 +90,7 @@ export function ReportDrawer({ id, onClose, onCompare, onOpenRun }: { id: string
               <Fact label="Environment" value={r.environment ?? r.namespace} sub={r.targets.join(', ')} />
               <Fact label="Status" value={final ? 'final' : 'draft'} sub={final ? `${r.finalizedBy ?? ''} ${r.finalizedAt ? formatRelative(r.finalizedAt) : ''}` : r.updatedBy ? `edited by ${r.updatedBy}` : undefined} />
             </div>
-            {r.abortReason ? <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">Aborted: {r.abortReason}</p> : null}
+            {r.abortReason ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">Aborted: {r.abortReason}</p> : null}
             <Summary r={r} final={final} busy={busy} onSave={(summary) => void act(() => editReport(id, { summary }), 'Summary saved')} />
             <Section title="Hypotheses">
               <table className="w-full text-[12px]">

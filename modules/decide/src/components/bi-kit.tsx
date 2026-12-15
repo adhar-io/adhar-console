@@ -462,7 +462,7 @@ export function VerifiedBadge({ compact }: { compact?: boolean }) {
   return (
     <span
       title="Verified in Metabase"
-      className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-inset ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-200 dark:ring-sky-400/25"
+      className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-500/10 dark:text-sky-200"
     >
       <Icon name="verified" size={11} />
       {compact ? null : 'Verified'}
@@ -474,7 +474,7 @@ export function OfficialBadge() {
   return (
     <span
       title="Official collection"
-      className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-600/25 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/25"
+      className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
     >
       <Icon name="verified" size={11} />
       Official

@@ -533,7 +533,7 @@ function budgetTarget(b: Budget): string {
 
 function BudgetAlerts({ rows }: { rows: BudgetRow[] }) {
   return (
-    <div className="rounded-xl border border-amber-400/50 bg-surface-raised px-4 py-3">
+    <div className="rounded-xl border border-edge-default bg-surface-raised px-4 py-3">
       <ul className="space-y-1.5">
         {rows.map(({ budget: b, eval: e }) => (
           <li key={b.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">

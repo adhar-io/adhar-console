@@ -149,7 +149,7 @@ export function QuickGameDayDialog({ namespaces, initialScenarios = [], taken = 
                   aria-pressed={scenarios.includes(e.id)}
                   onClick={() => toggle(e.id)}
                   className={scenarios.includes(e.id)
-                    ? 'rounded-full border border-brand-500 bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
+                    ? 'rounded-full border border-transparent bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
                     : 'rounded-full border border-edge-default px-2.5 py-1 text-[12px] text-content-muted hover:border-edge-strong'}
                 >
                   {titleOf(e, e.id)}

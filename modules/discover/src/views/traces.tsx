@@ -29,7 +29,8 @@ import {
   useTraceServices,
   useTraceTagNames,
 } from '../data/traces-api.ts'
-import { discoverUrl, goLogs, patchParams, readParam } from '../data/discover-nav.ts'
+import { goLogs, patchParams, readParam } from '../data/discover-nav.ts'
+import { discoverHref, routeClick } from '../data/discover-links.ts'
 import { SourceError } from './states.tsx'
 import {
   copyText,
@@ -114,6 +115,15 @@ export function Traces() {
   const [limit, setLimit] = useState(50)
   const [tab, setTab] = useState<'search' | 'services'>('search')
   const [openId, setOpenId] = useState<string | null>(() => readParam('trace') ?? null)
+  // A span link to another trace, and Back / Forward, change `?trace=` while
+  // this page stays mounted; follow it (only while the URL is still Traces).
+  useEffect(() => {
+    const sync = () => {
+      if (readParam('section') === 'traces') setOpenId(readParam('trace') ?? null)
+    }
+    globalThis.addEventListener('popstate', sync); globalThis.addEventListener('adhar:locationchange', sync)
+    return () => (globalThis.removeEventListener('popstate', sync), globalThis.removeEventListener('adhar:locationchange', sync))
+  }, [])
   const [picked, setPicked] = useState<string[]>([])
   const [comparing, setComparing] = useState(false)
 
@@ -992,7 +1002,7 @@ function SpanPanel({
         <Meta label="Scope" value={span.scope ?? '—'} />
       </dl>
       {span.statusMessage ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">{span.statusMessage}</div>
+        <div className="rounded-md bg-rose-50 px-3 py-2 text-[11px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">{span.statusMessage}</div>
       ) : null}
       <div className="flex flex-wrap gap-1.5">
         <Button size="xs" onClick={logs}>Logs for span</Button>
@@ -1044,7 +1054,7 @@ function SpanPanel({
         <ul className="space-y-1.5 text-[11px]">
           {span.links.map((l, i) => (
             <li key={i} className="flex items-center gap-2 font-mono">
-              <a href={discoverUrl('traces', { trace: l.traceID })} className="text-brand-700 hover:underline dark:text-brand-300">{l.traceID.slice(0, 16)}…</a>
+              <a href={discoverHref('traces', { trace: l.traceID })} onClick={routeClick} className="text-brand-700 hover:underline dark:text-brand-300">{l.traceID.slice(0, 16)}…</a>
               <span className="text-content-subtle">span {l.spanID}</span>
             </li>
           ))}

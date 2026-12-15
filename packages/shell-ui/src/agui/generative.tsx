@@ -30,10 +30,10 @@ const TONE_TEXT: Record<Tone, string> = {
   muted: 'text-content-muted',
 }
 const TONE_CHIP: Record<Tone, string> = {
-  ok: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300',
-  warn: 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300',
-  bad: 'bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-300',
-  info: 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300',
+  ok: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  warn: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  bad: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
+  info: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
   muted: 'bg-surface-sunken text-content-muted ring-edge-default',
 }
 
@@ -427,7 +427,7 @@ function PullRequestProposal({ props: p, href }: { props: Props; href: string })
   const summary = str(p.summary)
   const cta = str(p.cta, 'Review pull request')
   return (
-    <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3.5 dark:border-violet-500/25 dark:bg-violet-500/10">
+    <div className="rounded-xl bg-violet-50/60 p-3.5 dark:bg-violet-500/10">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">Pull request opened</div>
@@ -458,7 +458,7 @@ function ManifestProposal({ props: p }: { props: Props }) {
   const canApply = useAssistCanApply()
   const manifest = p.manifest
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-500/25 dark:bg-amber-500/10">
+    <div className="rounded-xl bg-amber-50/70 p-3 dark:bg-amber-500/10">
       <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
         Proposed change — review &amp; apply
       </div>
@@ -493,7 +493,7 @@ function ManifestProposal({ props: p }: { props: Props }) {
         <button
           type="button"
           onClick={() => void navigator.clipboard?.writeText(JSON.stringify(manifest, null, 2))}
-          className="rounded-md border border-amber-300 px-2.5 py-1 text-[12px] font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-500/10"
+          className="rounded-md border border-edge-default px-2.5 py-1 text-[12px] font-medium text-amber-800 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-500/10"
         >
           Copy
         </button>
@@ -592,7 +592,7 @@ function RuntimeApproval({ props: p }: { props: Props }) {
   const prs = (task?.artifacts ?? []).filter((a) => a.url)
 
   return (
-    <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3.5 dark:border-violet-500/25 dark:bg-violet-500/10">
+    <div className="rounded-xl bg-violet-50/60 p-3.5 dark:bg-violet-500/10">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">Plan awaiting approval</div>
         <Chip t={t}>{label}</Chip>
@@ -782,9 +782,8 @@ function Comparison({ props: p }: { props: Props }) {
 
 function Callout({ props: p }: { props: Props }) {
   const t = tone(p.tone, 'info')
-  const border = t === 'bad' ? 'border-rose-200 dark:border-rose-500/30' : t === 'warn' ? 'border-amber-200 dark:border-amber-500/30' : t === 'ok' ? 'border-emerald-200 dark:border-emerald-500/30' : 'border-sky-200 dark:border-sky-500/30'
   const bg = t === 'bad' ? 'bg-rose-50/70 dark:bg-rose-500/10' : t === 'warn' ? 'bg-amber-50/70 dark:bg-amber-500/10' : t === 'ok' ? 'bg-emerald-50/70 dark:bg-emerald-500/10' : 'bg-sky-50/70 dark:bg-sky-500/10'
-  return <div className={cn('rounded-xl border px-3 py-2 text-[12px]', border, bg, TONE_TEXT[t])}>{str(p.text)}</div>
+  return <div className={cn('rounded-xl px-3 py-2 text-[12px]', bg, TONE_TEXT[t])}>{str(p.text)}</div>
 }
 
 function BarChart({ props: p }: { props: Props }) {

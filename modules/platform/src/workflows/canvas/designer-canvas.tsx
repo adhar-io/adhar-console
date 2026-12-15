@@ -360,7 +360,7 @@ function ProblemList({ title, items, editable, onClose, returnFocus }: { title: 
                     <button
                       key={f.id}
                       type="button"
-                      className="rounded-md border border-brand-500/40 bg-brand-500/5 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300"
+                      className="rounded-md bg-brand-500/5 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300"
                       onClick={() => {
                         it.apply(f)
                         onClose()
@@ -819,7 +819,7 @@ function Inner({ graph, doc, frozen, selected, selection = [], edge = null, scop
         {connecting
           ? (
             <Panel position="top-center">
-              <div role="status" className="rounded-lg border border-brand-500/40 bg-surface-raised px-3 py-1.5 text-xs text-content shadow-md">
+              <div role="status" className="rounded-lg border border-edge-default bg-surface-raised px-3 py-1.5 text-xs text-content shadow-md">
                 Connecting from <span className="font-mono font-semibold">{connectingName}</span>: move to the next step (Tab, ⌥+arrows) and press Enter · Esc cancels
               </div>
             </Panel>

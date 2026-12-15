@@ -756,10 +756,12 @@ export function setBody(
   ask: ApprovalAsk,
   d: ApproveBody,
   approver: string,
+  /** Where the decision was made: the console, or `adhar CLI` for a CLI bearer. */
+  surface = 'Adhar console',
 ): { body: Record<string, unknown>; resume: boolean } {
   const values: Record<string, string> = { decision: d.decision, comment: d.comment, approver }
   const outputs = Object.fromEntries(Object.entries(values).filter(([k]) => ask.outputs.includes(k)))
-  const message = `${d.decision === 'approve' ? 'Approved' : 'Rejected'} by ${approver} via Adhar console${d.comment ? `: ${d.comment}` : ''}`
+  const message = `${d.decision === 'approve' ? 'Approved' : 'Rejected'} by ${approver} via ${surface}${d.comment ? `: ${d.comment}` : ''}`
   const body: Record<string, unknown> = { name, namespace, nodeFieldSelector: nodeSelector(ask.nodeId), message }
   if (Object.keys(outputs).length) body.outputParameters = JSON.stringify(outputs)
   const canSayReject = ask.outputs.includes('decision')

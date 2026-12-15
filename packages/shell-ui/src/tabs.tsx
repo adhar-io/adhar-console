@@ -1,18 +1,434 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { cn } from '@adhar/utils'
 import type { StatusKind } from './status-badge.tsx'
+
+/**
+ * Tabs — the console's one tab component.
+ *
+ * The API and behaviour follow shadcn/ui's Tabs (itself Radix's): a root that
+ * owns the value, a `TabsList` of `TabsTrigger`s and `TabsContent` panels, each
+ * part carrying `data-state="active|inactive"`; arrow keys move AND select
+ * (automatic activation), Home/End jump to the ends, disabled tabs are skipped.
+ *
+ *     <Tabs value={tab} onValueChange={setTab}>
+ *       <TabsList aria-label="Run">
+ *         <TabsTrigger value="logs">Logs</TabsTrigger>
+ *         <TabsTrigger value="yaml">YAML</TabsTrigger>
+ *       </TabsList>
+ *       <TabsContent value="logs">…</TabsContent>
+ *     </Tabs>
+ *
+ * Most pages use the shorthand instead — pass `tabs` and a render function:
+ *
+ *     <Tabs tabs={TABS} value={tab} onChange={setTab}>{(id) => …}</Tabs>
+ *
+ * The look is shadcn's default, borderless: a soft grey track with the active
+ * tab as a white, slightly raised pill — no rule under the row and no coloured
+ * underline. One pill SLIDES between tabs instead of blinking from one to the
+ * next. `segmented` is the same control a size down, for second-level tabs and
+ * either/or switches.
+ *
+ * On top of shadcn: the row scrolls sideways with measured edge fades when it
+ * is wider than its container, keeps the active tab in view, and the panel
+ * eases in on a change. All motion stops under `prefers-reduced-motion`.
+ */
+
+export type TabsVariant = 'default' | 'segmented'
+/** Older names, still accepted: `underline`/`line` → default, `pills` → segmented. */
+type AnyVariant = TabsVariant | 'underline' | 'line' | 'pills'
+
+function normalise(v: AnyVariant | undefined): TabsVariant {
+  return v === 'pills' || v === 'segmented' ? 'segmented' : 'default'
+}
 
 export interface TabDef<T extends string = string> {
   id: T
   label: ReactNode
   description?: string
+  /** Leading icon, drawn before the label. */
+  icon?: ReactNode
   badge?: { kind: StatusKind; value: ReactNode } | ReactNode
   disabled?: boolean
   /** Hidden from rendering (useful for conditional tabs without index gaps). */
   hidden?: boolean
 }
 
-interface Props<T extends string> {
+interface TabsContextValue {
+  value: string
+  select(next: string): void
+  variant: TabsVariant
+  uid: string
+  /** True once the sliding highlight is placed: triggers then drop their own. */
+  sliding: boolean
+  setSliding(on: boolean): void
+}
+
+const TabsContext = createContext<TabsContextValue | null>(null)
+
+function useTabs(part: string): TabsContextValue {
+  const ctx = useContext(TabsContext)
+  if (!ctx) throw new Error(`<${part}> must be rendered inside <Tabs>`)
+  return ctx
+}
+
+const tabDomId = (uid: string, value: string) => `tab-${uid}-${value}`
+const panelDomId = (uid: string, value: string) => `panel-${uid}-${value}`
+
+function prefersReducedMotion(): boolean {
+  return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+}
+
+/**
+ * When the last tab was chosen. The app shell eases a page in when the URL's
+ * `section` changes; a tab that is bound to the URL changes it too, and the
+ * panel already eases in on its own — the shell reads this to skip the second,
+ * stacked animation. On `globalThis` because shell-ui is not a federation
+ * singleton (each remote has its own copy of this module).
+ */
+const TAB_SWITCH_KEY = '__adharTabSwitchAt'
+function markTabSwitch() {
+  ;(globalThis as Record<string, unknown>)[TAB_SWITCH_KEY] = Date.now()
+}
+export function tabSwitchedWithin(ms: number): boolean {
+  const at = (globalThis as Record<string, unknown>)[TAB_SWITCH_KEY]
+  return typeof at === 'number' && Date.now() - at < ms
+}
+
+/** Ease `el` in. Web Animations, so nothing is left on the element afterwards. */
+function easeIn(el: HTMLElement | null) {
+  if (!el || typeof el.animate !== 'function' || prefersReducedMotion()) return
+  el.animate(
+    [
+      { opacity: 0, transform: 'translateY(4px)' },
+      { opacity: 1, transform: 'none' },
+    ],
+    { duration: 200, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+  )
+}
+
+/* ───────────────────────────── compound parts ───────────────────────────── */
+
+interface RootProps {
+  /** Controlled active tab. */
+  value?: string
+  /** Initial active tab when uncontrolled. */
+  defaultValue?: string
+  onValueChange?(value: string): void
+  variant?: AnyVariant
+  className?: string
+  children?: ReactNode
+}
+
+function TabsRoot({ value, defaultValue, onValueChange, variant, className, children }: RootProps) {
+  const uid = useId()
+  const [internal, setInternal] = useState(defaultValue ?? '')
+  const [sliding, setSliding] = useState(false)
+  const active = value ?? internal
+  const select = (next: string) => {
+    // Re-choosing the active tab still reports it: a URL-bound page uses that
+    // to return to the tab's bare URL (dropping an open item's deep link).
+    if (next !== active) markTabSwitch()
+    onValueChange?.(next)
+    if (value === undefined) setInternal(next)
+  }
+  return (
+    <TabsContext.Provider value={{ value: active, select, variant: normalise(variant), uid, sliding, setSliding }}>
+      <div data-slot="tabs" data-variant={normalise(variant)} className={className}>
+        {children}
+      </div>
+    </TabsContext.Provider>
+  )
+}
+
+export interface TabsListProps {
+  'aria-label'?: string
+  'aria-labelledby'?: string
+  className?: string
+  children?: ReactNode
+}
+
+const FADE = '1.75rem'
+
+export function TabsList({ className, children, ...aria }: TabsListProps) {
+  const ctx = useTabs('TabsList')
+  const { value, variant, setSliding } = ctx
+  const segmented = variant === 'segmented'
+  const ref = useRef<HTMLDivElement>(null)
+
+  /** This list's own tabs — never those of a Tabs nested in a panel. */
+  const ownTabs = () => {
+    const el = ref.current
+    if (!el) return []
+    return [...el.querySelectorAll<HTMLElement>('[role="tab"]')].filter((t) => t.closest('[role="tablist"]') === el)
+  }
+
+  /*
+   * The sliding highlight: one element, moved to the active tab's box. It is
+   * measured (tabs are as wide as their labels), re-measured when the list or
+   * a tab resizes (fonts landing, a badge appearing), and only starts to
+   * transition after its first placement, so it never sweeps in from the edge
+   * on load. Until it is placed — on the server, and in a test that renders to
+   * a string — the active trigger paints the same highlight itself.
+   */
+  const [fade, setFade] = useState<{ left: boolean; right: boolean }>({ left: false, right: false })
+  const measureFade = (el: HTMLElement) => {
+    const max = el.scrollWidth - el.clientWidth
+    // 1px of slack: fractional widths leave a sub-pixel remainder at the end.
+    const left = el.scrollLeft > 1
+    const right = max - el.scrollLeft > 1
+    setFade((f) => (f.left === left && f.right === right ? f : { left, right }))
+  }
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const [animated, setAnimated] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      const tab = ownTabs().find((t) => t.dataset.state === 'active')
+      if (!tab || !tab.offsetWidth) {
+        setBox(null)
+        return
+      }
+      const next = { x: tab.offsetLeft, y: tab.offsetTop, w: tab.offsetWidth, h: tab.offsetHeight }
+      setBox((b) => (b && b.x === next.x && b.y === next.y && b.w === next.w && b.h === next.h ? b : next))
+    }
+    const measureAll = () => {
+      measure()
+      // The edge fades too: a tab appearing or a label growing changes the
+      // row's scroll width without changing the row's own size.
+      measureFade(el)
+    }
+    measureAll()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measureAll)
+    ro.observe(el)
+    for (const t of ownTabs()) ro.observe(t)
+    return () => ro.disconnect()
+    // Re-run on every render: a tab added, hidden or relabelled moves the box.
+  })
+  const placed = box !== null
+  useEffect(() => {
+    setSliding(placed)
+  }, [placed, setSliding])
+  useEffect(() => {
+    if (!placed || animated) return
+    const id = requestAnimationFrame(() => setAnimated(true))
+    return () => cancelAnimationFrame(id)
+  }, [placed, animated])
+
+  /*
+   * Edge fades. A list wider than its container scrolls with the scrollbar
+   * hidden, so a fade is the only hint that tabs continue past the edge. Each
+   * edge is measured: it fades only while there is something to scroll to on
+   * that side.
+   */
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const onScroll = () => measureFade(el)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [])
+
+  // Keep the active tab in view: one chosen by the keyboard, a deep link or
+  // the page itself may sit past the edge. The list's own `scrollLeft` moves —
+  // `scrollIntoView` would also scroll the page vertically to the list.
+  // Instant on first paint, eased afterwards unless motion is reduced.
+  const settled = useRef(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const first = !settled.current
+    settled.current = true
+    const tab = ownTabs().find((t) => t.dataset.state === 'active')
+    if (!tab || el.scrollWidth <= el.clientWidth) return
+    const strip = el.getBoundingClientRect()
+    const b = tab.getBoundingClientRect()
+    // Clear of the fade, so the active label is never the dimmed one.
+    const margin = 32
+    let delta = 0
+    if (b.left < strip.left + margin) delta = b.left - strip.left - margin
+    else if (b.right > strip.right - margin) delta = b.right - strip.right + margin
+    if (!delta) return
+    const left = el.scrollLeft + delta
+    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: first || prefersReducedMotion() ? 'auto' : 'smooth' })
+    else el.scrollLeft = left
+  }, [value])
+
+  // Roving focus: ← → move between tabs (wrapping), Home/End jump to the
+  // ends, and the moved-to tab is selected — the WAI-ARIA tabs pattern.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const enabled = ownTabs().filter((t) => !(t as HTMLButtonElement).disabled)
+    if (!enabled.length) return
+    const focused = enabled.indexOf(document.activeElement as HTMLElement)
+    const i = focused >= 0 ? focused : Math.max(0, enabled.findIndex((t) => t.dataset.state === 'active'))
+    let next: number | null = null
+    if (e.key === 'ArrowRight') next = (i + 1) % enabled.length
+    else if (e.key === 'ArrowLeft') next = (i - 1 + enabled.length) % enabled.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = enabled.length - 1
+    if (next === null) return
+    e.preventDefault()
+    const tab = enabled[next]
+    tab.focus()
+    if (tab.dataset.value !== undefined) ctx.select(tab.dataset.value)
+  }
+
+  const mask = fade.left || fade.right
+    ? `linear-gradient(to right, ${fade.left ? `transparent, black ${FADE}` : 'black, black'}, ${fade.right ? `black calc(100% - ${FADE}), transparent` : 'black'})`
+    : undefined
+
+  return (
+    <div
+      ref={ref}
+      role="tablist"
+      aria-orientation="horizontal"
+      data-slot="tabs-list"
+      {...aria}
+      onKeyDown={onKeyDown}
+      style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+      className={cn(
+        'relative flex min-w-0 max-w-full items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        // The track: a soft grey well the white active tab sits in.
+        'rounded-lg bg-surface-hover/60 dark:bg-surface-sunken',
+        // A page's tab row always spans the full width, however few tabs it
+        // holds; the tabs keep their own width and sit at the start. The
+        // compact segmented control is only as wide as its segments.
+        segmented ? 'w-fit gap-0.5 p-0.5' : 'w-full gap-1 p-1',
+        className,
+      )}
+    >
+      {box ? (
+        <span
+          aria-hidden
+          data-slot="tabs-indicator"
+          style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h }}
+          className={cn(
+            'pointer-events-none absolute left-0 top-0 rounded-md',
+            'bg-surface-raised shadow-sm dark:bg-surface-hover',
+            animated && 'transition-[transform,width] duration-250 ease-smooth motion-reduce:transition-none',
+          )}
+        />
+      ) : null}
+      {children}
+    </div>
+  )
+}
+
+export interface TabsTriggerProps {
+  value: string
+  disabled?: boolean
+  className?: string
+  children?: ReactNode
+}
+
+export function TabsTrigger({ value, disabled, className, children }: TabsTriggerProps) {
+  const ctx = useTabs('TabsTrigger')
+  const active = ctx.value === value
+  return (
+    <button
+      type="button"
+      role="tab"
+      id={tabDomId(ctx.uid, value)}
+      aria-selected={active}
+      aria-controls={panelDomId(ctx.uid, value)}
+      tabIndex={active ? 0 : -1}
+      disabled={disabled}
+      data-slot="tabs-trigger"
+      data-value={value}
+      data-state={active ? 'active' : 'inactive'}
+      onClick={() => ctx.select(value)}
+      className={cn(tabTriggerClass(active, ctx.variant, ctx.sliding), className)}
+    >
+      {children}
+    </button>
+  )
+}
+
+/**
+ * A trigger's classes. Every trigger is the same weight — a bolder active
+ * label would be wider and nudge its neighbours on each change — so colour and
+ * the highlight carry the state.
+ */
+function tabTriggerClass(active: boolean, variant: TabsVariant, sliding: boolean): string {
+  const segmented = variant === 'segmented'
+  return cn(
+    // Above the sliding highlight, which is a sibling painted first.
+    'relative z-[1] inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium',
+    'transition-colors duration-150 ease-smooth',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
+    'disabled:cursor-not-allowed disabled:opacity-50',
+    '[&_svg]:shrink-0',
+    segmented ? 'h-7 px-3 text-[13px] pointer-coarse:h-9' : 'h-8 px-3.5 text-sm pointer-coarse:h-9',
+    active
+      ? cn('text-content', !sliding && 'bg-surface-raised shadow-sm dark:bg-surface-hover')
+      : 'text-content-muted hover:bg-surface-raised/60 hover:text-content dark:hover:bg-surface-hover/50',
+  )
+}
+
+export interface TabsContentProps {
+  value: string
+  /** Keep the panel mounted (hidden) while inactive, to preserve its state. */
+  forceMount?: boolean
+  className?: string
+  children?: ReactNode
+}
+
+export function TabsContent({ value, forceMount, className, children }: TabsContentProps) {
+  const ctx = useTabs('TabsContent')
+  const active = ctx.value === value
+  const ref = useRef<HTMLDivElement>(null)
+  const seen = useRef(active)
+  useEffect(() => {
+    if (active && !seen.current) easeIn(ref.current)
+    seen.current = active
+  }, [active])
+  if (!active && !forceMount) return null
+  return (
+    <div
+      ref={ref}
+      role="tabpanel"
+      id={panelDomId(ctx.uid, value)}
+      aria-labelledby={tabDomId(ctx.uid, value)}
+      data-slot="tabs-content"
+      data-variant={ctx.variant}
+      data-state={active ? 'active' : 'inactive'}
+      hidden={!active}
+      className={className}
+    >
+      {children}
+    </div>
+  )
+}
+
+/**
+ * The white panel a page's tab content sits on, for pages that draw the tab
+ * row and the content separately (`<Tabs tabs={…} />` with no render function,
+ * or a hand-built row). Content rendered by `Tabs` / `TabsContent` already has
+ * it. The surface itself is one structural rule in the app stylesheet, keyed
+ * on `data-slot="tabs-content"`, so every tabbed page shares one look.
+ */
+export function TabPanel({ className, children }: { className?: string; children?: ReactNode }) {
+  return (
+    <div data-slot="tabs-content" data-variant="default" className={cn('min-w-0', className)}>
+      {children}
+    </div>
+  )
+}
+
+/* ─────────────────────────── the `tabs` shorthand ─────────────────────────── */
+
+interface ListProps<T extends string> {
   tabs: ReadonlyArray<TabDef<T>>
   /** Controlled active tab. If omitted, the Tabs component manages state itself. */
   value?: T
@@ -26,15 +442,27 @@ interface Props<T extends string> {
   /** Right-side actions, only shown in horizontal mode. */
   actions?: ReactNode
   /**
-   * Horizontal look. `underline` (default) is a page's main tab row; `pills`
-   * is a compact segmented row for a second level of tabs inside a tabbed page,
-   * so the two rows never read as the same control.
+   * Horizontal look. `default` is a page's main tab row; `segmented` is a
+   * compact track for a second level of tabs inside a tabbed page, so the two
+   * rows never read as the same control. (`underline` and `pills` are the
+   * older names for the two and still work.)
    */
-  variant?: 'underline' | 'pills'
+  variant?: AnyVariant
   children?(activeId: T): ReactNode
 }
 
-export function Tabs<T extends string>({
+/**
+ * `<Tabs tabs={…}>` renders a whole tabbed area from a list. Without `tabs` it
+ * is the root of the compound form (`TabsList` / `TabsTrigger` / `TabsContent`).
+ */
+export function Tabs<T extends string = string>(props: ListProps<T> | (RootProps & { tabs?: undefined })): ReactNode {
+  // One signature over a union, not overloads: an overloaded component loses
+  // the contextual type of its callbacks (`onChange={(id) => …}`).
+  if (props.tabs) return <TabsFromList {...(props as ListProps<T>)} />
+  return <TabsRoot {...(props as RootProps)} />
+}
+
+function TabsFromList<T extends string>({
   tabs,
   value,
   onChange,
@@ -43,243 +471,140 @@ export function Tabs<T extends string>({
   ariaLabel,
   className,
   actions,
-  variant = 'underline',
+  variant,
   children,
-}: Props<T>) {
-  // Element ids are scoped per strip: a page's tabs and a nested strip inside
-  // one of its panels can share a tab id ("quotas"), and ids must be unique.
-  const uid = useId()
-  const tabId = (id: string) => `tab-${uid}-${id}`
-  const panelId = (id: string) => `panel-${uid}-${id}`
+}: ListProps<T>) {
   const visibleTabs = tabs.filter((t) => !t.hidden)
   const firstEnabled = visibleTabs.find((t) => !t.disabled)
   const [internal, setInternal] = useState<T>(defaultValue ?? (firstEnabled?.id as T))
   const active = (value ?? internal) as T
-  const setActive = (next: T) => {
-    if (onChange) onChange(next)
-    if (value === undefined) setInternal(next)
+  const setActive = (next: string) => {
+    if (onChange) onChange(next as T)
+    if (value === undefined) setInternal(next as T)
   }
-
-  /*
-   * The horizontal strip's edge fades.
-   *
-   * A strip wider than its container scrolls with the scrollbar hidden, so a
-   * fade is the only hint that tabs continue past the edge. It used to be a
-   * fixed right-hand mask below `sm` only: at tablet widths an overflowing
-   * strip was cut hard mid-label with no hint at all, and on a phone the fade
-   * stayed on after scrolling to the end, dimming the last tab for nothing.
-   * Each edge is now measured — it fades only while there is something to
-   * scroll to on that side, at any width.
-   */
-  const stripRef = useRef<HTMLElement>(null)
-  const [fade, setFade] = useState<{ left: boolean; right: boolean }>({ left: false, right: false })
-  const tabCount = visibleTabs.length
-  useLayoutEffect(() => {
-    const el = stripRef.current
-    if (!el) return
-    const measure = () => {
-      const max = el.scrollWidth - el.clientWidth
-      // 1px of slack: fractional widths leave a sub-pixel remainder at the end.
-      const left = el.scrollLeft > 1
-      const right = max - el.scrollLeft > 1
-      setFade((f) => (f.left === left && f.right === right ? f : { left, right }))
-    }
-    measure()
-    el.addEventListener('scroll', measure, { passive: true })
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    ro?.observe(el)
-    return () => {
-      el.removeEventListener('scroll', measure)
-      ro?.disconnect()
-    }
-  }, [orientation, tabCount])
-
-  // Keep the active tab in view: a tab chosen by the keyboard, a deep link or
-  // the page itself may sit past the edge of a scrolled strip. The strip's own
-  // `scrollLeft` is moved rather than calling `scrollIntoView`, which would
-  // also scroll the page vertically to the strip. Instant on first paint (no
-  // sweep on load), eased afterwards unless motion is reduced.
-  const stripSettled = useRef(false)
-  useEffect(() => {
-    const el = stripRef.current
-    if (!el) return
-    const first = !stripSettled.current
-    stripSettled.current = true
-    const tab = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.id === tabId(active))
-    if (!tab || el.scrollWidth <= el.clientWidth) return
-    const strip = el.getBoundingClientRect()
-    const box = tab.getBoundingClientRect()
-    // Clear of the fade, so the active label is never the dimmed one.
-    const margin = 32
-    let delta = 0
-    if (box.left < strip.left + margin) delta = box.left - strip.left - margin
-    else if (box.right > strip.right - margin) delta = box.right - strip.right + margin
-    if (!delta) return
-    const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const left = el.scrollLeft + delta
-    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: first || reduce ? 'auto' : 'smooth' })
-    else el.scrollLeft = left
-  }, [active, orientation, tabCount])
-
-  const FADE = '1.75rem'
-  const stripMask = fade.left || fade.right
-    ? `linear-gradient(to right, ${fade.left ? `transparent, black ${FADE}` : 'black, black'}, ${fade.right ? `black calc(100% - ${FADE}), transparent` : 'black'})`
-    : undefined
 
   if (orientation === 'vertical') {
-    return (
-      <div className={cn('grid grid-cols-1 gap-4 lg:grid-cols-[220px_1fr] lg:gap-6', className)}>
-        {/* Below lg the rail is one scrolling row of chips: stacked full-width
-            rows pushed the panel itself off the first screen of a phone. */}
-        <aside
-          role="tablist"
-          aria-label={ariaLabel}
-          aria-orientation="vertical"
-          className="-mx-1 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none] lg:mx-0 lg:block lg:space-y-0.5 lg:px-0 [&::-webkit-scrollbar]:hidden"
-        >
-          {visibleTabs.map((t) => {
-            const isActive = t.id === active
-            return (
-              <button
-                key={t.id}
-                role="tab"
-                type="button"
-                // The panel's `aria-labelledby` points here; without the id
-                // (the horizontal variant has it) the reference dangled.
-                id={tabId(t.id)}
-                aria-selected={isActive}
-                aria-controls={panelId(t.id)}
-                disabled={t.disabled}
-                onClick={() => setActive(t.id)}
-                className={cn(
-                  'block shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm transition-colors lg:w-full lg:whitespace-normal',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
-                  // Active: the same brand mark the horizontal tabs use (an
-                  // underline there, a left rail here) so the two variants
-                  // read as one component.
-                  isActive
-                    ? 'bg-surface-sunken font-medium text-content lg:shadow-[inset_2px_0_0_var(--color-brand-500)]'
-                    : 'text-content-muted hover:bg-surface-sunken hover:text-content',
-                  t.disabled && 'cursor-not-allowed opacity-50',
-                )}
-              >
-                <div>{t.label}</div>
-                {t.description ? (
-                  <div className="hidden text-[11px] text-content-subtle lg:block">{t.description}</div>
-                ) : null}
-              </button>
-            )
-          })}
-        </aside>
-        <div
-          role="tabpanel"
-          id={panelId(active)}
-          aria-labelledby={tabId(active)}
-          className="min-w-0"
-        >
-          {children?.(active)}
-        </div>
-      </div>
-    )
+    return <VerticalTabs tabs={visibleTabs} active={active} setActive={setActive} ariaLabel={ariaLabel} className={className}>{children}</VerticalTabs>
   }
-
-  // Roving focus: ← → move between tabs (wrapping), Home/End jump to the
-  // ends, and the moved-to tab is selected — the WAI-ARIA tabs pattern, so
-  // a keyboard user is not left tabbing through every tab to reach one.
-  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    const enabled = visibleTabs.filter((t) => !t.disabled)
-    if (!enabled.length) return
-    const i = Math.max(0, enabled.findIndex((t) => t.id === active))
-    let next: number | null = null
-    if (e.key === 'ArrowRight') next = (i + 1) % enabled.length
-    else if (e.key === 'ArrowLeft') next = (i - 1 + enabled.length) % enabled.length
-    else if (e.key === 'Home') next = 0
-    else if (e.key === 'End') next = enabled.length - 1
-    if (next === null) return
-    e.preventDefault()
-    const id = enabled[next].id
-    setActive(id)
-    ;(e.currentTarget.querySelector(`#${CSS.escape(tabId(id))}`) as HTMLElement | null)?.focus()
-  }
-
-  const pills = variant === 'pills'
 
   return (
-    <div className={cn(pills ? 'space-y-4' : 'space-y-5', className)}>
-      {/* The scroller is masked at whichever edge still has tabs beyond it: a
-          hard cut at the edge gives no hint that more tabs exist. The mask
-          fades the last visible one instead (see `fade` above). */}
+    <TabsRoot value={active} onValueChange={setActive} variant={variant} className={cn('space-y-4', className)}>
       {/* With actions, a phone stacks them above the tab list (which keeps
           the full width to scroll) instead of squeezing both into one row. */}
-      <div
-        className={cn(
-          'relative flex flex-col-reverse gap-1 sm:flex-row sm:justify-between sm:gap-4',
-          pills ? 'sm:items-center' : 'border-b border-edge-default sm:items-end',
-        )}
-      >
-        <nav
-          ref={stripRef}
-          role="tablist"
-          aria-label={ariaLabel}
-          aria-orientation="horizontal"
-          onKeyDown={onKeyDown}
-          style={stripMask ? { maskImage: stripMask, WebkitMaskImage: stripMask } : undefined}
-          className={cn(
-            'flex min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-            // Pills: a sunken track sized to its tabs, the active one raised.
-            pills
-              ? 'w-fit max-w-full gap-0.5 rounded-lg bg-surface-sunken p-0.5'
-              : '-mb-px gap-1',
-          )}
-        >
-          {visibleTabs.map((t) => {
-            const isActive = t.id === active
-            return (
-              <button
-                key={t.id}
-                role="tab"
-                type="button"
-                id={tabId(t.id)}
-                aria-selected={isActive}
-                aria-controls={panelId(t.id)}
-                tabIndex={isActive ? 0 : -1}
-                disabled={t.disabled}
-                onClick={() => setActive(t.id)}
-                className={cn(
-                  'relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm transition-colors',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
-                  pills
-                    ? cn(
-                        'min-h-8 rounded-md px-3 py-1 text-[13px] pointer-coarse:min-h-9',
-                        isActive
-                          ? 'bg-surface-raised font-medium text-content ring-1 ring-edge-default'
-                          : 'text-content-muted hover:bg-surface-raised/60 hover:text-content',
-                      )
-                    : cn(
-                        // The tab is a quiet rounded target; the brand
-                        // indicator is a separate short bar that sits ON the
-                        // strip's rule (the 6px bottom margin is the gap
-                        // between the two), inset to the label so adjacent
-                        // tabs never look joined. Hover fills the target
-                        // instead of drawing a second, grey underline.
-                        'mb-1.5 rounded-md px-3 py-1.5',
-                        'after:pointer-events-none after:absolute after:inset-x-3 after:-bottom-1.5 after:h-0.5 after:rounded-full after:transition-colors',
-                        isActive
-                          ? 'font-medium text-content after:bg-brand-600 dark:after:bg-brand-400'
-                          : 'text-content-muted after:bg-transparent hover:bg-surface-sunken hover:text-content',
-                      ),
-                  t.disabled && 'cursor-not-allowed opacity-50',
-                )}
-              >
-                {t.label}
-                {renderBadge(t.badge)}
-              </button>
-            )
-          })}
-        </nav>
-        {actions ? <div className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2', !pills && 'pb-1 sm:pb-1.5')}>{actions}</div> : null}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <TabsList aria-label={ariaLabel} className={actions && normalise(variant) !== 'segmented' ? 'sm:w-auto sm:flex-1' : undefined}>
+          {visibleTabs.map((t) => (
+            <TabsTrigger key={t.id} value={t.id} disabled={t.disabled}>
+              {t.icon}
+              {t.label}
+              {renderBadge(t.badge)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {actions ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div> : null}
       </div>
-      <div role="tabpanel" id={panelId(active)} aria-labelledby={tabId(active)}>
+      {/* No render function, no panel: the page draws the content itself
+          (in a `TabPanel`), and an empty panel would show as a blank card. */}
+      {children ? <ActivePanel active={active}>{children(active)}</ActivePanel> : null}
+    </TabsRoot>
+  )
+}
+
+/** The shorthand's single panel: its content swaps, and eases in when it does. */
+function ActivePanel({ active, children }: { active: string; children: ReactNode }) {
+  const ctx = useTabs('Tabs')
+  const ref = useRef<HTMLDivElement>(null)
+  const prev = useRef(active)
+  useEffect(() => {
+    if (prev.current !== active) easeIn(ref.current)
+    prev.current = active
+  }, [active])
+  return (
+    <div
+      ref={ref}
+      role="tabpanel"
+      id={panelDomId(ctx.uid, active)}
+      aria-labelledby={tabDomId(ctx.uid, active)}
+      data-slot="tabs-content"
+      data-variant={ctx.variant}
+      data-state="active"
+    >
+      {children}
+    </div>
+  )
+}
+
+function VerticalTabs<T extends string>({
+  tabs,
+  active,
+  setActive,
+  ariaLabel,
+  className,
+  children,
+}: {
+  tabs: ReadonlyArray<TabDef<T>>
+  active: T
+  setActive(next: string): void
+  ariaLabel?: string
+  className?: string
+  children?(activeId: T): ReactNode
+}) {
+  // Element ids are scoped per strip: a page's tabs and a nested strip inside
+  // one of its panels can share a tab id ("quotas"), and ids must be unique.
+  const uid = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const prev = useRef(active)
+  useEffect(() => {
+    if (prev.current !== active) easeIn(panelRef.current)
+    prev.current = active
+  }, [active])
+  return (
+    <div className={cn('grid grid-cols-1 gap-4 lg:grid-cols-[220px_1fr] lg:gap-6', className)}>
+      {/* Below lg the rail is one scrolling row of chips: stacked full-width
+          rows pushed the panel itself off the first screen of a phone. */}
+      <aside
+        role="tablist"
+        aria-label={ariaLabel}
+        aria-orientation="vertical"
+        className="flex w-full gap-1 self-start overflow-x-auto rounded-lg bg-surface-hover/60 p-1 [scrollbar-width:none] lg:block lg:space-y-0.5 dark:bg-surface-sunken [&::-webkit-scrollbar]:hidden"
+      >
+        {tabs.map((t) => {
+          const isActive = t.id === active
+          return (
+            <button
+              key={t.id}
+              role="tab"
+              type="button"
+              // The panel's `aria-labelledby` points here.
+              id={tabDomId(uid, t.id)}
+              aria-selected={isActive}
+              aria-controls={panelDomId(uid, t.id)}
+              data-state={isActive ? 'active' : 'inactive'}
+              disabled={t.disabled}
+              onClick={() => {
+                if (!isActive) markTabSwitch()
+                setActive(t.id)
+              }}
+              className={cn(
+                'block shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm font-medium transition-colors duration-150 ease-smooth lg:w-full lg:whitespace-normal',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
+                // Active: the same soft fill the horizontal tabs use.
+                isActive ? 'bg-surface-raised text-content shadow-sm dark:bg-surface-hover' : 'text-content-muted hover:bg-surface-raised/60 hover:text-content dark:hover:bg-surface-hover/50',
+                t.disabled && 'cursor-not-allowed opacity-50',
+              )}
+            >
+              <div className="flex items-center gap-1.5">
+                {t.icon}
+                {t.label}
+              </div>
+              {t.description ? (
+                <div className="hidden text-[11px] font-normal text-content-subtle lg:block">{t.description}</div>
+              ) : null}
+            </button>
+          )
+        })}
+      </aside>
+      <div ref={panelRef} role="tabpanel" id={panelDomId(uid, active)} aria-labelledby={tabDomId(uid, active)} data-slot="tabs-content" data-variant="default" className="min-w-0">
         {children?.(active)}
       </div>
     </div>

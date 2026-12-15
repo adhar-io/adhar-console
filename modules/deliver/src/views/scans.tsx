@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   Button,
   Card,
+  TabPanel,
   Tabs,
   type TabDef,
   CardBody,
@@ -63,17 +64,17 @@ import { safeExternalUrl } from '../data/safe-url.ts'
 
 const SEV_TONE: Record<Severity, { chip: string; fill: string; text: string }> = {
   critical: {
-    chip: 'bg-rose-100 text-rose-900 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200',
+    chip: 'bg-rose-100 text-rose-900 ring-transparent dark:bg-rose-500/15 dark:text-rose-200',
     fill: 'bg-rose-600',
     text: 'text-rose-700 dark:text-rose-300',
   },
   high: {
-    chip: 'bg-orange-100 text-orange-900 ring-orange-600/20 dark:bg-orange-500/15 dark:text-orange-200',
+    chip: 'bg-orange-100 text-orange-900 ring-transparent dark:bg-orange-500/15 dark:text-orange-200',
     fill: 'bg-orange-500',
     text: 'text-orange-700 dark:text-orange-300',
   },
   medium: {
-    chip: 'bg-amber-100 text-amber-900 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-200',
+    chip: 'bg-amber-100 text-amber-900 ring-transparent dark:bg-amber-500/15 dark:text-amber-200',
     fill: 'bg-amber-500',
     text: 'text-amber-700 dark:text-amber-300',
   },
@@ -396,7 +397,7 @@ function SevStat({
       className={cn(
         'rounded-xl border px-3.5 py-3 text-left transition-colors',
         active
-          ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10'
+          ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10'
           : 'border-edge-default bg-surface-raised hover:border-edge-strong',
       )}
     >
@@ -440,7 +441,7 @@ function Stat({
       className={cn(
         'rounded-xl border px-3.5 py-3 text-left transition-colors',
         active
-          ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10'
+          ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10'
           : 'border-edge-default bg-surface-raised',
         onClick ? 'hover:border-edge-strong' : 'cursor-default',
       )}
@@ -529,7 +530,7 @@ function VulnDrawer({ artifact: a, onClose }: { artifact: ScannedArtifact; onClo
               className={cn(
                 'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition-colors',
                 fixableOnly
-                  ? 'bg-brand-50 text-brand-800 ring-brand-600/25 dark:bg-brand-500/15 dark:text-brand-200'
+                  ? 'bg-brand-50 text-brand-800 ring-transparent dark:bg-brand-500/15 dark:text-brand-200'
                   : 'bg-surface-sunken text-content-muted ring-edge-subtle',
               )}
             >
@@ -688,6 +689,7 @@ export function Scans({ defaultTab = 'overview' }: { defaultTab?: SecurityTab } 
       {noStore && tab !== 'images' ? (
         <Notice tone="error" title="Waivers cannot be recorded">The console database is not configured, so waiver requests and reviews have nowhere to live.</Notice>
       ) : null}
+      <TabPanel className="space-y-4">
       {tab === 'overview' && <SecurityOverview model={model} />}
       {tab === 'findings' && <Findings model={model} />}
       {tab === 'images' && <ImageScans />}
@@ -695,6 +697,7 @@ export function Scans({ defaultTab = 'overview' }: { defaultTab?: SecurityTab } 
       {tab === 'review' && <ReviewQueue model={model} />}
       {tab === 'waivers' && <WaiversRegistry model={model} />}
       {tab === 'policy' && <PolicyEditor model={model} />}
+</TabPanel>
     </div>
   )
 }

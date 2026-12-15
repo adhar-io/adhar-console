@@ -68,14 +68,14 @@ function PickerCard({ def, on, onAdd, onRemove }: { def: WidgetDef; on: boolean;
     <li
       className={cn(
         'group flex flex-col overflow-hidden rounded-xl border bg-surface-raised',
-        on ? 'border-brand-300/70 dark:border-brand-500/40' : cn('border-edge-default', interactiveCardClass),
+        on ? 'border-edge-default' : cn('border-edge-default', interactiveCardClass),
       )}
     >
       <div className={cn('relative flex h-28 items-end justify-center border-b pb-3 border-edge-subtle', on ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'bg-surface-sunken/50')}>
         <WidgetPreview type={def.type} />
         {on
           ? (
-            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-brand-700 shadow-sm ring-1 ring-brand-200 dark:text-brand-200 dark:ring-brand-500/40">
+            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-brand-700 shadow-sm ring-1 ring-edge-default dark:text-brand-200">
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5" /></svg>
               On dashboard
             </span>

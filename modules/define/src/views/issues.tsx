@@ -20,6 +20,7 @@ import { IssueBulkBar } from '../components/issue-bulk-bar.tsx'
 import { ALL_COLUMNS, COLUMNS, type ColumnId, DEFAULT_COLUMNS, GROUP_OPTIONS, type GroupBy, IssueTable } from '../components/issue-table.tsx'
 import { useItemEditor } from '../components/issue-fields.tsx'
 import { ViewSaveModal } from '../components/view-save-modal.tsx'
+import { AppLink } from '../components/app-link.tsx'
 import { IconColumns, IconDownload, IconKeyboard, IconPlus, IconStar, Kbd, PickMenu, PlaneErrorState, Popover, PRIORITY_LABEL, useHotkeys } from '../components/work-ui.tsx'
 
 /**
@@ -305,7 +306,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
           onClose={() => setMenu(null)}
           placeholder="Find a view…"
           empty={views.isError ? 'Saved views are unavailable (console store).' : 'No saved views.'}
-          footer={<a href="/define?section=views" onClick={(e) => { e.preventDefault(); history.pushState(history.state, '', '/define?section=views'); dispatchEvent(new PopStateEvent('popstate')) }} className="block rounded-md px-2 py-1 text-[12px] text-content-muted hover:bg-surface-sunken hover:text-content">Manage views →</a>}
+          footer={<AppLink href="/define?section=views" className="block rounded-md px-2 py-1 text-[12px] text-content-muted hover:bg-surface-sunken hover:text-content">Manage views →</AppLink>}
         />
       </Popover>
       <Popover anchor={groupBtn} open={menu === 'group'} onClose={() => setMenu(null)} width={200}>

@@ -173,10 +173,10 @@ function InvitationTable({
 
 function StateBadge({ i }: { i: Invitation }) {
   const tone: Record<Invitation['state'], string> = {
-    active: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300',
+    active: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
     used: 'bg-surface-sunken text-content-muted ring-edge-default',
-    expired: 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200',
-    revoked: 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300',
+    expired: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-200',
+    revoked: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
   }
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${tone[i.state]}`}>{i.state}</span>
 }
@@ -323,11 +323,11 @@ function ShowOnce({ issued, onClose }: { issued: IssuedInvitation | null; onClos
       {issued ? (
         <div className="space-y-3 text-[12px]">
           {issued.email.status === 'sent' ? (
-            <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+            <p className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
               Emailed to {issued.invitation.email}.
             </p>
           ) : issued.email.detail ? (
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100">{issued.email.detail}</p>
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">{issued.email.detail}</p>
           ) : null}
           <div>
             <div className="mb-1 font-medium text-content">Invite link</div>

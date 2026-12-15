@@ -155,7 +155,7 @@ export function QuickTestModal({ open, onClose, onSaved, onStarted }: {
             <Heading>Load profile</Heading>
             <div className="grid grid-cols-3 gap-1 sm:grid-cols-6">
               {PROFILES.map((p) => (
-                <button key={p.id} type="button" onClick={() => setProfile(p.id)} title={p.blurb} aria-pressed={profile === p.id} className={cn('rounded-lg border px-2 py-1.5 text-[12px] font-medium transition-colors', profile === p.id ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>
+                <button key={p.id} type="button" onClick={() => setProfile(p.id)} title={p.blurb} aria-pressed={profile === p.id} className={cn('rounded-lg border px-2 py-1.5 text-[12px] font-medium transition-colors', profile === p.id ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>
                   {p.label}
                 </button>
               ))}

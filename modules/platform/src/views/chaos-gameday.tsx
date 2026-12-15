@@ -397,10 +397,10 @@ function ScenarioCard({ scenario, order, missing, onToggle }: { scenario: Scenar
       type="button"
       onClick={onToggle}
       aria-pressed={on}
-      className={cn('block w-full rounded-lg border px-3 py-2 text-left transition-colors', on ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
+      className={cn('block w-full rounded-lg border px-3 py-2 text-left transition-colors', on ? 'border-transparent bg-brand-50/60 dark:bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
     >
       <div className="flex items-center gap-2">
-        <span className={cn('flex size-4 shrink-0 items-center justify-center rounded border text-[9px] font-bold', on ? 'border-brand-500 bg-brand-600 text-white' : 'border-edge-strong')}>{on ? order + 1 : ''}</span>
+        <span className={cn('flex size-4 shrink-0 items-center justify-center rounded border text-[9px] font-bold', on ? 'border-transparent bg-brand-600 text-white' : 'border-edge-strong')}>{on ? order + 1 : ''}</span>
         <span className="min-w-0 text-[12px] font-medium text-content">{scenario.title}</span>
         <Badge tone={BLAST_TONE[scenario.blast]} className="ml-auto">{scenario.blast}</Badge>
         <span className="text-[10px] text-content-subtle">{formatSeconds(scenario.seconds)}</span>
@@ -517,7 +517,7 @@ function LegacyGameDayDrawer({ namespace, name, taken = [], notInstalled, onClos
         <div className="space-y-4 p-4 sm:p-5">
           <RunHero run={run} now={now} target={pods.data ? { ready: pods.data.ready, total: pods.data.total } : undefined} />
           {phase === 'aborted' ? (
-            <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
+            <div className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
               A hypothesis did not hold and the run stopped; the revert step recovered the fault. That is the experiment&apos;s most valuable result: the system stopped serving under a fault it was expected to survive.
             </div>
           ) : null}

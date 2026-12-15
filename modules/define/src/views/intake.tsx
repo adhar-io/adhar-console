@@ -307,7 +307,7 @@ function BulkBar({ projectId, ids, onDone }: { projectId: string; ids: string[];
   }
   const week = new Date(Date.now() + 7 * 86_400_000).toISOString()
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-300/60 bg-brand-50/60 px-3 py-2 dark:border-brand-400/30 dark:bg-brand-500/10">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50/60 px-3 py-2 dark:bg-brand-500/10">
       <span className="text-[12px] font-medium text-content">{ids.length} selected</span>
       <Button size="xs" variant="primary" loading={busy === 'Accepted'} disabled={!!busy} onClick={() => run('Accepted', (id) => update.mutateAsync({ issue: id, patch: { status: 1 } }))}>Accept</Button>
       <Button size="xs" loading={busy === 'Declined'} disabled={!!busy} onClick={() => run('Declined', (id) => update.mutateAsync({ issue: id, patch: { status: -1 } }))}>Decline</Button>

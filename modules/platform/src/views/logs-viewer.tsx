@@ -430,7 +430,7 @@ export function LogsViewer({ namespace, pod, container }: LogsViewerProps = {}) 
             className={cn(
               'inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors pointer-coarse:min-h-9 pointer-coarse:px-3',
               previous
-                ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-200'
+                ? 'border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'
                 : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong',
             )}
           >
@@ -570,14 +570,14 @@ function FieldLabel({ text, className, children }: { text: string; className?: s
 
 const STATUS_TONE: Record<StreamStatus, { label: string; cls: string }> = {
   idle: { label: 'Idle', cls: 'border-edge-default bg-surface-sunken text-content-muted' },
-  connecting: { label: 'Connecting', cls: 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/25 dark:bg-brand-500/10 dark:text-brand-300' },
-  streaming: { label: 'Streaming', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300' },
-  reconnecting: { label: 'Reconnecting', cls: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300' },
+  connecting: { label: 'Connecting', cls: 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' },
+  streaming: { label: 'Streaming', cls: 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' },
+  reconnecting: { label: 'Reconnecting', cls: 'border-transparent bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' },
   paused: { label: 'Paused', cls: 'border-edge-default bg-surface-sunken text-content-muted' },
   ended: { label: 'Container stopped', cls: 'border-edge-default bg-surface-sunken text-content-muted' },
   empty: { label: 'No output', cls: 'border-edge-default bg-surface-sunken text-content-muted' },
-  error: { label: 'Error', cls: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300' },
-  forbidden: { label: 'Forbidden', cls: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300' },
+  error: { label: 'Error', cls: 'border-transparent bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' },
+  forbidden: { label: 'Forbidden', cls: 'border-transparent bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' },
   notfound: { label: 'Gone', cls: 'border-edge-default bg-surface-sunken text-content-muted' },
 }
 

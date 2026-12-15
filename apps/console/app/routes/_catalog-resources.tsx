@@ -151,7 +151,7 @@ function EnvChip({ selected, onClick, label, health, sync }: { selected: boolean
       onClick={onClick}
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-        selected ? 'bg-brand-50 text-brand-700 ring-brand-300 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-400/40' : 'text-content-muted ring-edge-default hover:bg-surface-sunken hover:text-content',
+        selected ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted ring-edge-default hover:bg-surface-sunken hover:text-content',
       )}
     >
       {health ? <span className={cn('h-2 w-2 rounded-full', LEVEL_DOT[argoHealthLevel(health)])} aria-hidden /> : null}
@@ -425,7 +425,7 @@ function HeaderFact({ label, children }: { label: string; children: ReactNode })
 
 function Flag({ on, children }: { on: boolean; children: ReactNode }) {
   return (
-    <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset', on ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/25' : 'text-content-subtle ring-edge-default line-through')}>
+    <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset', on ? 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300' : 'text-content-subtle ring-edge-default line-through')}>
       {children}
     </span>
   )
@@ -507,7 +507,7 @@ function PodsView({ rows, groupBy, onSelect, selected, now, hasMetrics }: { rows
                 onClick={() => onSelect(r.node.id)}
                 className={cn(
                   'min-w-0 rounded-lg border bg-surface-raised p-2.5 text-left text-xs shadow-sm transition-colors hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-                  selected === r.node.id ? 'border-brand-500' : r.node.status.level === 'degraded' ? 'border-rose-300 dark:border-rose-500/40' : 'border-edge-default',
+                  selected === r.node.id ? 'border-brand-500' : 'border-edge-default',
                 )}
               >
                 <div className="flex items-center gap-2">

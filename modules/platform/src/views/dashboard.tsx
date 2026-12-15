@@ -27,6 +27,8 @@ import {
   useStatefulSets,
 } from '../data/hooks.ts'
 import { age, formatBytes, formatCpu, parseQuantity } from '../data/format.ts'
+import { QUICK_START } from '../data/dashboard-links.ts'
+import { inAppLink, platformHref } from '../data/nav.ts'
 import { type GatewayCluster, LOCAL_CLUSTER, useActiveCluster } from '../data/client.ts'
 
 /**
@@ -638,48 +640,9 @@ export function PlatformDashboard() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <QuickStartCard
-          title="Cluster"
-          description="Cluster overview, nodes, API surface."
-          links={[
-            { label: 'Clusters', href: '?clusters' },
-            { label: 'Nodes', href: '?nodes' },
-            { label: 'Events', href: '?events' },
-          ]}
-          tone="brand"
-        />
-        <QuickStartCard
-          title="Workloads"
-          description="Deployments, pods, with logs / shell / yaml."
-          links={[
-            { label: 'Workloads', href: '?workloads' },
-            { label: 'Pods', href: '?pods' },
-            { label: 'Networking', href: '?networking' },
-          ]}
-          tone="emerald"
-        />
-        <QuickStartCard
-          title="Configuration"
-          description="ConfigMaps, secrets, RBAC, storage, policy."
-          links={[
-            { label: 'Config', href: '?config' },
-            { label: 'RBAC', href: '?rbac' },
-            { label: 'Storage', href: '?storage' },
-            { label: 'Policy', href: '?policy' },
-          ]}
-          tone="amber"
-        />
-        <QuickStartCard
-          title="Adhar Resources"
-          description="Crossplane composites — apps, dbs, pipelines, routes."
-          links={[
-            { label: 'Applications', href: '?applications' },
-            { label: 'Databases', href: '?databases' },
-            { label: 'Data Pipelines', href: '?data-pipelines' },
-            { label: 'Routes', href: '?routes' },
-          ]}
-          tone="violet"
-        />
+        {QUICK_START.map((g) => (
+          <QuickStartCard key={g.title} title={g.title} description={g.description} links={g.links} tone={g.tone} />
+        ))}
       </div>
     </div>
   )
@@ -756,7 +719,6 @@ function SignalTile({
     <div
       className={cn(
         'rounded-md border border-edge-subtle bg-surface-sunken/40 p-2.5 transition-colors',
-        !ok && (severity === 'rose' ? 'border-rose-200 dark:border-rose-500/25' : 'border-amber-200 dark:border-amber-500/25'),
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -950,14 +912,14 @@ function QuickStartCard({
 }: {
   title: string
   description: string
-  links: { label: string; href: string }[]
+  links: readonly { label: string; section: string }[]
   tone: 'brand' | 'amber' | 'emerald' | 'violet'
 }) {
   const accent = {
-    brand: 'border-brand-200/60 dark:border-brand-500/25 bg-brand-50/30 dark:bg-brand-500/10',
-    amber: 'border-amber-200/60 dark:border-amber-500/25 bg-amber-50/30 dark:bg-amber-500/10',
-    emerald: 'border-emerald-200/60 dark:border-emerald-500/25 bg-emerald-50/30 dark:bg-emerald-500/10',
-    violet: 'border-violet-200/60 dark:border-violet-500/25 bg-violet-50/30 dark:bg-violet-500/10',
+    brand: 'border-transparent bg-brand-50/30 dark:bg-brand-500/10',
+    amber: 'border-transparent bg-amber-50/30 dark:bg-amber-500/10',
+    emerald: 'border-transparent bg-emerald-50/30 dark:bg-emerald-500/10',
+    violet: 'border-transparent bg-violet-50/30 dark:bg-violet-500/10',
   }[tone]
   return (
     <Card className={`${accent} h-full border`}>
@@ -968,9 +930,9 @@ function QuickStartCard({
         </div>
         <ul className="space-y-1">
           {links.map((l) => (
-            <li key={l.href}>
+            <li key={l.section}>
               <a
-                href={l.href}
+                {...inAppLink(platformHref(l.section))}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 dark:text-brand-300 hover:text-brand-800 hover:underline"
               >
                 <IconArrow /> {l.label}
@@ -1005,7 +967,7 @@ function ClusterSummary({
 }) {
   const sample = nodes[0]?.status?.nodeInfo
   return (
-    <div className="overflow-hidden rounded-2xl border border-edge-default bg-linear-to-br from-brand-50/70 dark:from-brand-500/10 via-surface-raised to-surface-raised p-5 shadow-sm">
+    <div className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-surface-raised shadow-sm ring-1 ring-edge-subtle">

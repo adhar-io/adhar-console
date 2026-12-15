@@ -87,7 +87,7 @@ export function PerfDashboard({ insights, runs, onOpenTest, onOpenRun, onOpenRes
   return (
     <div className="space-y-5">
       {live.length ? (
-        <section className="rounded-xl border border-brand-300/60 bg-brand-50/40 p-3 dark:border-brand-500/30 dark:bg-brand-500/5">
+        <section className="rounded-xl bg-brand-50/40 p-3 dark:bg-brand-500/5">
           <h3 className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-content">
             <span className="h-2 w-2 animate-pulse rounded-full bg-brand-500" /> Running now · {live.length}
           </h3>
@@ -97,7 +97,7 @@ export function PerfDashboard({ insights, runs, onOpenTest, onOpenRun, onOpenRes
                 key={`${r.metadata.namespace}/${r.metadata.name}`}
                 type="button"
                 onClick={() => onOpenRun(r.metadata.namespace ?? '', r.metadata.name)}
-                className="flex items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 py-1.5 text-left text-[12px] hover:border-brand-400"
+                className="flex items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 py-1.5 text-left text-[12px] hover:bg-surface-hover/50"
               >
                 <span className="font-medium text-content">{r.metadata.labels?.[LABEL_TEST] ?? r.metadata.name}</span>
                 <StatusBadge kind="progressing">{r.status?.stage ?? 'starting'}</StatusBadge>
@@ -181,7 +181,7 @@ export function PerfDashboard({ insights, runs, onOpenTest, onOpenRun, onOpenRes
         <section>
           <h3 className="mb-2 text-[12px] font-semibold text-content">Regressions</h3>
           {insights.overview.regressedTests.length ? (
-            <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-rose-300/60 bg-surface-raised dark:border-rose-500/30">
+            <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
               {insights.overview.regressedTests.map((t) => {
                 const latest = byTest.get(t)?.[0]
                 return (

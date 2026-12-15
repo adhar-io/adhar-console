@@ -781,7 +781,7 @@ export const PodTerminal = forwardRef<PodTerminalHandle, PodTerminalProps>(funct
       ) : null}
 
       {error ? (
-        <div className="shrink-0 border-b border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-200">
+        <div className="shrink-0 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-200">
           {error}
         </div>
       ) : null}
@@ -864,7 +864,7 @@ function TermBtn({
       className={cn(
         'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         active
-          ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'border-transparent text-content-muted hover:border-edge-default hover:bg-surface-raised hover:text-content',
       )}
     >

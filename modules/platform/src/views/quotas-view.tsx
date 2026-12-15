@@ -720,7 +720,7 @@ function DrawerFrame({
           </div>
         </header>
         {confirming && canDelete ? (
-          <div className="flex flex-wrap items-center gap-3 border-b border-rose-200 bg-rose-50/70 px-6 py-3 dark:border-rose-500/25 dark:bg-rose-500/10" role="alert">
+          <div className="flex flex-wrap items-center gap-3 bg-rose-50/70 px-6 py-3 dark:bg-rose-500/10" role="alert">
             <div className="min-w-0 flex-1 text-sm">
               <div className="font-semibold text-rose-900 dark:text-rose-300">Delete {kind} {name}?</div>
               <div className="text-[12px] text-content-muted">{deleteNote}</div>
@@ -825,8 +825,8 @@ function CreateQuotaModal({
                 className={cn(
                   'rounded-lg border px-3 py-2 text-left transition-colors',
                   preset === p.id
-                    ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-400 dark:border-brand-500/60 dark:bg-brand-500/10 dark:ring-brand-500/60'
-                    : 'border-edge-default bg-surface-raised hover:border-brand-300',
+                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                    : 'border-edge-default bg-surface-raised hover:bg-surface-hover/50',
                 )}
               >
                 <div className="text-[12px] font-semibold text-content">{p.label}</div>

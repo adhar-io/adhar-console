@@ -185,7 +185,7 @@ export function Backlog({ projectId }: { projectId?: string }) {
                   e.preventDefault()
                   onDrop(l.id, over?.list === l.id ? over.index : l.items.length)
                 }}
-                className={cn('rounded-xl border bg-surface-raised', isOver ? 'border-brand-400 ring-2 ring-brand-400/20' : c?.status === 'current' ? 'border-brand-300 dark:border-brand-500/40' : 'border-edge-default')}
+                className={cn('rounded-xl border bg-surface-raised', isOver ? 'border-brand-400 ring-2 ring-brand-400/20' : c?.status === 'current' ? 'border-edge-default' : 'border-edge-default')}
               >
                 <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
                   <button type="button" onClick={() => setCollapsed((cs) => (cs.includes(l.id) ? cs.filter((x) => x !== l.id) : [...cs, l.id]))} className="flex items-center gap-2 text-left" aria-expanded={!isCol}>
@@ -385,7 +385,7 @@ function StartSprintModal({ cycle, hasActive, goal, busy, onClose, onStart }: { 
         {hasActive ? <p className="rounded-lg bg-amber-50 p-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Another sprint is active. Plane allows overlapping cycles, but the team's focus may not.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-content-muted">Duration</span>
-          {[1, 2, 3, 4].map((w) => <button key={w} type="button" onClick={() => { setWeeks(w); setEnd(plusDays(start, w * 7 - 1)) }} className={cn('rounded-full border px-2 py-0.5 text-[12px]', weeks === w ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted')}>{w} week{w > 1 ? 's' : ''}</button>)}
+          {[1, 2, 3, 4].map((w) => <button key={w} type="button" onClick={() => { setWeeks(w); setEnd(plusDays(start, w * 7 - 1)) }} className={cn('rounded-full border px-2 py-0.5 text-[12px]', weeks === w ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted')}>{w} week{w > 1 ? 's' : ''}</button>)}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div className="text-[12px] text-content-muted">Start<p className="mt-1 flex h-9 items-center px-1 text-[13px] text-content">Now</p></div>

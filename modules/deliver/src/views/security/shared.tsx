@@ -8,17 +8,17 @@ import type { GateState, WaiverStatus } from '../../data/security-types.ts'
 /** Severity colours, shared by every security view (light + dark). */
 export const SEV_TONE: Record<Severity, { chip: string; fill: string; text: string }> = {
   critical: {
-    chip: 'bg-rose-100 text-rose-900 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200',
+    chip: 'bg-rose-100 text-rose-900 ring-transparent dark:bg-rose-500/15 dark:text-rose-200',
     fill: 'bg-rose-600',
     text: 'text-rose-700 dark:text-rose-300',
   },
   high: {
-    chip: 'bg-orange-100 text-orange-900 ring-orange-600/20 dark:bg-orange-500/15 dark:text-orange-200',
+    chip: 'bg-orange-100 text-orange-900 ring-transparent dark:bg-orange-500/15 dark:text-orange-200',
     fill: 'bg-orange-500',
     text: 'text-orange-700 dark:text-orange-300',
   },
   medium: {
-    chip: 'bg-amber-100 text-amber-900 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-200',
+    chip: 'bg-amber-100 text-amber-900 ring-transparent dark:bg-amber-500/15 dark:text-amber-200',
     fill: 'bg-amber-500',
     text: 'text-amber-700 dark:text-amber-300',
   },
@@ -45,9 +45,9 @@ export function SevChip({ severity, className }: { severity: Severity; className
 }
 
 const STATUS_TONE: Record<WaiverStatus, string> = {
-  requested: 'bg-indigo-50 text-indigo-800 ring-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-200',
-  approved: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-200',
-  rejected: 'bg-rose-50 text-rose-800 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200',
+  requested: 'bg-indigo-50 text-indigo-800 ring-transparent dark:bg-indigo-500/15 dark:text-indigo-200',
+  approved: 'bg-emerald-50 text-emerald-800 ring-transparent dark:bg-emerald-500/15 dark:text-emerald-200',
+  rejected: 'bg-rose-50 text-rose-800 ring-transparent dark:bg-rose-500/15 dark:text-rose-200',
   expired: 'bg-surface-sunken text-content-muted ring-edge-subtle',
   revoked: 'bg-surface-sunken text-content-muted ring-edge-subtle',
 }
@@ -66,7 +66,7 @@ export function WaiverStatusChip({ status, expiringSoon }: { status: WaiverStatu
       className={cn(
         'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
         expiringSoon && status === 'approved'
-          ? 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-200'
+          ? 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/15 dark:text-amber-200'
           : STATUS_TONE[status],
       )}
     >
@@ -76,12 +76,12 @@ export function WaiverStatusChip({ status, expiringSoon }: { status: WaiverStatu
 }
 
 const GATE_TONE: Record<GateState, { label: string; cls: string }> = {
-  awaiting: { label: 'Awaiting approval', cls: 'bg-indigo-50 text-indigo-800 ring-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-200' },
-  approved: { label: 'Approved', cls: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-200' },
-  rejected: { label: 'Rejected', cls: 'bg-rose-50 text-rose-800 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200' },
-  passed: { label: 'Gate passed', cls: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-200' },
-  failed: { label: 'Gate failed', cls: 'bg-rose-50 text-rose-800 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200' },
-  warned: { label: 'Passed with warnings', cls: 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-200' },
+  awaiting: { label: 'Awaiting approval', cls: 'bg-indigo-50 text-indigo-800 ring-transparent dark:bg-indigo-500/15 dark:text-indigo-200' },
+  approved: { label: 'Approved', cls: 'bg-emerald-50 text-emerald-800 ring-transparent dark:bg-emerald-500/15 dark:text-emerald-200' },
+  rejected: { label: 'Rejected', cls: 'bg-rose-50 text-rose-800 ring-transparent dark:bg-rose-500/15 dark:text-rose-200' },
+  passed: { label: 'Gate passed', cls: 'bg-emerald-50 text-emerald-800 ring-transparent dark:bg-emerald-500/15 dark:text-emerald-200' },
+  failed: { label: 'Gate failed', cls: 'bg-rose-50 text-rose-800 ring-transparent dark:bg-rose-500/15 dark:text-rose-200' },
+  warned: { label: 'Passed with warnings', cls: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/15 dark:text-amber-200' },
   none: { label: 'No gate', cls: 'bg-surface-sunken text-content-muted ring-edge-subtle' },
 }
 
@@ -114,7 +114,7 @@ export function Tile({
       aria-pressed={onClick ? Boolean(active) : undefined}
       className={cn(
         'min-w-0 rounded-xl border px-3.5 py-3 text-left transition-colors',
-        active ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised',
+        active ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised',
         onClick ? 'hover:border-edge-strong' : 'cursor-default',
       )}
     >
@@ -128,9 +128,9 @@ export function Tile({
 /** An honest, inline notice about what the platform can or cannot do yet. */
 export function Notice({ tone = 'info', title, children, action }: { tone?: 'info' | 'warn' | 'error'; title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   const cls = {
-    info: 'border-sky-200 bg-sky-50/70 text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100',
-    warn: 'border-amber-200 bg-amber-50/70 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100',
-    error: 'border-rose-200 bg-rose-50/70 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-100',
+    info: 'border-transparent bg-sky-50/70 text-sky-900 dark:bg-sky-500/10 dark:text-sky-100',
+    warn: 'border-transparent bg-amber-50/70 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100',
+    error: 'border-transparent bg-rose-50/70 text-rose-900 dark:bg-rose-500/10 dark:text-rose-100',
   }[tone]
   return (
     <div role="status" className={cn('flex flex-wrap items-start gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-[13px]', cls)}>

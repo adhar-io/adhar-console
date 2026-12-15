@@ -237,9 +237,9 @@ export function Rollouts() {
 
 const ENV_EDGE: Record<string, string> = {
   Healthy: 'border-edge-default',
-  Progressing: 'border-indigo-300 dark:border-indigo-500/40',
-  Paused: 'border-amber-300 dark:border-amber-500/40',
-  Degraded: 'border-rose-300 dark:border-rose-500/40',
+  Progressing: 'border-edge-default',
+  Paused: 'border-edge-default',
+  Degraded: 'border-edge-default',
   Unknown: 'border-edge-default',
 }
 
@@ -284,7 +284,7 @@ function AppRow({
             title={`${e.namespace}/${e.name}`}
             className={cn(
               'flex min-w-0 basis-full flex-col gap-1 rounded-lg border bg-surface-raised px-2.5 py-2 text-left transition-colors hover:bg-surface-sunken/50 sm:basis-auto sm:min-w-40',
-              e.view.aborted ? 'border-rose-300 dark:border-rose-500/40' : ENV_EDGE[e.view.phase] ?? 'border-edge-default',
+              e.view.aborted ? 'border-edge-default' : ENV_EDGE[e.view.phase] ?? 'border-edge-default',
             )}
           >
             <span className="flex items-center justify-between gap-2">

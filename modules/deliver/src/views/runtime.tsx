@@ -151,7 +151,7 @@ export function Runtime() {
       />
 
       {feed.failures > 0 ? (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <div className="flex items-start gap-2 rounded-lg bg-amber-50/60 px-3 py-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
           <span aria-hidden>⚠</span>
           <span>
             {feed.failures} of {feed.total} agent pods would not return their log, so this feed is
@@ -388,7 +388,7 @@ function OverviewTab({
       ) : null}
 
       {metrics && (metrics.missed > 0 || metrics.errors > 0) ? (
-        <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <div className="rounded-lg bg-amber-50/60 px-3 py-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
           Tetragon reports {metrics.missed} missed probe{metrics.missed === 1 ? '' : 's'} and{' '}
           {metrics.errors} internal error{metrics.errors === 1 ? '' : 's'} since start — the feed
           below is a sample of what happened, not a complete record of it.
@@ -685,7 +685,7 @@ function FilterChip({
       className={cn(
         'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium capitalize transition-colors',
         on
-          ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-200'
+          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >

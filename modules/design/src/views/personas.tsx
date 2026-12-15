@@ -336,7 +336,7 @@ function PersonaCard({
 }) {
   const complete = personaCompleteness(p)
   return (
-    <Card interactive className={cn('group relative flex flex-col', comparing && 'ring-2 ring-brand-400/60')}>
+    <Card interactive className="group relative flex flex-col">
       <label
         className={cn(
           'absolute right-3 top-3 z-10 inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-content-muted transition-opacity hover:bg-surface-sunken',
@@ -481,7 +481,7 @@ function TemplateTile({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex items-start gap-3 rounded-lg border border-edge-default bg-surface-raised p-3 text-left transition-colors hover:border-brand-400 hover:bg-brand-50/40 disabled:opacity-60 dark:hover:bg-brand-500/10"
+      className="flex items-start gap-3 rounded-lg border border-edge-default bg-surface-raised p-3 text-left transition-colors hover:bg-brand-50/40 disabled:opacity-60 dark:hover:bg-brand-500/10"
     >
       {avatar}
       <span className="min-w-0">
@@ -766,7 +766,7 @@ function AvatarPicker({
             title={e ? undefined : 'Initials'}
             className={cn(
               'flex h-8 items-center justify-center rounded-md border text-base',
-              (persona.avatar ?? '') === e ? 'border-brand-400 bg-brand-50 dark:bg-brand-500/15' : 'border-edge-default hover:border-edge-strong',
+              (persona.avatar ?? '') === e ? 'border-transparent bg-brand-50 dark:bg-brand-500/15' : 'border-edge-default hover:border-edge-strong',
             )}
           >
             {e || <span className="text-[10px] font-semibold text-content-muted">Aa</span>}

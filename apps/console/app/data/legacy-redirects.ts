@@ -19,16 +19,16 @@ export interface LegacyRedirect {
 
 export function legacyRedirect(phase: string, search: Record<string, unknown>): LegacyRedirect | null {
   const section = search.section
-  // Builds moved from Platform to Develop.
-  if (phase === 'platform' && section === 'ci') return { to: '/develop', search: { section: 'builds' } }
+  // Builds moved from Platform to Develop (deep-link params kept: run).
+  if (phase === 'platform' && section === 'ci') return { to: '/develop', search: { ...search, section: 'builds' } }
   // Code Builder was retired; the Visual Designer in Design replaces it.
   if (phase === 'develop' && section === 'codebuilder') return { to: '/design', search: { section: 'builder' } }
   // The Performance Center moved from Develop to Deliver (deep-link params kept).
   if (phase === 'develop' && section === 'performance') return { to: '/deliver', search: { ...search, section: 'performance' } }
   // Functions live in Develop only (deep-link params kept).
   if (phase === 'deliver' && section === 'functions') return { to: '/develop', search: { ...search, section: 'functions' } }
-  // Chaos Engineering moved from Platform to Deliver.
-  if (phase === 'platform' && section === 'chaos') return { to: '/deliver', search: { section: 'chaos' } }
+  // Chaos Engineering moved from Platform to Deliver (deep-link params kept: tab, gameday, app).
+  if (phase === 'platform' && section === 'chaos') return { to: '/deliver', search: { ...search, section: 'chaos' } }
   // Batch moved from Develop into Platform → Batch & Workflows; its old
   // `view=` tab is a section of its own there (deep-link params kept).
   if (phase === 'develop' && section === 'batch') {

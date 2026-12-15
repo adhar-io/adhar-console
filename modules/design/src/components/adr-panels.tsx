@@ -127,7 +127,7 @@ export function AdrSyncModal({
             : notFound
             ? <div className="rounded-lg border border-dashed border-edge-default p-4 text-[12px] text-content-muted">{folder}/ does not exist in {repo}@{branch} yet — every decision here is “only here”; export opens a PR that creates it.</div>
             : remote.error
-            ? <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-[12px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">{remote.error.message}</div>
+            ? <div className="rounded-lg bg-rose-50 p-3 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">{remote.error.message}</div>
             : null}
           {(remote.data || notFound) && repo && branch
             ? (

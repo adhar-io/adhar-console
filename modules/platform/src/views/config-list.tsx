@@ -481,7 +481,7 @@ function SecretDrawer({ secret, onClose }: { secret: SecretObj; onClose(): void 
         actions={<span className="text-xs text-content-subtle">{keys.length} keys</span>}
       >
         <div
-          className="mb-3 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200"
+          className="mb-3 rounded-lg bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200"
           role="note"
         >
           Sensitive material — values stay redacted until you reveal them per key. Revealed values

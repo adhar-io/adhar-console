@@ -1396,7 +1396,7 @@ export function ClaimFormModal({
               </div>
             </div>
             {yamlDraft !== null ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 dark:border-amber-500/40 dark:bg-amber-500/10">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
                 <span className="text-[12px] text-amber-900 dark:text-amber-200">
                   Editing YAML directly — form fields are no longer applied.
                 </span>
@@ -1414,7 +1414,7 @@ export function ClaimFormModal({
               </div>
             ) : null}
             {yamlProblem ? (
-              <p className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 font-mono text-[11px] text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
+              <p className="rounded-lg bg-rose-50 px-3 py-2 font-mono text-[11px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
                 {yamlProblem}
               </p>
             ) : null}
@@ -1447,7 +1447,7 @@ export function ClaimFormModal({
             Provision sends, and that has to be on screen where the typing is.
           */}
           {yamlDraft !== null ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 dark:border-amber-500/40 dark:bg-amber-500/10">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
               <span className="text-[12px] text-amber-900 dark:text-amber-200">
                 The YAML pane is being edited directly, so these fields are not applied.
               </span>
@@ -1614,7 +1614,7 @@ export function ClaimFormModal({
           ) : null}
           {applyMut.isError ? (
             <div
-              className="rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300"
+              className="rounded-lg bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300"
               role="alert"
             >
               <div className="font-semibold">Apply failed</div>
@@ -1632,8 +1632,8 @@ export function ClaimFormModal({
             className={cn(
               'border-t px-5 py-2 text-[12px]',
               dryNote.tone === 'ok'
-                ? 'border-emerald-200/70 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300'
-                : 'border-rose-200/70 bg-rose-50/70 text-rose-800 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300',
+                ? 'border-transparent bg-emerald-50/70 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
+                : 'border-transparent bg-rose-50/70 text-rose-800 dark:bg-rose-500/10 dark:text-rose-300',
             )}
           >
             <span className="font-semibold">{dryNote.tone === 'ok' ? 'Dry run passed' : 'Dry run failed'}</span>
@@ -2050,7 +2050,7 @@ function XrDrawer({
           </div>
         ) : deleting ? (
           <div
-            className="border-b border-amber-200 dark:border-amber-500/25 bg-amber-50/70 dark:bg-amber-500/10 px-6 py-3 text-[12px] text-amber-900 dark:text-amber-200"
+            className="bg-amber-50/70 dark:bg-amber-500/10 px-6 py-3 text-[12px] text-amber-900 dark:text-amber-200"
             role="status"
           >
             <span className="font-semibold">Deprovision in progress.</span> The claim is marked for
@@ -2060,7 +2060,7 @@ function XrDrawer({
         ) : null}
         {deleteMut.isError ? (
           <div
-            className="border-b border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-2 text-[12px] text-rose-800 dark:text-rose-300"
+            className="bg-rose-50/70 dark:bg-rose-500/10 px-6 py-2 text-[12px] text-rose-800 dark:text-rose-300"
             role="alert"
           >
             Deprovision failed: {(deleteMut.error as Error).message}
@@ -2275,7 +2275,7 @@ function XrDrawer({
                   </div>
                 ) : (
                   <div
-                    className="rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 p-3"
+                    className="rounded-lg bg-rose-50/70 dark:bg-rose-500/10 p-3"
                     role="alertdialog"
                     aria-label="Confirm deprovision"
                   >
@@ -2461,7 +2461,7 @@ function ConnectionSecretSection({
         ) : (
           <>
             <div
-              className="mb-3 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200"
+              className="mb-3 rounded-lg bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200"
               role="note"
             >
               Sensitive material — values stay redacted until you reveal them per key. Revealed
@@ -2500,7 +2500,7 @@ function ConnectionSecretSection({
                       </div>
                     </div>
                     {isRevealed && decoded ? (
-                      <pre className="max-h-40 overflow-auto rounded-lg border border-amber-200/60 dark:border-amber-500/20 bg-surface-sunken p-2 font-mono text-[11px] leading-relaxed text-content">
+                      <pre className="max-h-40 overflow-auto rounded-lg border border-edge-default bg-surface-sunken p-2 font-mono text-[11px] leading-relaxed text-content">
                         {decoded.ok ? decoded.text : `${raw}  (binary — showing base64)`}
                       </pre>
                     ) : (
@@ -2700,7 +2700,7 @@ function ComposedResourcesCard({
                   onClick={() => toggle(i)}
                   className={cn(
                     'flex w-full items-center justify-between gap-3 rounded-md px-1.5 py-2 text-left text-sm transition-colors hover:bg-surface-sunken',
-                    selected === i && 'bg-surface-sunken ring-1 ring-inset ring-brand-500/25',
+                    selected === i && 'bg-surface-sunken',
                   )}
                 >
                   <div className="min-w-0">
@@ -2774,7 +2774,7 @@ function ComposedResourceInspector({
   const conds = obj?.status?.conditions ?? []
 
   return (
-    <div className="mt-3 rounded-lg border border-brand-200 dark:border-brand-500/25 bg-brand-50/40 dark:bg-brand-500/5 p-3">
+    <div className="mt-3 rounded-lg bg-brand-50/40 dark:bg-brand-500/5 p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-content">
@@ -3220,7 +3220,7 @@ function RowBtn({ title, onClick, danger = false, children }: { title: string; o
       className={cn(
         'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
         danger
-          ? 'border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10'
+          ? 'border-edge-default text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10'
           : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >

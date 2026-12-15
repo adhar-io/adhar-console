@@ -38,7 +38,7 @@ export function TemplatePicker({ catalogue, local, onPick, onCancel }: { catalog
   const shown = options.filter((o) => !q || `${o.title} ${o.detail}`.toLowerCase().includes(q.toLowerCase()))
   const typedRef = parseRef(typed)
   return (
-    <div role="dialog" aria-label="Pick the template this step calls" className="space-y-2 rounded-xl border border-brand-500/40 bg-surface-raised p-3 shadow-lg">
+    <div role="dialog" aria-label="Pick the template this step calls" className="space-y-2 rounded-xl border border-edge-default bg-surface-raised p-3 shadow-lg">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-content">Call which template?</h3>
         <Button size="xs" variant="ghost" onClick={onCancel}>Cancel</Button>

@@ -59,7 +59,7 @@ export function AttentionPanel({ items, plural, onOpen }: { items: AttentionItem
   const [open, setOpen] = useState(true)
   if (!items.length) return null
   return (
-    <section className="mb-3 overflow-hidden rounded-xl border border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10" aria-label="Needs attention">
+    <section className="mb-3 overflow-hidden rounded-xl bg-rose-50/60 dark:bg-rose-500/10" aria-label="Needs attention">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -72,7 +72,7 @@ export function AttentionPanel({ items, plural, onOpen }: { items: AttentionItem
         <span className="text-[11px] text-rose-700/80 dark:text-rose-300/80">{open ? 'Hide' : 'Show'}</span>
       </button>
       {open ? (
-        <ul className="divide-y divide-rose-200/70 border-t border-rose-200/70 dark:divide-rose-500/20 dark:border-rose-500/20">
+        <ul className="divide-y divide-edge-subtle border-t border-edge-subtle">
           {items.slice(0, 6).map((it) => (
             <li key={`${it.xr.metadata.namespace}/${it.xr.metadata.name}`}>
               <button
@@ -185,7 +185,7 @@ export function BulkBar({
 
   const stamp = new Date().toISOString().slice(0, 10)
   return (
-    <div className="sticky top-0 z-10 mb-3 rounded-xl border border-brand-200 bg-brand-50/80 px-3 py-2 shadow-sm backdrop-blur dark:border-brand-500/30 dark:bg-brand-500/10">
+    <div className="sticky top-0 z-10 mb-3 rounded-xl bg-brand-50/80 px-3 py-2 shadow-sm backdrop-blur dark:bg-brand-500/10">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-semibold text-brand-800 dark:text-brand-200">{selected.length} {noun} selected</span>
         <button type="button" onClick={onClear} className="rounded text-[11px] text-brand-700 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-400/40 dark:text-brand-300">Clear</button>
@@ -227,7 +227,7 @@ export function BulkBar({
 
       {labeling && canPatch ? (
         <form
-          className="mt-2 flex flex-wrap items-center gap-2 border-t border-brand-200/70 pt-2 dark:border-brand-500/20"
+          className="mt-2 flex flex-wrap items-center gap-2 border-t border-edge-subtle pt-2"
           onSubmit={(e) => {
             e.preventDefault()
             const values: Partial<Record<OwnershipKey, string>> = {}
@@ -247,7 +247,7 @@ export function BulkBar({
       ) : null}
 
       {deleting && canDelete ? (
-        <div className="mt-2 space-y-2 border-t border-rose-200 pt-2 dark:border-rose-500/30">
+        <div className="mt-2 space-y-2 border-t border-edge-subtle pt-2">
           <p className="text-[12px] text-rose-800 dark:text-rose-200">
             Deleting {deletable.length} {deletable.length === 1 ? singular.toLowerCase() : plural.toLowerCase()} makes Crossplane tear down everything they composed — data included.
             {protectedRows.length ? ` ${protectedRows.length} protected ${protectedRows.length === 1 ? 'one is' : 'ones are'} skipped.` : ''}

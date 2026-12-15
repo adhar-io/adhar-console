@@ -342,7 +342,7 @@ function MarketplaceToolbar({
               disabled={loading}
               className={cn(
                 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content-muted transition-colors',
-                'hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300 disabled:cursor-not-allowed disabled:opacity-60',
+                'hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300 disabled:cursor-not-allowed disabled:opacity-60',
               )}
             >
               {isFetching ? <Spinner size={13} /> : <IconRefresh />}
@@ -591,7 +591,7 @@ function CategoryChip({
       className={cn(
         'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition-colors',
         on
-          ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >
@@ -658,8 +658,6 @@ function AppCard({ app, onOpen }: { app: MarketplaceApp; onOpen(): void }) {
       interactive
       className={cn(
         'group relative flex h-full flex-col focus-within:ring-2 focus-within:ring-brand-400/30',
-        state.phase === 'enabled' && 'border-emerald-200 dark:border-emerald-500/25',
-        state.phase === 'failed' && 'border-rose-200 dark:border-rose-500/25',
         busy && 'opacity-90',
       )}
     >
@@ -783,11 +781,11 @@ const FOOTER_TEXT: Record<PackagePhase, string> = {
 
 const PILL_TONE: Record<PackagePhase, string> = {
   disabled: 'bg-surface-sunken text-content-subtle ring-edge-subtle',
-  enabling: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-500/25',
-  enabled: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-200 dark:ring-emerald-500/25',
-  updating: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-200 dark:ring-amber-500/25',
-  failed: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-rose-200 dark:ring-rose-500/25',
-  disabling: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-500/25',
+  enabling: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+  enabled: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
+  updating: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
+  failed: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
+  disabling: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
 }
 
 const PILL_DOT: Partial<Record<PackagePhase, string>> = {
@@ -931,7 +929,7 @@ function AppDrawer({ app, onClose }: { app: MarketplaceApp; onClose(): void }) {
               </div>
             ) : null}
             {app.state.phase === 'failed' ? (
-              <div className="mt-3 rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300">
+              <div className="mt-3 rounded-lg bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300">
                 <div className="font-semibold">{app.state.label}</div>
                 {app.state.detail ? <div className="mt-0.5 wrap-break-word">{app.state.detail}</div> : null}
                 <div className="mt-1 opacity-80">This clears by itself if Argo CD converges.</div>
@@ -953,7 +951,7 @@ function AppDrawer({ app, onClose }: { app: MarketplaceApp; onClose(): void }) {
               </div>
             ) : null}
             {err ? (
-              <div className="mt-3 rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300">
+              <div className="mt-3 rounded-lg bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300">
                 <div className="font-semibold">Toggle failed</div>
                 <div className="mt-0.5 wrap-break-word font-mono text-[11px]">{err.message}</div>
               </div>
@@ -1125,9 +1123,9 @@ function AppIcon({ app, size = 40 }: { app: MarketplaceApp; size?: number }) {
 }
 
 const SOURCE_CHIP: Record<ChartSource, string> = {
-  core: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-500/25',
-  partner: 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-sky-200 dark:ring-sky-500/25',
-  community: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-200 dark:ring-amber-500/25',
+  core: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+  partner: 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-transparent',
+  community: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
 }
 
 function SourceChip({ source }: { source: ChartSource }) {
@@ -1173,7 +1171,7 @@ function KV({ label, value }: { label: string; value: ReactNode }) {
 
 function CautionNote({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300">
+    <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300">
       <span className="mt-0.5 shrink-0">
         <IconWarn />
       </span>

@@ -8,6 +8,7 @@ import { newId, storeError, toReleases, useIssuePoints, usePatchRelease, useProj
 import { type Release, releaseBurndown, releaseHealth, type ReleaseHealth, releaseNotes, releaseProgress } from '../data/planning-releases.ts'
 import { dayKey, startOfDay, toMs, wallItems, wallNow, type WorkItem } from '../data/planning-model.ts'
 import { planningHref, usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
+import { AppLink } from '../components/app-link.tsx'
 import { safeUrl } from '../data/work-text.ts'
 import { ItemList, PickItemsModal } from '../components/cycle-detail.tsx'
 import { DayLineChart, fmtDate, fmtRange, IDEAL_COLOR, Loading, Meter, Notice, ProblemState, SectionTitle, SidePanel, Stat, usePeople, useSeriesColor } from '../components/planning-ui.tsx'
@@ -388,8 +389,8 @@ function DeployLink({ release, onSave }: { release: Release; onSave(d: Release['
     <div className="space-y-4">
       <p className="text-[12px] text-content-muted">
         Point this release at what deploys it: an Argo CD application, a Kargo stage and the freight promoted for it. The console does not infer this — it is the link you record.{' '}
-        <a href={planningHref('releases', {}, 'deliver')} className="text-brand-700 hover:underline dark:text-brand-300">Deliver › Releases</a> ·{' '}
-        <a href={planningHref('stages', {}, 'deliver')} className="text-brand-700 hover:underline dark:text-brand-300">Kargo stages</a>
+        <AppLink href={planningHref('releases', {}, 'deliver')} className="text-brand-700 hover:underline dark:text-brand-300">Deliver › Releases</AppLink> ·{' '}
+        <AppLink href={planningHref('stages', {}, 'deliver')} className="text-brand-700 hover:underline dark:text-brand-300">Kargo stages</AppLink>
       </p>
       <form
         className="grid grid-cols-1 gap-3 sm:grid-cols-2"
@@ -404,7 +405,7 @@ function DeployLink({ release, onSave }: { release: Release; onSave(d: Release['
         <Field label="Link" hint="Any URL — a Deliver page, a changelog, a tag."><Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>
         <div className="flex items-center justify-end gap-2 sm:col-span-2">
           {release.deliver?.url && safeUrl(release.deliver.url, 'href') ? <a href={safeUrl(release.deliver.url, 'href')} target="_blank" rel="noreferrer" className="text-[12px] text-brand-700 hover:underline dark:text-brand-300">Open link ↗</a> : null}
-          {release.deliver?.app ? <a href={planningHref('apps', {}, 'deliver')} className="text-[12px] text-brand-700 hover:underline dark:text-brand-300">Open app in Deliver</a> : null}
+          {release.deliver?.app ? <AppLink href={planningHref('apps', {}, 'deliver')} className="text-[12px] text-brand-700 hover:underline dark:text-brand-300">Open app in Deliver</AppLink> : null}
           <Button type="submit" size="sm" variant="primary">Save link</Button>
         </div>
       </form>

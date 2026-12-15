@@ -383,22 +383,6 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
           <div className="flex items-center gap-1.5 text-[14px] font-semibold tracking-tight text-content">
             Adhar AI
             {state.configured ? <span className="hidden rounded bg-surface-sunken px-1 py-px font-mono text-[9px] font-medium uppercase tracking-wider text-content-subtle sm:inline">AG-UI</span> : null}
-            {runtime?.configured ? (
-              <span
-                title={runtime.reachable ? 'adhar-ai runtime reachable' : 'adhar-ai runtime unreachable'}
-                className={cn('inline-flex items-center gap-1 rounded-full text-[9px] font-medium sm:px-1.5 sm:py-px', runtime.reachable ? 'text-emerald-700 sm:bg-emerald-50 dark:text-emerald-300 dark:sm:bg-emerald-500/10' : 'text-rose-700 sm:bg-rose-50 dark:text-rose-300 dark:sm:bg-rose-500/10')}
-              >
-                {/* This is the only place the runtime's state is stated now.
-                    The landing used to carry a panel of MCP / tool / grounding
-                    counters above the composer; the one fact worth having at a
-                    glance is whether the thing is answering, and it belongs
-                    next to the box you type into, not in the empty state you
-                    see once. The counters are still a click away under
-                    `/tools`. */}
-                <span className={cn('h-2 w-2 rounded-full sm:h-1.5 sm:w-1.5', runtime.reachable ? 'bg-emerald-500' : 'bg-rose-500')} />{' '}
-                <span className="hidden sm:inline">{runtime.reachable ? 'Live' : 'Down'}</span>
-              </span>
-            ) : null}
           </div>
           <div className="hidden truncate text-[11px] text-content-subtle sm:block" title={state.configured ? undefined : state.notConfiguredReason}>
             {state.configured ? runtimeLine || 'reads with your RBAC · changes become pull requests' : 'AI not configured — search & navigate still work'}
@@ -477,12 +461,12 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
               // text stops is a panel, which is the thing it must not be.
               <div className="flex w-full flex-1 flex-col">
               <Welcome
+                runtime={runtime}
                 configured={state.configured}
                 agent={agent}
                 agents={state.agents}
                 navHint={navHint}
-                runtime={runtime}
-                onPick={(p) => send(p)}
+                    onPick={(p) => send(p)}
               />
               </div>
             ) : (
@@ -508,7 +492,6 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
             busy={state.busy}
             configured={state.configured}
             notConfiguredReason={state.notConfiguredReason}
-            runtime={runtime}
             agents={state.agents}
             agentId={state.agentId}
             onAgent={(id) => assistStore.setAgent(id)}
@@ -517,6 +500,10 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
             chips={chips}
             attachContext={attachContext}
             onToggleContext={() => setAttachContext((v) => !v)}
+            onToggleThreads={() => toggleRail('threads')}
+            threadsOpen={railOn('threads')}
+            onToggleInspector={() => toggleRail('inspector')}
+            inspectorOpen={railOn('inspector')}
             navHint={navQuery.trim() ? navHint : undefined}
             onOpenNavHint={() => { if (navHint) runItem(navHint) }}
             commands={commands}
@@ -539,7 +526,7 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
 
   if (!overlay) {
     return (
-      <div ref={frameRef} className="flex h-full min-h-0 flex-col bg-surface-app" aria-label="Adhar AI">
+      <div ref={frameRef} className="flex h-full min-h-0 flex-col bg-surface-canvas" aria-label="Adhar AI">
         {frame}
       </div>
     )
@@ -552,10 +539,10 @@ export function AssistSurface({ variant = 'overlay', onClose, onNavigate, items,
       <div
         ref={frameRef}
         className={cn(
-          'pop-in relative flex w-full flex-col overflow-hidden bg-surface-app transition-[border-radius] duration-200',
+          'pop-in relative flex w-full flex-col overflow-hidden bg-surface-canvas transition-[border-radius] duration-200',
           edge
             ? 'h-dvh max-w-none rounded-none'
-            : 'h-[94vh] max-w-[1500px] rounded-2xl border border-edge-default shadow-2xl',
+            : 'h-[94vh] max-w-[1500px] rounded-2xl shadow-2xl',
         )}
       >
         {frame}
@@ -622,7 +609,7 @@ function ShortcutsMenu() {
 
 function HeaderBtn({ children, onClick, title, active = false }: { children: ReactNode; onClick(): void; title: string; active?: boolean }) {
   return (
-    <button type="button" onClick={onClick} title={title} className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-[12px] font-medium transition-colors sm:px-2.5', active ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content')}>
+    <button type="button" onClick={onClick} title={title} className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-[12px] font-medium transition-colors sm:px-2.5', active ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content')}>
       {children}
     </button>
   )

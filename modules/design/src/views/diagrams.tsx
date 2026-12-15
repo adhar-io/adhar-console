@@ -19,7 +19,7 @@ import {
   TYPE_LABEL,
 } from '../data/diagram-templates.ts'
 import { detectSyntax, slugify, SYNTAX_LABEL } from '../data/mermaid-util.ts'
-import { designHref, designLink, useDesignParams, useNewFlag, useSetDesignParams } from '../data/deep-link.ts'
+import { designHref, designLink, useDesignParams, useInAppClick, useNewFlag, useSetDesignParams } from '../data/deep-link.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
 import type { Diagram, DiagramType } from '../data/types.ts'
 import { MermaidPreview, renderToSvg, useMermaidSvg } from '../components/mermaid-render.tsx'
@@ -361,7 +361,7 @@ function FilterChip({ on, onClick, label, count }: { on: boolean; onClick(): voi
       aria-pressed={on}
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition ${
         on
-          ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content'
       }`}
     >
@@ -542,7 +542,7 @@ function GalleryModal({
                   onDoubleClick={() => onPick(g)}
                   className={`w-full rounded-lg border p-2.5 text-left transition ${
                     sel.id === g.id
-                      ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10'
+                      ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
                       : 'border-edge-default bg-surface-raised hover:border-edge-strong'
                   }`}
                 >
@@ -594,6 +594,7 @@ function DiagramEditor({
   const toast = useToast()
   const user = useOptionalUser()
   const { notify: notifyOrg } = useNotifyOrg()
+  const inApp = useInAppClick()
   const [draft, setDraft] = useState<Draft>({
     title: diagram.title,
     source: diagram.source,
@@ -767,7 +768,7 @@ function DiagramEditor({
                   <button
                     type="button"
                     onClick={() => setReveal({ line: issue.line, nonce: Date.now() })}
-                    className="flex items-start gap-2 border-t border-rose-200 bg-rose-50 px-3 py-2 text-left text-[12px] text-rose-800 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                    className="flex items-start gap-2 bg-rose-50 px-3 py-2 text-left text-[12px] text-rose-800 hover:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-300"
                   >
                     <span className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
                       L{issue.line}
@@ -827,7 +828,7 @@ function DiagramEditor({
               const a = adrs.find((x) => x.id === id)
               return (
                 <span key={id} className="inline-flex items-center gap-1 rounded-full bg-surface-sunken px-2 py-0.5 text-[11.5px] text-content">
-                  <a href={designHref('adrs', { adr: id })} className="hover:underline">{a ? `${formatAdrNumber(a.number)} ${a.title}` : 'missing ADR'}</a>
+                  <a href={designHref('adrs', { adr: id })} onClick={inApp} className="hover:underline">{a ? `${formatAdrNumber(a.number)} ${a.title}` : 'missing ADR'}</a>
                   <button type="button" aria-label="Unlink" className="opacity-60 hover:opacity-100" onClick={() => void patchMeta({ adrs: (diagram.adrs ?? []).filter((x) => x !== id) })}>×</button>
                 </span>
               )

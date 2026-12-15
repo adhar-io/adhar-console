@@ -226,10 +226,10 @@ export function StepLadder({ rollout: r }: { rollout: RolloutView }) {
                 'flex min-w-26 flex-1 flex-col rounded-md border p-2',
                 s.state === 'current'
                   ? paused
-                    ? 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10'
-                    : 'border-brand-400 bg-brand-50 dark:border-brand-500/40 dark:bg-brand-500/10'
+                    ? 'border-transparent bg-amber-50 dark:bg-amber-500/10'
+                    : 'border-transparent bg-brand-50 dark:bg-brand-500/10'
                   : s.state === 'done'
-                  ? 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+                  ? 'border-transparent bg-emerald-50/40 dark:bg-emerald-500/10'
                   : 'border-edge-subtle bg-surface-sunken/40',
               )}
             >
@@ -258,9 +258,9 @@ export function Note({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn'
       className={cn(
         'rounded-md border px-3 py-2 text-[11px] leading-relaxed',
         tone === 'warn'
-          ? 'border-amber-200/70 bg-amber-50/60 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+          ? 'border-transparent bg-amber-50/60 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200'
           : tone === 'error'
-          ? 'border-rose-200/70 bg-rose-50/60 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
+          ? 'border-transparent bg-rose-50/60 text-rose-900 dark:bg-rose-500/10 dark:text-rose-200'
           : 'border-edge-subtle bg-surface-sunken/40 text-content-muted',
       )}
     >
@@ -303,7 +303,7 @@ export function Stat({
       className={cn(
         'min-w-0 rounded-xl border px-3.5 py-3 text-left transition-colors',
         active
-          ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10'
+          ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10'
           : 'border-edge-default bg-surface-raised',
         onClick ? 'hover:border-edge-strong' : 'cursor-default',
       )}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
 
 /**
  * Deep links for the work-item surfaces (Issues, Board, Backlog, Views).
@@ -11,9 +12,11 @@ import { useCallback, useEffect, useState } from 'react'
  *   /define?section=issues&q=<url-encoded WQL>
  *   /define?section=board&issue=…    /define?section=backlog&issue=…
  *
- * The Define remote does not depend on the host's router package, so this
- * uses the History API and announces changes with `popstate`, which the host
- * router (and every hook below) listens to.
+ * Writes go through the History API and are announced with `popstate`, which
+ * the host router (and every hook below) listens to. Reads also follow the
+ * host router when it is shared: a navigation it makes itself (a notification
+ * link, a sidebar row, another module's deep link) fires no `popstate`, and
+ * without it an open work item stayed open over a URL that no longer named it.
  */
 
 export interface WorkParams {
@@ -67,6 +70,7 @@ const currentPath = () => (typeof location !== 'undefined' && location.pathname 
 
 /** The work-item params on the current URL (re-renders on navigation). */
 export function useWorkParams(): WorkParams {
+  const router = useRouter({ warn: false })
   const [params, setParams] = useState<WorkParams>(() => pick(readSearch()))
   useEffect(() => {
     const sync = () =>
@@ -76,8 +80,15 @@ export function useWorkParams(): WorkParams {
       })
     sync()
     globalThis.addEventListener('popstate', sync)
-    return () => globalThis.removeEventListener('popstate', sync)
-  }, [])
+    // TanStack Router notifies before it writes the URL (`window.history` is
+    // updated in a microtask), so reading `location` here would see the
+    // previous URL — every drawer one navigation behind. Read after it.
+    const unsubscribe = router?.history?.subscribe?.(() => queueMicrotask(sync))
+    return () => {
+      globalThis.removeEventListener('popstate', sync)
+      unsubscribe?.()
+    }
+  }, [router])
   return params
 }
 
@@ -108,6 +119,14 @@ export function defineHref(section: string, params: WorkParams = {}): string {
 /** Absolute URL for "Copy link". */
 export function absoluteHref(href: string): string {
   return typeof location === 'undefined' ? href : `${location.origin}${href}`
+}
+
+/**
+ * Whether a click on an `<a href>` should be routed in-app: a plain left
+ * click. Modified clicks (new tab, new window, download) stay the browser's.
+ */
+export function isPlainLeftClick(e: { defaultPrevented: boolean; button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 }
 
 /** Client-side navigation to any console path (other sections, other phases). */

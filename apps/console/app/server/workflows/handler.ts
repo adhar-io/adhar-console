@@ -6,10 +6,10 @@ import { NoTelemetryTenant, obsCallerOf, type Signal, tenantFor, withTenant } fr
 import { getK8sServiceToken, getTool } from '../tool-registry.ts'
 import { openStore, writeAudit } from '../workspace/store.ts'
 import { argoClient, ArgoUnavailable, argoErrorText, argoPath, type ArgoMode } from './argo-server.ts'
-import { AUDIT_ACTION, checkFor } from './authz.ts'
+import { AUDIT_ACTION, checkFor, CLI_BEARER_OPS } from './authz.ts'
 import { DRAFT_FIELD_MANAGER, DRAFT_LABEL, draftExpiry, parseTestRun, stampDraft, testRunManifest } from './drafts.ts'
 import { type LogDeps, parseLogQuery, runLogs } from './logs.ts'
-import { realBearerVerifier, verifyCliBearer } from './bearer.ts'
+import { type BearerResult, bearerOf, realBearerVerifier, verifyCliBearer } from './bearer.ts'
 import { TEMPORAL_NS_LABEL } from './temporal-authz.ts'
 import { handleTemporal, historyStreamDeps, type TemporalDeps } from './temporal-handler.ts'
 import { HistoryHub } from './temporal-history.ts'
@@ -67,8 +67,10 @@ import {
  *   GET    /engine                                                                workflowsAdmin
  *   POST   /engine/schedules/suspend-all         {namespaces?, reason}            workflowsAdmin (+ the user's own patch rights)
  *
- * Order in every route: path validated (`model.ts matchRoute`) → signed in →
- * ONE SSAR as the user (`authz.ts`) → upstream. Kubernetes objects go through
+ * Order in every route: path validated (`model.ts matchRoute`) → signed in
+ * (a browser session; for the routes `authz.ts CLI_BEARER_OPS` names, else a
+ * verified `adhar workflow` bearer, `bearer.ts`) → ONE SSAR as the user
+ * (`authz.ts`) → upstream. Kubernetes objects go through
  * the gateway as the user; argo-server through `argo-server.ts`, with the
  * namespace in every path being the one that was authorised and no query
  * value taken from the request except the allow-listed archive filters.
@@ -84,6 +86,8 @@ export interface PromSample {
 
 export interface WorkflowsDeps {
   identity(req: Request): Promise<K8sIdentity | null>
+  /** A CLI bearer, verified (`bearer.ts`); null when the verifier is unavailable. */
+  verifyBearer(token: string): Promise<BearerResult | null>
   /** The tenant the caller's console data (the audit trail) lives in. */
   tenant(req: Request): Promise<string | null>
   authorize(req: Request, check: AccessCheck, id: K8sIdentity, cluster?: string): Promise<{ allowed: boolean; degraded: boolean }>
@@ -134,6 +138,10 @@ function promTool(): { baseUrl: string; headers: Record<string, string> } | null
 
 const realDeps: WorkflowsDeps = {
   identity: resolveIdentity,
+  verifyBearer: async (token) => {
+    const v = await realBearerVerifier().catch(() => null)
+    return v ? await verifyCliBearer(token, v) : null
+  },
   tenant: async (req) => (await getRequestUser(req))?.activeTenant ?? null,
   authorize: async (req, check, id, cluster) => {
     const d = await authorize(req, check, { id, cluster })
@@ -353,10 +361,7 @@ function realTemporalDeps(): TemporalDeps {
   const reader = realTemporalReader
   temporalDepsSingleton = {
     identity: resolveIdentity,
-    verifyBearer: async (token) => {
-      const v = await realBearerVerifier().catch(() => null)
-      return v ? await verifyCliBearer(token, v) : null
-    },
+    verifyBearer: realDeps.verifyBearer,
     authorize: realDeps.authorize,
     checkMany: async (id, checks) => (await checkAccess(id, checks)).results,
     temporalNamespaces: async () => {
@@ -436,6 +441,28 @@ interface Ctx {
   id: K8sIdentity
   deps: WorkflowsDeps
   who: Approver
+  /** How the caller signed in: a console session, or an `adhar workflow` bearer. */
+  via: 'session' | 'bearer'
+}
+
+/**
+ * Who is asking: the browser session, else — only on a route `CLI_BEARER_OPS`
+ * names — a verified CLI bearer. A bearer on any other route is refused before
+ * it is verified, so it cannot be used to probe what the console's own pages
+ * would do.
+ */
+async function resolveCaller(req: Request, route: Route, deps: WorkflowsDeps): Promise<{ id: K8sIdentity; via: 'session' | 'bearer' } | { error: Response }> {
+  const session = await deps.identity(req)
+  if (session) return { id: session, via: 'session' }
+  const token = bearerOf(req)
+  if (!token) return { error: fail(401, 'unauthenticated', 'Sign in to continue.') }
+  if (!CLI_BEARER_OPS.has(route.op)) {
+    return { error: fail(401, 'bearer_not_accepted', 'This endpoint needs a console session. A CLI bearer may retry, resubmit, approve or reject a run, and read or act on the archive.') }
+  }
+  const v = await deps.verifyBearer(token)
+  if (!v) return { error: fail(503, 'auth_not_configured', 'Bearer tokens cannot be verified: sign-in is not configured.') }
+  if (!v.ok) return { error: fail(401, 'invalid_bearer', v.detail) }
+  return { id: v.id, via: 'bearer' }
 }
 
 async function handle(req: Request, subpath: string, deps: WorkflowsDeps): Promise<Response> {
@@ -446,10 +473,11 @@ async function handle(req: Request, subpath: string, deps: WorkflowsDeps): Promi
     return fail(status, m.error, m.detail)
   }
   const route = m.route
-  const id = await deps.identity(req)
-  if (!id) return fail(401, 'unauthenticated', 'Sign in to continue.')
+  const caller = await resolveCaller(req, route, deps)
+  if ('error' in caller) return caller.error
+  const { id, via } = caller
   const who: Approver = { id: id.user.id, username: id.user.username, email: id.user.email, groups: id.user.groups }
-  const ctx: Ctx = { req, url, id, deps, who }
+  const ctx: Ctx = { req, url, id, deps, who, via }
 
   if (route.op === 'capabilities') {
     const cluster = url.searchParams.get('cluster') ?? undefined
@@ -468,7 +496,7 @@ async function handle(req: Request, subpath: string, deps: WorkflowsDeps): Promi
   if (check) {
     const d = await deps.authorize(req, check, id)
     if (!d.allowed) {
-      deps.log({ user: actorLabel(who), op: route.op, ...('namespace' in route ? { namespace: route.namespace } : {}), outcome: 'denied' })
+      deps.log({ user: actorLabel(who), op: route.op, ...('namespace' in route ? { namespace: route.namespace } : {}), outcome: 'denied', ...(via === 'bearer' ? { via: 'cli' } : {}) })
       return permissionDenied(check, d.degraded)
     }
   }
@@ -520,6 +548,10 @@ async function handle(req: Request, subpath: string, deps: WorkflowsDeps): Promi
 /* ─────────────────────────── audit ─────────────────────────── */
 
 async function record(ctx: Ctx, action: string, target: { id: string; label: string }, meta: Record<string, unknown>, outcome: 'success' | 'failure') {
+  // A CLI bearer has no console session, so no active organisation: its
+  // actions reach the structured audit line, and the tenant store only when
+  // a session names one.
+  if (ctx.via === 'bearer') meta = { ...meta, via: 'cli' }
   ctx.deps.log({ user: actorLabel(ctx.who), action, target: target.id, outcome, ...meta })
   const tenant = await ctx.deps.tenant(ctx.req).catch(() => null)
   if (!tenant) return
@@ -634,7 +666,7 @@ async function runApprove(ctx: Ctx, r: R<'run.approve'>): Promise<Response> {
     return fail(verdict.status, verdict.error, verdict.detail)
   }
   const approver = actorLabel(ctx.who)
-  const { body, resume } = setBody(r.namespace, r.name, ask, p.value, approver)
+  const { body, resume } = setBody(r.namespace, r.name, ask, p.value, approver, ctx.via === 'bearer' ? 'adhar CLI' : 'Adhar console')
   const set = await ctx.deps.argo(ctx.id, argoPath.workflowAction(r.namespace, r.name, 'set'), { method: 'PUT', body })
   if (!set.res.ok) {
     const out = await fromArgo(set.res, set.mode, `recording the decision on ${r.namespace}/${r.name}`)

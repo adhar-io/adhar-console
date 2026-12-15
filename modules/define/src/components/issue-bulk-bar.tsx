@@ -149,7 +149,7 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
 
   return (
     <>
-      <div role="toolbar" aria-label="Bulk actions" className="sticky top-2 z-20 flex flex-wrap items-center gap-1 rounded-xl border border-brand-300 bg-surface-raised px-2 py-1.5 shadow-lg dark:border-brand-500/40">
+      <div role="toolbar" aria-label="Bulk actions" className="sticky top-2 z-20 flex flex-wrap items-center gap-1 rounded-xl border border-edge-default bg-surface-raised px-2 py-1.5 shadow-lg">
         <span className="px-1.5 text-[12px] font-semibold text-content">{selected.length} selected</span>
         <span className="mx-1 h-4 w-px bg-edge-default" />
         <button ref={anchors.state} type="button" className={btn} onClick={() => setMenu('state')}>Status ▾</button>

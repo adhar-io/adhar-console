@@ -70,7 +70,7 @@ export function ReviewQueue({ model }: { model: SecurityModel }) {
               const prev = previousRun(gates.data?.items ?? [], g)
               const diff = summaryDiff(prev?.summary, g.summary)
               return (
-                <li key={`${g.namespace}/${g.name}`} className="rounded-xl border border-indigo-200 bg-surface-raised p-3 dark:border-indigo-500/30">
+                <li key={`${g.namespace}/${g.name}`} className="rounded-xl border border-edge-default bg-surface-raised p-3">
                   <div className="flex flex-wrap items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-medium text-content">{g.app ?? g.pipeline ?? g.name}</div>

@@ -25,6 +25,10 @@ interface World {
   events?: CloudEvent[]
   degraded?: boolean
   signedIn?: boolean
+  /** The CLI bearer verifier: 'off' = sign-in not configured; default accepts `good-cli` as `cli`. */
+  bearerVerifier?: 'off'
+  /** Tokens the bearer verifier was asked about. */
+  verified?: string[]
   mode: ArgoMode
   runs: Map<string, WfObject>
   archived: Map<string, WfObject>
@@ -75,6 +79,8 @@ function world(over: Partial<World> = {}): World {
 }
 
 const ana: K8sIdentity = { token: 'kc-ana', user: { id: 'u-ana', name: 'Ana', email: 'ana@x.io', username: 'ana', groups: ['ws-team-acme.shop'] } }
+/** The person behind `adhar workflow`'s bearer (`bearer.ts` verified it). */
+const cliCarol: K8sIdentity = { token: 'good-cli', user: { id: 'u-carol', name: 'Carol', email: 'carol@x.io', username: 'carol', groups: ['ws-team-acme.shop', 'release-managers'] } }
 
 const keyOf = (c: AccessCheck) => `${c.verb} ${c.resource}${c.subresource ? `/${c.subresource}` : ''}@${c.namespace ?? ''}`
 const j = (body: unknown, status = 200) => Response.json(body, { status })
@@ -82,6 +88,11 @@ const j = (body: unknown, status = 200) => Response.json(body, { status })
 function deps(w: World): WorkflowsDeps {
   return {
     identity: () => Promise.resolve(w.signedIn === false ? null : ana),
+    verifyBearer: (token) => {
+      ;(w.verified ??= []).push(token)
+      if (w.bearerVerifier === 'off') return Promise.resolve(null)
+      return Promise.resolve(token === 'good-cli' ? { ok: true, id: cliCarol } : { ok: false, detail: 'The bearer token was refused: signature verification failed.' })
+    },
     tenant: () => Promise.resolve('acme'),
     authorize: (_req, check) => {
       w.checks.push(check)
@@ -210,8 +221,16 @@ function deps(w: World): WorkflowsDeps {
   }
 }
 
-const call = (w: World, method: string, sub: string, body?: unknown) =>
-  handleWorkflows(new Request(`http://console/api/workflows${sub}`, { method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } } : {}) }), sub.split('?')[0], deps(w))
+const call = (w: World, method: string, sub: string, body?: unknown, bearer?: string) =>
+  handleWorkflows(
+    new Request(`http://console/api/workflows${sub}`, {
+      method,
+      headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    }),
+    sub.split('?')[0],
+    deps(w),
+  )
 
 /* ─────────── fixtures ─────────── */
 
@@ -840,4 +859,94 @@ Deno.test('engine metrics are read from Mimir as the caller\'s tenant (staff: th
   const w = world({ obsTenant: 'adhar|fake|acme' })
   assertEquals((await call(w, 'GET', '/engine')).status, 200)
   assert((w.promTenants ?? []).length > 0 && (w.promTenants ?? []).every((t) => t === 'adhar|fake|acme'))
+})
+
+/* ─────────── the CLI's bearer (design 0026 drift 19) ─────────── */
+
+/** The routes `adhar workflow` calls with its bearer, and their 200 answers' setup. */
+const CLI_ROUTES = new Set(['/runs/shop/wf/retry', '/runs/shop/wf/resubmit', '/runs/shop/wf/approve', '/archive/shop', `/archive/shop/${UID_A}`, `/archive/shop/${UID_A}/retry`, `/archive/shop/${UID_A}/resubmit`])
+
+Deno.test('a CLI bearer reaches exactly the CLI\'s argo-server actions; on every other route it is refused before it is even verified', async () => {
+  for (const [m, p, b] of [...EVERY_ROUTE, ['GET', '/capabilities'] as [string, string]]) {
+    const w = world({ signedIn: false })
+    const cli = CLI_ROUTES.has(p) && !(m === 'DELETE')
+    const res = await call(w, m, p, b, 'good-cli')
+    if (cli) {
+      assert(res.status !== 401, `${m} ${p}: a CLI route refused the bearer (${res.status})`)
+      assertEquals(w.verified, ['good-cli'], `${m} ${p}`)
+      assertEquals(w.checks.length, 1, `${m} ${p}: the bearer must be asked the route's one check`)
+    } else {
+      assertEquals(res.status, 401, `${m} ${p}`)
+      assertEquals((await res.json()).error, 'bearer_not_accepted', `${m} ${p}`)
+      assertEquals(w.verified, undefined, `${m} ${p}: a bearer was verified for a console-only route`)
+      assertEquals(w.argo.length + w.k8s.length + w.checks.length, 0, `${m} ${p} went further than the refusal`)
+    }
+  }
+})
+
+Deno.test('a CLI bearer is still asked its one check as the person: refused, nothing reaches upstream', async () => {
+  for (const p of CLI_ROUTES) {
+    const w = world({ signedIn: false, allow: new Set() })
+    const isList = p === '/archive/shop' || p === `/archive/shop/${UID_A}`
+    const res = await call(w, isList ? 'GET' : 'POST', p, isList ? undefined : p.endsWith('approve') ? { nodeId: 'wf-1', decision: 'approve' } : {}, 'good-cli')
+    assertEquals(res.status, 403, p)
+    assertEquals(w.argo.length + w.k8s.length, 0, `${p} called upstream after a refusal`)
+  }
+})
+
+Deno.test('a bad CLI bearer is 401 invalid_bearer, an unverifiable one 503, and neither reaches upstream', async () => {
+  const bad = world({ signedIn: false })
+  const r1 = await call(bad, 'POST', '/runs/shop/wf/retry', {}, 'forged')
+  assertEquals([r1.status, (await r1.json()).error], [401, 'invalid_bearer'])
+  const off = world({ signedIn: false, bearerVerifier: 'off' })
+  const r2 = await call(off, 'POST', '/runs/shop/wf/retry', {}, 'good-cli')
+  assertEquals([r2.status, (await r2.json()).error], [503, 'auth_not_configured'])
+  for (const w of [bad, off]) assertEquals(w.argo.length + w.k8s.length + w.checks.length, 0)
+})
+
+Deno.test('a console session wins over a bearer in the same request', async () => {
+  const w = world()
+  w.runs.set('shop/release', approvalRun())
+  assertEquals((await call(w, 'POST', '/runs/shop/release/approve', { nodeId: 'release-42', decision: 'approve' }, 'good-cli')).status, 200)
+  assertEquals(w.verified, undefined)
+  assertEquals((w.argo[0].body as Record<string, string>).message, 'Approved by ana via Adhar console')
+})
+
+Deno.test('approve with a CLI bearer: the approver policy is the server\'s, signed as the token\'s person via adhar CLI', async () => {
+  // An approver: set + resume, signed "via adhar CLI", the audit line says cli.
+  const w = world({ signedIn: false })
+  w.runs.set('shop/release', approvalRun({ inputs: { approvers: 'release-managers', forbidSelfApproval: 'true' } }))
+  const res = await call(w, 'POST', '/runs/shop/release/approve', { nodeId: 'release-42', decision: 'approve', comment: 'lgtm', approver: 'mallory' }, 'good-cli')
+  assertEquals(res.status, 200)
+  assertEquals((await res.json()).approver, 'carol')
+  const set = w.argo[0].body as Record<string, string>
+  assertEquals(set.message, 'Approved by carol via adhar CLI: lgtm')
+  assertEquals(JSON.parse(set.outputParameters), { decision: 'approve', approver: 'carol' })
+  assertEquals(w.argo[1].path, '/api/v1/workflows/shop/release/resume')
+  assertEquals(w.records[0].meta.via, 'cli')
+
+  // The submitter's own bearer may not approve: argo-server is never asked.
+  const self = world({ signedIn: false })
+  self.runs.set('shop/release', approvalRun({ inputs: { forbidSelfApproval: 'true' }, submittedBy: 'oidc:carol' }))
+  const r2 = await call(self, 'POST', '/runs/shop/release/approve', { nodeId: 'release-42', decision: 'approve' }, 'good-cli')
+  assertEquals([r2.status, (await r2.json()).error], [403, 'self_approval_forbidden'])
+  assertEquals(self.argo.length, 0)
+
+  // Nor may a bearer whose person is outside the approvers.
+  const other = world({ signedIn: false })
+  other.runs.set('shop/release', approvalRun({ inputs: { approvers: 'security' } }))
+  const r3 = await call(other, 'POST', '/runs/shop/release/approve', { nodeId: 'release-42', decision: 'reject' }, 'good-cli')
+  assertEquals([r3.status, (await r3.json()).error], [403, 'not_an_approver'])
+  assertEquals(other.argo.length, 0)
+})
+
+Deno.test('memoized resubmit with a CLI bearer: create workflows asked as the person, argo-server resubmits memoized, service mode restores them as submitter', async () => {
+  const w = world({ signedIn: false, mode: 'service' })
+  const res = await call(w, 'POST', '/runs/shop/wf/resubmit', { memoized: true, parameters: ['env=test'] }, 'good-cli')
+  assertEquals(res.status, 200)
+  assertEquals(w.checks[0], { verb: 'create', group: 'argoproj.io', resource: 'workflows', namespace: 'shop' })
+  assertEquals(w.argo[0].path, '/api/v1/workflows/shop/wf/resubmit')
+  assertEquals(w.argo[0].body, { name: 'wf', namespace: 'shop', memoized: true, parameters: ['env=test'] })
+  const patch = w.patches[0].patch as { metadata: { annotations: Record<string, string> } }
+  assertEquals(patch.metadata.annotations['adhar.io/submitted-by'], 'oidc:carol')
 })

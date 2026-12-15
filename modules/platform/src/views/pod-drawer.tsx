@@ -511,7 +511,7 @@ function ContainerCard({
           <div className="flex items-baseline gap-2">
             <span className="truncate text-sm font-medium text-content">{container.name}</span>
             {status?.restartCount && status.restartCount > 0 ? (
-              <span className="rounded-md bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-200 dark:ring-amber-500/25">
+              <span className="rounded-md bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">
                 {status.restartCount} restarts
               </span>
             ) : null}
@@ -761,7 +761,7 @@ function ChainNode({ kind, name, current }: { kind: string; name: string; curren
       className={cn(
         'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono',
         current
-          ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/25 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'border-edge-default bg-surface-sunken text-content-muted',
       )}
     >
@@ -881,8 +881,8 @@ function ConfirmBar({
       className={cn(
         'border-b px-6 py-3',
         isRestart
-          ? 'border-amber-200 dark:border-amber-500/25 bg-amber-50/70 dark:bg-amber-500/10'
-          : 'border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10',
+          ? 'border-transparent bg-amber-50/70 dark:bg-amber-500/10'
+          : 'border-transparent bg-rose-50/70 dark:bg-rose-500/10',
       )}
       role="alert"
     >

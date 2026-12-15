@@ -446,7 +446,7 @@ function BiHighlights() {
             <ul className="divide-y divide-edge-default">
               {bi.data!.dashboards.map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                  <DLink href={decideHref('dashboards')} className="min-w-0 truncate text-content hover:underline">{d.name}</DLink>
+                  <DLink href={phaseHref('decide', 'dashboards', { dashboard: String(d.id) })} className="min-w-0 truncate text-content hover:underline">{d.name}</DLink>
                   <span className="shrink-0 text-xs text-content-subtle">{d.view_count ?? 0} views</span>
                 </li>
               ))}
@@ -463,7 +463,7 @@ function Scalar({ q }: { q: metabase.Question }) {
   const unit = q.scalar_unit
   const text = unit === 'USD' ? formatUsd(v) : unit === '%' ? `${(v * 100).toFixed(1)}%` : `${v.toLocaleString('en-US', { maximumFractionDigits: 1 })}${unit ? ` ${unit}` : ''}`
   return (
-    <DLink href={decideHref('questions')} className="block min-w-0 rounded-lg bg-surface-sunken/60 px-3 py-2 hover:bg-surface-sunken">
+    <DLink href={phaseHref('decide', 'questions', { question: String(q.id) })} className="block min-w-0 rounded-lg bg-surface-sunken/60 px-3 py-2 hover:bg-surface-sunken">
       <div className="truncate text-[11px] text-content-muted">{q.name}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums text-content">{text}</div>
       {q.scalar_delta != null ? <div className="text-[11px] text-content-subtle">{formatDeltaPct(q.scalar_delta)} vs prior</div> : null}

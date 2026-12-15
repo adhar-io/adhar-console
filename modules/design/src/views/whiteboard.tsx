@@ -1175,7 +1175,7 @@ function BoardCanvas({
       </div>
       {changedElsewhere
         ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             {lastEditor ?? 'Someone else'} saved this board {formatRelative(board._updatedAt ?? board.updated_at)} while you had it open. Your next edit overwrites theirs.
             <button type="button" onClick={() => location.reload()} className="font-semibold underline-offset-2 hover:underline">Reload their version</button>
           </div>

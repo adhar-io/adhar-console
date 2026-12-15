@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { createPortal } from 'react-dom'
 import {
+  RouteLink,
   AppShell,
   DonutGauge,
   DrawerWidenButton,
@@ -866,7 +867,7 @@ function Hero({
 }) {
   return (
     <section
-      className="rise-in relative overflow-hidden rounded-2xl border border-brand-900/40 px-4 py-7 text-white shadow-sm sm:px-8 sm:py-10"
+      className="rise-in relative overflow-hidden rounded-2xl px-4 py-7 text-white shadow-sm sm:px-8 sm:py-10"
       style={{
         backgroundImage:
           'radial-gradient(ellipse at top left, var(--color-brand-500), transparent 60%), linear-gradient(135deg, var(--color-brand-900), var(--color-brand-950))',
@@ -2138,7 +2139,7 @@ function PinnedAppsPanel() {
                 href={a.url}
                 target="_blank"
                 rel="noreferrer"
-                className={`group relative flex flex-col items-center gap-2 overflow-hidden rounded-xl border border-edge-default bg-linear-to-br ${tint} p-4 text-center transition-colors hover:border-brand-200 dark:hover:border-brand-500/25`}
+                className={`group relative flex flex-col items-center gap-2 overflow-hidden rounded-xl border border-edge-default bg-linear-to-br ${tint} p-4 text-center transition-colors`}
               >
                 <span
                   aria-hidden
@@ -2231,14 +2232,14 @@ function RecentNotificationsPanel() {
         return (
           <li key={n.id} className="transition-colors hover:bg-surface-sunken">
             {n.href ? (
-              <a
+              <RouteLink
                 href={n.href}
                 target={n.href.startsWith('http') ? '_blank' : undefined}
                 rel={n.href.startsWith('http') ? 'noreferrer' : undefined}
                 className="block"
               >
                 {row}
-              </a>
+              </RouteLink>
             ) : (
               row
             )}
@@ -2406,7 +2407,7 @@ function CustomizeSheet({
                       <li
                         key={id}
                         className={`rounded-lg border px-3 py-2.5 transition-colors ${
-                          on ? 'border-brand-200 dark:border-brand-500/25 bg-brand-50/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised'
+                          on ? 'border-transparent bg-brand-50/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised'
                         }`}
                       >
                         <div className="flex items-start gap-3">

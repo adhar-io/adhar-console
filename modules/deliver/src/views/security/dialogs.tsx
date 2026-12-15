@@ -160,7 +160,7 @@ function RequestWaiverForm({ preset, onClose }: { preset: WaiverPreset; onClose(
                 onClick={() => setScope(s)}
                 className={
                   scope === s
-                    ? 'rounded-lg border border-brand-400 bg-brand-50 px-2 py-2 text-left text-[12px] font-medium text-brand-900 dark:border-brand-500/50 dark:bg-brand-500/15 dark:text-brand-100'
+                    ? 'rounded-lg border border-transparent bg-brand-50 px-2 py-2 text-left text-[12px] font-medium text-brand-900 dark:bg-brand-500/15 dark:text-brand-100'
                     : 'rounded-lg border border-edge-default bg-surface-raised px-2 py-2 text-left text-[12px] text-content hover:border-edge-strong'
                 }
               >

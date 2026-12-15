@@ -443,7 +443,7 @@ function Fact({ label, value, small = false }: { label: string; value: string | 
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
+    <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
       {children}
     </p>
   )

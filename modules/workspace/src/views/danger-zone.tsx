@@ -69,7 +69,7 @@ function DeleteOrganization({ orgName, orgSlug, loading }: { orgName: string; or
   const groups = orgSlug ? `org-${orgSlug}, org-${orgSlug}-admin and every ws-team-${orgSlug}.* team group` : 'its member, admin and team groups'
 
   return (
-    <div className="rounded-xl border border-rose-400 bg-rose-50/60 p-5 dark:border-rose-800 dark:bg-rose-950/30">
+    <div className="rounded-xl bg-rose-50/60 p-5 dark:bg-rose-950/30">
       <div className="text-sm font-semibold text-rose-900 dark:text-rose-200">Delete organization</div>
       <p className="mt-1 text-[12px] text-rose-800 dark:text-rose-300/90">
         Permanently deletes the organization's console records — teams, projects, tokens and approvals — and its
@@ -79,7 +79,7 @@ function DeleteOrganization({ orgName, orgSlug, loading }: { orgName: string; or
       </p>
 
       {del.isSuccess ? (
-        <div className="mt-4 space-y-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+        <div className="mt-4 space-y-1 rounded-lg bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
           <div className="flex items-center gap-2">
             <StatusBadge kind="healthy">deleted</StatusBadge>
             Records and Keycloak groups for <span className="font-medium">{orgName}</span> were removed.
@@ -98,7 +98,7 @@ function DeleteOrganization({ orgName, orgSlug, loading }: { orgName: string; or
               onChange={(e) => setConfirm(e.target.value)}
               placeholder={orgName}
               disabled={loading}
-              className="mt-1 w-full rounded-lg border border-rose-300 bg-surface-raised px-3 py-2 font-mono text-sm text-content shadow-sm focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-400/20 disabled:opacity-60 dark:border-rose-800"
+              className="mt-1 w-full rounded-lg border border-edge-default bg-surface-raised px-3 py-2 font-mono text-sm text-content shadow-sm focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-400/20 disabled:opacity-60"
             />
           </label>
           <button

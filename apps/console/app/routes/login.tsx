@@ -412,7 +412,7 @@ function LoginPage() {
                 return (
                   <div
                     role="alert"
-                    className="mt-5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300"
+                    className="mt-5 rounded-lg bg-rose-50 px-3 py-2.5 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
                   >
                     <div className="flex items-start gap-2 text-xs font-semibold">
                       <IconAlert />
@@ -553,15 +553,7 @@ function LoginPage() {
           </div>
 
           <p className="mt-6 text-center text-xs text-content-subtle">
-            By continuing you agree to the{' '}
-            <a href="#terms" className="font-medium text-content-muted underline-offset-2 hover:text-content hover:underline">
-              Terms
-            </a>{' '}
-            and{' '}
-            <a href="#privacy" className="font-medium text-content-muted underline-offset-2 hover:text-content hover:underline">
-              Privacy Policy
-            </a>
-            .
+            By continuing you agree to the Terms and Privacy Policy.
           </p>
         </div>
       </div>

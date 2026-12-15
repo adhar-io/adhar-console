@@ -7,6 +7,7 @@ import { toWorkItem, useEpicActions, useModulesIssueIds, usePlanIssues } from '.
 import { storeError, toReleases, useEpicMetas, useIssuePoints, useOkrRefs, usePatchEpicMeta, useProjectMeta, useReleaseDocs } from '../data/planning-store.ts'
 import { burnupByCreation, isDone, toMs, wallItems, wallNow } from '../data/planning-model.ts'
 import { planningHref, usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
+import { AppLink } from '../components/app-link.tsx'
 import { ArchivedSection } from '../components/archived-section.tsx'
 import { CreateModuleModal } from '../components/create-forms.tsx'
 import { ItemList, PickItemsModal } from '../components/cycle-detail.tsx'
@@ -301,7 +302,7 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
                               />
                               <span className="min-w-0 flex-1 truncate text-[13px] text-content">{o.title}</span>
                               {o.quarter ? <span className="text-[11px] text-content-subtle">{o.quarter}</span> : null}
-                              <a href={planningHref('okrs', { objective: o.id })} className="text-[11px] text-brand-700 hover:underline dark:text-brand-300">Open</a>
+                              <AppLink href={planningHref('okrs', { objective: o.id, quarter: o.quarter })} className="text-[11px] text-brand-700 hover:underline dark:text-brand-300">Open</AppLink>
                             </li>
                           ))}
                         </ul>
@@ -314,7 +315,7 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
                         <ul className="space-y-1 text-[13px]">
                           {releases.map((r) => (
                             <li key={r.id} className="flex items-center gap-2">
-                              <a href={planningHref('releases', { release: r.id })} className="text-brand-700 hover:underline dark:text-brand-300">{r.name}</a>
+                              <AppLink href={planningHref('releases', { release: r.id })} className="text-brand-700 hover:underline dark:text-brand-300">{r.name}</AppLink>
                               <span className="text-[11px] text-content-subtle">{r.status} · {fmtDate(r.release_date)}</span>
                             </li>
                           ))}

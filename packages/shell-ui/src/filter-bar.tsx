@@ -297,7 +297,7 @@ export function FilterBar<V extends string = string, S extends string = string>(
                 'inline-flex h-9 items-center gap-2 rounded-md border px-3 text-[13px] font-medium shadow-xs transition-colors',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised',
                 activeCount > 0
-                  ? 'border-brand-700 bg-brand-600 text-white shadow-sm hover:bg-brand-700'
+                  ? 'border-transparent bg-brand-600 text-white shadow-sm hover:bg-brand-700'
                   : 'border-edge-default bg-surface-raised text-content hover:border-edge-strong hover:bg-surface-sunken',
               )}
             >
@@ -377,7 +377,7 @@ function ActiveChips({
           type="button"
           onClick={() => onRemove(c.facetId, c.value)}
           title={`Remove ${c.facetLabel}: ${c.label}`}
-          className="group inline-flex max-w-56 items-center gap-1 rounded-full border border-brand-200 bg-brand-50 py-0.5 pl-2 pr-1 text-[11px] text-brand-800 transition-colors hover:border-brand-300 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200"
+          className="group inline-flex max-w-56 items-center gap-1 rounded-full bg-brand-50 py-0.5 pl-2 pr-1 text-[11px] text-brand-800 transition-colors dark:bg-brand-500/10 dark:text-brand-200"
         >
           <span className="text-brand-600/70 dark:text-brand-300/70">{c.facetLabel}</span>
           <span className="truncate font-medium">{c.label}</span>
@@ -527,7 +527,7 @@ function OptionPill({
       className={cn(
         'inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         active
-          ? 'border-brand-600 bg-brand-600 text-white shadow-sm'
+          ? 'border-transparent bg-brand-600 text-white shadow-sm'
           : 'border-edge-default bg-surface-raised text-content hover:border-edge-strong hover:bg-surface-sunken',
       )}
     >

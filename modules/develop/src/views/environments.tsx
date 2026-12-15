@@ -273,7 +273,7 @@ export function Environments() {
       {header(
         <>
           {dashboard ? (
-            <a href={dashboard} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:border-brand-400 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/30 dark:hover:text-brand-300">Coder <IconExternal /></a>
+            <a href={dashboard} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:bg-surface-hover/50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/30 dark:hover:text-brand-300">Coder <IconExternal /></a>
           ) : null}
           <Button size="sm" variant="secondary" onClick={() => { q.refetch(); tpls.refetch() }} title="Refresh" aria-label="Refresh"><IconRefresh /></Button>
           {emptyWithCta ? null : (
@@ -409,7 +409,7 @@ function WorkspaceCard({ workspace: w, dashboard, myOwner, onOpen, actions, pend
   const [menu, setMenu] = useState(false)
   const unhealthy = w.health && !w.health.healthy
   return (
-    <Card className={cn('relative overflow-hidden border', s === 'failed' || unhealthy ? 'border-rose-200/70 dark:border-rose-500/30' : w.outdated ? 'border-amber-200/70 dark:border-amber-500/30' : 'border-edge-default')} interactive>
+    <Card className={cn('relative overflow-hidden border', s === 'failed' || unhealthy ? 'border-edge-default' : w.outdated ? 'border-edge-default' : 'border-edge-default')} interactive>
       <div className={cn('absolute inset-y-0 left-0 w-1', s === 'running' ? 'bg-emerald-500' : s === 'failed' ? 'bg-rose-500' : BUSY.has(s) ? 'bg-brand-500 animate-pulse' : 'bg-edge-default')} aria-hidden />
       <div className="p-4 pl-5">
         <div className="flex items-start gap-2">
@@ -456,7 +456,7 @@ function WorkspaceCard({ workspace: w, dashboard, myOwner, onOpen, actions, pend
               const ok = a.health === 'healthy' || a.health === 'disabled' || !a.health
               const can = state.usable && openable(a)
               return (
-                <button type="button" key={a.slug} disabled={!can} title={!openable(a) ? `Owned by ${w.owner_name} and shared with the owner only — Coder would deny you` : undefined} onClick={() => openIn(w, agent.name, { app: a.slug, label: a.display_name || a.slug })} className={cn('inline-flex items-center gap-1 rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium ring-1 ring-edge-subtle', can ? 'text-content hover:ring-brand-400' : 'text-content-subtle')}>
+                <button type="button" key={a.slug} disabled={!can} title={!openable(a) ? `Owned by ${w.owner_name} and shared with the owner only — Coder would deny you` : undefined} onClick={() => openIn(w, agent.name, { app: a.slug, label: a.display_name || a.slug })} className={cn('inline-flex items-center gap-1 rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium ring-1 ring-edge-subtle', can ? 'text-content hover:bg-surface-hover/50' : 'text-content-subtle')}>
                   <span className={cn('h-1.5 w-1.5 rounded-full', state.usable ? (ok ? 'bg-emerald-500' : 'bg-amber-500') : 'bg-edge-default')} />
                   {a.display_name || a.slug}
                 </button>
@@ -688,7 +688,7 @@ function CreateWorkspaceModal({ open, initialTemplateId, onClose, templates, onC
             {templates.map((t) => {
               const on = tplId === t.id
               return (
-                <button key={t.id} type="button" onClick={() => { setTplId(t.id); setValues({}); if (t.default_ttl_ms) setTtlHours(Math.max(1, Math.round(t.default_ttl_ms / 3_600_000))) }} disabled={t.deprecated} className={cn('rounded-lg border p-3 text-left', on ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong', t.deprecated && 'opacity-50')}>
+                <button key={t.id} type="button" onClick={() => { setTplId(t.id); setValues({}); if (t.default_ttl_ms) setTtlHours(Math.max(1, Math.round(t.default_ttl_ms / 3_600_000))) }} disabled={t.deprecated} className={cn('rounded-lg border p-3 text-left', on ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong', t.deprecated && 'opacity-50')}>
                   <div className="text-sm font-semibold text-content">{t.display_name || t.name}</div>
                   <div className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-content-muted">{t.description || t.name}</div>
                   <div className="mt-2 flex items-center gap-3 text-[10px] text-content-subtle">
@@ -774,7 +774,7 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
             {s === 'running' ? <Button size="sm" variant="secondary" onClick={actions.stop}>Stop</Button> : STARTABLE.has(s) ? <Button size="sm" onClick={actions.start}>Start</Button> : BUSY.has(s) ? <Button size="sm" variant="secondary" disabled={cancel.isPending} onClick={() => act('Cancelling build', () => cancel.mutateAsync(w.latest_build.id))}>Cancel build</Button> : null}
             {s === 'running' && agent && code ? <Button size="sm" onClick={() => openIn(w, agent.name, { app: code.slug, label: 'VS Code' })}>VS Code</Button> : null}
             {s === 'running' && agent && jetbrains ? <Button size="sm" variant="secondary" title="Opens JetBrains Gateway on your machine" onClick={() => openIn(w, agent.name, { app: jetbrains.slug, label: 'IntelliJ IDEA' })}>IntelliJ</Button> : null}
-            {dashboard ? <a href={coder.workspaceUrl(dashboard, w)} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:border-brand-400 hover:text-brand-700 dark:hover:text-brand-300">Coder <IconExternal /></a> : null}
+            {dashboard ? <a href={coder.workspaceUrl(dashboard, w)} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300">Coder <IconExternal /></a> : null}
             <DrawerWidenButton wide={width.wide} onToggle={width.toggle} />
             <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content"><IconClose /></button>
           </div>
@@ -802,7 +802,7 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
                       <Tile label="TTL" value={w.ttl_ms ? `${Math.round(w.ttl_ms / 3_600_000)}h` : 'none'} />
                       <Tile label="Deadline" value={w.latest_build.deadline && !w.latest_build.deadline.startsWith('0001') ? formatRelative(w.latest_build.deadline) : '—'} />
                     </div>
-                    {w.latest_build.job?.error ? <div className="rounded-lg border border-rose-200/70 bg-rose-50/60 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">{w.latest_build.job.error}</div> : null}
+                    {w.latest_build.job?.error ? <div className="rounded-lg bg-rose-50/60 p-3 text-xs text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">{w.latest_build.job.error}</div> : null}
                     <Card>
                       <CardHeader><div className="text-sm font-semibold text-content">Resources & agents</div></CardHeader>
                       <CardBody>
@@ -896,7 +896,7 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
                         {w.outdated ? <Button size="sm" variant="secondary" onClick={actions.update}>Update to latest version</Button> : null}
                       </CardBody>
                     </Card>
-                    <Card className="border-rose-200/70 dark:border-rose-500/30">
+                    <Card>
                       <CardHeader><div className="text-sm font-semibold text-rose-700 dark:text-rose-300">Danger zone</div></CardHeader>
                       <CardBody>
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1013,7 +1013,7 @@ function StatTile({ label, value, hint, tone = 'slate', on = false, onClick, mon
   const color = { slate: 'text-content', brand: 'text-brand-700 dark:text-brand-300', amber: 'text-amber-700 dark:text-amber-300', emerald: 'text-emerald-700 dark:text-emerald-300', rose: 'text-rose-700 dark:text-rose-300', violet: 'text-violet-700 dark:text-violet-300' }[tone]
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag type={onClick ? 'button' : undefined} onClick={onClick} aria-pressed={onClick ? on : undefined} className={cn('flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors', on ? 'border-brand-400 bg-brand-50/60 ring-2 ring-brand-400/20 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised', onClick && 'hover:border-brand-300 dark:hover:border-brand-500/30')}>
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} aria-pressed={onClick ? on : undefined} className={cn('flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors', on ? 'border-transparent bg-brand-50/60 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised', onClick && 'hover:bg-surface-hover/50')}>
       <span className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{label}</span>
       <span className={cn('truncate text-lg font-semibold leading-none tracking-tight tabular-nums', mono && 'font-mono text-[13px] leading-5', color)}>{value}</span>
       {hint ? <span className="truncate text-[10px] text-content-subtle">{hint}</span> : <span className="text-[10px]">&nbsp;</span>}

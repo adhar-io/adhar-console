@@ -20,7 +20,9 @@ import {
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { kargo } from '@adhar/api-clients'
-import { chaosReportsHref, freightCommit, openChaosReports } from '../data/chaos-link.ts'
+import { chaosReportsHref, freightCommit } from '../data/chaos-link.ts'
+import { inAppLink } from '../data/nav.ts'
+import { useUrlParam, writeUrlParam } from '../data/url-param.ts'
 
 /** A freight by id, named by its application and build (see kargo.freightDisplayName). */
 function freightName(list: readonly kargo.Freight[], id: string): string {
@@ -206,6 +208,22 @@ export function KargoStages() {
   // (shared stages are named after the environment), so a cluster-wide graph
   // keyed by stage name would merge different projects' chains.
   const kargoProjects = useMemo(() => [...new Set((stages.data ?? []).map((s) => s.project))].sort(), [stages.data])
+  // `?project=<kargo project>` — a link that names a project selects it, once
+  // the stages have loaded and only if it exists (otherwise the page stays on
+  // the remembered project). Applied once per link: picking another project
+  // afterwards clears the param, so the stage list's refetches cannot pull the
+  // page back.
+  // Only while the URL is this page: `project` is also Environments' and
+  // Scans' param, and this view can still be mounted when Back lands there.
+  const urlProject = useUrlParam('project')
+  const urlSection = useUrlParam('section')
+  const linkedProject = urlSection === 'stages' ? urlProject : undefined
+  const linkedKnown = !!linkedProject && kargoProjects.includes(linkedProject)
+  useEffect(() => {
+    if (!linkedProject || !linkedKnown) return
+    setSelected(null)
+    setPrefs({ project: linkedProject })
+  }, [linkedProject, linkedKnown])
   const activeProject = prefs.project && kargoProjects.includes(prefs.project) ? prefs.project : kargoProjects[0]
   // RBAC for the project on screen (docs/rbac.md) — asked once per project,
   // not per stage: Kargo roles are granted per project namespace.
@@ -489,6 +507,7 @@ export function KargoStages() {
             onChange={(e) => {
               setSelected(null)
               setPrefs({ project: e.target.value })
+              writeUrlParam('project', undefined)
             }}
             aria-label="Kargo project"
             className="h-8 rounded-lg border border-edge-default bg-surface-raised px-2 text-[12px] text-content focus:outline-none focus-visible:border-brand-400 focus-visible:ring-2 focus-visible:ring-brand-400/20"
@@ -632,7 +651,7 @@ export function KargoStages() {
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {warehouseList.map((w) => (
-              <Card key={w.name} className={cn(w.issues?.length && 'border-rose-200/70 dark:border-rose-500/30')}>
+              <Card key={w.name}>
                 <CardHeader>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -842,7 +861,7 @@ function StatTile({ label, value, hint, tone, active = false, onClick }: { label
       disabled={!onClick}
       className={cn(
         'flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors',
-        active && onClick ? 'border-brand-300 bg-brand-50/70 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised',
+        active && onClick ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised',
         onClick ? 'hover:border-edge-strong' : 'cursor-default',
       )}
     >
@@ -1302,11 +1321,7 @@ function ChaosReportsLink({ freight }: { freight: kargo.Freight }) {
   if (!sha) return null
   return (
     <a
-      href={chaosReportsHref(sha)}
-      onClick={(e) => {
-        e.preventDefault()
-        openChaosReports(sha)
-      }}
+      {...inAppLink(chaosReportsHref(sha))}
       className="block text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300"
       title={`Chaos Engineering reports for runs that tested ${sha}`}
     >
@@ -1409,7 +1424,7 @@ function PromoteModal({
               onClick={() => setPicked(f.id)}
               className={cn(
                 'flex w-full items-start gap-3 rounded-lg border p-3 text-left',
-                on ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
+                on ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
                 !ok && 'opacity-70',
               )}
             >
@@ -1476,7 +1491,7 @@ function ApproveModal({
               key={s.name}
               type="button"
               onClick={() => setPicked(s.name)}
-              className={cn('flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-[12px]', picked === s.name ? 'border-brand-400 bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong')}
+              className={cn('flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-[12px]', picked === s.name ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong')}
             >
               <span className="font-semibold text-content">{s.name}</span>
               <StatusBadge kind={stageStatus(s).kind}>{stageStatus(s).label}</StatusBadge>

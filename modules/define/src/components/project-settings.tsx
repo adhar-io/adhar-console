@@ -278,7 +278,7 @@ export function EstimatesTab({ projectId }: { projectId: string }) {
                 type="button"
                 onClick={() => write(p)}
                 disabled={save.isPending || meta.isError}
-                className={`rounded-lg border px-3 py-2 text-left text-[12px] ${on ? 'border-brand-400 bg-brand-50 text-content dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised text-content-muted hover:text-content'}`}
+                className={`rounded-lg border px-3 py-2 text-left text-[12px] ${on ? 'border-transparent bg-brand-50 text-content dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised text-content-muted hover:text-content'}`}
               >
                 <div className="font-semibold capitalize text-content">{k === 'tshirt' ? 'T-shirt' : k}</div>
                 <div className="tabular-nums">{p.labels ? p.labels.map((l, i) => `${l}=${p.values[i]}`).join(' ') : p.values.join(' · ')}</div>

@@ -198,7 +198,7 @@ export function CompositionView({ roots, scope }: {
       </div>
 
       {roots.notes.length ? (
-        <ul className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/25">
+        <ul className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           {roots.notes.map((n) => <li key={n}>{n}</li>)}
         </ul>
       ) : null}

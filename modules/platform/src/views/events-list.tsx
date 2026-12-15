@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   DataTable,
   StatusBadge,
   type StatusKind,
 } from '@adhar/shell-ui'
+import { useActiveNamespace } from '../data/client.ts'
 import { useEvents } from '../data/hooks.ts'
+import { useUrlChange } from '../data/url-change.ts'
 import { age } from '../data/format.ts'
 import { ListEmpty, ListShell, StatusFilterPills, matchesSearch, scopeLabel } from './list-shell.tsx'
 
@@ -15,7 +17,23 @@ const TYPE_KIND: Record<string, StatusKind> = {
 
 type EventType = 'Normal' | 'Warning'
 
+/** `?namespace=<ns>` on `/platform?section=events` — the namespace a signal or alert link names. */
+function readNamespaceParam(): string | undefined {
+  if (typeof location === 'undefined') return undefined
+  return new URLSearchParams(location.search).get('namespace') || undefined
+}
+
 export function EventsView({ namespace }: { namespace?: string }) {
+  // A link that names a namespace applies it as the page's namespace filter —
+  // the shared Namespace selection, so the top bar shows it and clears it.
+  // Applied once per value: changing the picker afterwards is the user's call.
+  const { namespace: picked, setNamespace } = useActiveNamespace()
+  const [linkedNs, setLinkedNs] = useState(readNamespaceParam)
+  useUrlChange(() => setLinkedNs(readNamespaceParam()))
+  useEffect(() => {
+    if (linkedNs && linkedNs !== picked) setNamespace(linkedNs)
+    // Only when the link changes — not when the picker does.
+  }, [linkedNs])
   const q = useEvents(namespace)
   const [search, setSearch] = useState('')
   const [type, setType] = useState<EventType | 'all'>('all')

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 
 /**
@@ -189,4 +189,28 @@ export function useOpenDesign() {
 export function designHref(section: string, params: DesignParams = {}): string {
   const qs = new URLSearchParams(Object.entries(clean({ section, ...params })).map(([k, v]) => [k, encode(v)])).toString()
   return `/design${qs ? `?${qs}` : ''}`
+}
+
+/**
+ * `onClick` for an `<a href>` to a console page (`/design?…`, `/catalog?…`):
+ * a plain left click routes in-app instead of reloading the console; modified
+ * clicks (new tab, new window) stay the browser's, so the link stays a link.
+ */
+export function useInAppClick() {
+  const router = useRouter({ warn: false })
+  return useCallback(
+    (e: MouseEvent<HTMLAnchorElement>) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const href = e.currentTarget.getAttribute('href')
+      if (!href || !href.startsWith('/') || href.startsWith('//') || e.currentTarget.target === '_blank') return
+      e.preventDefault()
+      if (router?.history) {
+        router.history.push(href)
+        return
+      }
+      history.pushState(history.state, '', href)
+      globalThis.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+    },
+    [router],
+  )
 }

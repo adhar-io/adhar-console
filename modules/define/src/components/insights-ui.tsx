@@ -80,7 +80,7 @@ const KIND_TITLE: Record<ErrorKind, string> = {
 /** An honest inline state for a failed source. */
 export function SourceNote({ kind, message, compact, title }: { kind: ErrorKind; message: string; compact?: boolean; title?: string }) {
   return (
-    <div className={cn('rounded-lg border px-3 py-2 text-[12px]', kind === 'rate' ? 'border-amber-300/60 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200' : 'border-edge-default bg-surface-sunken/60 text-content-muted')}>
+    <div className={cn('rounded-lg border px-3 py-2 text-[12px]', kind === 'rate' ? 'border-transparent bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200' : 'border-edge-default bg-surface-sunken/60 text-content-muted')}>
       <span className="font-semibold">{title ?? KIND_TITLE[kind]}.</span>
       {compact ? null : kind === 'rate' ? <> The console shares one Plane API key (60 requests a minute); data refreshes on its own once the minute passes.</> : <> {message}</>}
     </div>

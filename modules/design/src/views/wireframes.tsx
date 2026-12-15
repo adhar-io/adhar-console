@@ -634,7 +634,7 @@ function CreateFrameModal({
                   aria-pressed={on}
                   className={cn(
                     'rounded-lg border p-3 text-left',
-                    on ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
+                    on ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
                   )}
                 >
                   <div className="text-sm font-semibold text-content">{t.label}</div>

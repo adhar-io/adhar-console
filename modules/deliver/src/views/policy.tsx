@@ -10,6 +10,8 @@ import {
   Modal,
   Spinner,
   StatusBadge,
+  TabPanel,
+  Tabs as ShellTabs,
   useCan,
   useToast,
   type StatusKind,
@@ -22,6 +24,7 @@ import type { kyverno } from '@adhar/api-clients'
 import { kyvernoClient as client } from '../data/kyverno-api.ts'
 import { kyvernoModeCheck } from '../data/access.ts'
 import { useWatchSignal } from '../data/live.ts'
+import { inAppLink } from '../data/nav.ts'
 import {
   packCoverage,
   POLICY_PACKS,
@@ -154,7 +157,7 @@ export function Policy() {
       <p className="text-[11px] text-content-muted">
         The same Kyverno policies and findings as{' '}
         <a
-          href="/platform?section=policies"
+          {...inAppLink('/platform?section=policies')}
           className="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
         >
           Platform → Policies
@@ -163,7 +166,7 @@ export function Policy() {
         currently failing, and which exceptions are in effect.
         Image-scan gates (severity, licenses, waivers) are set in{' '}
         <a
-          href="/deliver?section=scans&tab=policy"
+          {...inAppLink('/deliver?section=scans&tab=policy')}
           className="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
         >
           Scans → Policy
@@ -172,7 +175,7 @@ export function Policy() {
       </p>
 
       {nothingInstalled ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-[12px] leading-relaxed text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
+        <div className="rounded-xl bg-amber-50/60 px-4 py-3 text-[12px] leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
           No Kyverno policies or PolicyReports found in this cluster. Install{' '}
           <span className="font-semibold">Kyverno</span> and the{' '}
           <span className="font-semibold">Policy Reporter</span> (wgpolicyk8s.io) to populate this
@@ -180,7 +183,7 @@ export function Policy() {
         </div>
       ) : null}
       {failed.length ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-[12px] leading-relaxed text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-100">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-rose-50/70 px-4 py-3 text-[12px] leading-relaxed text-rose-900 dark:bg-rose-500/10 dark:text-rose-100">
           <span className="min-w-0 flex-1">
             Couldn't read {failed.map((f) => f.label).join(', ')} from the cluster
             {failed[0].error instanceof Error ? ` — ${failed[0].error.message}` : ''}. Figures from that source show as —.
@@ -208,6 +211,7 @@ export function Policy() {
         }}
       />
 
+      <TabPanel className="space-y-4">
       {tab === 'library' ? (
         <Library policies={policies.data ?? []} loading={policies.isLoading} />
       ) : tab === 'findings' ? (
@@ -221,6 +225,7 @@ export function Policy() {
           loading={reports.isLoading || exceptions.isLoading}
         />
       )}
+</TabPanel>
     </div>
   )
 }
@@ -241,28 +246,12 @@ function Tabs({
     { id: 'packs', label: 'Compliance packs' },
   ]
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-lg border border-edge-default bg-surface-raised p-1 shadow-sm">
-      {items.map((i) => {
-        const on = tab === i.id
-        return (
-          <button
-            key={i.id}
-            type="button"
-            onClick={() => setTab(i.id)}
-            className={
-              on
-                ? 'rounded-md bg-brand-50 px-2.5 py-1 text-[12px] font-semibold text-brand-700 dark:text-brand-300 dark:bg-brand-500/10'
-                : 'rounded-md px-2.5 py-1 text-[12px] text-content-muted hover:bg-surface-sunken'
-            }
-          >
-            {i.label}
-            <span className="ml-1.5 font-mono text-[10px] tabular-nums opacity-60">
-              {counts[i.id]}
-            </span>
-          </button>
-        )
-      })}
-    </div>
+    <ShellTabs<TabId>
+      tabs={items.map((i) => ({ id: i.id, label: i.label, badge: counts[i.id] }))}
+      value={tab}
+      onChange={setTab}
+      ariaLabel="Release policy"
+    />
   )
 }
 
@@ -363,8 +352,8 @@ function Library({ policies, loading }: { policies: kyverno.Policy[]; loading: b
 }
 
 const MODE_TONE = {
-  Enforce: 'border-rose-200 bg-rose-50 text-rose-700 hover:border-rose-300 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:border-rose-500/30',
-  Audit: 'border-amber-200 bg-amber-50 text-amber-700 hover:border-amber-300 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:border-amber-500/30',
+  Enforce: 'border-transparent bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
+  Audit: 'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
 } as const
 
 function PolicyCard({
@@ -726,10 +715,10 @@ const CONTROL_LABEL: Record<ControlStatus, string> = {
 }
 
 const FRAMEWORK_TONE: Record<PackFramework, string> = {
-  CIS: 'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/25',
-  SOC2: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/25',
-  PSS: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25',
-  'NSA-CISA': 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/25',
+  CIS: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
+  SOC2: 'bg-violet-50 text-violet-700 ring-transparent dark:bg-violet-500/10 dark:text-violet-300',
+  PSS: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  'NSA-CISA': 'bg-amber-50 text-amber-700 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
 }
 
 function Packs({

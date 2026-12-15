@@ -252,10 +252,10 @@ function Viewport({
 }
 
 const KIND_STYLE: Record<ToastKind, { ring: string; icon: string; bar: string }> = {
-  success: { ring: 'border-emerald-200 dark:border-emerald-500/30', icon: 'bg-emerald-500 text-white', bar: 'bg-emerald-500' },
-  error: { ring: 'border-rose-200 dark:border-rose-500/30', icon: 'bg-rose-500 text-white', bar: 'bg-rose-500' },
-  warning: { ring: 'border-amber-200 dark:border-amber-500/30', icon: 'bg-amber-500 text-white', bar: 'bg-amber-500' },
-  info: { ring: 'border-sky-200 dark:border-sky-500/30', icon: 'bg-sky-500 text-white', bar: 'bg-sky-500' },
+  success: { ring: 'border-edge-default', icon: 'bg-emerald-500 text-white', bar: 'bg-emerald-500' },
+  error: { ring: 'border-edge-default', icon: 'bg-rose-500 text-white', bar: 'bg-rose-500' },
+  warning: { ring: 'border-edge-default', icon: 'bg-amber-500 text-white', bar: 'bg-amber-500' },
+  info: { ring: 'border-edge-default', icon: 'bg-sky-500 text-white', bar: 'bg-sky-500' },
   loading: { ring: 'border-edge-default', icon: 'bg-surface-sunken text-content-muted', bar: 'bg-brand-500' },
 }
 

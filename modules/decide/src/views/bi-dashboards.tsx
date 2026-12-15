@@ -210,7 +210,7 @@ function DashboardLibrary() {
                     key={d.id}
                     type="button"
                     onClick={() => setParams({ dashboard: String(d.id) }, { push: true })}
-                    className="flex items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 py-2 text-left text-[13px] font-medium text-content shadow-sm hover:border-brand-300"
+                    className="flex items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 py-2 text-left text-[13px] font-medium text-content shadow-sm hover:bg-surface-hover/50"
                   >
                     <Icon name="dashboard" size={15} className="text-brand-600 dark:text-brand-300" />
                     <span className="truncate">{d.name}</span>

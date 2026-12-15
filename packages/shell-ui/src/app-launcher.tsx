@@ -467,42 +467,42 @@ const CATEGORY_ORDER: AppCategory[] = [
 const CATEGORY_TONE: Record<AppCategory, { tile: string; ring: string; dot: string }> = {
   Code: {
     tile: 'bg-linear-to-br from-emerald-50/80 dark:from-emerald-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-emerald-100 dark:ring-emerald-500/20 group-hover:ring-emerald-200 dark:group-hover:ring-emerald-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-emerald-400',
   },
   'Build & CI': {
     tile: 'bg-linear-to-br from-cyan-50/80 dark:from-cyan-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-cyan-100 dark:ring-cyan-500/20 group-hover:ring-cyan-200 dark:group-hover:ring-cyan-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-cyan-400',
   },
   Deploy: {
     tile: 'bg-linear-to-br from-sky-50/80 dark:from-sky-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-sky-100 dark:ring-sky-500/20 group-hover:ring-sky-200 dark:group-hover:ring-sky-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-sky-400',
   },
   Registry: {
     tile: 'bg-linear-to-br from-teal-50/80 dark:from-teal-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-teal-100 dark:ring-teal-500/20 group-hover:ring-teal-200 dark:group-hover:ring-teal-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-teal-400',
   },
   Observe: {
     tile: 'bg-linear-to-br from-amber-50/80 dark:from-amber-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-amber-100 dark:ring-amber-500/20 group-hover:ring-amber-200 dark:group-hover:ring-amber-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-amber-400',
   },
   Data: {
     tile: 'bg-linear-to-br from-violet-50/80 dark:from-violet-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-violet-100 dark:ring-violet-500/20 group-hover:ring-violet-200 dark:group-hover:ring-violet-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-violet-400',
   },
   Security: {
     tile: 'bg-linear-to-br from-rose-50/80 dark:from-rose-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-rose-100 dark:ring-rose-500/20 group-hover:ring-rose-200 dark:group-hover:ring-rose-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-rose-400',
   },
   Platform: {
     tile: 'bg-linear-to-br from-brand-50/80 dark:from-brand-500/10 via-surface-raised to-surface-raised',
-    ring: 'ring-brand-100 dark:ring-brand-500/20 group-hover:ring-brand-200 dark:group-hover:ring-brand-500/30',
+    ring: 'ring-transparent',
     dot: 'bg-brand-400',
   },
 }
@@ -750,7 +750,7 @@ export function AppLauncher({ apps = DEFAULT_APP_LINKS }: AppLauncherProps) {
         className={cn(
           'relative flex h-9 w-9 items-center justify-center rounded-lg transition-all duration-150',
           open
-            ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 shadow-sm ring-1 ring-brand-200 dark:ring-brand-500/30'
+            ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 shadow-sm'
             : 'text-content-muted hover:bg-surface-sunken hover:text-content',
         )}
       >
@@ -783,7 +783,7 @@ export function AppLauncher({ apps = DEFAULT_APP_LINKS }: AppLauncherProps) {
                       <IconSparkle />
                     </span>
                     Adhar apps
-                    <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-100 dark:ring-emerald-500/20">
+                    <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                       <IconLock />
                       SSO
                     </span>

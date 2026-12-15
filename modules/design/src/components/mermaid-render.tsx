@@ -174,7 +174,7 @@ export function MermaidPreview({
         </div>
       )
       : (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 font-mono text-xs text-rose-800">
+        <div className="rounded-lg bg-rose-50 p-3 font-mono text-xs text-rose-800">
           Line {issue.line}: {issue.message}
         </div>
       )

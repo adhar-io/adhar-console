@@ -556,7 +556,7 @@ function MetricPanel({
             <Spinner size={12} />
           </div>
         ) : isError ? (
-          <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-rose-300/60 px-3 text-center text-[11px] text-rose-700 dark:border-rose-500/30 dark:text-rose-300">
+          <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-edge-default px-3 text-center text-[11px] text-rose-700 dark:text-rose-300">
             Prometheus unavailable — {(error as Error)?.message?.slice(0, 80) ?? 'query failed'}
           </div>
         ) : samples.length === 0 ? (

@@ -156,7 +156,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        'relative z-20 flex h-full shrink-0 flex-col border-r border-edge-default bg-surface-sidebar',
+        'relative z-20 flex h-full shrink-0 flex-col bg-surface-sidebar',
         // Casts sideways, onto the content it sits in front of. The ramp's
         // other shadows point down, which on a full-height column falls off
         // the bottom of the screen and lands nowhere.
@@ -234,10 +234,12 @@ function Header({
   return (
     <div
       className={cn(
-        'relative shrink-0 border-b border-edge-default bg-surface-raised/70 backdrop-blur-sm',
+        'relative shrink-0 bg-surface-sidebar',
         collapsed
           ? 'flex h-14 items-center justify-center px-2'
-          : 'flex h-14 items-center justify-between pl-4 pr-2',
+          // `pr-3`: the collapse button's right edge lands on the nav rows'
+          // right edge below it, not 4px past it.
+          : 'flex h-14 items-center justify-between pl-4 pr-3',
       )}
     >
       {/* The logo is a way home, not a nav row: the Overview row says "current". */}
@@ -268,7 +270,7 @@ function Header({
           onClick={onToggle}
           aria-label={sheet ? 'Close navigation' : 'Collapse sidebar'}
           title={sheet ? 'Close (Esc)' : 'Collapse sidebar (⌘B)'}
-          className="flex h-8 w-8 items-center justify-center rounded-md text-content-subtle transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-content-muted transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
         >
           {sheet ? <IconClose /> : <IconSidebarCollapse />}
         </button>
@@ -289,7 +291,7 @@ function Header({
  */
 function ExpandRow({ onToggle }: { onToggle(): void }) {
   return (
-    <div className="flex shrink-0 justify-center border-b border-edge-subtle px-2 py-1.5">
+    <div className="flex shrink-0 justify-center px-2 py-1.5">
       <button
         type="button"
         onClick={onToggle}
@@ -376,7 +378,7 @@ function Footer({
 }) {
   if (collapsed) {
     return (
-      <div className="flex shrink-0 flex-col items-center gap-2 border-t border-edge-default bg-surface-raised/80 px-2 py-2.5 backdrop-blur-sm">
+      <div className="flex shrink-0 flex-col items-center gap-2 bg-surface-sidebar px-2 py-2.5">
         <TenantSwitcher
           tenants={tenants}
           activeId={activeTenantId}
@@ -388,7 +390,7 @@ function Footer({
     )
   }
   return (
-    <div className="shrink-0 space-y-2 border-t border-edge-default bg-surface-raised/80 p-3 backdrop-blur-sm">
+    <div className="shrink-0 space-y-2 bg-surface-sidebar p-3">
       <TenantSwitcher
         tenants={tenants}
         activeId={activeTenantId}

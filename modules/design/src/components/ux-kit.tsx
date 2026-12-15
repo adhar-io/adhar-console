@@ -377,7 +377,7 @@ export function Chip({
   const cls = cn(
     'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition-colors',
     active
-      ? 'bg-brand-50 text-brand-700 ring-brand-300 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-400/40'
+      ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/15 dark:text-brand-200'
       : 'bg-surface-sunken text-content-muted ring-edge-default',
     onClick && 'hover:text-content',
     className,

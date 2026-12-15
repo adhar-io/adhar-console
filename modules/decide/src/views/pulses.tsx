@@ -84,7 +84,7 @@ export function Pulses() {
       </div>
 
       {noChannels ? (
-        <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50/70 p-3 text-[12.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+        <div role="status" className="flex items-start gap-2 rounded-lg bg-amber-50/70 p-3 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
           <Icon name="warning" size={15} className="mt-0.5" />
           <span>Neither email (SMTP) nor Slack is set up in Metabase, so nothing can be delivered yet. A Metabase admin can configure them under Admin → Settings → Notification channels.</span>
         </div>

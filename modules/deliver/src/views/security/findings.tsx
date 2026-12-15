@@ -71,7 +71,7 @@ export function Findings({ model }: { model: SecurityModel }) {
           onClick={() => setFilter((f) => ({ ...f, fixableOnly: !f.fixableOnly }))}
           className={cn(
             'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
-            filter.fixableOnly ? 'bg-brand-50 text-brand-800 ring-brand-600/25 dark:bg-brand-500/15 dark:text-brand-200' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
+            filter.fixableOnly ? 'bg-brand-50 text-brand-800 ring-transparent dark:bg-brand-500/15 dark:text-brand-200' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
           )}
         >
           fixable only

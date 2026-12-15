@@ -283,7 +283,7 @@ export function DiagramEditor({ code, onChange, darkMode }: DiagramEditorProps) 
               <div className='grid grid-cols-2 md:grid-cols-3 gap-2'>
                 {DIAGRAM_TEMPLATES.filter((t) => t.category === cat).map((t) => (
                   <button type='button' key={t.id} onClick={() => { onChange(t.code); setShowTemplates(false); }}
-                    className='group text-left p-3 rounded-xl border border-border bg-card hover:border-primary/30 transition-colors'>
+                    className='group text-left p-3 rounded-xl border border-border bg-card hover:bg-accent/20 transition-colors'>
                     <div className='flex items-center gap-2 mb-1'>
                       <span className='text-base'>{t.icon}</span>
                       <span className='text-xs font-medium text-foreground group-hover:text-primary transition-colors'>{t.label}</span>

@@ -36,7 +36,7 @@ export function QueriesTab({ runRef, queries }: { runRef: Omit<TemporalRunRef, '
         <span className="text-xs text-content-subtle">Runs as you, against the live run.</span>
       </div>
       {result ? (
-        <pre className={result.ok ? 'max-h-[28rem] overflow-auto rounded-xl border border-edge-default bg-surface-raised p-3 font-mono text-[11px] text-content-muted' : 'rounded-xl border border-rose-500/40 bg-rose-500/5 p-3 text-xs text-rose-700 dark:text-rose-300'}>{result.text}</pre>
+        <pre className={result.ok ? 'max-h-[28rem] overflow-auto rounded-xl border border-edge-default bg-surface-raised p-3 font-mono text-[11px] text-content-muted' : 'rounded-xl border border-transparent bg-rose-500/5 p-3 text-xs text-rose-700 dark:text-rose-300'}>{result.text}</pre>
       ) : null}
     </div>
   )

@@ -99,7 +99,7 @@ export function WaiversRegistry({ model }: { model: SecurityModel }) {
           onClick={() => setSoon((v) => !v)}
           className={cn(
             'rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset',
-            soon ? 'bg-amber-50 text-amber-800 ring-amber-600/25 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
+            soon ? 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/15 dark:text-amber-200' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
           )}
         >
           Expiring soon ({soonCount})

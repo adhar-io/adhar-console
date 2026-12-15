@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Modal } from '@adhar/shell-ui'
 import type { CatalogSource } from '../data/platform.ts'
+import { useInAppClick } from '../data/deep-link.ts'
 import { type PEntity, type PKind, refOf, shortRef, splitRef } from '../data/platform-model.ts'
 
 /**
@@ -29,6 +30,7 @@ export function catalogHref(ref: string): string | undefined {
 export function EntityChip({ entityRef, entity, onRemove }: { entityRef: string; entity?: PEntity | null; onRemove?(): void }) {
   const { kind, name } = splitRef(entityRef)
   const href = catalogHref(entityRef)
+  const inApp = useInAppClick()
   const body = (
     <>
       <span className="font-mono text-[9.5px] uppercase opacity-70">{kind ?? '?'}</span>
@@ -37,7 +39,7 @@ export function EntityChip({ entityRef, entity, onRemove }: { entityRef: string;
   )
   return (
     <span className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] ${kind ? KIND_TONE[kind] : 'bg-surface-sunken text-content-muted'}`} title={entity === null ? 'Not in the live catalog right now' : undefined}>
-      {href ? <a href={href} className="inline-flex min-w-0 items-center gap-1 hover:underline">{body}</a> : body}
+      {href ? <a href={href} onClick={inApp} className="inline-flex min-w-0 items-center gap-1 hover:underline">{body}</a> : body}
       {entity === null ? <span className="text-[10px] opacity-60">(missing)</span> : null}
       {onRemove
         ? <button type="button" aria-label={`Unlink ${name}`} onClick={onRemove} className="ml-0.5 opacity-60 hover:opacity-100">×</button>

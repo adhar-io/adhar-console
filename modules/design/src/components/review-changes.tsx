@@ -227,9 +227,9 @@ function DiffView({ change }: { change: FileChange }) {
 
 function Callout({ tone, children }: { tone: 'amber' | 'rose'; children: string }) {
   return (
-    <div className={cn('rounded-lg border px-3 py-2 text-sm',
-      tone === 'amber' ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
-        : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300')}>
+    <div className={cn('rounded-lg px-3 py-2 text-sm',
+      tone === 'amber' ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+        : 'bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-300')}>
       {children}
     </div>
   )

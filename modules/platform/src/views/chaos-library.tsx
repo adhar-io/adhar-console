@@ -83,7 +83,7 @@ export function ChaosLibrary({ installed, faultsLoading, faultsError, onRetryFau
       </div>
 
       {faultsError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           <span className="min-w-0 flex-1">The fault definitions on this cluster could not be read ({faultsError.message}), so which faults can run here is unknown.</span>
           {onRetryFaults ? <Button size="sm" onClick={onRetryFaults}>Try again</Button> : null}
         </div>

@@ -996,7 +996,7 @@ function PinChip({ entity, onPick }: { entity: Entity; onPick(e: Entity): void }
     <button
       type="button"
       onClick={() => onPick(entity)}
-      className="group inline-flex items-center gap-2 rounded-full border border-edge-default bg-surface-raised py-1 pl-1 pr-3 text-left text-[12px] shadow-sm transition-colors duration-200 hover:border-brand-300/70"
+      className="group inline-flex items-center gap-2 rounded-full border border-edge-default bg-surface-raised py-1 pl-1 pr-3 text-left text-[12px] shadow-sm transition-colors duration-200 hover:bg-surface-hover/50"
     >
       <KindGlyph kind={entity.kind} type={entity.spec.type} />
       <span className="truncate font-medium text-content">
@@ -1049,7 +1049,7 @@ function SystemCard({ summary, onPick }: { summary: SystemSummary; onPick(e: Ent
     <button
       type="button"
       onClick={() => onPick(system)}
-      className="group relative flex h-full flex-col items-stretch overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-left shadow-sm transition-colors duration-200 hover:border-brand-300/70 focus-visible:outline-2 focus-visible:outline-brand-500"
+      className="group relative flex h-full flex-col items-stretch overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-left shadow-sm transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-brand-500 hover:bg-surface-hover/50"
     >
       {/* `flex-1` so every card's stat strip sits on its bottom edge. Without
           it a two-line description pushed one card's strip lower than its
@@ -1262,7 +1262,7 @@ function TeamCard({
     <button
       type="button"
       onClick={() => onPick(group)}
-      className="group flex flex-col items-stretch gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 text-left transition-colors duration-200 hover:border-brand-300/70 focus-visible:outline-2 focus-visible:outline-brand-500"
+      className="group flex flex-col items-stretch gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-brand-500 hover:bg-surface-hover/50"
     >
       <div className="flex items-start justify-between gap-2">
         <KindGlyph kind="Group" size="lg" />
@@ -1687,7 +1687,7 @@ function Toolbar({
             className={cn(
               'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[12px] font-medium transition-colors',
               filterCount > 0
-                ? 'border-brand-700 bg-brand-600 text-white shadow-sm hover:bg-brand-700'
+                ? 'border-transparent bg-brand-600 text-white shadow-sm hover:bg-brand-700'
                 : 'border-edge-default bg-surface-raised text-content hover:border-edge-strong hover:bg-surface-sunken',
             )}
           >
@@ -2137,7 +2137,7 @@ function QuickPill({
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
         isAmber
-          ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 shadow-sm'
+          ? 'border-transparent bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 shadow-sm'
           : active
             ? 'border-content bg-content text-surface-raised shadow-sm'
             : 'border-edge-default bg-surface-raised text-content-muted hover:border-content hover:text-content',
@@ -2176,12 +2176,12 @@ function LifecyclePill({
 }) {
   const cls = active
     ? tone === 'healthy'
-      ? 'border-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      ? 'border-transparent bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
       : tone === 'progressing'
-        ? 'border-brand-300 bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
+        ? 'border-transparent bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
         : tone === 'info'
-          ? 'border-sky-300 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300'
-          : 'border-amber-300 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300'
+          ? 'border-transparent bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300'
+          : 'border-transparent bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300'
     : 'border-edge-default bg-surface-raised text-content-muted hover:border-content hover:text-content'
   return (
     <button
@@ -2215,7 +2215,7 @@ function TagPill({
       className={cn(
         'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition',
         active
-          ? 'bg-brand-100 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 ring-1 ring-brand-300'
+          ? 'bg-brand-100 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300'
           : 'bg-surface-sunken text-content-muted hover:text-content',
       )}
     >
@@ -2383,7 +2383,7 @@ function ActiveFilterChips({
           key={c.key}
           type="button"
           onClick={c.clear}
-          className="inline-flex items-center gap-1 rounded-full border border-edge-default bg-surface-raised px-2 py-0.5 font-medium text-content-muted shadow-sm transition hover:border-brand-200 dark:hover:border-brand-500/25 hover:text-brand-700 dark:hover:text-brand-300"
+          className="inline-flex items-center gap-1 rounded-full border border-edge-default bg-surface-raised px-2 py-0.5 font-medium text-content-muted shadow-sm transition hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-hover/50"
         >
           {c.label}
           <span className="text-content-subtle">×</span>
@@ -2473,7 +2473,7 @@ function CompactRow({
         className={cn(
           'flex h-7 w-7 items-center justify-center rounded-full transition',
           starred
-            ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-500 ring-1 ring-amber-200'
+            ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-500'
             : 'text-content-subtle opacity-0 hover:bg-surface-sunken hover:text-amber-500 group-hover:opacity-100',
         )}
       >
@@ -2861,7 +2861,7 @@ function EntityCard({
         // five-across, and the grid looked like a spreadsheet.
         'border border-edge-default bg-surface-raised shadow-sm',
         'transition-[border-color,background-color] duration-200 ease-out',
-        'hover:border-brand-300/70',
+        'hover:bg-surface-hover/50',
         'active:translate-y-0 active:duration-75 motion-reduce:transform-none motion-reduce:transition-none',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
       )}
@@ -2890,7 +2890,7 @@ function EntityCard({
           className={cn(
             'inline-flex h-7 w-7 items-center justify-center rounded-full transition',
             starred
-              ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-500 shadow-sm ring-1 ring-amber-200'
+              ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-500 shadow-sm'
               : 'text-content-subtle opacity-0 hover:bg-surface-sunken hover:text-amber-500 focus-visible:opacity-100 group-hover:opacity-100',
           )}
         >
@@ -3244,7 +3244,7 @@ function CardFacts({ entity, score }: { entity: Entity; score: Scorecard }) {
           {weak.map(({ cat, s }) => (
             <span
               key={cat}
-              className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/25"
+              className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
               title={`${CATEGORY_LABEL[cat]}: ${s.pass}/${s.total} checks passing`}
             >
               {CATEGORY_LABEL[cat]} {s.pass}/{s.total}
@@ -3270,7 +3270,7 @@ function QuickLinks({ links, monitorUrl }: { links: Entity['metadata']['links'];
           target="_blank"
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="inline-flex min-h-8 items-center gap-1 rounded-md bg-surface-raised px-2 py-1 text-[10px] font-medium text-content-muted ring-1 ring-edge-default hover:bg-brand-50 dark:hover:bg-brand-500/10 hover:text-brand-700 dark:hover:text-brand-300 hover:ring-brand-200 sm:min-h-0 sm:px-1.5"
+          className="inline-flex min-h-8 items-center gap-1 rounded-md bg-surface-raised px-2 py-1 text-[10px] font-medium text-content-muted ring-1 ring-edge-default hover:bg-brand-50 dark:hover:bg-brand-500/10 hover:text-brand-700 dark:hover:text-brand-300 sm:min-h-0 sm:px-1.5"
           title={l.title}
         >
           <LinkGlyph icon={l.icon} />
@@ -3288,10 +3288,10 @@ function QuickLinks({ links, monitorUrl }: { links: Entity['metadata']['links'];
 
 function scoreTone(pct: number): { dot: string; text: string; ring: string } {
   if (pct >= 80) {
-    return { dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-300', ring: 'ring-emerald-200' }
+    return { dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-300', ring: 'ring-edge-default' }
   }
-  if (pct >= 50) return { dot: 'bg-amber-500', text: 'text-amber-800 dark:text-amber-300', ring: 'ring-amber-200' }
-  return { dot: 'bg-rose-500', text: 'text-rose-700 dark:text-rose-300', ring: 'ring-rose-200' }
+  if (pct >= 50) return { dot: 'bg-amber-500', text: 'text-amber-800 dark:text-amber-300', ring: 'ring-edge-default' }
+  return { dot: 'bg-rose-500', text: 'text-rose-700 dark:text-rose-300', ring: 'ring-edge-default' }
 }
 
 function ScoreBadge({ score }: { score: Scorecard }) {
@@ -3351,13 +3351,13 @@ function OriginTag({ origin }: { origin?: EntityOrigin }) {
 
 const LIFECYCLE_TAG_CLS: Record<Lifecycle, string> = {
   production:
-    'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20',
+    'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
   staging:
-    'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/20',
+    'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
   experimental:
-    'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/20',
+    'bg-violet-50 text-violet-700 ring-transparent dark:bg-violet-500/10 dark:text-violet-300',
   deprecated:
-    'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20',
+    'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
 }
 
 const LIFECYCLE_DOT_CLS: Record<Lifecycle, string> = {
@@ -3886,7 +3886,7 @@ function EntityDrawer({
                 className={cn(
                   HEADER_ICON_BTN,
                   starred
-                    ? 'bg-amber-50 text-amber-500 ring-1 ring-inset ring-amber-200 hover:bg-amber-50 hover:text-amber-600 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-500/30 dark:hover:bg-amber-500/15'
+                    ? 'bg-amber-50 text-amber-500 hover:bg-amber-50 hover:text-amber-600 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/15'
                     : 'hover:text-amber-500',
                 )}
               >
@@ -4203,7 +4203,7 @@ function RefChip({ ent, onPick }: { ent: Entity; onPick(e: Entity): void }) {
     <button
       type="button"
       onClick={() => onPick(ent)}
-      className="inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2 py-1 text-[11px] text-content-muted shadow-sm hover:border-brand-200 dark:hover:border-brand-500/25 hover:text-brand-700 dark:hover:text-brand-300"
+      className="inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2 py-1 text-[11px] text-content-muted shadow-sm hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-hover/50"
     >
       <KindGlyph kind={ent.kind} type={ent.spec.type} />
       <span className="font-medium text-content">{ent.metadata.title ?? ent.metadata.name}</span>
@@ -4587,8 +4587,8 @@ function ScorecardTab({ score, onAsk }: { score: Scorecard; onAsk(): void }) {
                     className={cn(
                       'mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-1 ring-inset',
                       c.pass
-                        ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30'
-                        : 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30',
+                        ? 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300'
+                        : 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
                     )}
                   >
                     {c.pass ? <IconCheck /> : <IconAlert />}
@@ -4705,7 +4705,7 @@ function TeamPanel({
     const named = entity.spec.owner ? parseRef(entity.spec.owner).name : undefined
     return (
       <DrawerSection title="Team & contacts">
-        <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 text-[12px] leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+        <div className="rounded-lg bg-amber-50/60 px-3 py-2.5 text-[12px] leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
           {named ? (
             <>
               Owned by <span className="font-semibold">{named}</span>, but that Group is not in the catalog — nobody can be contacted from here.
@@ -4793,7 +4793,7 @@ function TeamPanel({
                   type="button"
                   onClick={() => onPick(u)}
                   title={`${u.metadata.title ?? u.metadata.name}${u.spec.email ? ` · ${u.spec.email}` : ''}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-sunken text-[10px] font-semibold text-content-muted ring-1 ring-inset ring-edge-default transition-colors hover:bg-brand-50 hover:text-brand-700 hover:ring-brand-200 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-sunken text-[10px] font-semibold text-content-muted ring-1 ring-inset ring-edge-default transition-colors hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
                 >
                   {userInitials(u)}
                 </button>
@@ -4813,7 +4813,7 @@ function TeamPanel({
                 href={l.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2 py-1 text-[11px] font-medium text-content-muted transition-colors hover:border-brand-200 hover:text-brand-700 dark:hover:border-brand-500/25 dark:hover:text-brand-300"
+                className="inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2 py-1 text-[11px] font-medium text-content-muted transition-colors hover:text-brand-700 dark:hover:text-brand-300 hover:bg-surface-hover/50"
               >
                 <LinkGlyph icon={l.icon} />
                 {l.title}
@@ -5095,11 +5095,11 @@ function HealthChecks({
                   className={cn(
                     'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-1 ring-inset',
                     r.state === 'ok'
-                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30'
+                      ? 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300'
                       : r.state === 'warn'
-                        ? 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'
+                        ? 'bg-amber-50 text-amber-700 ring-transparent dark:bg-amber-500/10 dark:text-amber-300'
                         : r.state === 'bad'
-                          ? 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30'
+                          ? 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300'
                           : 'bg-surface-sunken text-content-subtle ring-edge-subtle',
                   )}
                 >
@@ -5284,7 +5284,7 @@ function StatusStrip({
             title={t.hint}
             className={cn(
               'group/tile min-w-0 rounded-xl border border-edge-default bg-surface-raised px-3.5 py-3 text-left shadow-sm',
-              t.onClick && 'transition-colors hover:border-brand-300/70 hover:bg-brand-50/30 dark:hover:bg-brand-500/5',
+              t.onClick && 'transition-colors hover:bg-brand-50/30 dark:hover:bg-brand-500/5',
             )}
           >
             <div className="flex items-center justify-between gap-2">
@@ -5315,8 +5315,8 @@ function StatusStrip({
 function FixNext({ failing, total, onAll }: { failing: Check[]; total: number; onAll(): void }) {
   if (!failing.length) {
     return (
-      <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-[12px] text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30">
+      <div className="flex items-center gap-2.5 rounded-xl bg-emerald-50/60 px-4 py-3 text-[12px] text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
           <IconCheck />
         </span>
         All {total} readiness checks pass.
@@ -5340,7 +5340,7 @@ function FixNext({ failing, total, onAll }: { failing: Check[]; total: number; o
       <ol className="space-y-2.5">
         {top.map((c, i) => (
           <li key={c.id} className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded-full bg-amber-50 text-[10px] font-bold text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+            <span className="mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded-full bg-amber-50 text-[10px] font-bold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
               {i + 1}
             </span>
             <div className="min-w-0 flex-1">
@@ -5467,7 +5467,7 @@ function CopyButton({ text, label = 'Copy', ariaLabel, className, iconOnly = fal
       aria-label={copied ? undefined : ariaLabel}
       title={ariaLabel}
       className={className ??
-        'inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 py-1 text-[11px] font-medium text-content-muted transition hover:border-brand-200 hover:text-brand-700 dark:hover:text-brand-300 sm:min-h-0'}
+        'inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 py-1 text-[11px] font-medium text-content-muted transition hover:text-brand-700 dark:hover:text-brand-300 sm:min-h-0 hover:bg-surface-hover/50'}
     >
       {copied ? <IconCheck /> : <IconCopy />}
       <span className={iconOnly ? 'sr-only' : undefined}>{copied ? 'Copied' : label}</span>
@@ -5549,11 +5549,11 @@ function EntityRoutesBar({ routes, onSeeAll }: { routes: EntityRoute[]; onSeeAll
 /* ─────────── API definition (compact OpenAPI view) ─────────── */
 
 const METHOD_TONE: Record<string, string> = {
-  GET: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-200',
-  POST: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-brand-200',
-  PUT: 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 ring-amber-200',
-  PATCH: 'bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300 ring-violet-200',
-  DELETE: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-rose-200',
+  GET: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
+  POST: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+  PUT: 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 ring-transparent',
+  PATCH: 'bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300 ring-transparent',
+  DELETE: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
 }
 
 function ApiDefinitionCard({ api }: { api: ParsedApi }) {
@@ -6086,7 +6086,7 @@ function DocToolButton({ onClick, pressed, label, title, className, children }: 
       className={cn(
         'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors',
         pressed
-          ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-200'
+          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:bg-surface-sunken hover:text-content',
         className,
       )}
@@ -6368,13 +6368,13 @@ function TechDocsTab({ url, entity, monitorUrl, wide, onWide }: { url?: string; 
             {prev || next ? (
               <div className="mx-auto mt-10 grid max-w-[78ch] grid-cols-2 gap-3 border-t border-edge-subtle pt-5">
                 {prev ? (
-                  <button type="button" onClick={() => setSlug(prev.slug)} className="min-w-0 rounded-lg border border-edge-default px-3 py-2.5 text-left transition-colors hover:border-brand-300 hover:bg-surface-sunken">
+                  <button type="button" onClick={() => setSlug(prev.slug)} className="min-w-0 rounded-lg border border-edge-default px-3 py-2.5 text-left transition-colors hover:bg-surface-sunken">
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">← Previous</div>
                     <div className="truncate text-[13px] font-medium text-content">{prev.title}</div>
                   </button>
                 ) : <span />}
                 {next ? (
-                  <button type="button" onClick={() => setSlug(next.slug)} className="col-start-2 min-w-0 rounded-lg border border-edge-default px-3 py-2.5 text-right transition-colors hover:border-brand-300 hover:bg-surface-sunken">
+                  <button type="button" onClick={() => setSlug(next.slug)} className="col-start-2 min-w-0 rounded-lg border border-edge-default px-3 py-2.5 text-right transition-colors hover:bg-surface-sunken">
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">Next →</div>
                     <div className="truncate text-[13px] font-medium text-content">{next.title}</div>
                   </button>
@@ -6787,7 +6787,7 @@ function KindGlyph({
  * everywhere else in the console.
  */
 const KIND_SOFTWARE =
-  'bg-brand-50 dark:bg-brand-500/12 text-brand-700 dark:text-brand-300 ring-1 ring-brand-200/70 dark:ring-brand-400/20'
+  'bg-brand-50 dark:bg-brand-500/12 text-brand-700 dark:text-brand-300'
 const KIND_ORG =
   'bg-surface-sunken text-content-muted ring-1 ring-edge-default'
 
@@ -7618,7 +7618,7 @@ function RegisterExistingModal({
         ) : null}
 
         {error ? (
-          <div className="rounded-md border border-rose-200 dark:border-rose-500/25 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-[12px] font-medium text-rose-700 dark:text-rose-300">
+          <div className="rounded-md bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-[12px] font-medium text-rose-700 dark:text-rose-300">
             {error}
           </div>
         ) : null}

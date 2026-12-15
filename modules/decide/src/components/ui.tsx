@@ -26,10 +26,10 @@ export function DLink({ href, className, children, title }: { href: string; clas
 /* ─────────── bands ─────────── */
 
 const BAND_TONE: Record<Band, string> = {
-  elite: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/25',
-  high: 'bg-sky-50 text-sky-800 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/25',
-  medium: 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/25',
-  low: 'bg-rose-50 text-rose-800 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-400/25',
+  elite: 'bg-emerald-50 text-emerald-800 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  high: 'bg-sky-50 text-sky-800 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
+  medium: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  low: 'bg-rose-50 text-rose-800 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
 }
 
 function BandGlyph({ band }: { band: Band }) {
@@ -182,7 +182,7 @@ export function Tile({ label, value, unit, sub, badge, footer, href, spark, clas
 /** "Source missing" note naming the tool. */
 export function SourceNote({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'warn' }) {
   return (
-    <div className={cn('rounded-lg border border-dashed px-3 py-2.5 text-xs', tone === 'warn' ? 'border-amber-400/60 text-content-muted' : 'border-edge-default text-content-subtle')}>
+    <div className={cn('rounded-lg border border-dashed px-3 py-2.5 text-xs', tone === 'warn' ? 'border-edge-default text-content-muted' : 'border-edge-default text-content-subtle')}>
       {children}
     </div>
   )

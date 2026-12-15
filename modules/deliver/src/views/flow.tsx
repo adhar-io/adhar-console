@@ -28,6 +28,7 @@ import {
   useProjectXRs,
 } from '../data/flow.ts';
 import { flowLink, useFlowParams, useSetFlowParams } from '../data/flow-nav.ts';
+import { linkProps } from '../data/nav.ts';
 import {
   appEnvironments,
   appFreight,
@@ -98,11 +99,11 @@ const TONE_TEXT: Record<Tone, string> = {
   loading: 'text-content-subtle',
 };
 const TONE_BORDER: Record<Tone, string> = {
-  done: 'border-emerald-300/80 dark:border-emerald-500/35',
-  running: 'border-indigo-300/80 dark:border-indigo-500/40',
-  failed: 'border-rose-400/80 dark:border-rose-500/45',
-  blocked: 'border-amber-400/80 dark:border-amber-500/45',
-  waiting: 'border-sky-300/80 dark:border-sky-500/35',
+  done: 'border-edge-default',
+  running: 'border-edge-default',
+  failed: 'border-edge-default',
+  blocked: 'border-edge-default',
+  waiting: 'border-edge-default',
   none: 'border-edge-default',
   unavailable: 'border-dashed border-edge-strong',
   loading: 'border-edge-default',
@@ -423,7 +424,7 @@ export function DeliveryFlow() {
         ? (
           <div
             role='status'
-            className='rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 [overflow-wrap:anywhere] dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+            className='rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-900 [overflow-wrap:anywhere] dark:bg-amber-500/10 dark:text-amber-200'
           >
             <div className='font-medium'>The application list may be incomplete</div>
             <ul className={cn('mt-1 space-y-0.5', listErrors.length > 1 && 'list-disc pl-4')}>
@@ -1080,8 +1081,8 @@ function StageDrawer(
                 className={cn(
                   'rounded-lg border px-3 py-2.5',
                   s.tone === 'failed'
-                    ? 'border-rose-300/70 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10'
-                    : 'border-amber-300/70 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10',
+                    ? 'border-transparent bg-rose-50 dark:bg-rose-500/10'
+                    : 'border-transparent bg-amber-50 dark:bg-amber-500/10',
                 )}
               >
                 <div
@@ -1118,7 +1119,7 @@ function StageDrawer(
                       {f.href
                         ? (
                           <a
-                            href={f.href}
+                            {...linkProps(f.href)}
                             className='text-brand-700 hover:underline dark:text-brand-300'
                           >
                             {f.value}
@@ -1176,7 +1177,7 @@ function StageDrawer(
                         {it.href
                           ? (
                             <a
-                              href={it.href}
+                              {...linkProps(it.href)}
                               className='flex items-center gap-2.5 px-3 py-2 hover:bg-surface-sunken/60'
                             >
                               {body}
@@ -1195,7 +1196,7 @@ function StageDrawer(
           {[...s.links, { label: 'Catalog entry', href: links.catalog(app.name) }].map((l) => (
             <a
               key={l.href + l.label}
-              href={l.href}
+              {...linkProps(l.href)}
               className='inline-flex items-center gap-1 text-[12px] font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-300'
             >
               {l.label} <span aria-hidden>↗</span>
@@ -1361,7 +1362,7 @@ function FollowCommit({ commits, loading, repo, trace, selected, onPick }: {
               {trace.kind === 'config'
                 ? (
                   <span
-                    className='rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-medium text-sky-700 ring-1 ring-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-900'
+                    className='rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-medium text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
                     title='Nothing builds this commit. It ships with the image already deployed and reaches each environment with its next promotion.'
                   >
                     Configuration change
@@ -1452,7 +1453,7 @@ function TraceNode({ step: s, prev, last }: { step: TraceStep; prev?: TraceStep;
         <ToneIcon tone={s.tone} size={16} />
       </span>
       {s.href
-        ? <a href={s.href} className='block rounded hover:underline'>{body}</a>
+        ? <a {...linkProps(s.href)} className='block rounded hover:underline'>{body}</a>
         : <div>{body}</div>}
     </li>
   );

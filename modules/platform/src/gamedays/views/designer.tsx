@@ -357,7 +357,7 @@ function Palette({ entries, onAdd, onBlock, canCheckpoint }: { entries: Array<{ 
 function Canvas({ graph, sel, onSelect, edit }: { graph: StagedGraph; sel: Sel; onSelect(s: Sel): void; edit(f: (g: StagedGraph) => StagedGraph): void }) {
   return (
     <div className="flex min-h-64 gap-2 overflow-x-auto rounded-xl border border-edge-default bg-surface-sunken p-3" aria-label="Stages">
-      {graph.load?.length ? <div className="shrink-0 self-start rounded-lg border border-sky-300 bg-sky-50 px-2 py-1.5 text-[11.5px] text-sky-800 dark:bg-sky-500/10">Load: {graph.load.map((l) => `${l.app} ${l.rate}`).join(', ')}</div> : null}
+      {graph.load?.length ? <div className="shrink-0 self-start rounded-lg bg-sky-50 px-2 py-1.5 text-[11.5px] text-sky-800 dark:bg-sky-500/10">Load: {graph.load.map((l) => `${l.app} ${l.rate}`).join(', ')}</div> : null}
       {graph.columns.map((c, i) => (
         <div key={i} className="flex shrink-0 items-start gap-2">
           {c.checkpoint ? <div className="self-start rounded-lg border-2 border-dashed border-amber-400 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-200" title={c.checkpoint.question}>Checkpoint</div> : null}
@@ -372,7 +372,7 @@ function Canvas({ graph, sel, onSelect, edit }: { graph: StagedGraph; sel: Sel; 
             <ul className="space-y-1">
               {c.faults.map((f, j) => (
                 <li key={j}>
-                  <button type="button" onClick={() => onSelect({ stage: i, fault: j })} className={cn('w-full rounded-lg border px-2 py-1 text-left text-[11.5px]', sel?.stage === i && sel.fault === j ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default')}>
+                  <button type="button" onClick={() => onSelect({ stage: i, fault: j })} className={cn('w-full rounded-lg border px-2 py-1 text-left text-[11.5px]', sel?.stage === i && sel.fault === j ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default')}>
                     <div className="font-medium text-content">{f.scenario}</div>
                     <div className="text-content-subtle">{f.app || <span className="text-rose-600">app?</span>} · {f.mode ?? 'one'}{f.mode === 'percent' ? ` ${f.percent ?? '?'}%` : ''} · {f.duration ?? '60s'}</div>
                   </button>

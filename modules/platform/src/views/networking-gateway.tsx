@@ -5,6 +5,7 @@ import type { k8s } from '@adhar/api-clients'
 import { useGeneric } from '../data/hooks.ts'
 import { GVRS } from '../data/gvr.ts'
 import { age } from '../data/format.ts'
+import { exploreHref, inAppLink, isInAppHref } from '../data/nav.ts'
 import { DrawerSection, ResourceDrawer, Row } from './resource-drawer.tsx'
 import { ListShell, StatusFilterPills, matchesSearch } from './list-shell.tsx'
 import { ManifestEditor } from './manifest-editor.tsx'
@@ -238,7 +239,7 @@ function GatewayDrawer({ gateway, routes, onClose, onEdit }: { gateway: GatewayO
       <DrawerSection title="Manage">
         <div className="flex flex-wrap gap-2">
           {canEdit ? <ActionBtn primary onClick={onEdit}>Edit YAML</ActionBtn> : null}
-          <ActionBtn href="/platform?section=explore">Browse in Explore</ActionBtn>
+          <ActionBtn href={exploreHref('gateways.gateway.networking.k8s.io', gateway.metadata)}>Open in Explore</ActionBtn>
           <ActionBtn href="https://gateway-api.sigs.k8s.io/api-types/gateway/">Gateway docs</ActionBtn>
         </div>
       </DrawerSection>
@@ -418,7 +419,7 @@ function RouteDrawer({ route, proto, onClose, onEdit }: { route: RouteObject & {
         <div className="flex flex-wrap gap-2">
           {canEdit ? <ActionBtn primary onClick={onEdit}>Edit YAML</ActionBtn> : null}
           {(route.spec?.hostnames ?? []).filter((h) => !h.includes('*')).slice(0, 3).map((h) => <ActionBtn key={h} href={`${proto}//${h}`}>Open {h}</ActionBtn>)}
-          <ActionBtn href="/platform?section=explore">Browse in Explore</ActionBtn>
+          <ActionBtn href={exploreHref(`${route.kind === 'GRPCRoute' ? 'grpcroutes' : 'httproutes'}.gateway.networking.k8s.io`, route.metadata)}>Open in Explore</ActionBtn>
           <ActionBtn href={`https://gateway-api.sigs.k8s.io/api-types/${route.kind === 'GRPCRoute' ? 'grpcroute' : 'httproute'}/`}>{route.kind} docs</ActionBtn>
         </div>
       </DrawerSection>
@@ -532,7 +533,7 @@ export function IngressDrawer({ ingress, onClose }: { ingress: k8s.Ingress; onCl
           <div className="flex flex-wrap gap-2">
             {canEdit ? <ActionBtn primary onClick={() => setEditing((v) => !v)}>{editing ? 'Close editor' : 'Edit YAML'}</ActionBtn> : null}
             {(spec?.rules ?? []).filter((r) => r.host).slice(0, 3).map((r) => <ActionBtn key={r.host} href={`${proto}//${r.host}`}>Open {r.host}</ActionBtn>)}
-            <ActionBtn href="/platform?section=explore">Browse in Explore</ActionBtn>
+            <ActionBtn href={exploreHref('ingresses.networking.k8s.io', ingress.metadata)}>Open in Explore</ActionBtn>
           </div>
         </DrawerSection>
         {/* Inside the drawer: rendered after it, the editor sat under the z-[60] overlay. */}
@@ -609,7 +610,7 @@ export function NetworkPolicyDrawer({ policy, onClose }: { policy: NetworkPolicy
         <DrawerSection title="Manage">
           <div className="flex flex-wrap gap-2">
             {canEdit ? <ActionBtn primary onClick={() => setEditing((v) => !v)}>{editing ? 'Close editor' : 'Edit YAML'}</ActionBtn> : null}
-            <ActionBtn href="/platform?section=explore">Browse in Explore</ActionBtn>
+            <ActionBtn href={exploreHref('networkpolicies.networking.k8s.io', policy.metadata)}>Open in Explore</ActionBtn>
             <ActionBtn href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy docs</ActionBtn>
           </div>
         </DrawerSection>
@@ -650,10 +651,11 @@ function Chip({ children }: { children: ReactNode }) {
 function ActionBtn({ children, href, onClick, primary = false }: { children: ReactNode; href?: string; onClick?(): void; primary?: boolean }) {
   const cls = cn(
     'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
-    primary ? 'border-brand-600 bg-brand-600 text-white hover:bg-brand-700' : 'border-edge-default bg-surface-raised text-content-muted hover:border-brand-300 hover:text-content',
+    primary ? 'border-transparent bg-brand-600 text-white hover:bg-brand-700' : 'border-edge-default bg-surface-raised text-content-muted hover:bg-surface-hover/50 hover:text-content',
   )
   if (href) {
     const ext = /^https?:/.test(href)
+    if (!ext && isInAppHref(href)) return <a {...inAppLink(href)} className={cls}>{children}</a>
     return <a href={href} target={ext ? '_blank' : undefined} rel={ext ? 'noreferrer' : undefined} className={cls}>{children}</a>
   }
   return <button type="button" onClick={onClick} className={cls}>{children}</button>

@@ -378,7 +378,7 @@ export function CompareDrawer({ a, b, onClose, onPick }: { a: string; b: string;
             {[then, nowR].map((r, i) => {
               const v = runVerdict(r)
               return (
-                <div key={r.id} className={cn('rounded-xl border p-3.5', i === 1 ? 'border-brand-300 bg-brand-50/40 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised')}>
+                <div key={r.id} className={cn('rounded-xl border p-3.5', i === 1 ? 'border-transparent bg-brand-50/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised')}>
                   <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-content-subtle">
                     <span className={cn('inline-block h-0.5 w-4', i === 0 ? 'border-t-2 border-dashed border-content-subtle' : 'bg-brand-500')} />{i === 0 ? 'Then' : 'Now'}
                   </div>

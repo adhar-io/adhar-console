@@ -119,7 +119,7 @@ export function ListShell({
               disabled={loading}
               className={cn(
                 'flex h-8 w-8 items-center justify-center rounded-lg border border-edge-default bg-surface-raised text-content-muted transition-colors',
-                'hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300',
+                'hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
                 'disabled:cursor-not-allowed disabled:opacity-60',
               )}
@@ -207,11 +207,11 @@ export interface FilterPill<T extends string> {
 }
 
 const PILL_TONE: Record<NonNullable<FilterPill<string>['tone']>, string> = {
-  emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-200 dark:ring-emerald-500/25',
-  amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-200 dark:ring-amber-500/25',
-  rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-rose-200 dark:ring-rose-500/25',
-  sky: 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-sky-200 dark:ring-sky-500/25',
-  violet: 'bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300 ring-violet-200 dark:ring-violet-500/25',
+  emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
+  amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
+  rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
+  sky: 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-transparent',
+  violet: 'bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300 ring-transparent',
   slate: 'bg-surface-sunken text-content ring-edge-default',
 }
 
@@ -245,7 +245,7 @@ export function StatusFilterPills<T extends string>({
               on
                 ? p.tone
                   ? `ring-1 ring-inset ${tone}`
-                  : 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-200 dark:ring-brand-500/25'
+                  : 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
                 : 'text-content-muted hover:bg-surface-sunken hover:text-content',
             )}
           >

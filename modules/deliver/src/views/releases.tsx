@@ -233,7 +233,7 @@ function ApplicationGroup({ group: g, expandAll, renderRelease }: {
                   className={cn(
                     'inline-flex min-w-0 flex-col rounded-lg px-2.5 py-1 ring-1 ring-inset',
                     s.release
-                      ? 'bg-emerald-50 ring-emerald-600/20 dark:bg-emerald-500/10 dark:ring-emerald-400/25'
+                      ? 'bg-emerald-50 ring-transparent dark:bg-emerald-500/10'
                       : 'bg-surface-sunken ring-edge-default',
                   )}
                   title={s.release ? `${s.name} holds ${s.release.alias ?? s.release.short}` : `${s.name} holds no release of ${g.app}`}
@@ -375,7 +375,7 @@ function StageTrail({ release: r }: { release: Release }) {
             className={cn(
               'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
               s.current
-                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300'
+                ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
                 : 'bg-surface-sunken text-content-subtle',
             )}
           >

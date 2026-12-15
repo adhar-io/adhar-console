@@ -247,7 +247,7 @@ export function RunHero({ run, now, target, recovery }: { run: LiveRun; now: num
   // read as a nine-hour run for one opened nine hours later.
   const until = run.finishedAt ?? (run.active ? now : undefined)
   const elapsed = run.startedAt && until !== undefined ? until - run.startedAt : undefined
-  const tone = run.stage === 'injecting' ? 'border-rose-300/70 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10' : run.stage === 'recovering' ? 'border-amber-300/70 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10' : run.verdict === 'passed' ? 'border-emerald-300/70 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10' : run.verdict === 'failed' ? 'border-rose-300/70 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10' : 'border-edge-default bg-surface-raised'
+  const tone = run.stage === 'injecting' ? 'border-transparent bg-rose-50/70 dark:bg-rose-500/10' : run.stage === 'recovering' ? 'border-transparent bg-amber-50/70 dark:bg-amber-500/10' : run.verdict === 'passed' ? 'border-transparent bg-emerald-50/60 dark:bg-emerald-500/10' : run.verdict === 'failed' ? 'border-transparent bg-rose-50/60 dark:bg-rose-500/10' : 'border-edge-default bg-surface-raised'
   return (
     <div className={cn('rounded-xl border p-4', tone)}>
       <LifecycleStepper run={run} />
@@ -315,7 +315,7 @@ export function StepList({ steps, now }: { steps: RunStep[]; now: number }) {
             <span className={cn('relative mt-1 size-[15px] shrink-0 rounded-full ring-4', STEP_DOT[s.status])}>
               {s.status === 'running' ? <span className="absolute inset-0 animate-ping rounded-full bg-brand-500 opacity-40" /> : null}
             </span>
-            <div className={cn('min-w-0 flex-1 rounded-lg border px-3 py-2', s.status === 'running' ? 'border-brand-300 bg-brand-50/50 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised', (s.status === 'pending' || s.status === 'skipped') && 'opacity-70')}>
+            <div className={cn('min-w-0 flex-1 rounded-lg border px-3 py-2', s.status === 'running' ? 'border-transparent bg-brand-50/50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised', (s.status === 'pending' || s.status === 'skipped') && 'opacity-70')}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-[12.5px] font-medium text-content">{s.label}</span>
                 {def ? <Badge>{FAMILY_LABEL[def.family]}</Badge> : null}
@@ -733,7 +733,7 @@ export function SuiteRunDrawer({ run, faults, onClose, onViewLog }: { run: Resil
     >
       <div className="space-y-4 p-4 sm:p-5">
         <RunHero run={model} now={now} target={rows ? { ready, total: rows.length } : undefined} />
-        {tl.error ? <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">The runner&apos;s log could not be read ({(tl.error as Error).message}), so the steps below show only what the Job reports.</div> : null}
+        {tl.error ? <div className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">The runner&apos;s log could not be read ({(tl.error as Error).message}), so the steps below show only what the Job reports.</div> : null}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Panel title="Steps" sub={`Job ${run.job}`}><StepList steps={model.steps} now={now} /></Panel>
           <div className="space-y-4">

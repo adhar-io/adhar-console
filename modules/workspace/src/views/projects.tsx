@@ -347,7 +347,7 @@ function ChipToggle({
       onClick={onClick}
       className={
         on
-          ? 'rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-900 dark:border-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
+          ? 'rounded-lg border border-transparent bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
           : 'rounded-lg border border-edge-default bg-surface-raised px-2.5 py-1 text-[12px] text-content-muted hover:bg-surface-sunken'
       }
     >

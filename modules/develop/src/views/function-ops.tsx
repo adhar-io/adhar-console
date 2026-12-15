@@ -458,7 +458,7 @@ function DeleteApplication({ fn, owner, application, cells, onDeleted }: { fn: F
       {access.allowed
         ? (
           <Section title={`Delete application ${application}`}>
-            <div className='space-y-3 rounded-xl border border-rose-200 p-4 dark:border-rose-500/25'>
+            <div className='space-y-3 rounded-xl border border-edge-default p-4'>
               <Confirm word={application} value={typed} onChange={setTyped} />
               <Checkbox
                 label='Also delete its repository'
@@ -502,7 +502,7 @@ function DeleteUnmanaged({ fn, onDeleted }: { fn: FunctionXR; onDeleted(): void 
       </Note>
       {access.allowed
         ? (
-          <div className={cn('space-y-3 rounded-xl border border-rose-200 p-4 dark:border-rose-500/25')}>
+          <div className={cn('space-y-3 rounded-xl border border-edge-default p-4')}>
             <Confirm word={name} value={typed} onChange={setTyped} />
             <Button variant='danger' onClick={run} loading={del.isPending} disabled={typed !== name}>Delete function</Button>
           </div>

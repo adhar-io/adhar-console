@@ -9,6 +9,7 @@ import {
   LitmusIcon,
   Skeleton,
   StatusBadge,
+  TabPanel,
   Tabs,
   useCan,
   useToast,
@@ -150,6 +151,7 @@ export function ChaosView({ namespace }: { namespace?: string }) {
       {/* The overview's "Running now" already leads with them. */}
       {live.length > 0 && tab !== 'overview' ? <LiveBanner engines={live} onOpen={(n) => patch({ run: n })} /> : null}
 
+      <TabPanel className="space-y-4">
       {!isLoading && !installed && (tab === 'overview' || tab === 'experiments' || tab === 'library') ? (
         <EmptyState
           title="LitmusChaos is not installed"
@@ -208,6 +210,7 @@ export function ChaosView({ namespace }: { namespace?: string }) {
         <ChaosLibrary installed={faults.installed} faultsLoading={faults.isLoading} faultsError={faults.error} onRetryFaults={faults.refetch} canLaunch={canLaunch} canGameDay={canGameDay && !workflows.notInstalled} gameDaysMissing={workflows.notInstalled} onRunFault={(id) => setLaunching({ fault: id })} onGameDay={(s) => setBuilding({ scenarios: s })} />
       ) : null}
 
+</TabPanel>
       {launching && canLaunch ? (
         <LaunchWizard
           installed={faults.installed}
@@ -285,7 +288,7 @@ export function ChaosView({ namespace }: { namespace?: string }) {
  */
 function LiveBanner({ engines, onOpen }: { engines: ChaosEngine[]; onOpen(name: string): void }) {
   return (
-    <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 dark:border-rose-500/40 dark:bg-rose-500/10">
+    <div className="rounded-xl bg-rose-50 px-4 py-3 dark:bg-rose-500/10">
       <div className="flex items-center gap-2">
         <span className="relative flex h-2.5 w-2.5">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />

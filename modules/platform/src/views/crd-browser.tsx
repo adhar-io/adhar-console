@@ -189,7 +189,7 @@ function KindPanel({ kind, namespace, onBack }: { kind: KindDef; namespace?: str
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
                   filter === f.id
-                    ? 'border-brand-400 bg-brand-50 text-brand-800 dark:border-brand-500/50 dark:bg-brand-500/10 dark:text-brand-200'
+                    ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
                     : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
                 )}
               >
@@ -294,7 +294,7 @@ function CrDrawer({ obj, kind, onClose }: { obj: CrObject; kind: KindDef; onClos
           ) : (
             <div className="space-y-4">
               {st.message ? (
-                <div className={cn('rounded-lg border px-3 py-2 text-[12px]', st.health === 'degraded' ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200' : 'border-edge-default bg-surface-raised text-content-muted')}>
+                <div className={cn('rounded-lg border px-3 py-2 text-[12px]', st.health === 'degraded' ? 'border-transparent bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200' : 'border-edge-default bg-surface-raised text-content-muted')}>
                   {st.message}
                 </div>
               ) : null}

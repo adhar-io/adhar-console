@@ -184,7 +184,7 @@ export function AuditLog() {
             }}
             className={cn(
               'inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
-              live ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
+              live ? 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
             )}
           >
             <span className={cn('h-2 w-2 rounded-full', live ? 'animate-pulse bg-emerald-500' : 'bg-content-subtle')} />

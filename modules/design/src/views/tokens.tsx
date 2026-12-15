@@ -1224,7 +1224,7 @@ function ImportModal({
           className="font-mono text-xs"
         />
         {parsed && 'err' in parsed ? (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">{parsed.err}</div>
+          <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{parsed.err}</div>
         ) : null}
         {result && diff ? (
           <div className="space-y-2 rounded-lg border border-edge-default bg-surface-sunken/50 px-3 py-2 text-xs">

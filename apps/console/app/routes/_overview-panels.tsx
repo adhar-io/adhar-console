@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { Link } from '@tanstack/react-router'
 import {
+  RouteLink,
   AreaChart,
   BarChart,
   Button,
@@ -171,7 +171,7 @@ export function DevelopPRsPanel() {
 
 export function PipelinesPanel() {
   const q = useAirbyteConnections()
-  const head = <PanelHead title="Data pipelines" subtitle="Airbyte connections" to="/develop?pipelines" />
+  const head = <PanelHead title="Data pipelines" subtitle="Airbyte connections" to="/develop?section=pipelines" />
   const blocked = gate(q, (q.data ?? []).length === 0, 'No Airbyte connections yet — set one up in Develop → Pipelines.', 'Airbyte')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const list = q.data ?? []
@@ -199,7 +199,7 @@ export function PipelinesPanel() {
 
 export function DeliverAppsPanel() {
   const q = useDeliverApplications()
-  const head = <PanelHead title="Deliver · GitOps" subtitle="ArgoCD applications" to="/deliver?apps" />
+  const head = <PanelHead title="Deliver · GitOps" subtitle="ArgoCD applications" to="/deliver?section=apps" />
   const blocked = gate(q, (q.data ?? []).length === 0, 'No Argo CD applications yet — deploy an app from the Catalog.', 'Argo CD')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const list = q.data ?? []
@@ -245,7 +245,7 @@ export function DeliverAppsPanel() {
 
 export function VulnSummaryPanel() {
   const q = useTrivyReports()
-  const head = <PanelHead title="Vulnerabilities" subtitle="Trivy reports" to="/deliver?scans" />
+  const head = <PanelHead title="Vulnerabilities" subtitle="Trivy reports" to="/deliver?section=scans" />
   const blocked = gate(q, (q.data ?? []).length === 0, 'No Trivy vulnerability reports yet — the operator writes one per scanned workload.', 'Trivy')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const list = q.data ?? []
@@ -287,7 +287,7 @@ export function VulnSummaryPanel() {
 
 export function AlertsPanel() {
   const q = useDiscoverAlerts()
-  const head = <PanelHead title="Alerts" subtitle="Prometheus rules · live" to="/discover?alerts" />
+  const head = <PanelHead title="Alerts" subtitle="Prometheus rules · live" to="/discover?section=alerts" />
   const blocked = gate(q, false, '', 'Prometheus')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const list = q.data ?? []
@@ -308,7 +308,7 @@ export function AlertsPanel() {
         {firing.slice(0, 3).map((a) => (
           <li
             key={a.fingerprint}
-            className="rounded-md border border-rose-200/70 dark:border-rose-500/25 bg-rose-50/40 dark:bg-rose-500/10 px-2 py-1.5 text-[11px]"
+            className="rounded-md bg-rose-50/40 dark:bg-rose-500/10 px-2 py-1.5 text-[11px]"
           >
             <div className="flex items-center gap-2">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.severity === 'critical' ? 'bg-rose-500' : 'bg-amber-500'}`} />
@@ -339,7 +339,7 @@ export function AnalyticsPanel() {
     <PanelHead
       title="Product analytics"
       subtitle={q.data ? `PostHog · last ${list.length} events (24h)` : 'PostHog · 24h'}
-      to="/discover?analytics"
+      to="/discover?section=analytics"
     />
   )
   const blocked = gate(q, list.length === 0, 'No PostHog events in the last 24h — instrument an app with the PostHog SDK.', 'PostHog')
@@ -378,7 +378,7 @@ export function AnalyticsPanel() {
 
 export function BusinessKpisPanel() {
   const q = useBusinessKpis()
-  const head = <PanelHead title="Business KPIs" subtitle="Metabase" to="/decide?dashboards" />
+  const head = <PanelHead title="Business KPIs" subtitle="Metabase" to="/decide?section=dashboards" />
   const blocked = gate(q, (q.data ?? []).length === 0, 'No Metabase questions yet — create one in Decide.', 'Metabase')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const all = q.data ?? []
@@ -443,7 +443,7 @@ function BusinessKpiTile({
 
 export function BiDashboardsPanel() {
   const q = useBiDashboards()
-  const head = <PanelHead title="BI dashboards" subtitle="Metabase" to="/decide?dashboards" />
+  const head = <PanelHead title="BI dashboards" subtitle="Metabase" to="/decide?section=dashboards" />
   const blocked = gate(q, (q.data ?? []).length === 0, 'No Metabase dashboards yet — build one in Decide.', 'Metabase')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const list = q.data ?? []
@@ -1049,7 +1049,7 @@ export function DoraRadarPanel() {
                 'rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ring-1 ring-inset',
                 tier === null
                   ? 'bg-surface-sunken text-content-muted ring-edge-default'
-                  : tier === 'Elite' ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-200' : tier === 'High' ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-sky-200' : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-200',
+                  : tier === 'Elite' ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent' : tier === 'High' ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-transparent' : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
               )}
             >
               {tier ?? '—'}
@@ -1514,8 +1514,8 @@ export function PanelHead({
  */
 export function PanelOpenLink({ to, title }: { to: string; title: string }) {
   return (
-    <Link
-      to={to}
+    <RouteLink
+      href={to}
       aria-label={`Open ${title}`}
       title={`Open ${title}`}
       data-no-drag
@@ -1535,7 +1535,7 @@ export function PanelOpenLink({ to, title }: { to: string; title: string }) {
         <path d="M5 12h14" />
         <path d="m13 6 6 6-6 6" />
       </svg>
-    </Link>
+    </RouteLink>
   )
 }
 
@@ -1909,10 +1909,10 @@ function SubScore({
     slate: 'bg-transparent',
   }[tone]
   const swatch = {
-    emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-200/60',
-    brand: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-brand-200/60',
-    amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-200/60',
-    rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-rose-200/60',
+    emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
+    brand: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+    amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
+    rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
     slate: 'bg-surface-sunken text-content-subtle ring-edge-subtle',
   }[tone]
   return (
@@ -2164,9 +2164,9 @@ function ResourceGauge({
   }[tone]
   const swatch = {
     slate: 'bg-surface-sunken text-content-muted ring-edge-default',
-    emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-200/60',
-    amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-200/60',
-    rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-rose-200/60',
+    emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
+    amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
+    rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
   }[tone]
   const r = 44
   const stroke = 9
@@ -2264,7 +2264,7 @@ export function IncidentTimelinePanel() {
   if (alerts.isLoading || alerts.isError || items.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Incident timeline" subtitle="Latest alerts · Prometheus" to="/discover" />
+        <PanelHead title="Incident timeline" subtitle="Latest alerts · Prometheus" to="/discover?section=alerts" />
         {alerts.isLoading ? (
           <PanelLoading />
         ) : alerts.isError ? (
@@ -2277,7 +2277,7 @@ export function IncidentTimelinePanel() {
   }
   return (
     <PanelCard>
-      <PanelHead title="Incident timeline" subtitle="Latest alerts · Prometheus" to="/discover" />
+      <PanelHead title="Incident timeline" subtitle="Latest alerts · Prometheus" to="/discover?section=alerts" />
       <ol className="relative ml-3 flex-1 space-y-3 border-l border-edge-subtle pl-4">
         {items.map((it) => (
           <li key={it.id} className="relative">
@@ -2313,10 +2313,10 @@ export function IncidentTimelinePanel() {
 
 function SeverityPill({ sev }: { sev: 'sev1' | 'sev2' | 'sev3' | 'info' }) {
   const cls = {
-    sev1: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 ring-rose-200/60',
-    sev2: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-amber-200/60',
-    sev3: 'bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 ring-sky-200/60',
-    info: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 ring-emerald-200/60',
+    sev1: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 ring-transparent',
+    sev2: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 ring-transparent',
+    sev3: 'bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 ring-transparent',
+    info: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 ring-transparent',
   }[sev]
   return (
     <span
@@ -2433,9 +2433,9 @@ export function CertExpiryPanel() {
           const tone =
             c.daysLeft <= 7 ? 'rose' : c.daysLeft <= 30 ? 'amber' : 'emerald'
           const pillCls = {
-            emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-emerald-200/60',
-            amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-amber-200/60',
-            rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-rose-200/60',
+            emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
+            amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
+            rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
           }[tone]
           return (
             <li key={c.key} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
@@ -2490,7 +2490,7 @@ export function PodRestartsPanel() {
   if (q.isLoading || q.isError || pods.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Pod restarts" subtitle="Top pods · restarts since start" to="/platform" />
+        <PanelHead title="Pod restarts" subtitle="Top pods · restarts since start" to="/platform?section=pods" />
         {q.isLoading ? (
           <PanelLoading />
         ) : q.isError ? (
@@ -2503,7 +2503,7 @@ export function PodRestartsPanel() {
   }
   return (
     <PanelCard>
-      <PanelHead title="Pod restarts" subtitle="Top pods by restart count" to="/platform" />
+      <PanelHead title="Pod restarts" subtitle="Top pods by restart count" to="/platform?section=pods" />
       <ul className="flex-1 space-y-2">
         {pods.map((p) => {
           const w = (p.restarts / max) * 100
@@ -2608,16 +2608,16 @@ export function CnpgClustersPanel() {
   }, [q.data, pvcsQ.data])
 
   const tones: Record<CnpgCluster['status'], string> = {
-    healthy: 'border-emerald-200 dark:border-emerald-500/25 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-    syncing: 'border-sky-200 dark:border-sky-500/25 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300',
-    failover: 'border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    degraded: 'border-rose-200 dark:border-rose-500/25 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300',
+    healthy: 'border-transparent bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    syncing: 'border-transparent bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300',
+    failover: 'border-transparent bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    degraded: 'border-transparent bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300',
   }
 
   if (q.isLoading || q.isError || clusters.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Database clusters" subtitle="CloudNativePG · primary + replica health" to="/platform" />
+        <PanelHead title="Database clusters" subtitle="CloudNativePG · primary + replica health" to="/platform?section=databases" />
         {q.isLoading ? (
           <PanelLoading />
         ) : q.isError ? (
@@ -2633,7 +2633,7 @@ export function CnpgClustersPanel() {
       <PanelHead
         title="Database clusters"
         subtitle="CloudNativePG · primary + replica health"
-        to="/platform"
+        to="/platform?section=databases"
       />
       <ul className="flex-1 space-y-2.5">
         {clusters.map((c) => {
@@ -2748,7 +2748,7 @@ export function KafkaBrokersPanel() {
   if (kafkasQ.isLoading || kafkasQ.isError || brokers.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Kafka brokers" subtitle="Strimzi · broker liveness" to="/platform" />
+        <PanelHead title="Kafka brokers" subtitle="Strimzi · broker liveness" to="/platform?section=topics" />
         {/* Brokers are derived from pods: until (or unless) the pod list
             arrives, "no broker pods are running" would be a false claim. */}
         {kafkasQ.isLoading || ((kafkasQ.data ?? []).length > 0 && podsQ.isLoading) ? (
@@ -2765,7 +2765,7 @@ export function KafkaBrokersPanel() {
   }
   return (
     <PanelCard>
-      <PanelHead title="Kafka brokers" subtitle="Strimzi · broker liveness" to="/platform" />
+      <PanelHead title="Kafka brokers" subtitle="Strimzi · broker liveness" to="/platform?section=topics" />
       <div className="mb-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
         <Stat
           label="Online"
@@ -2879,9 +2879,9 @@ export function ToolsHealthPanel() {
       </div>
       <div className="grid flex-1 grid-cols-2 gap-1.5 overflow-y-auto md:grid-cols-3 xl:grid-cols-4">
         {tools.map((t) => (
-          <Link
+          <RouteLink
             key={t.key}
-            to={t.href}
+            href={t.href}
             className="group flex items-center gap-2 rounded-md border border-edge-subtle bg-surface-raised px-2 py-1.5 text-[11px] transition-colors hover:border-edge-strong hover:bg-surface-sunken"
           >
             <span
@@ -2903,7 +2903,7 @@ export function ToolsHealthPanel() {
                 {t.detail}
               </div>
             </div>
-          </Link>
+          </RouteLink>
         ))}
       </div>
     </PanelCard>
@@ -2955,7 +2955,7 @@ export function K8sEventsPanel() {
   if (q.isLoading || q.isError || events.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Cluster events" subtitle="Recent Kubernetes events" to="/platform" />
+        <PanelHead title="Cluster events" subtitle="Recent Kubernetes events" to="/platform?section=events" />
         {q.isLoading ? (
           <PanelLoading />
         ) : q.isError ? (
@@ -2971,7 +2971,7 @@ export function K8sEventsPanel() {
       <PanelHead
         title="Cluster events"
         subtitle={`${events.length} recent · ${warnings} warning${warnings === 1 ? '' : 's'}`}
-        to="/platform"
+        to="/platform?section=events"
       />
       <ul className="flex-1 space-y-1.5 overflow-y-auto">
         {events.map((e, i) => {
@@ -3066,7 +3066,7 @@ export function GiteaRepoMetricsPanel() {
   if (repos.isLoading || repos.isError || total === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Code repositories" subtitle="Gitea · org-wide activity" to="/develop" />
+        <PanelHead title="Code repositories" subtitle="Gitea · org-wide activity" to="/develop?section=repos" />
         {repos.isLoading ? (
           <PanelLoading />
         ) : repos.isError ? (
@@ -3080,7 +3080,7 @@ export function GiteaRepoMetricsPanel() {
 
   return (
     <PanelCard>
-      <PanelHead title="Code repositories" subtitle="Gitea · org-wide activity" to="/develop" />
+      <PanelHead title="Code repositories" subtitle="Gitea · org-wide activity" to="/develop?section=repos" />
       <div className="mb-3 grid grid-cols-2 lg:grid-cols-4 gap-2">
         <Stat label="Repos" value={total} tone="brand" />
         <Stat label="Stars" value={stars} tone="amber" />
@@ -3193,7 +3193,7 @@ export function GitOpsSyncPanel() {
   if (q.isLoading || q.isError || apps.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="GitOps sync" subtitle="ArgoCD · drift + recent syncs" to="/deliver" />
+        <PanelHead title="GitOps sync" subtitle="ArgoCD · drift + recent syncs" to="/deliver?section=apps" />
         {q.isLoading ? (
           <PanelLoading />
         ) : q.isError ? (
@@ -3207,7 +3207,7 @@ export function GitOpsSyncPanel() {
 
   return (
     <PanelCard>
-      <PanelHead title="GitOps sync" subtitle="ArgoCD · drift + recent syncs" to="/deliver" />
+      <PanelHead title="GitOps sync" subtitle="ArgoCD · drift + recent syncs" to="/deliver?section=apps" />
       <div className="mb-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
         <Stat label="Apps" value={apps.length} tone="brand" />
         <Stat label="Synced" value={synced} tone={outOfSync === 0 ? 'emerald' : 'amber'} />
@@ -3403,7 +3403,7 @@ export function TenantOverviewPanel() {
         to="/settings"
       />
       <div className="mb-3 flex items-center gap-3">
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-brand-50 dark:bg-brand-500/10 text-sm font-semibold text-brand-700 dark:text-brand-300 ring-1 ring-brand-200/60">
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-brand-50 dark:bg-brand-500/10 text-sm font-semibold text-brand-700 dark:text-brand-300">
           {active.name.slice(0, 2).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
@@ -3488,7 +3488,7 @@ function QuotaBar({
 export function SprintProgressPanel() {
   const { projects, cycles } = useDefineSignals()
   const active = (cycles.data ?? []).find((c) => c.status === 'current')
-  const head = <PanelHead title="Sprint progress" subtitle={active?.name ?? 'Active cycle · Plane'} to="/define" />
+  const head = <PanelHead title="Sprint progress" subtitle={active?.name ?? 'Active cycle · Plane'} to="/define?section=cycles" />
   // Only an active cycle has a burndown. Without one the panel says so —
   // it never falls back to "all issues" and calls that a sprint.
   const blocked =
@@ -3754,7 +3754,7 @@ export function TenantUsagePanel() {
   if (loading || q.isError || tenants.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Tenant usage" subtitle="Per-tenant quota consumption" to="/settings" />
+        <PanelHead title="Tenant usage" subtitle="Per-tenant quota consumption" to="/settings?section=usage" />
         {loading ? (
           <PanelLoading />
         ) : q.isError ? (
@@ -3770,7 +3770,7 @@ export function TenantUsagePanel() {
       <PanelHead
         title="Tenant usage"
         subtitle={`${tenants.length} ${grouped} · quota consumption`}
-        to="/settings"
+        to="/settings?section=usage"
       />
       <div className="mb-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
         <Stat
@@ -3923,7 +3923,7 @@ export function AuditLogPanel() {
   if (q.isLoading || q.isError || events.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Audit log" subtitle="Mutating cluster events" to="/settings" />
+        <PanelHead title="Audit log" subtitle="Mutating cluster events" to="/settings?section=audit" />
         {q.isLoading ? (
           <PanelLoading />
         ) : q.isError ? (
@@ -3939,7 +3939,7 @@ export function AuditLogPanel() {
       <PanelHead
         title="Audit log"
         subtitle={`${events.length} recent · ${critical} critical · ${warnings} warning`}
-        to="/settings"
+        to="/settings?section=audit"
       />
       <ul className="flex-1 space-y-1 overflow-y-auto">
         {events.map((e, i) => (
@@ -4071,10 +4071,10 @@ export function BackupStatusPanel() {
   const partial = allBackups.filter((b) => b.status === 'partial').length
 
   const tones: Record<BackupRow['status'], { dot: string; pill: string; label: string }> = {
-    completed: { dot: 'bg-emerald-500', pill: 'border-emerald-200 dark:border-emerald-500/25 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300', label: 'OK' },
-    'in-progress': { dot: 'bg-sky-500', pill: 'border-sky-200 dark:border-sky-500/25 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300', label: 'Running' },
-    failed: { dot: 'bg-rose-500', pill: 'border-rose-200 dark:border-rose-500/25 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300', label: 'Failed' },
-    partial: { dot: 'bg-amber-500', pill: 'border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300', label: 'Partial' },
+    completed: { dot: 'bg-emerald-500', pill: 'border-transparent bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300', label: 'OK' },
+    'in-progress': { dot: 'bg-sky-500', pill: 'border-transparent bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300', label: 'Running' },
+    failed: { dot: 'bg-rose-500', pill: 'border-transparent bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300', label: 'Failed' },
+    partial: { dot: 'bg-amber-500', pill: 'border-transparent bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300', label: 'Partial' },
     unknown: { dot: 'bg-slate-400', pill: 'border-edge-default bg-surface-sunken text-content-muted', label: 'Unknown' },
   }
 
@@ -4090,7 +4090,7 @@ export function BackupStatusPanel() {
   if (loading || backups.length === 0) {
     return (
       <PanelCard>
-        <PanelHead title="Backup status" subtitle="Velero + CloudNativePG" to="/platform" />
+        <PanelHead title="Backup status" subtitle="Velero + CloudNativePG" to="/platform?section=backup-policies" />
         {loading ? (
           <PanelLoading />
         ) : unreadable.length > 0 ? (
@@ -4111,7 +4111,7 @@ export function BackupStatusPanel() {
       <PanelHead
         title="Backup status"
         subtitle={`Velero + CloudNativePG · ${cnpgSchedQ.data ? `${scheduleCount} CNPG schedule${scheduleCount === 1 ? '' : 's'}` : 'schedules unknown'}${unreadable.length ? ` · ${unreadable.join(', ')} unreadable` : ''}`}
-        to="/platform"
+        to="/platform?section=backup-policies"
       />
       <div className="mb-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
         <Stat label="OK" value={completed} tone="emerald" />

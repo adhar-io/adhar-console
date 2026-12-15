@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { AppShell, PageHeader, segmentClass, segmentedTrackClass, useAppConfig } from '@adhar/shell-ui'
+import { RouteLink, AppShell, PageHeader, segmentClass, segmentedTrackClass, useAppConfig } from '@adhar/shell-ui'
 import {
   FEATURE_HIGHLIGHTS,
   type FeatureHighlight,
@@ -36,11 +36,11 @@ const TYPE_LABEL: Record<ReleaseChange['type'], string> = {
   change: 'Changed',
 }
 const TYPE_TONE: Record<ReleaseChange['type'], string> = {
-  feature: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20',
-  improvement: 'bg-brand-50 text-brand-700 ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/20',
-  fix: 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20',
-  docs: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/20',
-  change: 'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/20',
+  feature: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
+  improvement: 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/10 dark:text-brand-300',
+  fix: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  docs: 'bg-violet-50 text-violet-700 ring-transparent dark:bg-violet-500/10 dark:text-violet-300',
+  change: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
 }
 const TYPE_DOT: Record<ReleaseChange['type'], string> = {
   feature: 'bg-emerald-500',
@@ -51,20 +51,20 @@ const TYPE_DOT: Record<ReleaseChange['type'], string> = {
 }
 
 /** One colour family per capability, so the grid reads as a map, not a wall. */
-const ICON_TONE: Record<string, { chip: string; wash: string; bar: string }> = {
-  catalog: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', wash: 'from-violet-500/10', bar: 'from-violet-500 to-fuchsia-500' },
-  pipeline: { chip: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', wash: 'from-sky-500/10', bar: 'from-sky-500 to-cyan-500' },
-  gitops: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', wash: 'from-emerald-500/10', bar: 'from-emerald-500 to-teal-500' },
-  logs: { chip: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', wash: 'from-amber-500/10', bar: 'from-amber-500 to-orange-500' },
-  shell: { chip: 'bg-slate-200 text-slate-800 dark:bg-slate-500/20 dark:text-slate-200', wash: 'from-slate-500/10', bar: 'from-slate-500 to-slate-700' },
-  resources: { chip: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300', wash: 'from-indigo-500/10', bar: 'from-indigo-500 to-brand-500' },
-  observability: { chip: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', wash: 'from-rose-500/10', bar: 'from-rose-500 to-pink-500' },
-  security: { chip: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300', wash: 'from-teal-500/10', bar: 'from-teal-500 to-emerald-500' },
-  editor: { chip: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', wash: 'from-fuchsia-500/10', bar: 'from-fuchsia-500 to-pink-500' },
-  scorecard: { chip: 'bg-lime-100 text-lime-800 dark:bg-lime-500/15 dark:text-lime-300', wash: 'from-lime-500/10', bar: 'from-lime-500 to-emerald-500' },
-  assist: { chip: 'bg-gradient-to-br from-brand-500 to-accent-500 text-white', wash: 'from-accent-500/10', bar: 'from-brand-500 to-accent-500' },
-  workspace: { chip: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300', wash: 'from-cyan-500/10', bar: 'from-cyan-500 to-sky-500' },
-  marketplace: { chip: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', wash: 'from-orange-500/10', bar: 'from-orange-500 to-amber-500' },
+const ICON_TONE: Record<string, { chip: string; wash: string }> = {
+  catalog: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', wash: 'from-violet-500/10' },
+  pipeline: { chip: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', wash: 'from-sky-500/10' },
+  gitops: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', wash: 'from-emerald-500/10' },
+  logs: { chip: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', wash: 'from-amber-500/10' },
+  shell: { chip: 'bg-slate-200 text-slate-800 dark:bg-slate-500/20 dark:text-slate-200', wash: 'from-slate-500/10' },
+  resources: { chip: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300', wash: 'from-indigo-500/10' },
+  observability: { chip: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', wash: 'from-rose-500/10' },
+  security: { chip: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300', wash: 'from-teal-500/10' },
+  editor: { chip: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', wash: 'from-fuchsia-500/10' },
+  scorecard: { chip: 'bg-lime-100 text-lime-800 dark:bg-lime-500/15 dark:text-lime-300', wash: 'from-lime-500/10' },
+  assist: { chip: 'bg-gradient-to-br from-brand-500 to-accent-500 text-white', wash: 'from-accent-500/10' },
+  workspace: { chip: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300', wash: 'from-cyan-500/10' },
+  marketplace: { chip: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', wash: 'from-orange-500/10' },
 }
 const toneFor = (icon: string) => ICON_TONE[icon] ?? ICON_TONE.resources
 const TYPE_ORDER: ReleaseChange['type'][] = ['feature', 'improvement', 'fix', 'change', 'docs']
@@ -170,17 +170,16 @@ function Summary() {
 }
 
 const TILE_TONE = {
-  emerald: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', bar: 'from-emerald-400 to-teal-500' },
-  brand: { chip: 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300', bar: 'from-brand-400 to-indigo-500' },
-  violet: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', bar: 'from-violet-400 to-fuchsia-500' },
-  amber: { chip: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', bar: 'from-amber-400 to-orange-500' },
+  emerald: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },
+  brand: { chip: 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' },
+  violet: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' },
+  amber: { chip: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
 } as const
 
 function Tile({ label, value, hint, tone, icon }: { label: string; value: string; hint?: string; tone: keyof typeof TILE_TONE; icon: 'server' | 'tag' | 'spark' | 'wrench' }) {
   const t = TILE_TONE[tone]
   return (
     <div className="relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised px-4 py-3.5 shadow-sm">
-      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', t.bar)} />
       <div className="flex items-center justify-between gap-2">
         <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-content-subtle">{label}</div>
         <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg', t.chip)}><TileIcon icon={icon} /></span>
@@ -224,7 +223,6 @@ function FeatureCard({ feature }: { feature: FeatureHighlight }) {
   const body = (
     <>
       <span aria-hidden className={cn('pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100', t.wash)} />
-      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r opacity-70', t.bar)} />
       <div className="relative flex items-start justify-between gap-3">
         <span className={cn('flex h-11 w-11 items-center justify-center rounded-xl', t.chip)}>
           <FeatureIcon icon={feature.icon} />
@@ -249,7 +247,7 @@ function FeatureCard({ feature }: { feature: FeatureHighlight }) {
   )
   const cls = 'group relative block overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-5 shadow-sm transition-colors duration-200'
   return feature.href ? (
-    <a href={feature.href} className={cn(cls, 'hover:border-brand-300 dark:hover:border-brand-500/40')}>{body}</a>
+    <RouteLink href={feature.href} className={cn(cls, 'hover:bg-surface-hover/50')}>{body}</RouteLink>
   ) : (
     <article className={cls}>{body}</article>
   )
@@ -338,7 +336,7 @@ function ReleaseTimeline() {
                     isLatest ? 'bg-gradient-to-br from-brand-500 to-accent-500 shadow-[0_0_0_6px_rgba(99,102,241,0.15)]' : r.changes.some((c) => c.type === 'feature') ? 'bg-emerald-500' : r.changes.some((c) => c.type === 'fix') ? 'bg-amber-500' : 'bg-edge-strong',
                   )}
                 />
-                <article className={cn('rounded-xl border bg-surface-raised p-4 shadow-sm', isLatest ? 'border-brand-200 dark:border-brand-500/30' : 'border-edge-default')}>
+                <article className="rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
                   <header className="flex flex-wrap items-center gap-2">
                     <h3 className="font-mono text-[15px] font-semibold text-content">v{r.version}</h3>
                     {isLatest ? <Pill tone="brand">Latest</Pill> : null}
@@ -403,8 +401,8 @@ function Pill({ tone, children }: { tone: 'brand' | 'emerald'; children: React.R
       className={cn(
         'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset',
         tone === 'brand'
-          ? 'bg-brand-50 text-brand-700 ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/20'
-          : 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20',
+          ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/10 dark:text-brand-300'
+          : 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
       )}
     >
       {children}

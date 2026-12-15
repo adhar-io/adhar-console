@@ -5,6 +5,7 @@ import { kargo } from '@adhar/api-clients'
 import { useAbortPromotion, usePromote } from '../data/delivery.ts'
 import { useKargoProjectAccess } from '../data/access.ts'
 import { useAnalysisRun, useProjectEnvironmentsData } from '../data/project-environments.ts'
+import { inAppLink } from '../data/nav.ts'
 import { findMatrixCell, projectMatrixFacts, promoteRisk, promoteSummary, resolveFreight } from '../data/assist-facts.ts'
 
 /**
@@ -253,14 +254,14 @@ export function ProjectEnvironments() {
           compact
           title='No projects yet'
           description='Environments belong to a project. Create one in Platform → Projects; every application in it is then deployed to its dev → test → prod.'
-          action={<a href='/platform?section=projects' className='text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>Platform → Projects</a>}
+          action={<a {...inAppLink('/platform?section=projects')} className='text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>Platform → Projects</a>}
         />
       ) : !m.envs.length ? (
         <EmptyState
           compact
           title={`Project ${m.project} has no environments`}
           description='Nothing is deployed until the project publishes its environments. Add them at the project level in Platform → Environments.'
-          action={<a href='/platform?section=environments' className='text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>Platform → Environments</a>}
+          action={<a {...inAppLink('/platform?section=environments')} className='text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>Platform → Environments</a>}
         />
       ) : view === 'columns' ? (
         <div className={cn('grid grid-cols-1 gap-3 md:grid-cols-2', m.envs.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
@@ -489,7 +490,7 @@ function VersionsMatrix({ matrix: m, access, onPromote }: { matrix: kargo.Projec
                           title={[c.argoApp, c.version?.freight && `freight ${c.version.freight}`, c.driftFrom && `differs from ${c.driftFrom}`, clickable ? 'Click to promote' : ''].filter(Boolean).join('\n') || undefined}
                           className={cn(
                             'flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors',
-                            c.driftFrom ? 'bg-amber-50 ring-1 ring-inset ring-amber-300/70 dark:bg-amber-500/10 dark:ring-amber-500/30' : '',
+                            c.driftFrom ? 'bg-amber-50 dark:bg-amber-500/10' : '',
                             clickable ? 'hover:bg-surface-sunken' : 'cursor-default',
                           )}
                         >
@@ -570,7 +571,7 @@ function PromoteAppDialog({ target, freight, onClose }: { target: Target; freigh
             </Select>
           </Field>
         ) : (
-          <div className='rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
+          <div className='rounded-lg bg-amber-50 px-3 py-2.5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200'>
             No {cell.app} freight is eligible for {view.stage.name} yet.
             {view.stage.upstream?.length ? ` It accepts only what ${view.stage.upstream.join(', ')} has verified.` : ' The warehouse has not discovered an image yet.'}
           </div>

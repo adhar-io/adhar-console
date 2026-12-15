@@ -264,7 +264,7 @@ export function RuntimePanel() {
     else info += n
   }
   const rules = (q.data?.topRules ?? []).map((s) => ({ rule: s.labels.rule ?? 'unknown', priority: s.labels.priority_raw ?? 'notice', n: s.value }))
-  const head = <PanelHead title="Runtime threats" subtitle={`Falco · last 24h${fin(sensors) ? ` · ${sensors} sensors` : ''}`} to="/platform" />
+  const head = <PanelHead title="Runtime threats" subtitle={`Falco · last 24h${fin(sensors) ? ` · ${sensors} sensors` : ''}`} to="/deliver?section=runtime" />
   const blocked = gate(q, !fin(sensors) && pr.size === 0, 'Falco is not reporting. Runtime threat detection needs the Falco DaemonSet and falcosidekick metrics.', 'Prometheus')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   return (
@@ -306,7 +306,7 @@ export function TetragonPanel() {
     target: [s.labels.namespace, s.labels.workload].filter(Boolean).join('/') || '—',
     n: s.value,
   }))
-  const head = <PanelHead title="Runtime enforcement" subtitle={`Tetragon eBPF · last 24h${fin(agents) ? ` · ${agents} agents` : ''}`} to="/platform" />
+  const head = <PanelHead title="Runtime enforcement" subtitle={`Tetragon eBPF · last 24h${fin(agents) ? ` · ${agents} agents` : ''}`} to="/deliver?section=runtime" />
   const blocked = gate(q, !fin(agents), 'Tetragon is not reporting. Install the Tetragon DaemonSet to observe and enforce process and file activity.', 'Prometheus')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   return (
@@ -630,7 +630,7 @@ export function BuildRuntimePanel() {
       .map(([pipeline, e]) => ({ pipeline, p50: median(e.durations), runs: e.durations.length, last: e.last }))
       .sort((a, b) => (b.p50 ?? 0) - (a.p50 ?? 0))
   }, [q.data])
-  const head = <PanelHead title="CI build duration" subtitle="Tekton · median of successful runs" to="/develop?section=pipelines" />
+  const head = <PanelHead title="CI build duration" subtitle="Tekton · median of successful runs" to="/develop?section=builds" />
   const blocked = gate(q, rows.length === 0, 'No Tekton PipelineRuns yet.')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const max = Math.max(1, ...rows.map((r) => r.p50 ?? 0))
@@ -670,7 +670,7 @@ export function PipelineSuccessTrendPanel() {
   }, [q.data])
   const ok = days.reduce((a, d) => a + d.ok, 0)
   const failed = days.reduce((a, d) => a + d.failed, 0)
-  const head = <PanelHead title="Pipeline success" subtitle="Tekton PipelineRuns · 14 days" to="/develop?section=pipelines" />
+  const head = <PanelHead title="Pipeline success" subtitle="Tekton PipelineRuns · 14 days" to="/develop?section=builds" />
   const blocked = gate(q, ok + failed === 0, 'No finished PipelineRuns in the last 14 days.')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   const rate = (ok / (ok + failed)) * 100
@@ -719,7 +719,7 @@ export function WorkflowTriggersPanel() {
       }
     })
   }, [els.data, runs.data])
-  const head = <PanelHead title="Pipeline triggers" subtitle="Tekton EventListeners · runs fired in 7 days" to="/develop?section=pipelines" />
+  const head = <PanelHead title="Pipeline triggers" subtitle="Tekton EventListeners · runs fired in 7 days" to="/develop?section=builds" />
   const blocked = gate(els, rows.length === 0, 'No Tekton EventListeners. Webhook-driven CI needs Tekton Triggers.')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   return (
@@ -771,7 +771,7 @@ export function CachePerformancePanel() {
       }
     })
   }, [q.data])
-  const head = <PanelHead title="Cache performance" subtitle="Valkey / Redis · redis_exporter" to="/platform" />
+  const head = <PanelHead title="Cache performance" subtitle="Valkey / Redis · redis_exporter" to="/platform?section=caches" />
   const blocked = gate(q, rows.length === 0, 'No cache exporter is reporting. Caches need redis_exporter scraped by Prometheus.')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   return (
@@ -829,7 +829,7 @@ export function DatabasePoolPanel() {
       })
       .sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))
   }, [q.data])
-  const head = <PanelHead title="Database connections" subtitle="CloudNativePG · backends vs max_connections" to="/platform" />
+  const head = <PanelHead title="Database connections" subtitle="CloudNativePG · backends vs max_connections" to="/platform?section=databases" />
   const blocked = gate(q, rows.length === 0, 'No CloudNativePG cluster is exporting metrics.', 'Prometheus')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   return (
@@ -861,7 +861,7 @@ export function QueueDepthPanel() {
   const kafkas = useKafkas()
   const topics = useKafkaTopics()
   const topicList = (topics.data ?? []) as Generic[]
-  const head = <PanelHead title="Queue depth" subtitle="Kafka (Strimzi) · consumer lag" to="/platform" />
+  const head = <PanelHead title="Queue depth" subtitle="Kafka (Strimzi) · consumer lag" to="/platform?section=topics" />
   const blocked = gate(kafkas, false, '')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
   // Consumer lag only exists once Strimzi's Kafka Exporter is enabled on the
@@ -1066,7 +1066,7 @@ export function GatewayRoutesPanel() {
       }).sort((a, b) => Number(a.ok) - Number(b.ok) || a.host.localeCompare(b.host)),
     [routes],
   )
-  const head = <PanelHead title="Gateway routes" subtitle="Gateway API · HTTPRoutes on Cilium" to="/platform?section=gateway" />
+  const head = <PanelHead title="Gateway routes" subtitle="Gateway API · HTTPRoutes on Cilium" to="/platform?section=gateway-routes" />
   const blocked = gate(routesQ, rows.length === 0, 'No HTTPRoutes. Services are exposed through Gateway API HTTPRoutes.')
   if (blocked) return <PanelCard>{head}{routesQ.isError ? <PanelEmpty message="Gateway API (gateway.networking.k8s.io) is not installed." /> : blocked}</PanelCard>
   const failing = rows.filter((r) => !r.ok).length

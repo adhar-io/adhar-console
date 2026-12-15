@@ -125,7 +125,7 @@ export function AskAiModal({
     >
       {configured === false
         ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-[12.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="rounded-lg bg-amber-50 p-4 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             <div className="font-semibold">Adhar AI is not configured on this cluster</div>
             <p className="mt-1">
               <code className="font-mono">/api/ai/config</code> reports no model. A platform admin configures one on the console deployment
@@ -158,7 +158,7 @@ export function AskAiModal({
               )
               : null}
             {error
-              ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">{error}</div>
+              ? <div className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">{error}</div>
               : null}
             {reply
               ? (

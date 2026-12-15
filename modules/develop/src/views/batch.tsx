@@ -41,7 +41,7 @@ import {
   type RunRow,
   runSearchText,
 } from '../data/batch-model.ts'
-import { Note } from './function-bits.tsx'
+import { AppLink, Note } from './function-bits.tsx'
 import {
   BatchEmpty,
   BatchForbidden,
@@ -142,7 +142,7 @@ export function Batch({ view = 'jobs', framed = false }: { view?: BatchView; fra
   const queuesServed = Boolean(volcanoQ.data?.queues)
 
   const createAccess = useAccessReview(CONSOLE_PERMISSIONS.applicationsCreate)
-  const newJob = createAccess.allowed ? <a href={NEW_JOB_HREF} className={BUTTON_PRIMARY}>New batch job</a> : null
+  const newJob = createAccess.allowed ? <AppLink href={NEW_JOB_HREF} className={BUTTON_PRIMARY}>New batch job</AppLink> : null
 
   // The open drawers: `?job=<namespace>/<name>`, `?run=<namespace>/<name>`.
   const openJobRef = parseBatchRef(params.job)
@@ -445,7 +445,7 @@ function JobsView({
                         <td colSpan={6} className={cn(TD, 'text-content-subtle')}>
                           <StatusBadge kind='info'>not deployed yet</StatusBadge>{' '}
                           Its first build has to pass its gates and be promoted before a BatchJob exists.{' '}
-                          <a href={`/catalog?entity=${encodeURIComponent(`component:${app}`)}&tab=deploy`} className='text-brand-700 hover:underline dark:text-brand-300'>Deploy status</a>
+                          <AppLink href={`/catalog?entity=${encodeURIComponent(`component:${app}`)}&tab=deploy`} className='text-brand-700 hover:underline dark:text-brand-300'>Deploy status</AppLink>
                         </td>
                       </tr>
                     ))}

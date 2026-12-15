@@ -48,7 +48,7 @@ export function ThreadsRail({ onPicked }: { onPicked?(): void }) {
         <button
           type="button"
           onClick={() => { assistStore.newThread(); onPicked?.() }}
-          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised text-[12px] font-medium text-content transition-colors hover:border-brand-300 hover:bg-brand-50/50 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/5"
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised text-[12px] font-medium text-content transition-colors hover:bg-brand-50/50 dark:hover:bg-brand-500/5"
         >
           <IconPlus size={11} /> New conversation
         </button>

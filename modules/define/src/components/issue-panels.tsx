@@ -34,7 +34,7 @@ import { attributedActor, markdownToHtml, mentionHandle, safeUrl, withAttributio
 import { localDay } from '../data/work-time.ts'
 import { useWorkRulesCtx, viewOf } from '../data/work-rules.ts'
 import { branchHref, commitHref, prHref, useBranchesAndCommitsFor, useDeploymentsFor, usePullRequestsFor } from '../data/work-dev.ts'
-import { navigateTo } from '../data/work-nav.ts'
+import { isPlainLeftClick, navigateTo } from '../data/work-nav.ts'
 import { IssueSearch } from './issue-search.tsx'
 import { RichView } from './rich-editor.tsx'
 import {
@@ -434,6 +434,8 @@ export function DevelopmentPanel({ c }: { c: PanelCtx }) {
   const bc = useBranchesAndCommitsFor(c.itemKey, repos, scan)
   const dep = useDeploymentsFor(prs.data)
   const go = (href: string) => (e: React.MouseEvent) => {
+    // Modified clicks (new tab / window) stay the browser's.
+    if (!isPlainLeftClick(e)) return
     e.preventDefault()
     navigateTo(href)
   }

@@ -121,14 +121,14 @@ function ArgoOverview({ scope, caps, platform, onOpenRun, onSection }: {
           <div className="grid gap-3 lg:grid-cols-2">
             {mine.map((a) => <ApprovalCard key={`${a.namespace}/${a.run}/${a.nodeId}`} approval={a} compact />)}
             {failedRecent.map((w) => (
-              <button key={`${w.metadata.namespace}/${w.metadata.name}`} type="button" onClick={() => onOpenRun(w)} className="flex flex-col items-start gap-1 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-left text-xs hover:border-rose-500/60">
+              <button key={`${w.metadata.namespace}/${w.metadata.name}`} type="button" onClick={() => onOpenRun(w)} className="flex flex-col items-start gap-1 rounded-lg bg-rose-500/5 p-3 text-left text-xs">
                 <span className="font-medium text-rose-700 dark:text-rose-300">Run failed</span>
                 <span className="font-mono text-content">{w.metadata.namespace}/{w.metadata.name}</span>
                 {w.status?.message ? <span className="line-clamp-2 text-content-muted">{w.status.message}</span> : null}
               </button>
             ))}
             {schedules.map(({ e, err }) => (
-              <div key={e.key} className="flex flex-col gap-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
+              <div key={e.key} className="flex flex-col gap-1 rounded-lg bg-amber-500/5 p-3 text-xs">
                 <span className="font-medium text-amber-800 dark:text-amber-300">{err ? 'Schedule erroring' : 'Schedule suspended'}</span>
                 <span className="font-mono text-content">{e.namespace}/{e.name}</span>
                 {err ? <span className="line-clamp-2 text-content-muted">{err}</span> : null}

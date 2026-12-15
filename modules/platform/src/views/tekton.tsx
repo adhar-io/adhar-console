@@ -39,6 +39,7 @@ import { DrawerSection, DrawerStatusTile, Row } from './resource-drawer.tsx';
 import { ScanGateSection } from './scan-gate.tsx';
 import { ListShell, matchesSearch } from './list-shell.tsx';
 import { readRunParam } from '../data/run-param.ts';
+import { useUrlChange } from '../data/url-change.ts';
 import { afterRender } from '../data/assist-facts.ts';
 
 /**
@@ -1354,15 +1355,13 @@ export function TektonPipelineRuns({ namespace }: { namespace?: string }) {
   const cp = clusterParam(cluster);
   const toast = useToast();
   const [linked, setLinked] = useState(() => readRunParam());
-  useEffect(() => {
-    const onPop = () => {
-      const next = readRunParam();
-      setLinked(next);
-      if (!next) setSelectedState(null);
-    };
-    globalThis.addEventListener('popstate', onPop);
-    return () => globalThis.removeEventListener('popstate', onPop);
-  }, []);
+  // Back/forward and host-router navigations alike (a toast or the catalog
+  // linking to another build while Builds is open) — see useUrlChange.
+  useUrlChange(() => {
+    const next = readRunParam();
+    setLinked((cur) => (cur?.ns === next?.ns && cur?.name === next?.name ? cur : next));
+    if (!next) setSelectedState(null);
+  });
   const linkedQ = useQuery<TektonRun>({
     queryKey: ['platform', 'tekton', 'linked-run', linked?.ns ?? '-', linked?.name ?? '-', cp ?? '-'],
     queryFn: () => kube.get<TektonRun>(PIPELINERUNS_GVR, linked!.ns, linked!.name, { cluster: cp }),
@@ -1896,7 +1895,7 @@ function PipelineRunDrawer(
         {confirmDelete && canDelete
           ? (
             <div
-              className='border-b border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-6 py-3'
+              className='bg-rose-50/70 dark:bg-rose-500/10 px-6 py-3'
               role='alertdialog'
               aria-label='Confirm delete'
             >
@@ -3068,7 +3067,7 @@ function RunPipelineModal({ pipeline, onClose }: { pipeline: TektonPipelineObj; 
           {runMut.isError
             ? (
               <div
-                className='rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300'
+                className='rounded-lg bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300'
                 role='alert'
               >
                 <div className='font-semibold'>Run failed</div>

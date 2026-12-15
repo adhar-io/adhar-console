@@ -136,7 +136,7 @@ export function KnowledgeGraph({ namespace }: { namespace?: string }) {
       <Overview onCentre={setSelected} onKind={(k) => setKinds([k])} />
 
       {!status.data.ready ? (
-        <div className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-[12px] text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-200">
+        <div className="rounded-lg bg-sky-50 px-3 py-2 text-[12px] text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">
           Still building the graph from the cluster — what you see may be incomplete.
         </div>
       ) : null}
@@ -463,7 +463,7 @@ function Finder({
                   onClick={() => onSelect(n.id)}
                   className={cn(
                     'inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]',
-                    selected === n.id ? 'border-brand-400 bg-brand-50 text-brand-800 dark:border-brand-500/50 dark:bg-brand-500/10 dark:text-brand-200' : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content',
+                    selected === n.id ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content',
                   )}
                 >
                   <span className="size-1.5 shrink-0 rounded-full" style={{ background: KIND_HEX[n.kind] }} />
@@ -577,7 +577,7 @@ function Inspector({
         </div>
         <div className="mb-1 mt-1.5 flex flex-wrap gap-1.5">
           {!centred ? (
-            <button type="button" onClick={() => onCentre(node.id)} className="rounded-md border border-brand-300 bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+            <button type="button" onClick={() => onCentre(node.id)} className="rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300">
               Centre here
             </button>
           ) : null}
@@ -589,7 +589,7 @@ function Inspector({
               className={cn(
                 'rounded-md border px-2 py-0.5 text-[11px] font-medium',
                 tracing === node.id
-                  ? 'border-brand-500 bg-brand-600 text-white'
+                  ? 'border-transparent bg-brand-600 text-white'
                   : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content',
               )}
               title="Light the shortest path from the centre to this node (or shift-click it)"

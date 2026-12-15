@@ -44,6 +44,7 @@ import {
   type AdmissionPolicies,
 } from '../data/delivery.ts'
 import { safeExternalUrl } from '../data/safe-url.ts'
+import { inAppLink } from '../data/nav.ts'
 
 /**
  * Artifact registry — Harbor (container images) and Nexus (language packages)
@@ -76,7 +77,7 @@ export function Registry() {
           </SegButton>
         </div>
         {/* Findings across images, waivers and the scan gate live on Scans. */}
-        <a href="/deliver?section=scans&tab=findings" className="text-[12px] font-medium text-brand-700 hover:underline dark:text-brand-300">
+        <a {...inAppLink('/deliver?section=scans&tab=findings')} className="text-[12px] font-medium text-brand-700 hover:underline dark:text-brand-300">
           Findings, waivers and scan review →
         </a>
       </div>
@@ -1030,7 +1031,7 @@ function PolicyGroup({
   }
   if (group.availability === 'error') {
     return (
-      <div className="rounded-lg border border-amber-300 px-3 py-2 dark:border-amber-500/40">
+      <div className="rounded-lg border border-edge-default px-3 py-2">
         <div className="text-[12px] font-semibold text-content">{title}</div>
         <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300">
           The CRD exists but could not be listed, so enforcement here is unknown.
@@ -1613,7 +1614,7 @@ function RepoRow({ repo: r, active, onPick }: { repo: harbor.Repository; active:
 function Chip({ on, onClick, tone, children }: { on: boolean; onClick(): void; tone?: StatusKind; children: React.ReactNode }) {
   const tones: Record<string, string> = { failed: 'text-rose-700 dark:text-rose-300', degraded: 'text-amber-700 dark:text-amber-300' }
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors', on ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300' : cn('border-edge-default bg-surface-raised hover:border-edge-strong', tone ? tones[tone] : 'text-content-muted'))}>
+    <button type="button" aria-pressed={on} onClick={onClick} className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors', on ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : cn('border-edge-default bg-surface-raised hover:border-edge-strong', tone ? tones[tone] : 'text-content-muted'))}>
       {children}
     </button>
   )
@@ -1650,7 +1651,7 @@ function Notice({ tone, title, children }: { tone: 'warn' | 'info'; title: strin
       className={cn(
         'rounded-xl border px-4 py-3',
         tone === 'warn'
-          ? 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10'
+          ? 'border-transparent bg-amber-50 dark:bg-amber-500/10'
           : 'border-edge-default bg-surface-raised',
       )}
     >

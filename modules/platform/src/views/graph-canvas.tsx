@@ -659,7 +659,7 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
       </div>
 
       {traceTo ? (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-brand-200 bg-brand-50/70 px-3 py-1.5 text-[11px] dark:border-brand-500/25 dark:bg-brand-500/10">
+        <div className="flex flex-wrap items-center gap-1.5 bg-brand-50/70 px-3 py-1.5 text-[11px] dark:bg-brand-500/10">
           <span className="font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-300">Path</span>
           {path ? (
             path.map((id, i) => {
@@ -667,7 +667,7 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
               return (
                 <span key={id} className="inline-flex items-center gap-1.5">
                   {i > 0 ? <span className="text-content-subtle">→</span> : null}
-                  <button type="button" onClick={() => onFocus(id)} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-1.5 py-0.5 text-content ring-1 ring-edge-default hover:ring-brand-400">
+                  <button type="button" onClick={() => onFocus(id)} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-1.5 py-0.5 text-content ring-1 ring-edge-default hover:bg-surface-hover/50">
                     <span className="size-1.5 rounded-full" style={{ background: n ? KIND_HEX[n.kind] : '#94a3b8' }} />
                     {n?.name ?? id}
                   </button>

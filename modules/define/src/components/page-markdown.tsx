@@ -3,6 +3,7 @@ import { cn } from '@adhar/utils'
 import { type Block, type Inline, parseMarkdown, taskOrdinal } from '../data/pages-model.ts'
 import type { Group } from '../data/insights-math.ts'
 import { StateChip } from './insights-ui.tsx'
+import { AppLink } from './app-link.tsx'
 
 /**
  * Renders a page's markdown from the safe AST in `pages-model.ts` — every
@@ -48,7 +49,7 @@ function BlockView({ b, index, hooks, blocks }: { b: Block; index: number; hooks
     case 'p':
       return <p>{r(b.c)}</p>
     case 'quote':
-      return <blockquote className="border-l-2 border-brand-400/60 pl-3 text-content-muted">{r(b.c)}</blockquote>
+      return <blockquote className="border-l-2 border-edge-default pl-3 text-content-muted">{r(b.c)}</blockquote>
     case 'ul':
       return (
         <ul className={cn('space-y-1', b.items.some((it) => it.checked !== undefined) ? 'pl-1' : 'list-disc pl-5 marker:text-content-subtle')}>
@@ -116,6 +117,14 @@ function inlineNode(x: Inline, hooks: MarkdownHooks): ReactNode {
       return <code className="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[12px]">{x.v}</code>
     case 'link': {
       const external = /^(https?:|mailto:)/i.test(x.href)
+      // A console path (`/define?section=…`) routes in-app instead of reloading.
+      if (x.href.startsWith('/')) {
+        return (
+          <AppLink href={x.href} className="text-brand-700 underline underline-offset-2 hover:text-brand-800 dark:text-brand-300">
+            {renderInline(x.c, hooks)}
+          </AppLink>
+        )
+      }
       return (
         <a href={x.href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer noopener' : undefined} className="text-brand-700 underline underline-offset-2 hover:text-brand-800 dark:text-brand-300">
           {renderInline(x.c, hooks)}

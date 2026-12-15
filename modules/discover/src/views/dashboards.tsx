@@ -41,8 +41,8 @@ export function Dashboards() {
       setBoard(readBoardUrl(location.search).board ?? null)
       setNavKey((k) => k + 1)
     }
-    globalThis.addEventListener('popstate', sync)
-    return () => globalThis.removeEventListener('popstate', sync)
+    globalThis.addEventListener('popstate', sync); globalThis.addEventListener('adhar:locationchange', sync)
+    return () => (globalThis.removeEventListener('popstate', sync), globalThis.removeEventListener('adhar:locationchange', sync))
   }, [])
 
   const open = (uid: string | null) => {
@@ -131,7 +131,7 @@ function Library({
           aria-pressed={starredOnly}
           className={cn(
             'inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium',
-            starredOnly ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300' : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
+            starredOnly ? 'border-transparent bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
           )}
         >
           ★ Starred
@@ -163,7 +163,7 @@ function Library({
                 aria-pressed={on}
                 className={cn(
                   'rounded-full border px-2 py-0.5 font-mono text-[10px]',
-                  on ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300' : 'border-edge-subtle bg-surface-raised text-content-muted hover:text-content',
+                  on ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'border-edge-subtle bg-surface-raised text-content-muted hover:text-content',
                 )}
               >
                 {t} <span className="text-content-subtle">{n}</span>
@@ -280,8 +280,8 @@ function BoardCard({ hit, onOpen, onStar, emphasis = false }: { hit: SearchHit; 
       onMouseEnter={prefetch}
       onFocus={prefetch}
       className={cn(
-        'group relative flex flex-col rounded-lg border bg-surface-raised p-3 transition-colors hover:border-brand-300 dark:hover:border-brand-500/50',
-        emphasis ? 'border-brand-200 dark:border-brand-500/30' : 'border-edge-default',
+        'group relative flex flex-col rounded-lg border bg-surface-raised p-3 transition-colors hover:bg-surface-hover/50',
+        emphasis ? 'border-edge-default' : 'border-edge-default',
       )}
     >
       <button type="button" onClick={() => onOpen(hit.uid)} className="absolute inset-0 rounded-lg" aria-label={`Open ${hit.title}`} />

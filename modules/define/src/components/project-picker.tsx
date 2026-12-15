@@ -242,7 +242,7 @@ function ProjectMark({ project, small }: { project?: plane.Project; small?: bool
 
 function AllMark({ small }: { small?: boolean }) {
   return (
-    <span className={cn('flex shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30', small ? 'h-6 w-6' : 'h-7 w-7')}>
+    <span className={cn('flex shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200', small ? 'h-6 w-6' : 'h-7 w-7')}>
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
         <rect x="14" y="3" width="7" height="7" rx="1.5" />

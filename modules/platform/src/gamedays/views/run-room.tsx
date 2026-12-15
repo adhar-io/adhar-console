@@ -103,9 +103,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 const STEP_TONE: Record<StepPhase, string> = {
   waiting: 'border-edge-default bg-surface-sunken text-content-subtle',
-  running: 'border-sky-400 bg-sky-50 text-sky-800 animate-pulse dark:bg-sky-500/10 dark:text-sky-200',
-  done: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200',
-  failed: 'border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200',
+  running: 'border-transparent bg-sky-50 text-sky-800 animate-pulse dark:bg-sky-500/10 dark:text-sky-200',
+  done: 'border-transparent bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200',
+  failed: 'border-transparent bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200',
   skipped: 'border-dashed border-edge-default text-content-subtle',
 }
 
@@ -136,7 +136,7 @@ function StageColumn({ s, blind }: { s: StageRun; blind: boolean }) {
   return (
     <div className="flex shrink-0 items-start gap-2">
       {s.checkpoint ? <Chip phase={s.checkpoint.phase} label="Checkpoint" sub={s.checkpoint.decision ? `${s.checkpoint.decision}${s.checkpoint.approver ? ` · ${s.checkpoint.approver}` : ''}` : undefined} /> : null}
-      <div className={cn('min-w-44 rounded-xl border p-2', s.verdict === 'Fail' ? 'border-rose-300' : s.verdict === 'Pass' ? 'border-emerald-300' : 'border-edge-default')}>
+      <div className={cn('min-w-44 rounded-xl border p-2', 'border-edge-default')}>
         <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-content">
           <span>{blind ? `Stage ${s.index}` : `${s.index}. ${s.name}`}</span>
           {s.verdict ? <Badge tone={s.verdict === 'Pass' ? 'emerald' : 'rose'}>{s.verdict}</Badge> : null}
@@ -180,7 +180,7 @@ function CheckpointCard({ m, canDecide }: { m: RunModel; canDecide: boolean }) {
     }
   }
   return (
-    <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 dark:bg-amber-500/10">
+    <div role="alert" className="rounded-xl bg-amber-50 p-4 dark:bg-amber-500/10">
       <div className="flex flex-wrap items-baseline gap-2">
         <h3 className="text-[14px] font-semibold text-amber-900 dark:text-amber-100">Checkpoint before stage {cp.stage}</h3>
         {left !== undefined ? <span className={cn('ml-auto font-mono text-[13px] tabular-nums', left < 120 ? 'text-rose-700' : 'text-amber-800')}>{fmtSeconds(left)} until it aborts on its own</span> : null}

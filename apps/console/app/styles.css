@@ -188,9 +188,17 @@
    * surfaces). Change the look here, not per component.
    */
   --shadow-2xs: 0 0 0 0 transparent;
-  --shadow-xs: 0 1px 0 oklch(0.25 0.05 265 / 0.03);
-  --shadow-sm: 0 1px 1px oklch(0.25 0.05 265 / 0.04);
-  --shadow-md: 0 2px 6px -2px oklch(0.25 0.05 265 / 0.08);
+  /* xs/sm are what cards and buttons rest on now that cards have no border:
+     a tight contact shadow plus a soft, short ambient one. */
+  /* The Adhar AI input: the one field that floats, so it reads on any page. */
+  --shadow-field: 0 0 0 1px oklch(0.25 0.05 265 / 0.06), 0 2px 4px oklch(0.25 0.05 265 / 0.05), 0 8px 24px -8px oklch(0.25 0.05 265 / 0.18);
+  /* Cast by the header + sidebar frame onto the content area (app-shell). */
+  --shadow-frame: inset 0 1px 0 oklch(0.25 0.05 265 / 0.04), inset 1px 0 0 oklch(0.25 0.05 265 / 0.04), inset 3px 3px 8px -6px oklch(0.25 0.05 265 / 0.07);
+  /* One light resting level for the whole app: xs and sm are the same
+     shadow, so a card, a tile and a button all sit at the same height. */
+  --shadow-xs: 0 1px 2px oklch(0.25 0.05 265 / 0.04), 0 1px 4px -1px oklch(0.25 0.05 265 / 0.04);
+  --shadow-sm: 0 1px 2px oklch(0.25 0.05 265 / 0.04), 0 1px 4px -1px oklch(0.25 0.05 265 / 0.04);
+  --shadow-md: 0 1px 2px oklch(0.25 0.05 265 / 0.04), 0 1px 4px -1px oklch(0.25 0.05 265 / 0.04);
   --shadow-lg: 0 4px 12px -4px oklch(0.25 0.05 265 / 0.10);
   --shadow-xl: 0 8px 24px -8px oklch(0.25 0.05 265 / 0.14);
   --shadow-2xl: 0 16px 40px -12px oklch(0.25 0.05 265 / 0.18);
@@ -617,6 +625,198 @@ body {
   }
 }
 
+/*
+ * Borderless cards.
+ *
+ * A card is a surface with rounded corners; it is set off from the page by a
+ * soft shadow, not by an outline. Cards are written across the app as
+ * `rounded-xl border border-edge-default bg-surface-raised` (the `Card`
+ * primitive and several hundred hand-built ones), so the rule is applied here,
+ * by that shape, and every card follows without each file opting in:
+ *
+ *   - the outline goes (transparent, so the box keeps its size);
+ *   - a card with no shadow of its own gets the resting card shadow;
+ *   - tinted or sunken panels (`bg-surface-sunken`, `-muted`) lose the outline
+ *     and take no shadow — they are wells, not raised surfaces.
+ *
+ * Not touched: controls (inputs, buttons — `rounded-lg` and smaller), dashed
+ * drop/empty areas, dividers (`border-b`/`border-t`), and any element whose
+ * border colour is not one of the two neutral edge tokens.
+ *
+ * In dark mode menus, drawers and dialogs keep a hairline: a shadow does not
+ * show on a dark page, and a floating panel the same colour as the card under
+ * it needs an edge.
+ */
+:where(.rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.border-edge-default, .border-edge-subtle):where([class*='bg-surface-']):not(.border-dashed, input, select, textarea, [class*='focus-within:'], [class*='focus:border']) {
+  border-color: transparent;
+}
+:where(.rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.border-edge-default, .border-edge-subtle):where(.bg-surface-raised):not(.border-dashed, [class*='shadow-'], input, select, textarea, [class*='focus-within:'], [class*='focus:border'], [class*='ring-']) {
+  box-shadow: var(--shadow-sm);
+}
+/* An outlined box with no fill of its own (table wrappers, grouped sections):
+   the outline was all that made it a card, so it becomes a real one — a white
+   surface on the resting shadow. */
+:where(.rounded-xl, .rounded-2xl):where(.border):where(.border-edge-default, .border-edge-subtle):not([class*='bg-'], .border-dashed, input, select, textarea, button, a, [class*='focus-within:'], [class*='focus:border'], [class*='ring-']) {
+  border-color: transparent;
+  background-color: var(--color-surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+/* Smaller (`rounded-lg`) cards too, but only on container elements: a
+   `rounded-lg` button or field is a control and keeps its outline. */
+:where(div, li, section, article, aside):where(.rounded-lg):where(.border):where(.border-edge-default, .border-edge-subtle):where([class*='bg-surface-']):not(.border-dashed, [role='combobox'], [role='textbox'], [contenteditable], [class*='focus-within:'], [class*='focus:border']) {
+  border-color: transparent;
+}
+:where(div, li, section, article, aside):where(.rounded-lg):where(.border):where(.border-edge-default, .border-edge-subtle):where(.bg-surface-raised):not(.border-dashed, [class*='shadow-'], [role='combobox'], [role='textbox'], [contenteditable], [class*='focus-within:'], [class*='focus:border'], [class*='ring-']) {
+  box-shadow: var(--shadow-xs);
+}
+/*
+ * These rules are unlayered on purpose — they must beat the element's own
+ * `border-edge-default` utility — which means they also beat its state
+ * utilities. So state is given back here:
+ *   - a wrapper that shows focus on its border (`focus-within:…`) is a field,
+ *     not a card, and is left out of every rule above;
+ *   - an element that draws a ring (focus or selection) is given no resting
+ *     shadow, since a ring IS a box-shadow and the two cannot both apply;
+ *   - a card written with a hover border answers the pointer with its fill.
+ */
+:where(.rounded-lg, .rounded-xl, .rounded-2xl):where(.border):where([class*='hover:border-']):where([class*='bg-surface-']):not([class*='hover:bg-'], input, select, textarea):hover {
+  background-color: color-mix(in oklch, var(--color-surface-hover) 45%, var(--color-surface-raised));
+}
+.dark :where(.rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.border-edge-default, .border-edge-subtle):where([class*='shadow-lg'], [class*='shadow-xl'], [class*='shadow-2xl']):not(.border-dashed) {
+  border-color: var(--color-edge-default);
+}
+
+/*
+ * Tab panels.
+ *
+ * The content of a page's main tabs sits on one white panel under the grey
+ * tab track — the same pairing the settings pages use. `Tabs`, `TabsContent`
+ * and `TabPanel` all mark their content `data-slot="tabs-content"`, so the
+ * panel is drawn here once instead of in every page.
+ *
+ * Not a panel: second-level (`segmented`) tabs, tabs inside a drawer, dialog
+ * or side panel (those already sit on a white surface), a tab set nested in
+ * another panel, and a panel with nothing in it.
+ *
+ * Cards INSIDE a panel would be white on white, so there they turn into flat
+ * tinted wells (page colour, no shadow): one raised surface, never a card
+ * floating on a card. Menus and popovers keep their own surface.
+ */
+[data-slot='tabs-content'][data-variant='default']:not(:empty, [hidden], [role='dialog'] *, aside *, [data-slot='tabs-content'] *) {
+  border-radius: 0.75rem;
+  background-color: var(--color-surface-raised);
+  box-shadow: var(--shadow-sm);
+  padding: 1rem;
+}
+@media (min-width: 640px) {
+  [data-slot='tabs-content'][data-variant='default']:not(:empty, [hidden], [role='dialog'] *, aside *, [data-slot='tabs-content'] *) {
+    padding: 1.25rem;
+  }
+}
+[data-slot='tabs-content'][data-variant='default']:not([role='dialog'] *, aside *)
+  :where(div, li, section, article, aside, details, a, button, form, table):where(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.border-edge-default, .border-edge-subtle):where(.bg-surface-raised, :not([class*='bg-'])):not(
+    .border-dashed,
+    [role='menu'],
+    [role='listbox'],
+    [role='dialog'],
+    [role='dialog'] *,
+    [role='combobox'],
+    [role='textbox'],
+    [contenteditable],
+    [class*='shadow-lg'],
+    [class*='shadow-xl'],
+    [class*='shadow-2xl'],
+    [class*='focus-within:'],
+    [class*='focus:border'],
+    [class*='ring-'],
+    button.rounded-lg,
+    a.rounded-lg
+  ) {
+  background-color: var(--color-surface-canvas);
+  box-shadow: none;
+}
+
+/*
+ * Overlay motion, applied by structure so every drawer and dialog in the app
+ * moves the same way without each one opting in.
+ *
+ *   Drawers  — a `role="dialog"` laid out `flex justify-end` (37 of them, all
+ *              hand-built to the same shape): the panel slides in from the
+ *              edge it is docked to and the scrim fades.
+ *   Dialogs  — a centred `role="dialog"`: the panel settles up into place.
+ *
+ * Each keyframe ends on `transform: none`, and the fill is `backwards` only:
+ * once the animation is over the panel carries no transform at all. A lasting
+ * transform would make the panel the containing block for `position: fixed`
+ * children — the menus and popovers that open inside drawers.
+ */
+@keyframes adhar-drawer-in {
+  from {
+    opacity: 0.6;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes adhar-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+[role='dialog'][aria-modal='true'].justify-end > :is(aside, section, form, div):last-child:not(.pop-in, .rise-in, .fade-in) {
+  animation: adhar-drawer-in 260ms var(--ease-smooth) backwards;
+}
+[role='dialog'][aria-modal='true']:is(.justify-center) > :is(div, section, form):last-child:not(.pop-in, .rise-in, .fade-in) {
+  animation: adhar-dialog-in 200ms var(--ease-smooth) backwards;
+}
+[role='dialog'][aria-modal='true'] > :is(button, div)[class*='bg-scrim']:first-child:not(.fade-in) {
+  animation: adhar-fade-in 200ms var(--ease-smooth) backwards;
+}
+
+/*
+ * Press feedback: a button or a tab gives a hair under the pointer, so a click
+ * reads as contact. In the base layer, so any utility on the element wins.
+ * Not for controls whose press is a drag or a toggle.
+ */
+@layer base {
+  :where(button, [role='tab']):where(:not(:disabled, [aria-disabled='true'], [draggable='true'], [role='switch'], [role='checkbox'], [role='radio'], [role='option'], [role='menuitem'], [role='row'], [role='separator'], [role='slider'], [class*='bg-scrim'], [aria-hidden='true'])):active {
+    scale: 0.98;
+  }
+}
+
+/*
+ * Staggered entrance for a row or grid of tiles: each child rises in a beat
+ * after the one before it. Opt-in (`stagger-in` on the grid), capped at eight
+ * steps so a long list never keeps the user waiting.
+ */
+.stagger-in > * {
+  animation: adhar-rise-in 280ms var(--ease-smooth) backwards;
+}
+.stagger-in > :nth-child(2) { animation-delay: 30ms; }
+.stagger-in > :nth-child(3) { animation-delay: 60ms; }
+.stagger-in > :nth-child(4) { animation-delay: 90ms; }
+.stagger-in > :nth-child(5) { animation-delay: 120ms; }
+.stagger-in > :nth-child(6) { animation-delay: 150ms; }
+.stagger-in > :nth-child(7) { animation-delay: 180ms; }
+.stagger-in > :nth-child(n + 8) { animation-delay: 210ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  [role='dialog'][aria-modal='true'] > *,
+  .stagger-in > * {
+    animation: none !important;
+  }
+  :where(button, [role='tab']):active {
+    scale: 1;
+  }
+}
+
 .fade-in {
   animation: adhar-fade-in 200ms var(--ease-smooth, cubic-bezier(0.32, 0.72, 0, 1)) both;
 }
@@ -777,9 +977,11 @@ body {
    */
   /* Flat, as in light: borders carry the resting steps; only overlays cast. */
   --shadow-2xs: 0 0 0 0 transparent;
-  --shadow-xs: 0 0 0 0 transparent;
-  --shadow-sm: 0 1px 1px oklch(0 0 0 / 0.20);
-  --shadow-md: 0 2px 6px -2px oklch(0 0 0 / 0.36);
+  --shadow-field: 0 0 0 1px oklch(1 0 0 / 0.08), 0 8px 24px -8px oklch(0 0 0 / 0.60);
+  --shadow-frame: inset 0 1px 0 oklch(0 0 0 / 0.28), inset 1px 0 0 oklch(0 0 0 / 0.28), inset 3px 3px 8px -6px oklch(0 0 0 / 0.30);
+  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.20), 0 1px 4px -1px oklch(0 0 0 / 0.18);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.20), 0 1px 4px -1px oklch(0 0 0 / 0.18);
+  --shadow-md: 0 1px 2px oklch(0 0 0 / 0.20), 0 1px 4px -1px oklch(0 0 0 / 0.18);
   --shadow-lg: 0 4px 12px -4px oklch(0 0 0 / 0.42);
   --shadow-xl: 0 8px 24px -8px oklch(0 0 0 / 0.50);
   --shadow-2xl: 0 16px 40px -12px oklch(0 0 0 / 0.58);

@@ -730,7 +730,7 @@ function MetricBrowser({
                               type="button"
                               onClick={() => setLabel(l === label ? null : l)}
                               aria-pressed={l === label}
-                              className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px]', l === label ? 'border-brand-400 text-brand-700 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}
+                              className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px]', l === label ? 'border-edge-default text-brand-700 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}
                             >
                               {l}
                             </button>

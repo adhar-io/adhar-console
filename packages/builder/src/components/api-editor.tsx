@@ -200,7 +200,7 @@ export function APIEditor({ content, onChange }: APIEditorProps) {
                   <div className='flex flex-wrap gap-1'>
                     {responsePaths.slice(0, 30).map((path) => (
                       <button type='button' key={path} onClick={() => { addMapping(path); setActiveTab('mapping'); }}
-                        className='text-[10px] font-mono px-2 py-0.5 rounded-full border border-border text-muted-foreground hover:border-primary hover:text-primary transition-colors'>
+                        className='text-[10px] font-mono px-2 py-0.5 rounded-full border border-border text-muted-foreground hover:text-primary transition-colors'>
                         {path}
                       </button>
                     ))}

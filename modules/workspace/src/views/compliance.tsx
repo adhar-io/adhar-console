@@ -22,6 +22,7 @@ import {
   ViewShell,
 } from '../components/section-shell.tsx'
 import { safeExternalHref } from '../data/safe-url.ts'
+import { inAppLink } from '../data/nav.ts'
 import { LoadingBlock, StoreErrorBlock } from '../components/async-states.tsx'
 import { RequirePermission } from '../components/role-gate.tsx'
 
@@ -172,7 +173,7 @@ export function Compliance() {
         description="The only live compliance evidence the console can verify itself — read directly from the cluster's Kyverno policies and PolicyReports. Everything else on this page is recorded posture, clearly labeled self-attested."
         actions={
           <a
-            href="/deliver?section=policy"
+            {...inAppLink('/deliver?section=policy')}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content shadow-sm transition-colors hover:border-edge-strong hover:bg-surface-sunken"
           >
             <IconExternal /> Open Deliver → Policy

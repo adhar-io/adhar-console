@@ -264,7 +264,7 @@ function QuickKinds({
             className={cn(
               'shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors pointer-coarse:py-2',
               on
-                ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+                ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                 : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
             )}
           >
@@ -880,7 +880,7 @@ function RefreshButton({ onClick, busy, className }: { onClick(): void; busy?: b
       title="Relist and rewatch"
       className={cn(
         'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-edge-default bg-surface-raised text-content-muted transition-colors',
-        'hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300',
+        'hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300',
         className,
       )}
     >

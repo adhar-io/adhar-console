@@ -377,7 +377,7 @@ function OnboardingWizard() {
                   <span className="text-xs font-semibold text-content">{session.user.name}</span>
                   <span className="text-[10px] text-content-subtle">{session.user.email}</span>
                 </span>
-                <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-200">
+                <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                   <IconShieldMini /> SSO
                 </span>
               </div>
@@ -439,7 +439,7 @@ function OnboardingWizard() {
 
         <main className="flex-1">
           {emailNotice ? (
-            <div role="status" className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 shadow-sm dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <div role="status" className="mb-4 flex gap-3 rounded-xl bg-amber-50 px-4 py-3 text-amber-900 shadow-sm dark:bg-amber-500/10 dark:text-amber-200">
               <span className="mt-0.5 shrink-0"><IconAlert /></span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold">{emailNotice.title}</p>
@@ -618,7 +618,7 @@ function StepAccount({
             {session.user.roles.map((r) => (
               <span
                 key={r}
-                className="rounded-full bg-brand-50 dark:bg-brand-500/10 px-2 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-200"
+                className="rounded-full bg-brand-50 dark:bg-brand-500/10 px-2 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300"
               >
                 {r}
               </span>
@@ -785,7 +785,7 @@ function StepAccount({
             </li>
           </ul>
           {hasInvitation ? (
-            <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-[12px] text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+            <p className="mt-4 rounded-lg bg-emerald-50/60 px-3 py-2 text-[12px] text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
               Your invitation is saved — it will be waiting for you after you sign in.
             </p>
           ) : null}
@@ -805,7 +805,7 @@ function StepAccount({
             className="rounded-xl border border-edge-subtle bg-surface-sunken/50 p-4 transition-colors hover:border-edge-default hover:bg-surface-sunken/80"
           >
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 dark:bg-brand-500/10 text-[11px] font-semibold text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-200 dark:ring-brand-500/30">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 dark:bg-brand-500/10 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
                 {i + 1}
               </span>
               <div className="text-[13px] font-semibold text-content">{h.title}</div>
@@ -997,7 +997,7 @@ function StepInvitation({
   return (
     <div className="max-w-2xl space-y-5">
       {!signedIn ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-[13px] text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-50/60 px-4 py-3 text-[13px] text-brand-900 dark:bg-brand-500/10 dark:text-brand-100">
           <IconShieldMini />
           <span className="min-w-0 flex-1">Sign in first. Your invitation is checked against your account.</span>
           <Button size="sm" variant="primary" onClick={onSignIn}>Sign in</Button>
@@ -1125,7 +1125,7 @@ function StepReview({
         </p>
       </div>
       {needsSignIn ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-3 text-[12px] leading-snug text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100">
+        <div className="flex items-start gap-2.5 rounded-xl bg-brand-50/60 px-3.5 py-3 text-[12px] leading-snug text-brand-900 dark:bg-brand-500/10 dark:text-brand-100">
           <span className="mt-px shrink-0">
             <IconShieldMini />
           </span>
@@ -1284,7 +1284,7 @@ function StepProvision({
       <div
         className={cn(
           'flex items-start gap-3 rounded-xl border p-4',
-          orgError ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/25 dark:bg-rose-500/5' : 'border-edge-subtle bg-surface-raised',
+          orgError ? 'border-transparent bg-rose-50/60 dark:bg-rose-500/5' : 'border-edge-subtle bg-surface-raised',
         )}
       >
         <StatusGlyph status={orgError ? 'failed' : org ? 'done' : 'running'} />
@@ -1346,9 +1346,9 @@ function StepProvision({
                 className={cn(
                   'flex items-start gap-3 rounded-xl border p-3 transition-colors',
                   s.status === 'failed'
-                    ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/25 dark:bg-rose-500/5'
+                    ? 'border-transparent bg-rose-50/60 dark:bg-rose-500/5'
                     : s.status === 'waiting'
-                    ? 'border-amber-200 bg-amber-50/40 dark:border-amber-500/25 dark:bg-amber-500/5'
+                    ? 'border-transparent bg-amber-50/40 dark:bg-amber-500/5'
                     : 'border-edge-subtle bg-surface-raised',
                 )}
               >
@@ -1371,7 +1371,7 @@ function StepProvision({
           {finished ? (
             <div className="space-y-3 border-t border-edge-subtle pt-5">
               {job.status === 'succeeded' ? (
-                <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] leading-snug text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+                <div className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-[12px] leading-snug text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
                   <IconCheckCircle />
                   <span>
                     <span className="font-semibold">{org.name || state.orgName.trim()}</span> is ready. Invite your team from Settings → Invitations.
@@ -1379,7 +1379,7 @@ function StepProvision({
                   </span>
                 </div>
               ) : (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] leading-snug text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100">
+                <div className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[12px] leading-snug text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
                   <IconAlert />
                   <span>
                     {job.status === 'partial'
@@ -1404,7 +1404,7 @@ function StepProvision({
                 ) : null}
               </div>
               {abandonOpen ? (
-                <div className="space-y-2 rounded-lg border border-rose-200 p-3 text-[12px] dark:border-rose-500/25">
+                <div className="space-y-2 rounded-lg border border-edge-default p-3 text-[12px]">
                   <p className="text-content-muted">
                     This takes you out of the organization and deletes its groups, team and project. Only possible while nobody else
                     is in it. Its name stays reserved until a platform admin purges what it left behind (Git organisation, registry,

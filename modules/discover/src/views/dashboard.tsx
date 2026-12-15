@@ -100,6 +100,26 @@ export function Dashboard() {
     replaceParams({ range: range === DEFAULT_RANGE ? null : range, ns, svc, src: srcId, refresh: refresh === '60' ? null : refresh })
   }, [range, ns, svc, srcId, refresh])
 
+  // A link back to this page with another scope (Top services → `?svc=`) and
+  // Back / Forward change the URL while the dashboard stays mounted, so the
+  // scope is re-read from it. Only while the URL is still this page: the same
+  // event fires on the way out to Metrics or Logs, whose params are not ours.
+  useEffect(() => {
+    const sync = () => {
+      // The path too: `/`, `/catalog` and every other phase's dashboard also
+      // have no `section` (or `section=dashboard`), and syncing against their
+      // URL reset the scope and wrote Discover's params onto that page.
+      if (!/^\/discover\/?$/.test(location.pathname)) return
+      const p = readParams()
+      if ((p.section ?? 'dashboard') !== 'dashboard') return
+      setRange(isRange(p.range) ? p.range : DEFAULT_RANGE)
+      setNs(p.ns ?? '')
+      setSvc(p.svc ?? '')
+    }
+    globalThis.addEventListener('popstate', sync); globalThis.addEventListener('adhar:locationchange', sync)
+    return () => (globalThis.removeEventListener('popstate', sync), globalThis.removeEventListener('adhar:locationchange', sync))
+  }, [])
+
   const namesQ = useMetricNames()
   const names = useMemo(() => (namesQ.data ? new Set(namesQ.data) : undefined), [namesQ.data])
   const detected = useMemo(() => detectSources(namesQ.data ?? []), [namesQ.data])
@@ -247,7 +267,7 @@ function SourceLine({
   if (names.isLoading) return null
   if (names.isError) {
     return (
-      <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+      <div className="rounded-lg bg-amber-50/60 px-3 py-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
         <span className="font-semibold">Prometheus is not reachable.</span> Metric widgets below cannot load —{' '}
         {names.error instanceof Error ? names.error.message : 'unknown error'}.
       </div>
@@ -292,7 +312,7 @@ function Kpi({
 }) {
   return (
     <DLink href={href} className="group block min-w-0">
-      <Card className="h-full transition-colors group-hover:border-brand-300 dark:group-hover:border-brand-500/40">
+      <Card className="h-full transition-colors group-hover:bg-surface-hover/50">
         <div className="space-y-0.5 p-3">
           <div className="flex items-center justify-between gap-1">
             <span className="truncate text-[10px] font-semibold uppercase tracking-[0.06em] text-content-subtle">{label}</span>

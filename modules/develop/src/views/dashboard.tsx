@@ -415,10 +415,10 @@ function QuickStartCard({ title, description, links, tone, go }: {
   go: Go
 }) {
   const accent = {
-    brand: 'border-brand-200/60 bg-brand-50/30 dark:border-brand-500/20 dark:bg-brand-500/5',
-    amber: 'border-amber-200/60 bg-amber-50/30 dark:border-amber-500/20 dark:bg-amber-500/5',
-    violet: 'border-violet-200/60 bg-violet-50/30 dark:border-violet-500/20 dark:bg-violet-500/5',
-    emerald: 'border-emerald-200/60 bg-emerald-50/30 dark:border-emerald-500/20 dark:bg-emerald-500/5',
+    brand: 'bg-brand-50/30 dark:bg-brand-500/5',
+    amber: 'bg-amber-50/30 dark:bg-amber-500/5',
+    violet: 'bg-violet-50/30 dark:bg-violet-500/5',
+    emerald: 'bg-emerald-50/30 dark:bg-emerald-500/5',
   }[tone]
   return (
     <Card className={`${accent} border`}>

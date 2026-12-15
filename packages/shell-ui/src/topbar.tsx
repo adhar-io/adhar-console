@@ -6,6 +6,7 @@ import { Kbd } from './primitives.tsx'
 import { Button } from './button.tsx'
 import { AppLauncher, type AppLink } from './app-launcher.tsx'
 import { ModeToggle } from './mode-toggle.tsx'
+import { FullscreenButton } from './fullscreen-button.tsx'
 import { LiveIndicator } from './live-indicator.tsx'
 import { useNotifications } from './notifications.ts'
 import { NotificationCard } from './notification-center.tsx'
@@ -18,6 +19,12 @@ interface Props {
   apps?: AppLink[]
   onSignOut?(): void
   onOpenCommandPalette?(): void
+  /**
+   * The page's width classes (`mx-auto max-w-7xl`…). The bar's row takes the
+   * same ones, so on a wide screen — where a capped page is centred — the
+   * search box still starts on the content's left edge.
+   */
+  contentClassName?: string
   /** Triggers the slide-over sidebar on mobile. Hidden at lg+. */
   onOpenSidebar?(): void
   /** Optional controls rendered in the top bar's left cluster (e.g. the
@@ -32,6 +39,7 @@ export function Topbar({
   onOpenCommandPalette,
   onOpenSidebar,
   headerControls,
+  contentClassName,
 }: Props) {
   /*
    * One surface for the whole chrome: the topbar and the sidebar share
@@ -44,12 +52,15 @@ export function Topbar({
    * colour as you scrolled. Opaque is what makes them read as one piece.
    */
   return (
-    <header className="sticky top-0 z-40 border-b border-edge-default shadow-(--shadow-bar) bg-surface-sidebar">
+    <header className="sticky top-0 z-40 bg-surface-sidebar">
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-brand-400/40 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 hidden h-px"
         aria-hidden
       />
-      <div className="relative flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+      {/* Same gutters as the page below (`px-4 sm:px-6 lg:px-8` in the
+          app shell), so the search box starts on the content's left edge and
+          the account menu ends on its right. */}
+      <div className={cn('relative flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8', contentClassName)}>
         {/* Left — navigation toggle + the primary search box */}
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {onOpenSidebar ? (
@@ -70,8 +81,10 @@ export function Topbar({
                 onClick={onOpenCommandPalette}
                 aria-label="Search"
                 className={cn(
-                  'group hidden h-9 w-full min-w-0 max-w-md items-center gap-2.5 rounded-lg border border-edge-default bg-surface-sunken/40 px-3 text-sm text-content-muted transition-all duration-150',
-                  'hover:border-brand-300 dark:hover:border-brand-400/50 hover:bg-surface-raised hover:text-content',
+                  // Hover deepens the fill — the header is white, so a white
+                  // hover made the box vanish.
+                  'group hidden h-9 w-full min-w-0 max-w-lg items-center gap-2.5 rounded-lg bg-surface-hover/50 px-3 text-sm text-content-muted transition-colors duration-150',
+                  'hover:bg-surface-hover hover:text-content',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 sm:flex',
                 )}
               >
@@ -112,6 +125,9 @@ export function Topbar({
           <span className="hidden sm:contents"><HelpMenu /></span>
           <ModeToggle />
           <AppLauncher apps={apps} />
+          {/* Beside the bell. Hidden on phones, where the browser has no
+              fullscreen to offer (and the button would not render anyway). */}
+          <FullscreenButton className="hidden sm:flex" />
           <NotificationsMenu />
           <span className="mx-1 hidden h-6 w-px bg-edge-subtle sm:block" aria-hidden />
           <UserMenu user={user} onSignOut={onSignOut} />
@@ -152,7 +168,7 @@ const IconButton = ({
     className={cn(
       'relative flex h-9 w-9 items-center justify-center rounded-lg transition-all duration-150',
       active
-        ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-400/25'
+        ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
         : 'text-content-muted hover:bg-surface-sunken hover:text-content',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
     )}
@@ -267,7 +283,7 @@ function NotificationsMenu() {
             </div>
           ) : visible.length === 0 ? (
             <div className="px-6 py-9 text-center">
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-400"><IconCheck /></div>
+              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"><IconCheck /></div>
               <div className="text-sm font-medium text-content">{filter === 'unread' ? 'Nothing unread' : filter === 'insight' ? 'No insights yet' : "You're all caught up"}</div>
               <div className="mt-0.5 text-xs text-content-muted">{filter === 'insight' ? 'Run a scan to look for warnings, drift, policy failures and expiring certs.' : 'Operations, insights and Assist outcomes land here as they happen.'}</div>
               {filter === 'insight' && api.live ? (

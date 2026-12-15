@@ -10,6 +10,7 @@ import { toReleases, useProjectMetas, useReleaseDocs } from '../data/planning-st
 import { DAY_MS, startOfDay, toMs, wallNow } from '../data/planning-model.ts'
 import { barFor, criticalPath, dependencyEdges, edgePath, PX_PER_DAY, scheduleConflicts, shiftDates, type Span, ticks, timelineRange, type Zoom } from '../data/planning-roadmap.ts'
 import { planningHref, usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
+import { AppLink } from '../components/app-link.tsx'
 import { IssueDrawer } from '../components/issue-drawer.tsx'
 import { EPIC_STATUS } from './modules.tsx'
 import { fmtDate, Loading, Notice, ProblemState, Segmented } from '../components/planning-ui.tsx'
@@ -258,7 +259,7 @@ export function Roadmap({ projectId }: { projectId?: string }) {
                       </button>
                     )
                     : r.kind === 'epic'
-                    ? <a href={planningHref('modules', { epic: r.id })} className="truncate hover:underline" title={r.label}>{r.label}</a>
+                    ? <AppLink href={planningHref('modules', { epic: r.id, project: r.project })} className="truncate hover:underline" title={r.label}>{r.label}</AppLink>
                     : <span className="truncate">{r.label}</span>}
                 </div>
               ))}

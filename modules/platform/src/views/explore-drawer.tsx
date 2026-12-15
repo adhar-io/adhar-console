@@ -224,7 +224,7 @@ export function ExploreDrawer({ kind, kinds, live, target, printer, onClose, onO
         </header>
 
         {confirming && canDelete ? (
-          <div className="flex flex-wrap items-center gap-3 border-b border-rose-200 bg-rose-50/70 px-4 py-3 dark:border-rose-500/25 dark:bg-rose-500/10 sm:px-6" role="alert">
+          <div className="flex flex-wrap items-center gap-3 bg-rose-50/70 px-4 py-3 dark:bg-rose-500/10 sm:px-6" role="alert">
             <div className="min-w-0 flex-1 text-sm">
               <div className="break-all font-semibold text-rose-900 dark:text-rose-300">
                 Delete {kind.kind} {target.name}?
@@ -394,7 +394,7 @@ function Overview({
                       key={o.uid}
                       type="button"
                       onClick={() => onOpen(ok, { namespace: ok.namespaced ? m.namespace : undefined, name: o.name })}
-                      className="inline-flex max-w-full items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 py-0.5 text-[12px] text-brand-700 transition-colors hover:border-brand-300 dark:text-brand-300"
+                      className="inline-flex max-w-full items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 py-0.5 text-[12px] text-brand-700 transition-colors hover:bg-surface-hover/50 dark:text-brand-300"
                     >
                       <span className="text-content-subtle">{o.kind}</span>
                       <span className="truncate font-medium">{o.name}</span>
@@ -481,13 +481,13 @@ const TONE_DOT: Record<string, string> = {
 }
 
 const TONE_PANEL: Record<string, string> = {
-  healthy: 'border-emerald-200 bg-emerald-50/60 text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200',
-  progressing: 'border-indigo-200 bg-indigo-50/60 text-indigo-900 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-200',
-  degraded: 'border-amber-200 bg-amber-50/60 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200',
-  failed: 'border-rose-200 bg-rose-50/60 text-rose-900 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-200',
-  paused: 'border-amber-200 bg-amber-50/60 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200',
+  healthy: 'border-transparent bg-emerald-50/60 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200',
+  progressing: 'border-transparent bg-indigo-50/60 text-indigo-900 dark:bg-indigo-500/10 dark:text-indigo-200',
+  degraded: 'border-transparent bg-amber-50/60 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200',
+  failed: 'border-transparent bg-rose-50/60 text-rose-900 dark:bg-rose-500/10 dark:text-rose-200',
+  paused: 'border-transparent bg-amber-50/60 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200',
   unknown: 'border-edge-default bg-surface-raised text-content',
-  info: 'border-sky-200 bg-sky-50/60 text-sky-900 dark:border-sky-500/25 dark:bg-sky-500/10 dark:text-sky-200',
+  info: 'border-transparent bg-sky-50/60 text-sky-900 dark:bg-sky-500/10 dark:text-sky-200',
 }
 
 function Panel({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -522,7 +522,7 @@ function Chips({ map, max = 12, onPick }: { map?: Record<string, string>; max?: 
         const text = v.length > 120 ? `${v.slice(0, 120)}…` : v
         const cls = 'max-w-full truncate rounded-md border border-edge-default bg-surface-sunken px-1.5 py-0.5 text-left font-mono text-[11px] text-content-muted'
         return onPick ? (
-          <button key={k} type="button" title={`Filter by ${k}=${v}`} onClick={() => onPick(k, v)} className={cn(cls, 'transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300')}>
+          <button key={k} type="button" title={`Filter by ${k}=${v}`} onClick={() => onPick(k, v)} className={cn(cls, 'transition-colors hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300')}>
             <span className="text-content-subtle">{k}=</span>
             {text}
           </button>

@@ -4,6 +4,7 @@ import { cn } from '@adhar/utils'
 import { kyverno, type k8s } from '@adhar/api-clients'
 import { useGeneric } from '../data/hooks.ts'
 import { age } from '../data/format.ts'
+import { exploreHref, inAppLink, isInAppHref } from '../data/nav.ts'
 import { ListShell, StatusFilterPills, matchesSearch } from './list-shell.tsx'
 import { DrawerSection, ResourceDrawer, Row } from './resource-drawer.tsx'
 import { ManifestEditor } from './manifest-editor.tsx'
@@ -412,7 +413,7 @@ function PoliciesTable({
                   onClick={() => setSelected(p)}
                   className={cn(
                     'group flex flex-col gap-2.5 rounded-xl border bg-surface-raised p-4 text-left shadow-sm transition-colors',
-                    t.fail ? 'border-rose-200 hover:border-rose-300 dark:border-rose-500/30 dark:hover:border-rose-500/50' : 'border-edge-default hover:border-edge-strong',
+                    'border-edge-default hover:border-edge-strong',
                   )}
                 >
                   <div className="flex items-start gap-2">
@@ -518,7 +519,7 @@ function PolicyDrawer({
         <div className="flex flex-wrap gap-2">
           {canEdit ? <ActionBtn primary onClick={onEdit}>Edit YAML</ActionBtn> : null}
           {reporterUrl ? <ActionBtn href={`${reporterUrl.replace(/\/$/, '')}/#/policies/${encodeURIComponent(policy.metadata.name)}`}>Open in Policy Reporter</ActionBtn> : null}
-          <ActionBtn href={`/platform?section=explore`}>Browse in Explore</ActionBtn>
+          <ActionBtn href={exploreHref(`${gvr.resource}.${gvr.group}`, policy.metadata)}>Open in Explore</ActionBtn>
           <ActionBtn href={`https://kyverno.io/policies/?policytypes=${encodeURIComponent(policyCategory(policy))}`}>Kyverno policy library</ActionBtn>
           <ActionBtn onClick={() => { void navigator.clipboard?.writeText(`kubectl get ${gvr.resource}.${gvr.group}${policy.metadata.namespace ? ` -n ${policy.metadata.namespace}` : ''} ${policy.metadata.name} -o yaml`); toast.success('kubectl command copied') }}>Copy kubectl</ActionBtn>
         </div>
@@ -632,7 +633,7 @@ function ViolationsTable({
         <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[11px]">
           <span className="font-semibold uppercase tracking-wider text-content-subtle">Top violating policies</span>
           {byPolicy.map(([name, n]) => (
-            <button key={name} type="button" onClick={() => setPolicy(policy === name ? 'all' : name)} className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono transition-colors', policy === name ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content')}>
+            <button key={name} type="button" onClick={() => setPolicy(policy === name ? 'all' : name)} className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono transition-colors', policy === name ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content')}>
               {name}<span className="rounded-full bg-rose-500/10 px-1.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">{n}</span>
             </button>
           ))}
@@ -728,7 +729,7 @@ function ViolationDrawer({ v, policy, reporterUrl, onClose }: { v: Violation; po
       onClose={onClose}
     >
       <DrawerSection title="What failed">
-        <p className="rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2.5 text-[13px] leading-relaxed text-rose-900 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-100">{v.message || 'No message recorded on the result.'}</p>
+        <p className="rounded-xl bg-rose-50/60 px-3 py-2.5 text-[13px] leading-relaxed text-rose-900 dark:bg-rose-500/10 dark:text-rose-100">{v.message || 'No message recorded on the result.'}</p>
         <div className="mt-3 divide-y divide-edge-subtle text-sm">
           <Row label="Policy" value={<span className="font-mono">{v.policy}</span>} />
           <Row label="Rule" value={<span className="font-mono">{v.rule || '—'}</span>} />
@@ -759,7 +760,7 @@ function ViolationDrawer({ v, policy, reporterUrl, onClose }: { v: Violation; po
 
       <DrawerSection title="Fix it">
         <div className="flex flex-wrap gap-2">
-          <ActionBtn primary href={`/platform?section=explore`}>Open resource in Explore</ActionBtn>
+          <ActionBtn primary href={exploreHref(v.kind, { namespace: v.namespace || undefined, name: v.name })}>Open resource in Explore</ActionBtn>
           {reporterUrl ? <ActionBtn href={`${reporterUrl.replace(/\/$/, '')}/#/policies/${encodeURIComponent(v.policy)}`}>Policy in Reporter</ActionBtn> : null}
           <ActionBtn onClick={() => { void navigator.clipboard?.writeText(kubectl); toast.success('kubectl command copied') }}>Copy kubectl get</ActionBtn>
           {policy ? <ActionBtn href={`https://kyverno.io/policies/?search=${encodeURIComponent(policy.metadata.name)}`}>Policy docs</ActionBtn> : null}
@@ -820,12 +821,12 @@ function ExceptionsTable({ exceptions, loading, notInstalled }: { exceptions: Po
 
 function SummaryTile({ tone, label, value, hint }: { tone: 'emerald' | 'rose' | 'amber' | 'slate' | 'brand' | 'violet'; label: string; value: number | string; hint?: string }) {
   const tones = {
-    emerald: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 ring-emerald-200 dark:ring-emerald-500/25',
-    rose: 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/10 ring-rose-200 dark:ring-rose-500/25',
-    amber: 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 ring-amber-200 dark:ring-amber-500/25',
+    emerald: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 ring-transparent',
+    rose: 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/10 ring-transparent',
+    amber: 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 ring-transparent',
     slate: 'text-content-muted bg-surface-sunken ring-edge-default',
-    brand: 'text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-500/10 ring-brand-200 dark:ring-brand-500/25',
-    violet: 'text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/10 ring-violet-200 dark:ring-violet-500/25',
+    brand: 'text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-500/10 ring-transparent',
+    violet: 'text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/10 ring-transparent',
   }
   return (
     <div className={`rounded-xl p-4 ring-1 ring-inset ${tones[tone]}`}>
@@ -843,10 +844,11 @@ function Chip({ children }: { children: ReactNode }) {
 function ActionBtn({ children, href, onClick, primary = false }: { children: ReactNode; href?: string; onClick?(): void; primary?: boolean }) {
   const cls = cn(
     'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
-    primary ? 'border-brand-600 bg-brand-600 text-white hover:bg-brand-700' : 'border-edge-default bg-surface-raised text-content-muted hover:border-brand-300 hover:text-content',
+    primary ? 'border-transparent bg-brand-600 text-white hover:bg-brand-700' : 'border-edge-default bg-surface-raised text-content-muted hover:bg-surface-hover/50 hover:text-content',
   )
   if (href) {
     const ext = /^https?:/.test(href)
+    if (!ext && isInAppHref(href)) return <a {...inAppLink(href)} className={cls}>{children}</a>
     return <a href={href} target={ext ? '_blank' : undefined} rel={ext ? 'noreferrer' : undefined} className={cls}>{children}{ext ? <IconExt /> : null}</a>
   }
   return <button type="button" onClick={onClick} className={cls}>{children}</button>
@@ -854,7 +856,7 @@ function ActionBtn({ children, href, onClick, primary = false }: { children: Rea
 
 function ExtLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[11px] font-medium text-content-muted hover:border-brand-300 hover:text-content">
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[11px] font-medium text-content-muted hover:bg-surface-hover/50 hover:text-content">
       {children} <IconExt />
     </a>
   )

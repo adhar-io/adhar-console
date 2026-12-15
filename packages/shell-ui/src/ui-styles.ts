@@ -12,44 +12,43 @@ import { cn } from '@adhar/utils'
  * Style only: nothing here adds roles, state or behaviour.
  */
 
-/** The rule a row of underline tabs sits on. Put the tabs in a flex child with `-mb-px`. */
-export const tabStripClass = 'border-b border-edge-default'
-
 /**
- * A tab row that is ONE element (no separate strip to carry the border). The
- * rule is drawn as an inset shadow, inside the row's own box, so each tab's
- * indicator lands on it — with a real `border-b` the indicator sat a pixel
- * above the rule, and pushing it down would be clipped by a scrolling row.
+ * Kept for the rows that wrap their tab list in a strip. The strip used to
+ * carry a rule under the tabs; tabs are borderless now, so it adds nothing.
  */
-export const tabRowClass = 'flex min-w-0 gap-1 shadow-[inset_0_-1px_0_var(--color-edge-default)]'
+export const tabStripClass = ''
 
-/** The flex row holding underline tabs (scrolls sideways, scrollbar hidden). */
-export const tabListClass = '-mb-px flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+/** A tab row that is ONE element. */
+export const tabRowClass = 'flex w-full min-w-0 items-center gap-1 rounded-lg bg-surface-hover/60 p-1 dark:bg-surface-sunken'
+
+/** The flex row holding tabs (scrolls sideways, scrollbar hidden). */
+export const tabListClass = 'flex w-full min-w-0 items-center gap-1 overflow-x-auto rounded-lg bg-surface-hover/60 p-1 [scrollbar-width:none] dark:bg-surface-sunken [&::-webkit-scrollbar]:hidden'
 
 /**
- * One underline tab: a quiet rounded target, with a short brand bar that sits
- * on the strip's rule when active. Hover fills the target.
+ * One tab, matching `Tabs`: the active one is a white, slightly raised pill on
+ * the row's grey track. No rule, no coloured underline. Every tab is the same weight so the row does
+ * not shift when the active one changes.
  */
 export function tabClass(active: boolean, opts: { tone?: 'brand' | 'danger'; className?: string } = {}): string {
   const danger = opts.tone === 'danger'
   return cn(
-    'relative mb-1.5 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors',
+    'relative inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-sm font-medium pointer-coarse:h-9',
+    'transition-colors duration-150 ease-smooth',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
-    'after:pointer-events-none after:absolute after:inset-x-3 after:-bottom-1.5 after:h-0.5 after:rounded-full after:transition-colors',
     'disabled:cursor-not-allowed disabled:opacity-50',
     active
       ? danger
-        ? 'font-medium text-rose-700 after:bg-rose-600 dark:text-rose-300'
-        : 'font-medium text-content after:bg-brand-600 dark:after:bg-brand-400'
+        ? 'bg-surface-raised text-rose-700 shadow-sm dark:bg-surface-hover dark:text-rose-300'
+        : 'bg-surface-raised text-content shadow-sm dark:bg-surface-hover'
       : danger
-        ? 'text-rose-700/80 after:bg-transparent hover:bg-rose-50 hover:text-rose-700 dark:text-rose-300/80 dark:hover:bg-rose-500/10'
-        : 'text-content-muted after:bg-transparent hover:bg-surface-sunken hover:text-content',
+        ? 'text-rose-700/80 hover:bg-surface-raised/60 hover:text-rose-700 dark:text-rose-300/80 dark:hover:bg-surface-hover/50'
+        : 'text-content-muted hover:bg-surface-raised/60 hover:text-content dark:hover:bg-surface-hover/50',
     opts.className,
   )
 }
 
 /** The sunken track of a segmented control (a compact either/or switch, or second-level tabs). */
-export const segmentedTrackClass = 'inline-flex max-w-full items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5'
+export const segmentedTrackClass = 'inline-flex max-w-full items-center gap-0.5 rounded-lg bg-surface-hover/60 p-0.5 dark:bg-surface-sunken'
 
 const SEGMENT_SIZE = {
   xs: 'h-6 px-2 text-[11px] pointer-coarse:h-9',
@@ -57,20 +56,20 @@ const SEGMENT_SIZE = {
   md: 'h-8 px-3 text-[13px] pointer-coarse:h-9',
 } as const
 
-/** One segment: the active one is the raised surface with a hairline ring — no shadow. */
+/** One segment: the active one is the raised surface. No ring, no border. */
 export function segmentClass(active: boolean, opts: { size?: keyof typeof SEGMENT_SIZE; className?: string } = {}): string {
   return cn(
-    'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md font-medium transition-colors',
+    'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md font-medium transition-colors duration-150 ease-smooth',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
     'disabled:cursor-not-allowed disabled:opacity-50',
     SEGMENT_SIZE[opts.size ?? 'sm'],
-    active ? 'bg-surface-raised text-content ring-1 ring-edge-default' : 'text-content-muted hover:bg-surface-raised/60 hover:text-content',
+    active ? 'bg-surface-raised text-content shadow-sm dark:bg-surface-hover' : 'text-content-muted hover:bg-surface-raised/60 hover:text-content dark:hover:bg-surface-hover/50',
     opts.className,
   )
 }
 
 /**
- * Hover for a clickable card or tile: the border answers, nothing lifts and no
- * shadow grows. Add to an element that already has `border border-edge-default`.
+ * Hover for a clickable card or tile: the surface answers — nothing lifts, no
+ * shadow grows and the border does not change colour.
  */
-export const interactiveCardClass = 'transition-[border-color,background-color] duration-150 ease-smooth hover:border-edge-strong'
+export const interactiveCardClass = 'transition-colors duration-150 ease-smooth hover:bg-surface-hover/50'

@@ -1816,7 +1816,7 @@ function LogsTab({ run, pods, primary, primaryStream, sel, onSel, search, onSear
               onClick={() => onSel(o.value)}
               className={cn(
                 'rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
-                active === o.value ? 'border-brand-500 bg-brand-500/10 text-content' : 'border-edge-default text-content-muted hover:text-content',
+                active === o.value ? 'border-transparent bg-brand-500/10 text-content' : 'border-edge-default text-content-muted hover:text-content',
               )}
             >
               {o.label}

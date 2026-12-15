@@ -143,7 +143,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
               href={r.html_url}
               target='_blank'
               rel='noopener noreferrer'
-              className='inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:border-brand-400 hover:text-brand-700 dark:hover:text-brand-300'
+              className='inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300'
             >
               Gitea <IconExternal />
             </a>
@@ -242,7 +242,7 @@ function Section({ title, count, loading, actions, children }: { title: string; 
 function Tile({ label, value, onClick }: { label: string; value: string | number; onClick?(): void }) {
   const Tag = onClick ? 'button' : 'div';
   return (
-    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className={cn('rounded-lg border border-edge-subtle bg-surface-sunken/40 p-3 text-left', onClick && 'hover:border-brand-300 dark:hover:border-brand-500/30')}>
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className={cn('rounded-lg border border-edge-subtle bg-surface-sunken/40 p-3 text-left', onClick && 'hover:bg-surface-hover/50')}>
       <div className='truncate text-base font-semibold tabular-nums text-content'>{value}</div>
       <div className='text-[10px] font-semibold uppercase tracking-wider text-content-subtle'>{label}</div>
     </Tag>
@@ -957,7 +957,7 @@ function PeopleTab({ repo: r }: { repo: gitea.Repo }) {
           ? (
             <div className='mt-2 flex flex-wrap gap-1.5'>
               {candidates.map((u) => (
-                <button key={u.id} type='button' onClick={() => setQ(u.login)} className='flex items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised px-2 py-0.5 text-[11px] text-content hover:border-brand-400'>
+                <button key={u.id} type='button' onClick={() => setQ(u.login)} className='flex items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised px-2 py-0.5 text-[11px] text-content hover:bg-surface-hover/50'>
                   {u.avatar_url ? <img src={u.avatar_url} alt='' className='h-4 w-4 rounded-full' /> : null}
                   {u.login}{u.full_name ? <span className='text-content-subtle'>· {u.full_name}</span> : null}
                 </button>
@@ -1235,7 +1235,7 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
         </div>
       </Section>
 
-      <Card className='border-rose-200/70 dark:border-rose-500/30'>
+      <Card>
         <CardHeader>
           <div className='text-sm font-semibold text-rose-700 dark:text-rose-300'>Danger zone</div>
         </CardHeader>

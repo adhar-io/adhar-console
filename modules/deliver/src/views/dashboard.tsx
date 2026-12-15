@@ -20,6 +20,7 @@ import { useScanSummaries } from '../data/scan-summaries.ts'
 import { useRuntimeAgents, useRuntimeEvents } from '../data/runtime.ts'
 import type { RuntimeEvent, RuntimeSeverity } from '../data/runtime-events.ts'
 import { orderStages, shortFreight, stageStatus } from '../data/stage-order.ts'
+import { inAppLink } from '../data/nav.ts'
 
 /** Empty states inside a panel: the panel is the frame, so no second dashed box. */
 const PANEL_EMPTY = 'rounded-none border-0 bg-transparent'
@@ -365,7 +366,7 @@ function SourceError({ source, error, retry }: { source: string; error: unknown;
 function LinkButton({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a
-      href={href}
+      {...inAppLink(href)}
       className="inline-flex items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2.5 py-1 text-xs font-medium text-content shadow-sm hover:bg-surface-sunken"
     >
       {children}
@@ -591,10 +592,10 @@ function QuickStartCard({
   tone: 'brand' | 'amber' | 'violet' | 'rose'
 }) {
   const accent = {
-    brand: 'border-brand-200/60 bg-brand-50/30 dark:bg-brand-500/10 dark:border-brand-500/30',
-    amber: 'border-amber-200/60 bg-amber-50/30 dark:bg-amber-500/10 dark:border-amber-500/30',
-    violet: 'border-violet-200/60 bg-violet-50/30 dark:bg-violet-500/10 dark:border-violet-500/30',
-    rose: 'border-rose-200/60 bg-rose-50/30 dark:bg-rose-500/10 dark:border-rose-500/30',
+    brand: 'border-transparent bg-brand-50/30 dark:bg-brand-500/10',
+    amber: 'border-transparent bg-amber-50/30 dark:bg-amber-500/10',
+    violet: 'border-transparent bg-violet-50/30 dark:bg-violet-500/10',
+    rose: 'border-transparent bg-rose-50/30 dark:bg-rose-500/10',
   }[tone]
   return (
     <Card className={`${accent} border`}>
@@ -607,7 +608,7 @@ function QuickStartCard({
           {links.map((l) => (
             <li key={l.href}>
               <a
-                href={l.href}
+                {...inAppLink(l.href)}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline dark:text-brand-300 dark:hover:text-brand-300"
               >
                 <IconArrow /> {l.label}

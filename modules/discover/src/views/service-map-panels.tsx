@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button, EmptyState } from '@adhar/shell-ui'
 import { isPlatformNamespace, cn } from '@adhar/utils'
 import { lokiSelector } from '../data/golden-signals.ts'
-import { discoverHref } from '../data/discover-links.ts'
+import { discoverHref, encodeParam } from '../data/discover-links.ts'
 import {
   type FeedRow,
   type FlowsFrame,
@@ -151,7 +151,7 @@ export function Chip({ on, onClick, children, title }: { on: boolean; onClick():
       className={cn(
         'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition-colors',
         on
-          ? 'border-brand-400/60 bg-brand-50 text-brand-700 dark:border-brand-400/40 dark:bg-brand-500/15 dark:text-brand-200'
+          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
       )}
     >
@@ -195,7 +195,7 @@ export function NamespacePicker({ all, value, onChange, scope, onScope }: {
         onClick={() => setOpen((o) => !o)}
         className={cn(
           'inline-flex h-7 max-w-[11rem] items-center gap-1.5 rounded-md border px-2 text-[11.5px] font-medium',
-          value.length ? 'border-brand-400/60 text-brand-700 dark:text-brand-200' : 'border-edge-default text-content-muted',
+          value.length ? 'border-edge-default text-brand-700 dark:text-brand-200' : 'border-edge-default text-content-muted',
           'bg-surface-raised hover:text-content',
         )}
       >
@@ -312,7 +312,7 @@ function Links({ items }: { items: Array<[string, string]> }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map(([label, href]) => (
-        <DLink key={label} href={href} className="inline-flex h-7 items-center rounded-md border border-edge-default bg-surface-raised px-2.5 text-[11.5px] font-medium text-content-muted hover:border-brand-400/50 hover:text-brand-700 dark:hover:text-brand-200">
+        <DLink key={label} href={href} className="inline-flex h-7 items-center rounded-md border border-edge-default bg-surface-raised px-2.5 text-[11.5px] font-medium text-content-muted hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-200">
           {label}
         </DLink>
       ))}
@@ -429,7 +429,7 @@ export function NodePanel({
             ['Metrics', discoverHref('metrics', { q: `sum(rate(container_cpu_usage_seconds_total{namespace="${node.ns}", pod=~"${node.name}-.*"}[5m]))`, range: '1h' })],
             ['Grafana boards', discoverHref('dashboards')],
             ['Alerts', discoverHref('alerts', { service: node.name, namespace: node.ns })],
-            ['Catalog', `/catalog?q=${encodeURIComponent(node.name)}`],
+            ['Catalog', `/catalog?q=${encodeURIComponent(encodeParam(node.name))}`],
           ]}
         />
       ) : null}

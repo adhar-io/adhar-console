@@ -258,7 +258,7 @@ export function Adrs() {
             onClick={() => setStatus(s)}
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition ${
               status === s
-                ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+                ? 'border-transparent bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                 : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content'
             }`}
           >
@@ -801,7 +801,7 @@ function AdrView({
 
       {adr.status === 'superseded'
         ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             This decision was superseded{supersededBy ? ' by' : '.'}
             {supersededBy
               ? (
@@ -862,6 +862,8 @@ function AdrView({
                       <a
                         href={designHref('diagrams', { diagram: d.id })}
                         onClick={(e) => {
+                          // Modified clicks (new tab / window) stay the browser's.
+                          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
                           e.preventDefault()
                           openDesign('diagrams', { diagram: d.id })
                         }}
@@ -1444,7 +1446,7 @@ function CreateAdrModal({
                 onClick={() => setTpl(t.id)}
                 className={`rounded-lg border p-3 text-left transition ${
                   tpl === t.id
-                    ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10'
+                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
                     : 'border-edge-default bg-surface-raised hover:border-edge-strong'
                 }`}
               >

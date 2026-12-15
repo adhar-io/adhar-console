@@ -150,7 +150,7 @@ export function SecurityOverview({ model }: { model: SecurityModel }) {
         ) : gates.data?.state === 'forbidden' ? (
           <p className="text-[12px] text-content-subtle">Your account may not list PipelineRuns.</p>
         ) : gates.isError || gates.data?.state === 'error' ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2.5 text-[12px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50/60 px-3 py-2.5 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
             <span className="min-w-0">
               Couldn't read Tekton PipelineRuns{(() => {
                 const why = gates.error instanceof Error ? gates.error.message : gates.data?.detail

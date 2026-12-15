@@ -50,10 +50,10 @@ const BAR: Record<ServiceHealth, string> = {
   unknown: 'bg-slate-300 dark:bg-slate-600',
 }
 const BANNER: Record<ServiceHealth, string> = {
-  operational: 'border-emerald-200 bg-emerald-50 dark:border-emerald-500/25 dark:bg-emerald-500/10',
-  degraded: 'border-amber-200 bg-amber-50 dark:border-amber-500/25 dark:bg-amber-500/10',
-  'partial-outage': 'border-orange-200 bg-orange-50 dark:border-orange-500/25 dark:bg-orange-500/10',
-  outage: 'border-rose-200 bg-rose-50 dark:border-rose-500/25 dark:bg-rose-500/10',
+  operational: 'border-transparent bg-emerald-50 dark:bg-emerald-500/10',
+  degraded: 'border-transparent bg-amber-50 dark:bg-amber-500/10',
+  'partial-outage': 'border-transparent bg-orange-50 dark:bg-orange-500/10',
+  outage: 'border-transparent bg-rose-50 dark:bg-rose-500/10',
   unknown: 'border-edge-default bg-surface-raised',
 }
 const DEP: Record<Dependency['status'], { kind: StatusKind; label: string }> = {
@@ -290,8 +290,8 @@ function Versions({ d, now }: { d: StatusSnapshot; now: number }) {
                   className={cn(
                     'rounded px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
                     c.status === 'True'
-                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20'
-                      : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20',
+                      ? 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300'
+                      : 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
                   )}
                 >
                   {c.type}

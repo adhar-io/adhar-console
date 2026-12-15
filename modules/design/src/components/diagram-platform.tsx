@@ -105,7 +105,7 @@ export function GenerateDiagramModal({
                   onClick={() => setKind(k.id)}
                   aria-pressed={kind === k.id}
                   className={`w-full rounded-lg border p-2.5 text-left transition ${
-                    kind === k.id ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-400/20 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
+                    kind === k.id ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
                   }`}
                 >
                   <div className="text-[13px] font-semibold text-content">{GENERATOR_LABEL[k.id]}</div>
@@ -185,7 +185,7 @@ export function RegenerateModal({
     >
       {handEdited
         ? (
-          <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             This diagram was edited by hand since it was generated — replacing drops those edits (undo with ⌘Z in the editor).
           </div>
         )

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, CONSOLE_PERMISSIONS, Field, Modal, POLL_FLOOR_MS, Textarea, useAccessReview, useLiveRefetch, useToast } from '@adhar/shell-ui';
 import { cn } from '@adhar/utils';
 import { DrawerSection } from './resource-drawer.tsx';
+import { deliverHref, inAppLink } from '../data/nav.ts';
 
 /**
  * The scan gate of one PipelineRun, on the Builds drawer.
@@ -43,12 +44,12 @@ interface GatesResponse {
 }
 
 const LABEL: Record<GateState, { text: string; cls: string }> = {
-  awaiting: { text: 'Awaiting approval', cls: 'bg-indigo-50 text-indigo-800 ring-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-200' },
-  approved: { text: 'Approved', cls: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-200' },
-  rejected: { text: 'Rejected', cls: 'bg-rose-50 text-rose-800 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200' },
-  passed: { text: 'Passed', cls: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-200' },
-  failed: { text: 'Failed', cls: 'bg-rose-50 text-rose-800 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200' },
-  warned: { text: 'Passed with warnings', cls: 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-200' },
+  awaiting: { text: 'Awaiting approval', cls: 'bg-indigo-50 text-indigo-800 ring-transparent dark:bg-indigo-500/15 dark:text-indigo-200' },
+  approved: { text: 'Approved', cls: 'bg-emerald-50 text-emerald-800 ring-transparent dark:bg-emerald-500/15 dark:text-emerald-200' },
+  rejected: { text: 'Rejected', cls: 'bg-rose-50 text-rose-800 ring-transparent dark:bg-rose-500/15 dark:text-rose-200' },
+  passed: { text: 'Passed', cls: 'bg-emerald-50 text-emerald-800 ring-transparent dark:bg-emerald-500/15 dark:text-emerald-200' },
+  failed: { text: 'Failed', cls: 'bg-rose-50 text-rose-800 ring-transparent dark:bg-rose-500/15 dark:text-rose-200' },
+  warned: { text: 'Passed with warnings', cls: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/15 dark:text-amber-200' },
   none: { text: 'No gate', cls: 'bg-surface-sunken text-content-muted ring-edge-subtle' },
 };
 
@@ -144,7 +145,7 @@ export function ScanGateSection({ namespace, name, running }: { namespace?: stri
         {g.state === 'awaiting' && !approval.loading && !canApprove
           ? <p className='text-content-subtle'>Waiting for a security reviewer — deciding needs <code>approve scan-waivers.console.adhar.io</code>.</p>
           : null}
-        <a href='/deliver?section=scans&tab=review' className='inline-block font-medium text-brand-700 hover:underline dark:text-brand-300'>
+        <a {...inAppLink(deliverHref('scans', { tab: 'review' }))} className='inline-block font-medium text-brand-700 hover:underline dark:text-brand-300'>
           Open the security review queue →
         </a>
       </div>

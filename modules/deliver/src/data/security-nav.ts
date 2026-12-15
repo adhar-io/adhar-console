@@ -46,8 +46,8 @@ export function useSecurityParams(): SecurityParams {
       const next = read()
       return JSON.stringify(cur) === JSON.stringify(next) ? cur : next
     })
-    globalThis.addEventListener('popstate', sync)
-    return () => globalThis.removeEventListener('popstate', sync)
+    globalThis.addEventListener('popstate', sync); globalThis.addEventListener('adhar:locationchange', sync)
+    return () => (globalThis.removeEventListener('popstate', sync), globalThis.removeEventListener('adhar:locationchange', sync))
   }, [])
   return p
 }

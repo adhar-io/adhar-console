@@ -11,10 +11,10 @@ import { useRequestableProjects } from '../../data/security-access.ts'
 import { fmtDate, Loading, Notice, Section, TableWrap, TD, Tile, TH } from './shared.tsx'
 
 const RISK: Record<LicenseRisk, { label: string; cls: string }> = {
-  deny: { label: 'Denied', cls: 'bg-rose-50 text-rose-800 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-200' },
-  warn: { label: 'Warn', cls: 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-200' },
+  deny: { label: 'Denied', cls: 'bg-rose-50 text-rose-800 ring-transparent dark:bg-rose-500/15 dark:text-rose-200' },
+  warn: { label: 'Warn', cls: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/15 dark:text-amber-200' },
   unknown: { label: 'Undeclared', cls: 'bg-surface-sunken text-content-muted ring-edge-subtle' },
-  ok: { label: 'Allowed', cls: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-200' },
+  ok: { label: 'Allowed', cls: 'bg-emerald-50 text-emerald-800 ring-transparent dark:bg-emerald-500/15 dark:text-emerald-200' },
 }
 
 function RiskChip({ risk }: { risk: LicenseRisk }) {

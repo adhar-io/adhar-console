@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useRouterState } from '@tanstack/react-router'
 import { Sidebar } from './sidebar.tsx'
 import { Topbar } from './topbar.tsx'
@@ -7,6 +7,7 @@ import { CommandPalette, type CommandItem } from './command-palette.tsx'
 import { CLOSE_EVENT, OPEN_EVENT } from './ai-assistant.tsx'
 import { cn } from '@adhar/utils'
 import { useOverlayDismiss } from './overlay.ts'
+import { tabSwitchedWithin } from './tabs.tsx'
 import type { NavSection } from './nav-tree.tsx'
 import type { AppLink } from './app-launcher.tsx'
 import type { Tenant } from '@adhar/tenancy'
@@ -46,6 +47,9 @@ interface Props {
 }
 
 const SIDEBAR_KEY = 'adhar.shell.sidebar-collapsed.v1'
+
+/** Fired on `window` after every host-router navigation (see AppShell). */
+export const LOCATION_CHANGE_EVENT = 'adhar:locationchange'
 
 const CONTENT_WIDTH_CLASS = {
   standard: 'max-w-7xl',
@@ -136,6 +140,49 @@ export function AppShell({
   // navigates elsewhere under the same shell.
   const routeKey = useRouterState({ select: (s) => s.location.pathname })
 
+  /*
+   * Page transition: the content eases in (a short fade and 6px rise) whenever
+   * the page changes — a new path, or a new `section` under the same phase.
+   * Web Animations on the element that is already there: the page is not
+   * re-keyed or remounted, and nothing (no transform, no opacity) is left on
+   * it afterwards, so `position: fixed` children and stacking are untouched.
+   * Skipped when a tab made the change (its panel eases in by itself) and
+   * under reduced motion.
+   */
+  const pageKey = useRouterState({
+    select: (s) => `${s.location.pathname}?${String((s.location.search as Record<string, unknown>).section ?? '')}`,
+  })
+  /*
+   * Tell the modules the URL changed. A remote that does not carry the router
+   * (Deliver, Discover) follows the URL by listening for `popstate`, which a
+   * router navigation — a sidebar row, a notification, any RouteLink — never
+   * fires, so an open drawer or a filter could outlive the URL that named it.
+   * The shell has the router: it announces every location change as a plain
+   * window event those hooks also listen for. Deferred a tick, because the
+   * router notifies before it writes the URL.
+   */
+  const href = useRouterState({ select: (s) => s.location.href })
+  useEffect(() => {
+    const id = setTimeout(() => globalThis.dispatchEvent(new Event(LOCATION_CHANGE_EVENT)), 0)
+    return () => clearTimeout(id)
+  }, [href])
+  const pageRef = useRef<HTMLElement | null>(null)
+  const shownPage = useRef(pageKey)
+  useEffect(() => {
+    if (shownPage.current === pageKey) return
+    shownPage.current = pageKey
+    const el = pageRef.current
+    if (!el || typeof el.animate !== 'function' || tabSwitchedWithin(600)) return
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    el.animate(
+      [
+        { opacity: 0, transform: 'translateY(6px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+    )
+  }, [pageKey])
+
   return (
     // `h-dvh`, not `h-screen`: 100vh on a phone includes the strip behind the
     // browser's address/tool bars, so a full-height page (Adhar AI) put its
@@ -223,7 +270,10 @@ export function AppShell({
         </div>
       </div>
 
-      <div className="isolate flex min-w-0 flex-1 flex-col">
+      {/* The column wears the chrome's colour so the content area's rounded
+          top-left corner (where the header meets the sidebar) shows the chrome
+          behind it, as one continuous L-shaped frame. */}
+      <div className="isolate flex min-w-0 flex-1 flex-col bg-surface-sidebar">
         <Topbar
           user={user}
           apps={apps}
@@ -231,7 +281,14 @@ export function AppShell({
           onOpenCommandPalette={openPalette}
           onOpenSidebar={() => setMobileOpen(true)}
           headerControls={headerControls}
+          contentClassName={contentWidth === 'bleed' ? undefined : cn('mx-auto', CONTENT_WIDTH_CLASS[contentWidth])}
         />
+        {/* The chrome's shadow. The header and sidebar are one white L-shaped
+            frame; this layer lies over the content area and draws the frame's
+            shadow along its top and left edges, following the rounded corner.
+            A layer rather than an inset shadow on <main>: that one is painted
+            under the page, so scrolled content would cover it. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
         {/* `relative`: an absolutely positioned descendant with no positioned
             ancestor (an `sr-only` live region, a ghost layer) otherwise anchors
             to the viewport, stretches the document past the window and adds a
@@ -239,14 +296,15 @@ export function AppShell({
         {contentWidth === 'bleed' ? (
           // A bleed page pads itself; the crash card that replaces it has to
           // be inset here or it sits flush against the top bar and sidebar.
-          <main className="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden [&>[data-error-fallback]]:my-10 [&>[data-error-fallback]]:px-4">
+          <main ref={pageRef} className="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-canvas lg:rounded-tl-2xl [&>[data-error-fallback]]:my-10 [&>[data-error-fallback]]:px-4">
             <ErrorBoundary resetKey={routeKey}>{children}</ErrorBoundary>
           </main>
         ) : (
-          <main className="relative isolate flex-1 overflow-y-auto bg-surface-canvas">
+          <main className="relative isolate flex-1 overflow-y-auto bg-surface-canvas lg:rounded-tl-2xl">
             {/* The boundary sits INSIDE the padded column: outside it, the
                 fallback card rendered with none of the page's gutters. */}
             <div
+              ref={pageRef as RefObject<HTMLDivElement | null>}
               className={cn(
                 'mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8',
                 CONTENT_WIDTH_CLASS[contentWidth],
@@ -256,6 +314,8 @@ export function AppShell({
             </div>
           </main>
         )}
+          <div aria-hidden className="pointer-events-none absolute inset-0 shadow-(--shadow-frame) lg:rounded-tl-2xl" />
+        </div>
       </div>
 
       {commandPaletteEnabled ? (

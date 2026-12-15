@@ -17,6 +17,7 @@ import {
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts'
+import { AppLink } from './function-bits.tsx'
 import { CloseButton, Drawer, StatTile } from '../components/list-kit.tsx'
 import { useApplications, useProjects } from '../data/functions.ts'
 import { PLATFORM_ENVIRONMENTS } from '../data/functions-model.ts'
@@ -145,7 +146,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
   ], [environments])
 
   const loading = listQ.isLoading && !list
-  const newWorker = <a href={NEW_WORKER_HREF} className={BUTTON_PRIMARY}>New worker</a>
+  const newWorker = <AppLink href={NEW_WORKER_HREF} className={BUTTON_PRIMARY}>New worker</AppLink>
 
   return (
     <div className='space-y-4'>
@@ -263,7 +264,7 @@ function WorkerDrawer({ group, worker, onSelect, onClose }: { group: WorkerGroup
     >
       <div className='space-y-6'>
         {worker.health !== 'ready' && worker.message
-          ? <p className='rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[12px] text-content'>{worker.message}</p>
+          ? <p className='rounded-md bg-amber-500/5 px-3 py-2 text-[12px] text-content'>{worker.message}</p>
           : null}
         <section>
           <h3 className='mb-2 text-[13px] font-semibold text-content'>Identity on Temporal</h3>
@@ -280,7 +281,7 @@ function WorkerDrawer({ group, worker, onSelect, onClose }: { group: WorkerGroup
           </dl>
           <div className='mt-3 flex flex-wrap gap-2'>
             {dashboard ? <a className={BUTTON_SECONDARY} href={dashboard} target='_blank' rel='noreferrer'>Dashboard (temporal-jvm)</a> : null}
-            <a className={BUTTON_SECONDARY} href='/platform?section=durable-workers'>Platform resource</a>
+            <AppLink className={BUTTON_SECONDARY} href='/platform?section=durable-workers'>Platform resource</AppLink>
           </div>
         </section>
 

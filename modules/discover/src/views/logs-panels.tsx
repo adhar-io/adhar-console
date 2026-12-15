@@ -40,10 +40,10 @@ export const LEVEL_TONE: Record<Level, StatusKind> = {
 /** Chip styling when a level filter is ON. */
 export const LEVEL_CHIP: Record<Level, string> = {
   debug: 'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:ring-slate-500/30',
-  info: 'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30',
-  warn: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30',
-  error: 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30',
-  fatal: 'bg-rose-100 text-rose-900 ring-rose-300 dark:bg-rose-500/25 dark:text-rose-200 dark:ring-rose-500/40',
+  info: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/15 dark:text-sky-300',
+  warn: 'bg-amber-50 text-amber-700 ring-transparent dark:bg-amber-500/15 dark:text-amber-300',
+  error: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/15 dark:text-rose-300',
+  fatal: 'bg-rose-100 text-rose-900 ring-transparent dark:bg-rose-500/25 dark:text-rose-200',
 }
 
 /** Left gutter colour per level in the stream. */
@@ -317,8 +317,8 @@ export function LabelBrowser({
                       className={cn(
                         'inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors',
                         on
-                          ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
-                          : 'border-edge-default bg-surface-raised text-content-muted hover:border-brand-300 hover:text-content dark:hover:border-brand-500/30',
+                          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                          : 'border-edge-default bg-surface-raised text-content-muted hover:bg-surface-hover/50 hover:text-content',
                       )}
                     >
                       <span className="truncate">{v}</span>
@@ -392,7 +392,7 @@ export function LogDetailDrawer({
                     goTrace(traceId)
                   }}
                   title={`Open trace ${traceId} in Traces`}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content hover:border-brand-300 dark:hover:border-brand-500/30"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] font-medium text-content hover:bg-surface-hover/50"
                 >
                   Trace <IconArrowUpRight />
                 </button>
@@ -531,7 +531,7 @@ function ContextView({
               onClick={() => setSpan(n)}
               className={cn(
                 'h-7 rounded-md px-2 text-[11px] font-medium',
-                span === n ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/30' : 'text-content-muted hover:bg-surface-sunken',
+                span === n ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken',
               )}
             >
               ±{n}
@@ -543,7 +543,7 @@ function ContextView({
               onWindow(from, to)
               onQuery(selector)
             }}
-            className="ml-2 inline-flex h-7 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-[11px] font-medium text-content-muted hover:border-brand-300 hover:text-content dark:hover:border-brand-500/30"
+            className="ml-2 inline-flex h-7 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-[11px] font-medium text-content-muted hover:bg-surface-hover/50 hover:text-content"
           >
             <IconArrowUpRight /> Open as query
           </button>
@@ -566,7 +566,7 @@ function ContextView({
                 key={`${l.timestamp}-${i}`}
                 className={cn(
                   'grid grid-cols-[3px_86px_1fr] items-start gap-2 border-b border-edge-subtle px-2 py-1 last:border-b-0',
-                  isTarget && 'bg-brand-50/70 ring-1 ring-inset ring-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/40',
+                  isTarget && 'bg-brand-50/70 dark:bg-brand-500/10',
                 )}
               >
                 <span className={cn('mt-1 h-3 w-[3px] rounded-full', LEVEL_BAR[lv])} />
@@ -665,7 +665,7 @@ export function IconBtn({
       className={cn(
         'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors',
         active
-          ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >

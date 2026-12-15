@@ -71,7 +71,7 @@ export function WorkflowsArea({ section }: { section: string }) {
         ) : (
           <div className="space-y-4">
             {caps.caps.installed && caps.bff && !caps.caps.argoServer.reachable ? (
-              <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              <p role="status" className="rounded-lg bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
                 The console cannot reach argo-server. Runs, submit, stop and resubmit still work; retry, approvals, logs after clean-up and History need it.
               </p>
             ) : caps.caps.installed && !caps.bff ? (

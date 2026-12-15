@@ -57,7 +57,7 @@ export function EngineView({ caps }: { caps: Capabilities }) {
   return (
     <div className="space-y-6">
       {e.problems.length ? (
-        <ul role="status" className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+        <ul role="status" className="space-y-1 rounded-lg bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
           {e.problems.map((p) => <li key={p}>{p}</li>)}
         </ul>
       ) : null}

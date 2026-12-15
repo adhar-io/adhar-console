@@ -39,7 +39,7 @@ export function ApprovalCard({ approval, compact = false }: { approval: PendingA
     }
   }
   return (
-    <div className={cn('space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3', compact && 'p-2.5')}>
+    <div className={cn('space-y-2 rounded-lg bg-amber-500/5 p-3', compact && 'p-2.5')}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <StatusBadge kind="paused">Approval</StatusBadge>
         {compact ? <span className="font-mono text-content-muted">{approval.namespace}/{approval.run}</span> : null}
@@ -107,7 +107,7 @@ export function TemporalApprovalCard({ namespace, run, node, approvers, forbidSe
     }
   }
   return (
-    <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
+    <div className="space-y-2 rounded-lg bg-amber-500/5 p-3">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <StatusBadge kind="paused">Approval</StatusBadge>
         <span className="font-medium text-content">{node}</span>

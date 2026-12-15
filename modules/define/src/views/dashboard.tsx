@@ -151,7 +151,7 @@ export function Dashboard({
 
       {editing
         ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-brand-300/70 bg-brand-50/50 px-3 py-2 text-[12px] text-content-muted dark:border-brand-500/40 dark:bg-brand-500/10">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-edge-default bg-brand-50/50 px-3 py-2 text-[12px] text-content-muted dark:bg-brand-500/10">
             <span className="font-medium text-content">Drag widgets to rearrange.</span>
             <span>Keyboard: focus a grip, then use the arrow keys.</span>
             <span className="hidden md:inline">Pick a width from each widget's toolbar — rows always stay full.</span>
@@ -256,10 +256,10 @@ function WidgetFrame({ w, span, editing, ghost, handle, onResize, onRemove, ctx 
   if (!editing && !ghost) return body
   const current = sizeOfSpan(span)
   return (
-    <div className={cn('group/w relative h-full rounded-xl transition-colors', !ghost && 'outline-2 outline-offset-2 outline-dashed outline-brand-300/70 hover:outline-brand-400 dark:outline-brand-500/40 dark:hover:outline-brand-400/70')}>
+    <div className={cn('group/w relative h-full rounded-xl transition-colors', !ghost && 'outline-2 outline-offset-2 outline-dashed outline-edge-default hover:outline-edge-strong')}>
       {/* The widget stays live underneath but inert, so the whole card drags. */}
       <div className="pointer-events-none h-full select-none" aria-hidden inert>{body}</div>
-      <div className="absolute inset-x-0 top-0 z-10 flex h-11 items-center gap-1 rounded-t-xl border-b border-brand-200/80 bg-surface-raised/95 pl-1.5 pr-1.5 backdrop-blur-sm dark:border-brand-500/30">
+      <div className="absolute inset-x-0 top-0 z-10 flex h-11 items-center gap-1 rounded-t-xl border-b border-edge-subtle bg-surface-raised/95 pl-1.5 pr-1.5 backdrop-blur-sm">
         {handle}
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-content">{def.title}</span>
         {!ghost

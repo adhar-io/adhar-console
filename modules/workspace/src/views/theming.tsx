@@ -214,7 +214,7 @@ function Preview() {
         <button type="button" className="h-9 rounded-md bg-brand-600 px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700">
           Primary
         </button>
-        <button type="button" className="h-9 rounded-md border border-brand-200 bg-brand-50 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-200 px-4 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-100 dark:hover:bg-brand-500/25">
+        <button type="button" className="h-9 rounded-md bg-brand-50 dark:bg-brand-500/15 dark:text-brand-200 px-4 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-100 dark:hover:bg-brand-500/25">
           Soft
         </button>
         <button type="button" className="h-9 rounded-md border border-edge-strong bg-surface-raised px-4 text-sm font-medium text-content transition-colors hover:bg-surface-sunken">
@@ -273,9 +273,10 @@ function Preview() {
         <span>
           Body text uses <code className="font-mono text-content">--color-content</code>.
         </span>
-        <a className="font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200" href="#">
-          A primary link
-        </a>
+        {/* A colour swatch, not a link: it goes nowhere, so it is not an anchor. */}
+        <span className="font-medium text-brand-700 dark:text-brand-300">
+          Primary link colour
+        </span>
         <span className="text-content-subtle">
           and subtle metadata (<code className="font-mono">content-subtle</code>)
         </span>

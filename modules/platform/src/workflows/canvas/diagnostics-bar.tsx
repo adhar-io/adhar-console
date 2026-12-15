@@ -52,7 +52,7 @@ export function DiagnosticsBar({ diagnostics, onSelect, onReveal, defaultOpen = 
                 <span className="shrink-0 rounded bg-surface-sunken px-1 text-[10px] text-content-subtle">{SOURCE[d.source]}{d.range ? ` · line ${d.range.startLine}` : ''}</span>
               </button>
               {onFix ? fixesFor?.(d).map((f) => (
-                <button key={f.id} type="button" className="my-0.5 mr-2 shrink-0 rounded-md border border-brand-500/40 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/10 dark:text-brand-300" onClick={() => onFix(d, f.id)} title={f.label} aria-label={`Fix: ${f.label}`}>
+                <button key={f.id} type="button" className="my-0.5 mr-2 shrink-0 rounded-md border border-edge-default px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/10 dark:text-brand-300" onClick={() => onFix(d, f.id)} title={f.label} aria-label={`Fix: ${f.label}`}>
                   Fix
                 </button>
               )) : null}

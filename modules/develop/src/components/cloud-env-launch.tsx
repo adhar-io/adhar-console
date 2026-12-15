@@ -291,7 +291,7 @@ export function CloudEnvLaunch({ repo, cloneUrl, compact = false, className }: C
         onClick={() => void launch(pref)}
         title={blocked ?? `Open ${repo} in ${primary.label} (${primary.where.toLowerCase()})`}
         className={cn(
-          'inline-flex items-center gap-1.5 rounded-l-md border border-edge-default bg-surface-raised font-medium text-content transition-colors hover:border-brand-400 hover:text-brand-700 disabled:opacity-60 dark:hover:text-brand-300',
+          'inline-flex items-center gap-1.5 rounded-l-md border border-edge-default bg-surface-raised font-medium text-content transition-colors hover:bg-surface-hover/50 hover:text-brand-700 disabled:opacity-60 dark:hover:text-brand-300',
           compact ? 'h-7 px-1.5 text-xs' : 'h-8 px-2.5 text-xs',
         )}
       >
@@ -307,7 +307,7 @@ export function CloudEnvLaunch({ repo, cloneUrl, compact = false, className }: C
         aria-label='Choose an IDE'
         title={blocked ?? 'Choose an IDE'}
         className={cn(
-          '-ml-px inline-flex items-center rounded-r-md border border-edge-default bg-surface-raised text-content-muted transition-colors hover:border-brand-400 hover:text-content disabled:opacity-60',
+          '-ml-px inline-flex items-center rounded-r-md border border-edge-default bg-surface-raised text-content-muted transition-colors hover:bg-surface-hover/50 hover:text-content disabled:opacity-60',
           compact ? 'h-7 px-1' : 'h-8 px-1.5',
           menu && 'border-brand-400 text-content',
         )}

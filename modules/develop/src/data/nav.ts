@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from '@tanstack/react-router';
 
 /**
@@ -221,4 +221,35 @@ export function parseItemRef(ref?: string): { repo: string; index: number } | nu
   if (i <= 0) return null;
   const index = Number(ref.slice(i + 1));
   return Number.isFinite(index) ? { repo: ref.slice(0, i), index } : null;
+}
+
+/** Whether `href` is a page of this console (`/deliver?section=apps`), not another site or scheme. */
+export function isConsoleHref(href: string | null | undefined): href is string {
+  return !!href && href.startsWith('/') && !href.startsWith('//');
+}
+
+/**
+ * `onClick` for an `<a href>` to a console page — Create New in the catalog,
+ * a page of another phase. A plain left click routes in-app instead of
+ * reloading the whole console; modified clicks (new tab, new window) stay the
+ * browser's, so the link stays a real link.
+ */
+export function useInAppClick() {
+  const router = useRouter({ warn: false });
+  return useCallback(
+    (e: MouseEvent<HTMLAnchorElement>) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const href = e.currentTarget.getAttribute('href');
+      if (!isConsoleHref(href) || e.currentTarget.target === '_blank') return;
+      e.preventDefault();
+      if (router?.history) {
+        router.history.push(href);
+        return;
+      }
+      history.pushState(history.state, '', href);
+      // The host router listens for popstate; so do the hooks above.
+      globalThis.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+    },
+    [router],
+  );
 }

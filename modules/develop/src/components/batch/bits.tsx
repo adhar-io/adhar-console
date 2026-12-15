@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { EmptyState, Spinner, StatusBadge } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatDuration, formatRelative } from '@adhar/utils'
 import { type BatchJobXR, exitMeaning, outcomeLabel, PHASE_BADGE, PHASE_LABEL, type RunRow, SLA_BADGE, SLA_LABEL, type SlaState } from '../../data/batch-model.ts'
-import { Note } from '../../views/function-bits.tsx'
+import { AppLink, Note } from '../../views/function-bits.tsx'
 
 /** Small pieces shared by the Batch page and its two drawers. */
 
@@ -172,9 +172,9 @@ export function BatchEmpty({ action, compact = false }: { action?: ReactNode; co
       action={
         <>
           {action}
-          <a href='/catalog?section=create' className='inline-flex h-8 items-center rounded-md border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content shadow-sm hover:border-edge-strong'>
+          <AppLink href='/catalog?section=create' className='inline-flex h-8 items-center rounded-md border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content shadow-sm hover:border-edge-strong'>
             Browse all templates
-          </a>
+          </AppLink>
         </>
       }
     />

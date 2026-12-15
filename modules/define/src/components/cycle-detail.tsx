@@ -612,7 +612,7 @@ function RetroTab({ cycle, projectId, meta, error }: { cycle: plane.Cycle; proje
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-[12px] text-content-muted">Team mood</span>
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" aria-pressed={mood === n} onClick={() => setMood(mood === n ? 0 : n)} className={cn('h-7 w-7 rounded-md border text-[12px] tabular-nums', mood === n ? 'border-brand-400 bg-brand-50 text-content dark:bg-brand-500/15' : 'border-edge-default text-content-muted')}>
+          <button key={n} type="button" aria-pressed={mood === n} onClick={() => setMood(mood === n ? 0 : n)} className={cn('h-7 w-7 rounded-md border text-[12px] tabular-nums', mood === n ? 'border-transparent bg-brand-50 text-content dark:bg-brand-500/15' : 'border-edge-default text-content-muted')}>
             {n}
           </button>
         ))}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@adhar/utils'
+import { useInAppClick } from '../data/nav.ts'
 
 /** Small presentational pieces shared by the Functions drawer's tabs. */
 
@@ -36,9 +37,9 @@ export function Note({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'ze
       className={cn(
         'rounded-lg border px-3 py-2 text-[12px] leading-relaxed',
         tone === 'warn'
-          ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200'
+          ? 'border-transparent bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200'
           : tone === 'zero'
-          ? 'border-violet-200 bg-violet-50 text-violet-900 dark:border-violet-500/25 dark:bg-violet-500/10 dark:text-violet-200'
+          ? 'border-transparent bg-violet-50 text-violet-900 dark:bg-violet-500/10 dark:text-violet-200'
           : 'border-edge-default bg-surface-sunken text-content-muted',
       )}
     >
@@ -47,13 +48,26 @@ export function Note({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'ze
   )
 }
 
-/** A link; one that leaves the console opens in a new tab and says so. */
+/**
+ * A link to a console page (`/catalog?section=create`): a real `<a href>` that
+ * routes in-app on a plain click, with whatever classes the caller gives it.
+ */
+export function AppLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+  const inApp = useInAppClick()
+  return <a href={href} onClick={inApp} className={className}>{children}</a>
+}
+
+/**
+ * A link; one that leaves the console opens in a new tab and says so, one to
+ * a console page routes in-app (no full reload).
+ */
 export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   const external = /^https?:/.test(href)
+  const inApp = useInAppClick()
   return (
     <a
       href={href}
-      {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
+      {...(external ? { target: '_blank', rel: 'noreferrer' } : { onClick: inApp })}
       className='text-brand-700 hover:underline dark:text-brand-300'
     >
       {children}

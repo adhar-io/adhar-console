@@ -83,9 +83,9 @@ const STATE_META: Record<UState, { label: string; cls: string; icon: () => React
 function SeverityTag({ severity }: { severity: string }) {
   const r = severityRank(severity)
   const cls = r === 0
-    ? 'border-rose-300 text-rose-700 dark:border-rose-500/40 dark:text-rose-300'
+    ? 'border-edge-default text-rose-700 dark:text-rose-300'
     : r === 1
-      ? 'border-amber-300 text-amber-800 dark:border-amber-500/40 dark:text-amber-300'
+      ? 'border-edge-default text-amber-800 dark:text-amber-300'
       : 'border-edge-default text-content-muted'
   const Icon = r === 0 ? IconBad : r === 1 ? IconWarn : IconNoData
   return (
@@ -260,7 +260,7 @@ function AlertsTab({
             type="button"
             onClick={() => setScope((cur) => ({ ...cur, [k]: undefined }))}
             title="Remove filter"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-brand-300 bg-brand-50 px-2 font-mono text-[11px] text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent bg-brand-50 px-2 font-mono text-[11px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
           >
             {k}={v} <span aria-hidden>×</span>
           </button>
@@ -433,12 +433,12 @@ function AlertDrawer({
         {runbook || dashboard ? (
           <div className="flex flex-wrap gap-2">
             {runbook ? (
-              <a href={runbook} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content hover:border-brand-300 dark:hover:border-brand-500/30">
+              <a href={runbook} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content hover:bg-surface-hover/50">
                 Runbook <IconExternal />
               </a>
             ) : null}
             {dashboard ? (
-              <a href={dashboard} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content hover:border-brand-300 dark:hover:border-brand-500/30">
+              <a href={dashboard} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-[12px] font-medium text-content hover:bg-surface-hover/50">
                 Dashboard <IconExternal />
               </a>
             ) : null}
@@ -463,7 +463,7 @@ function AlertDrawer({
                 <Meta label="Last eval" value={rule.rule.lastEvaluation ? `${since(rule.rule.lastEvaluation)} ago` : '—'} />
               </dl>
               <div className="truncate font-mono text-[10px] text-content-subtle" title={rule.file}>{rule.file}</div>
-              {rule.rule.lastError ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">{rule.rule.lastError}</div> : null}
+              {rule.rule.lastError ? <div className="rounded-md bg-rose-50 px-3 py-2 text-[11px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">{rule.rule.lastError}</div> : null}
             </div>
           ) : (
             <p className="text-[11px] text-content-subtle">No matching alerting rule in Prometheus's rule API (the alert may come from another Prometheus, Loki ruler or Grafana).</p>
@@ -673,7 +673,7 @@ function RulesTab() {
                       {safeExternalUrl(r.annotations?.runbook_url) ? <a href={safeExternalUrl(r.annotations?.runbook_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline dark:text-brand-300">runbook <IconExternal /></a> : null}
                     </div>
                     {r.annotations?.summary || r.annotations?.description ? <p className="text-[12px] text-content-muted">{r.annotations.summary ?? r.annotations.description}</p> : null}
-                    {r.lastError ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">{r.lastError}</div> : null}
+                    {r.lastError ? <div className="rounded-md bg-rose-50 px-3 py-2 text-[11px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">{r.lastError}</div> : null}
                   </div>
                 ) : null}
               </li>
@@ -851,7 +851,7 @@ function SilenceEditor({ initial, alerts, onClose }: { initial: AmMatcher[]; ale
           <span className="text-[12px] font-medium text-content">Duration</span>
           <div className="flex flex-wrap gap-1">
             {DURATIONS.map(([l, m]) => (
-              <button key={l} type="button" onClick={() => setMins(m)} className={cn('h-7 rounded-md border px-2.5 text-[11px] font-medium', mins === m ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>
+              <button key={l} type="button" onClick={() => setMins(m)} className={cn('h-7 rounded-md border px-2.5 text-[11px] font-medium', mins === m ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>
                 {l}
               </button>
             ))}

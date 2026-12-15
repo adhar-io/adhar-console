@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useRouter } from '@tanstack/react-router'
 import { CONSOLE_PERMISSIONS, EmptyState, ErrorBoundary, PageHeader, SETTINGS_CATEGORIES, useAccessReview } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
-import { tabClass } from '@adhar/shell-ui'
+import { tabClass, tabListClass } from '@adhar/shell-ui'
 import { PrimaryButton } from './components/section-shell.tsx'
 import { Organization } from './views/organization.tsx'
 import { Members } from './views/members.tsx'
@@ -241,9 +241,9 @@ export default function WorkspaceHome({ section: urlSection }: { section?: strin
 
       {/* The tabs and the page they open are one white surface, set on the
           tinted canvas — the tab row is that surface's header. */}
-      <section className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+      <section className="space-y-4">
         {activeGroup ? <CategoryTabs group={activeGroup} active={activeItem?.id} onPick={go} /> : null}
-        <div id="settings-panel" role="tabpanel" aria-label={activeItem?.label} className="min-w-0 space-y-6 p-5 sm:p-6">
+        <div id="settings-panel" role="tabpanel" aria-label={activeItem?.label} className="min-w-0 space-y-6 rounded-xl bg-surface-raised p-5 sm:p-6">
           {/* One page failing must not blank the whole settings screen. */}
           <ErrorBoundary key={activeItem?.id}>
             {/* A personal tenant has no organisation to configure: one state
@@ -278,12 +278,12 @@ function CategoryTabs({ group, active, onPick }: { group: Group; active?: Sectio
   }
   return (
     <div>
-      <div className="overflow-x-auto border-b border-edge-default px-3 pt-2.5 [scrollbar-width:none]">
+      <div className={tabListClass}>
         <div
           role="tablist"
           aria-label={group.label}
           onKeyDown={onKey}
-          className="flex min-w-max items-end gap-1"
+          className="flex min-w-max items-center gap-1"
         >
           {items.map((it) => {
             const on = it.id === active

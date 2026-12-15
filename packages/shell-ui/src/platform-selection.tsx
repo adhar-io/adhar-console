@@ -409,9 +409,10 @@ function Trigger({
       aria-expanded={open}
       title={title}
       className={cn(
-        'inline-flex h-9 max-w-[11rem] items-center gap-1.5 rounded-lg border bg-surface-raised px-2.5 text-xs font-medium text-content transition-colors',
+        'inline-flex h-9 max-w-[11rem] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-content transition-colors',
         'hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-60',
-        tone === 'warn' ? 'border-amber-300 dark:border-amber-500/40' : 'border-edge-default',
+        // No border: the fill is the control, and an amber tint is the warning.
+        tone === 'warn' ? 'bg-amber-50 dark:bg-amber-500/10' : 'bg-surface-hover/50',
         open && 'ring-2 ring-brand-500/25',
       )}
     >

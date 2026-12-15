@@ -211,7 +211,7 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
       {step === 'fault' ? (
         <div className="space-y-3">
           {installed.length === 0 ? (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            <div className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
               No fault definitions (ChaosExperiments) are installed in the chaos namespace, so nothing can run yet. The litmus package installs them.
             </div>
           ) : null}
@@ -229,7 +229,7 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
                 type="button"
                 aria-pressed={f.id === faultId}
                 onClick={() => pickFault(f.id)}
-                className={cn('rounded-lg border px-3 py-2 text-left transition-colors', f.id === faultId ? 'border-brand-400 bg-brand-50/70 ring-1 ring-brand-400 dark:bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
+                className={cn('rounded-lg border px-3 py-2 text-left transition-colors', f.id === faultId ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
               >
                 <div className="flex items-center gap-2">
                   <span className="text-[12.5px] font-semibold text-content">{f.label}</span>
@@ -309,7 +309,7 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
           <Field label="Run name" hint="Names the ChaosEngine. Lowercase letters, digits and dashes.">
             <Input value={runName} onChange={(e) => { setNameTouched(true); setName(e.target.value) }} />
           </Field>
-          <div className={cn('rounded-lg border px-3 py-2.5 text-[12.5px]', needsConfirm || blocked.length ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-100' : 'border-edge-default bg-surface-sunken text-content')}>
+          <div className={cn('rounded-lg border px-3 py-2.5 text-[12.5px]', needsConfirm || blocked.length ? 'border-transparent bg-rose-50 text-rose-900 dark:bg-rose-500/10 dark:text-rose-100' : 'border-edge-default bg-surface-sunken text-content')}>
             <div className="text-[10px] font-semibold uppercase tracking-wide opacity-70">Blast radius</div>
             <div className="mt-0.5 font-medium">This will: {blastSentence}.</div>
           </div>
@@ -357,8 +357,8 @@ function TargetMatch({ namespace, label, settled, selectorOk, pods, loading, err
 }
 
 const GUARD_STYLE: Record<Guard['level'], { tone: string; label: string }> = {
-  block: { tone: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200', label: 'Blocked' },
-  confirm: { tone: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200', label: 'Confirm' },
+  block: { tone: 'border-transparent bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200', label: 'Blocked' },
+  confirm: { tone: 'border-transparent bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200', label: 'Confirm' },
   warn: { tone: 'border-edge-default bg-surface-raised text-content-muted', label: 'Note' },
 }
 

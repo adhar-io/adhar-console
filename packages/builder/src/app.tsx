@@ -1423,7 +1423,7 @@ export default function Workbench({ mode, project, onChange, onSave, initialFile
             <div className='flex gap-2.5'>
               {pageFiles.slice(0, 3).map((pf) => (
                 <button type='button' key={pf.id} onClick={() => openFile(pf.id)}
-                  className='flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-card hover:border-primary/20 active:scale-[0.98] transition-all'>
+                  className='flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-card active:scale-[0.98] transition-all'>
                   <Ic d='M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM13 2v7h7' s={15} />
                   {pf.name.replace(/\.\w+$/, '')}
                 </button>

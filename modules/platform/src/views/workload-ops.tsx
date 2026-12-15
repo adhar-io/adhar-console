@@ -398,7 +398,7 @@ function OwnerCard({ resolved }: { resolved: Resolved }) {
             Managed by
           </div>
           <div className="mt-0.5 flex items-center gap-2">
-            <span className="rounded-md bg-brand-50 dark:bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-100 dark:ring-brand-500/20">
+            <span className="rounded-md bg-brand-50 dark:bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
               {kind}
             </span>
             <span className="truncate text-sm font-semibold text-content">{resolved.name}</span>
@@ -624,7 +624,7 @@ function RolloutActions({
 
       <div className="flex flex-wrap items-center gap-2">
         {confirmRestart ? (
-          <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/10 p-2">
+          <div className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 p-2">
             <span className="text-[12px] text-amber-900 dark:text-amber-200">
               Restart the rollout? All pods of {resolved.kind.toLowerCase()}{' '}
               <code className="font-mono">{resolved.name}</code> will be recreated (rolling).
@@ -832,7 +832,7 @@ function RollbackPanel({
       </ul>
 
       {selected && canWrite ? (
-        <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/10 p-3">
+        <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 p-3">
           <div className="text-[12px] text-amber-900 dark:text-amber-200">
             Roll back <code className="font-mono">{name}</code> from revision{' '}
             <span className="font-semibold">{currentRevision}</span> to revision{' '}

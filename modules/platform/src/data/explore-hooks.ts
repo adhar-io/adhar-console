@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { K8sError, kube, resourcePath } from '@adhar/api-clients/k8s'
 import type { GatewayGVR as GVR } from '@adhar/api-clients/k8s'
 import { clusterParam, useActiveCluster } from './client.ts'
 import type { KubeTable } from './explore.ts'
+import { useUrlChange } from './url-change.ts'
 
 /**
  * Explore — the I/O half of the resource browser: the apiserver's Table
@@ -141,11 +142,12 @@ export function useExploreLink() {
   const linkRef = useRef(link)
   linkRef.current = link
 
-  useEffect(() => {
-    const onPop = () => setLink(readLink())
-    globalThis.addEventListener('popstate', onPop)
-    return () => globalThis.removeEventListener('popstate', onPop)
-  }, [])
+  // Back/forward AND host-router navigations (a link from another page to an
+  // object while Explore is already open) — see useUrlChange.
+  useUrlChange(() => {
+    const next = readLink()
+    setLink((cur) => (cur.kind === next.kind && cur.obj === next.obj ? cur : next))
+  })
 
   const update = useCallback((patch: ExploreLink) => {
     const next = { ...linkRef.current, ...patch }

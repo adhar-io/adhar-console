@@ -174,7 +174,7 @@ export function McpPanel() {
   return (
     <div className="space-y-4">
       {view.configErrors?.length ? (
-        <ul className="space-y-0.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300">
+        <ul className="space-y-0.5 rounded-xl bg-amber-50/60 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
           {view.configErrors.map((e) => <li key={e}>{e}</li>)}
         </ul>
       ) : null}

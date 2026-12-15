@@ -57,9 +57,9 @@ interface AppVersion {
 }
 
 const SUPPORT_TONE: Record<SupportStatus['state'], string> = {
-  eol: 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30',
-  ending: 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30',
-  supported: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30',
+  eol: 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300',
+  ending: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
+  supported: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
   unknown: 'bg-surface-sunken text-content-muted ring-edge-subtle',
 }
 const SUPPORT_WORD: Record<SupportStatus['state'], string> = { eol: 'End of life', ending: 'Ending soon', supported: 'Supported', unknown: 'Unknown' }
@@ -412,7 +412,7 @@ export function TechStackTab({
 
       {/* ── attention: support and conflicts ── */}
       {attention.length || conflicts.length || drifts.length ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/5">
+        <div className="rounded-xl bg-amber-50/60 px-4 py-3 dark:bg-amber-500/5">
           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-800 dark:text-amber-300">Needs attention</div>
           <ul className="mt-2 space-y-1.5 text-[12px] text-content">
             {attention.map(([label, s]) => (
@@ -838,7 +838,7 @@ function RunningChips({ repo, running }: { repo?: string; running: Array<{ env: 
             title={`${r.env} runs ${r.version} (${r.component} in ${r.image})${drift ? ` — the repository says ${repo}` : ''}`}
             className={cn(
               'inline-flex max-w-full items-center gap-1 truncate rounded px-1.5 py-0.5 text-[10px] ring-1 ring-inset',
-              drift ? 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
+              drift ? 'bg-rose-50 text-rose-700 ring-transparent dark:bg-rose-500/10 dark:text-rose-300' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
             )}
           >
             <span className="font-medium">{r.env}</span>

@@ -76,6 +76,7 @@ const keyOf = (c: AccessCheck) => `${c.verb} ${c.resource}@${c.namespace ?? ''}`
 function deps(w: W): WorkflowsDeps {
   return {
     identity: () => Promise.resolve(ana),
+    verifyBearer: () => Promise.resolve(null),
     tenant: () => Promise.resolve('acme'),
     authorize: (_req, c) => Promise.resolve({ allowed: w.allow.has('*') || w.allow.has(keyOf(c)), degraded: false }),
     k8s: (_id, path, init) => {

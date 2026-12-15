@@ -1048,7 +1048,7 @@ function ArgoRolloutLadder({
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold text-content">
           Argo Rollout
-          <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/20">
+          <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             {isBlueGreen ? 'blue-green' : 'canary'}
           </span>
         </div>
@@ -1092,9 +1092,9 @@ function ArgoRolloutLadder({
                   className={cn(
                     'flex min-w-[7rem] flex-col rounded-lg border px-2.5 py-2 text-[11px]',
                     active
-                      ? 'border-brand-300 bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10'
+                      ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
                       : done
-                        ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-500/25 dark:bg-emerald-500/10'
+                        ? 'border-transparent bg-emerald-50 dark:bg-emerald-500/10'
                         : 'border-edge-subtle bg-surface-sunken',
                   )}
                 >

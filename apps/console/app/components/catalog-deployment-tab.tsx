@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { workloadNameOf } from '../data/workload-name.ts'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  RouteLink,
   Button,
   canResource,
   Field as FormField,
@@ -293,15 +294,15 @@ function Note({ title, children }: { title: string; children?: React.ReactNode }
 }
 
 const ACTION =
-  'inline-flex min-h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2.5 py-1 text-[12px] font-medium text-content-muted shadow-sm transition-colors hover:border-brand-200 hover:text-brand-700 dark:hover:border-brand-500/30 dark:hover:text-brand-300 pointer-coarse:min-h-9'
+  'inline-flex min-h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2.5 py-1 text-[12px] font-medium text-content-muted shadow-sm transition-colors hover:text-brand-700 dark:hover:text-brand-300 pointer-coarse:min-h-9 hover:bg-surface-hover/50'
 
 /** A header action: an internal console link, or an external one with an arrow. */
 function ActionLink({ href, external, children, title }: { href: string; external?: boolean; children: React.ReactNode; title?: string }) {
   return (
-    <a href={href} title={title} className={ACTION} {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}>
+    <RouteLink href={href} title={title} className={ACTION} {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}>
       {children}
       {external ? <IconArrowUpRight /> : <span aria-hidden>→</span>}
-    </a>
+    </RouteLink>
   )
 }
 
@@ -328,7 +329,7 @@ function CopyButton({ text, what = 'Copied' }: { text: string; what?: string }) 
         }
       }}
       title={`Copy ${text}`}
-      className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-[11px] font-medium text-content-muted transition-colors hover:border-brand-200 hover:text-brand-700 dark:hover:border-brand-500/30 dark:hover:text-brand-300 pointer-coarse:min-h-9"
+      className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-[11px] font-medium text-content-muted transition-colors hover:text-brand-700 dark:hover:text-brand-300 pointer-coarse:min-h-9 hover:bg-surface-hover/50"
     >
       <IconCopy /> Copy
     </button>
@@ -545,7 +546,7 @@ function RolloutSummary({ ctx, primary, stagesLoading }: { ctx: Ctx; primary: Ar
         ))}
       </div>
       {bad.length ? (
-        <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 dark:border-rose-500/30 dark:bg-rose-500/10">
+        <div className="mt-3 rounded-lg bg-rose-50 px-3.5 py-2.5 dark:bg-rose-500/10">
           <div className="text-[12px] font-semibold text-rose-800 dark:text-rose-200">
             {envName(focus) ? `${envName(focus)} is ` : 'It is '}
             {focus.status.health.status.toLowerCase()} · {bad.length} unhealthy {bad.length === 1 ? 'resource' : 'resources'}
@@ -693,7 +694,7 @@ function DeliverySection({ diagnosis: d, onComposition, loading }: { diagnosis: 
           <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">Composed objects reporting errors</div>
           <ul className="space-y-1.5">
             {d.objectErrors.slice(0, 6).map((o) => (
-              <li key={o.name} className="break-words rounded-md border border-rose-200 px-3 py-2 text-[11px] leading-relaxed dark:border-rose-500/30">
+              <li key={o.name} className="break-words rounded-md border border-edge-default px-3 py-2 text-[11px] leading-relaxed">
                 <div className="font-mono text-content">{o.wraps ?? o.name}{o.reason ? <span className="text-content-subtle"> · {o.reason}</span> : null}</div>
                 <div className="text-rose-800 dark:text-rose-200">{o.message}</div>
               </li>
@@ -1140,7 +1141,7 @@ function PromoteDialog({ env, project, onClose }: { env: KargoEnvironment; proje
             </Select>
           </FormField>
         ) : (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="rounded-lg bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             No freight is eligible for <span className="font-mono">{stage.name}</span> yet.
             {stage.upstream?.length
               ? <> It accepts only what <span className="font-mono">{stage.upstream.join(', ')}</span> has verified — promote and verify upstream first, or approve a freight for this stage in Kargo.</>
@@ -1593,7 +1594,7 @@ function RepositorySection({
             </Stat>
             <Stat label="Open PRs">
               {repoRef ? (
-                prs !== undefined ? <a href={`/develop?section=prs&repo=${devRepo}`} className="text-brand-700 hover:underline dark:text-brand-300">{prs}</a> : repoLoading ? '…' : '—'
+                prs !== undefined ? <RouteLink href={`/develop?section=prs&repo=${devRepo}`} className="text-brand-700 hover:underline dark:text-brand-300">{prs}</RouteLink> : repoLoading ? '…' : '—'
               ) : <span className="text-content-subtle">not on Gitea</span>}
             </Stat>
           </dl>

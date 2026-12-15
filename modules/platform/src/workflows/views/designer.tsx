@@ -221,7 +221,7 @@ function Gallery({ scope, caps, drafts, signedIn, onOpen }: { scope: Scope; caps
                   setEngineId(e)
                   setChoice('empty')
                 }}
-                className={cn('rounded-lg border px-3 py-1.5 text-left text-xs', engineId === e ? 'border-brand-500 bg-brand-500/5 font-semibold text-content' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong')}
+                className={cn('rounded-lg border px-3 py-1.5 text-left text-xs', engineId === e ? 'border-transparent bg-brand-500/5 font-semibold text-content' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong')}
               >
                 {ENGINE_LABEL[e]}
               </button>
@@ -237,7 +237,7 @@ function Gallery({ scope, caps, drafts, signedIn, onOpen }: { scope: Scope; caps
               role="radio"
               aria-checked={choice === c.id}
               onClick={() => setChoice(c.id)}
-              className={cn('rounded-xl border p-3 text-left transition-colors', choice === c.id ? 'border-brand-500 bg-brand-500/5' : 'border-edge-default bg-surface-raised hover:border-edge-strong')}
+              className={cn('rounded-xl border p-3 text-left transition-colors', choice === c.id ? 'border-transparent bg-brand-500/5' : 'border-edge-default bg-surface-raised hover:border-edge-strong')}
             >
               <div className="text-[13px] font-semibold text-content">{c.title}</div>
               <div className="mt-0.5 text-xs text-content-muted">{c.description}</div>
@@ -705,7 +705,7 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
         fullscreen={{ on: fullscreen, onToggle: () => setFullscreen((f) => !f) }}
       />
       {s.frozen ? (
-        <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+        <p role="alert" className="rounded-lg bg-rose-500/5 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
           YAML has errors. The canvas shows the last version that parsed and takes no edits until the YAML is fixed; nothing is fixed for you.
         </p>
       ) : s.graph.readOnly && s.graph.readOnly !== 'steps' && s.graph.readOnly !== 'leaf-entry' ? (
@@ -714,15 +714,15 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
         <p role="status" className="rounded-lg border border-edge-default bg-surface-sunken px-3 py-2 text-xs text-content-muted">The entry is a steps template: shown as columns, read-only. Convert it to a DAG to edit it on the canvas.</p>
       ) : null}
       {stale ? (
-        <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+        <p role="alert" className="rounded-lg bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
           {opened.name} has changed on the cluster since this draft was started. Your draft is shown as you left it; publishing it would replace those changes. Discard the draft to start from the current version.
         </p>
       ) : null}
       {autosave.status.state === 'unavailable' || autosave.status.state === 'error' ? (
-        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">{autosave.status.detail}</p>
+        <p role="status" className="rounded-lg bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">{autosave.status.detail}</p>
       ) : null}
       {converting && preview ? (
-        <div role="dialog" aria-label="Review the conversion" className="space-y-2 rounded-xl border border-brand-500/40 bg-surface-raised p-3 text-xs">
+        <div role="dialog" aria-label="Review the conversion" className="space-y-2 rounded-xl border border-edge-default bg-surface-raised p-3 text-xs">
           <div className="font-semibold text-content">{s.graph.readOnly === 'steps' ? 'Convert to DAG' : 'Wrap in a DAG'}: what changes</div>
           <ul className="list-disc space-y-0.5 pl-5 text-content-muted">{preview.map((c) => <li key={c}>{c}</li>)}</ul>
           <div className="flex gap-2">

@@ -282,7 +282,7 @@ function ChipTable({ title, entries, empty }: { title: string; entries: Array<[s
                 onClick={() => copy(v ? `${k}: ${v}` : k, v ? k : 'tag')}
                 title={v ? `${k}: ${v}\n(click to copy)` : `${k} (click to copy)`}
                 className={cn(
-                  'inline-flex max-w-full items-center overflow-hidden rounded-md text-[11px] ring-1 ring-inset ring-edge-default hover:ring-brand-300',
+                  'inline-flex max-w-full items-center overflow-hidden rounded-md text-[11px] ring-1 ring-inset ring-edge-default',
                 )}
               >
                 <span className="truncate bg-surface-sunken px-1.5 py-0.5 font-mono text-content-muted">{k}</span>

@@ -13,6 +13,7 @@ import {
   useNotifications,
   usePlatformApps,
   type ResolvedApp,
+  useOrganizations,
   useOverlayDismiss,
   useToast,
 } from '@adhar/shell-ui'
@@ -695,6 +696,10 @@ function LandingPage() {
   const { tenants, activeTenant } = Route.useLoaderData()
   const user = useOptionalSession()?.user ?? PENDING_USER
   const firstName = user.name.split(' ')[0]
+  // The organization the person is actually in — the loader's tenant is only
+  // the shell's pre-load placeholder, so its name is never shown here.
+  const org = useOrganizations()
+  const orgName = org.ready ? (org.orgs.find((o) => o.id === org.activeId)?.name ?? '') : ''
 
   const layoutQuery = useOverviewLayout()
   const saveLayout = useSaveOverviewLayout()
@@ -749,7 +754,7 @@ function LandingPage() {
       <div className="space-y-6">
         <Hero
           firstName={firstName}
-          orgName={activeTenant.name}
+          orgName={orgName}
           isSaving={saveLayout.isPending}
           savedHint={savedHint}
           onCustomize={() => setCustomizeOpen(true)}
@@ -895,7 +900,7 @@ function Hero({
       <HeroIllustration />
       <div className="relative flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs uppercase tracking-[0.18em] text-white/60">{orgName}</div>
+          <div className="min-h-4 text-xs uppercase tracking-[0.18em] text-white/60">{orgName}</div>
           <HeroArrangeControls
             isSaving={isSaving}
             savedHint={savedHint}

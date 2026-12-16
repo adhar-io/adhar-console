@@ -6,6 +6,7 @@
  * - Prefixes every line of output with a colored process tag.
  * - Forwards Ctrl+C (SIGINT) and termination (SIGTERM) to every child.
  * - Exits with the first non-zero child exit code.
+ * - Opens the cluster tunnels too when `.env` points tools at local ports.
  *
  * Usage:
  *   deno task dev           # from repo root
@@ -15,6 +16,8 @@
  *   deno task dev console develop platform
  */
 
+import { PORT_BASE } from './dev-cluster.ts'
+
 interface Proc {
   name: string
   cwd: string
@@ -23,6 +26,10 @@ interface Proc {
   color: string
   /** Deno task to run in `cwd` (default `dev`). */
   task?: string
+  /** Full command instead of `deno task <task>`. */
+  cmd?: string[]
+  /** Exiting does not take the other processes down. */
+  optional?: boolean
 }
 
 const PROCS: Proc[] = [
@@ -46,10 +53,36 @@ const PROCS: Proc[] = [
   { name: 'launch   ', cwd: 'apps/launch', port: 5200, color: '1;32' },
 ]
 
+/**
+ * The port-forwards behind the `127.0.0.1:53xx` tool URLs `dev:env` writes.
+ *
+ * Started here because forgetting the separate `dev:tunnel` terminal is
+ * invisible: the BFF gets "connection refused" and every Argo CD, Prometheus
+ * or Kargo panel reports the tool as unreachable while the tool is healthy.
+ * Optional — without a cluster the tunnel exits and the rest keeps running.
+ */
+const TUNNEL: Proc = {
+  name: 'tunnel   ',
+  cwd: '.',
+  port: PORT_BASE,
+  color: '90',
+  cmd: ['deno', 'run', '-A', 'scripts/dev-tunnel.ts'],
+  optional: true,
+}
+
+/** Does `.env` point any tool at a local tunnel port? */
+function envWantsTunnel(): boolean {
+  try {
+    return /^[A-Z0-9_]+_URL=https?:\/\/(127\.0\.0\.1|localhost):\d+/m.test(Deno.readTextFileSync('.env'))
+  } catch {
+    return false
+  }
+}
+
 const args = Deno.args.map((a) => a.trim()).filter(Boolean)
 const selected = args.length === 0
-  ? PROCS
-  : PROCS.filter((p) => args.some((a) => p.name.trim() === a || p.cwd.endsWith(a)))
+  ? [...PROCS, ...(envWantsTunnel() ? [TUNNEL] : [])]
+  : [...PROCS, TUNNEL].filter((p) => args.some((a) => p.name.trim() === a || p.cwd.endsWith(a)))
 
 if (selected.length === 0) {
   console.error(`No processes matched: ${args.join(', ')}`)
@@ -91,8 +124,9 @@ async function pipe(
 }
 
 function spawn(proc: Proc) {
-  const cmd = new Deno.Command('deno', {
-    args: ['task', proc.task ?? 'dev'],
+  const argv = proc.cmd ?? ['deno', 'task', proc.task ?? 'dev']
+  const cmd = new Deno.Command(argv[0], {
+    args: argv.slice(1),
     cwd: proc.cwd,
     stdout: 'piped',
     stderr: 'piped',
@@ -109,7 +143,7 @@ function spawn(proc: Proc) {
     console.log(
       `${tag(proc)} exited with code ${status.code}${status.success ? '' : ' ⚠'}`,
     )
-    if (!status.success) shutdown(status.code ?? 1)
+    if (!status.success && !proc.optional) shutdown(status.code ?? 1)
   })
 }
 

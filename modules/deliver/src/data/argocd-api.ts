@@ -136,10 +136,12 @@ async function argoError(res: Response, path: string): Promise<Error> {
   const text = await res.text().catch(() => '')
   let detail = text.trim()
   try {
-    const parsed = JSON.parse(text) as { message?: string; error?: string }
+    const parsed = JSON.parse(text) as { message?: string; error?: string; detail?: string }
     // A JSON body with neither field (Argo answers 401 with `{}`) has no detail
     // worth showing — it rendered as a trailing "— {}".
-    detail = (parsed?.message ?? parsed?.error ?? '').trim()
+    // The console's own answers carry the cause in `detail` (a dead dev
+    // tunnel, say) next to a machine code in `error`; prefer the words.
+    detail = (parsed?.message ?? (parsed?.detail || parsed?.error) ?? '').trim()
   } catch {
     /* non-JSON body — keep raw text */
   }

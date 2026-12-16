@@ -52,6 +52,9 @@ export function pollEvery(ms: number | false | undefined): number | false | unde
   return typeof ms === 'number' && ms > 0 ? Math.max(ms, POLL_FLOOR_MS) : ms
 }
 
+/** How long a live list waits for its first answer before showing an error. */
+const FIRST_ANSWER_TIMEOUT_MS = 45_000
+
 /** How long a hidden tab keeps its socket (and every upstream watch/poll) open. */
 const HIDDEN_SUSPEND_MS = 2 * 60_000
 
@@ -366,10 +369,22 @@ export function useLiveK8sList<T extends KubeLike>(
     setLoading(true)
     setStatus('connecting')
     setMap(new Map())
-    const unsub = liveClient.subscribe(
+    // Nothing at all after a long wait — the socket never opened (a proxy
+    // refusing the upgrade) or the server never answered this subscription.
+    // Stop the spinner and say so; the subscription stays, so a late `resync`
+    // still replaces the error with the list.
+    let answered = false
+    const watchdog = setTimeout(() => {
+      if (answered) return
+      setError(Object.assign(new Error('The live connection to the cluster did not answer. Try again.'), { status: 504 }))
+      setStatus('error')
+      setLoading(false)
+    }, FIRST_ANSWER_TIMEOUT_MS)
+    const off = liveClient.subscribe(
       'k8s',
       { group: gvr.group, version: gvr.version, resource: gvr.resource, namespace, labelSelector, fieldSelector, cluster },
       (msg) => {
+        if (msg.op === 'resync' || msg.op === 'error') answered = true
         if (msg.op === 'resync') {
           const next = new Map<string, T>()
           for (const it of (msg.items as T[]) ?? []) next.set(keyOf(it), it)
@@ -396,7 +411,10 @@ export function useLiveK8sList<T extends KubeLike>(
         }
       },
     )
-    return unsub
+    return () => {
+      clearTimeout(watchdog)
+      off()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [depKey])
 

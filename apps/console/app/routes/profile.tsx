@@ -132,7 +132,7 @@ function ProfilePage() {
             )}
             {active === 'tokens' && <TokensSection />}
             {active === 'security' && (
-              <SecuritySection session={session} user={user} activeTenant={activeTenant.name} />
+              <SecuritySection session={session} user={user} />
             )}
           </>
         )}
@@ -1312,14 +1312,20 @@ function describeUserAgent(ua: string): string {
   return os ? `${browser} · ${os}` : browser
 }
 
+/** The active organization by its real name, from the live list. */
+function ActiveOrgName({ id }: { id: string }) {
+  const { orgs, activeId, ready } = useOrganizations()
+  if (!ready) return <>…</>
+  const wanted = id || activeId
+  return <>{orgs.find((o) => o.id === wanted)?.name ?? orgs.find((o) => o.id === activeId)?.name ?? (wanted || 'None yet')}</>
+}
+
 function SecuritySection({
   session,
   user,
-  activeTenant,
 }: {
   session: Session | null
   user: User
-  activeTenant: string
 }) {
   const info = useAuthSessionInfo()
   const [ua, setUa] = useState('')
@@ -1356,7 +1362,7 @@ function SecuritySection({
                 </div>
                 <div>
                   <dt className="text-xs text-content-subtle">Active organization</dt>
-                  <dd className="text-content">{live.activeTenant || activeTenant}</dd>
+                  <dd className="text-content"><ActiveOrgName id={live.activeTenant} /></dd>
                 </div>
                 <div>
                   <dt className="text-xs text-content-subtle">Access token expires</dt>

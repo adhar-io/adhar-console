@@ -56,6 +56,8 @@ const POLL_MIN_MS = 60_000
 const POLL_MAX_MS = 300_000
 const NOTIF_CHECK_MS = 4_000
 const MAX_SUBS = 200
+/** How long the first byte of a list may take before the watch loop retries. */
+const LIST_HEADERS_TIMEOUT_MS = 30_000
 
 export async function handleLive(req: Request): Promise<Response> {
   if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
@@ -271,7 +273,28 @@ function watchK8s(sid: string, id: K8sIdentity, params: Json, send: (m: Json) =>
             const lq = new URLSearchParams(base)
             lq.set('limit', '2000')
             if (cont) lq.set('continue', cont)
-            const list = await apiServerFetch(id, path, { search: `?${lq}`, signal: ac.signal, cluster })
+            // A ceiling on the wait for the apiserver to START answering.
+            // Passing our own signal opts out of the gateway's default one, so
+            // without this a list on a dead pooled connection never returned:
+            // nothing was fanned out, `ready` stayed false, and the page sat
+            // on its loading state until the user left and came back (which
+            // stopped this watcher and started a fresh one). The body is not
+            // timed — a large list may take a while to stream.
+            const headers = new AbortController()
+            const headersTimer = setTimeout(
+              () => headers.abort(new DOMException('the cluster did not answer in time', 'TimeoutError')),
+              LIST_HEADERS_TIMEOUT_MS,
+            )
+            let list: Response
+            try {
+              list = await apiServerFetch(id, path, {
+                search: `?${lq}`,
+                signal: AbortSignal.any([ac.signal, headers.signal]),
+                cluster,
+              })
+            } finally {
+              clearTimeout(headersTimer)
+            }
             if (!list.ok) {
               // An expired continue token: start the list over.
               if (list.status === 410 && cont) {
@@ -360,11 +383,12 @@ function watchK8s(sid: string, id: K8sIdentity, params: Json, send: (m: Json) =>
           // clean close (server timeout) → loop relists immediately
         } catch (e) {
           if (stopped || ac.signal.aborted) return
-          fanout({
-            op: 'status',
-            state: 'reconnecting',
-            message: e instanceof Error ? e.message : String(e),
-          })
+          const message = e instanceof Error ? e.message : String(e)
+          fanout({ op: 'status', state: 'reconnecting', message })
+          // Nothing has ever loaded and it has failed twice: say so, so the
+          // page shows an error with a retry instead of loading forever. The
+          // loop keeps trying, and a later `resync` clears the error.
+          if (!w.ready && backoff > 1000) fanout({ op: 'error', status: 504, message: message || 'the cluster did not answer' })
           await new Promise((r) => setTimeout(r, backoff))
           backoff = Math.min(backoff * 2, 15_000)
         }

@@ -377,3 +377,4 @@ export {
 export { K8S_CATEGORIES, k8sCategoryOf, k8sPageOf, type K8sCategory, type K8sCategoryId, type K8sPage } from './k8s-sections.ts'
 export { SETTINGS_CATEGORIES, settingsCategoryOf, type SettingsCategory } from './settings-sections.ts'
 export { interactiveCardClass, segmentClass, segmentedTrackClass, tabClass, tabListClass, tabRowClass, tabStripClass } from './ui-styles.ts'
+export { tabIconFor, tabIconsFor } from './tab-icons.tsx'

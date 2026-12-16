@@ -69,8 +69,19 @@ export function ListShell({
   const failed = Boolean(error) && total === 0 && !loading
   const unread = failed || (loading && total === 0)
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised px-3 py-2 shadow-sm">
+    // The toolbar and the grid under it are one surface: when the body is a
+    // table, the toolbar becomes that table's header strip — its bottom
+    // corners square off, the table's top corners and top border go, and the
+    // gap closes. Any other body (an error, a card grid) keeps the gap and the
+    // toolbar stays a rounded bar of its own.
+    <div
+      data-slot="list-shell"
+      className="flex flex-col gap-3 [&>[data-list-toolbar]+[data-table-frame]]:-mt-3 [&>[data-list-toolbar]+[data-table-frame]]:rounded-t-none [&>[data-list-toolbar]+[data-table-frame]]:border-t-0"
+    >
+      <div
+        data-list-toolbar=""
+        className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised px-3 py-2 shadow-sm has-[+[data-table-frame]]:rounded-b-none has-[+[data-table-frame]]:border-b-edge-subtle"
+      >
         {title ? (
           <div className="order-1 mr-2 flex min-w-0 items-baseline gap-2 sm:order-none">
             <span className="truncate text-sm font-semibold text-content" title={title}>{title}</span>

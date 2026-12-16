@@ -189,6 +189,26 @@ const UPSTREAM_HEADERS_TIMEOUT_MS = 60_000
 /** Session-mint and identity-lookup calls are small; a stuck one fails fast. */
 const AUX_FETCH_TIMEOUT_MS = 15_000
 
+/**
+ * Why the upstream could not be reached, in words that name the real fault.
+ *
+ * A tool configured on a loopback address is a local-dev port-forward
+ * (`scripts/dev-tunnel.ts`). When that forward is not running the tool itself
+ * is healthy, and "Argo CD is not reachable" sent people to look at Argo CD.
+ */
+export function unreachableDetail(baseUrl: string, e: unknown): string {
+  const message = e instanceof Error ? e.message : ''
+  let host = ''
+  try {
+    const u = new URL(baseUrl)
+    if (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]') host = u.host
+  } catch {
+    // not a URL — nothing to add
+  }
+  if (!host) return message
+  return `Nothing answered on ${host}, the local tunnel this tool is configured on. Start it with "npm run dev:tunnel" (or re-run "npm run dev:env" if the cluster changed).${message ? ` (${message})` : ''}`
+}
+
 function json(status: number, body: unknown, extra?: HeadersInit): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -772,7 +792,7 @@ export async function proxyToolRequest(
       return {
         error: timedOut
           ? json(504, { error: 'upstream_timeout', tool })
-          : json(502, { error: 'upstream_unreachable', detail: e instanceof Error ? e.message : '' }),
+          : json(502, { error: 'upstream_unreachable', tool, detail: unreachableDetail(def.baseUrl, e) }),
       }
     } finally {
       clearTimeout(timer)

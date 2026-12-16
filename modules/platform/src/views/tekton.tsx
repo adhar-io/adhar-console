@@ -1402,7 +1402,11 @@ export function TektonPipelineRuns({ namespace }: { namespace?: string }) {
     [all, search],
   );
 
-  const notInstalled = live.status === 'error' && all.length === 0;
+  const failed = live.status === 'error' && all.length === 0;
+  // Only "the API is not served" / "the watch was denied" mean not installed;
+  // a cluster that did not answer in time is a different message with a retry.
+  const failStatus = (live.error as { status?: number } | null)?.status;
+  const notInstalled = failed && (failStatus === 401 || failStatus === 403 || failStatus === 404);
 
   return (
     <>
@@ -1483,6 +1487,15 @@ export function TektonPipelineRuns({ namespace }: { namespace?: string }) {
               <EmptyState
                 title='Tekton Pipelines not available'
                 description="The tekton.dev/v1 PipelineRuns API isn't served on this cluster (or the watch was denied). Install Tekton Pipelines to see runs here."
+              />
+            )
+            : failed
+            ? (
+              <EmptyState
+                tone='error'
+                title="Couldn't load pipeline runs"
+                description='The cluster did not answer in time. This is usually temporary.'
+                action={<Button variant='primary' onClick={() => live.refetch()}>Try again</Button>}
               />
             )
             : <ScopedEmpty what='pipeline runs' namespace={effectiveNamespace} />}

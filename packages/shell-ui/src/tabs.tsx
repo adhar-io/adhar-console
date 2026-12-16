@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { cn } from '@adhar/utils'
 import type { StatusKind } from './status-badge.tsx'
+import { tabIconsFor } from './tab-icons.tsx'
 
 /**
  * Tabs — the console's one tab component.
@@ -539,6 +540,9 @@ function TabsFromList<T extends string>({
   // A row with actions is not pulled to the drawer's edges: its buttons would touch them.
   const inset = useDrawerFlush(rowRef, orientation !== 'vertical' && normalise(variant) === 'default' && !actions)
 
+  // Each tab's own icon, else the one its label suggests (tab-icons.tsx).
+  const icons = tabIconsFor(visibleTabs)
+
   if (orientation === 'vertical') {
     return <VerticalTabs tabs={visibleTabs} active={active} setActive={setActive} ariaLabel={ariaLabel} className={className}>{children}</VerticalTabs>
   }
@@ -551,7 +555,7 @@ function TabsFromList<T extends string>({
         <TabsList aria-label={ariaLabel} inset={inset ?? undefined} className={actions && normalise(variant) !== 'segmented' ? 'sm:w-auto sm:flex-1' : undefined}>
           {visibleTabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id} disabled={t.disabled}>
-              {t.icon}
+              {icons.get(t.id)}
               {t.label}
               {renderBadge(t.badge)}
             </TabsTrigger>

@@ -40,8 +40,15 @@ export interface Tunnel {
   localPort: number
 }
 
-/** Where the tunnelled ports start. Above the dev servers (5099–5117). */
-export const PORT_BASE = 5200
+/**
+ * Where the tunnelled ports start. Above every dev server in `dev.ts`
+ * (5099–5108, and the launch site on 5199–5200).
+ *
+ * It was 5200, which is the launch site's own port: with `deno task dev`
+ * running, the first tunnel could never bind, and the tool it carried answered
+ * with the launch site's HTML instead of failing.
+ */
+export const PORT_BASE = 5300
 
 /** `http://gitea-http.adhar-system.svc.cluster.local:3000` → parts, or null. */
 export function parseClusterService(
@@ -76,7 +83,7 @@ export function parseClusterService(
  * env is the platform's full catalogue, not an inventory of what was
  * installed: a smaller cluster (a local kind, say) carries the same env and
  * has no Service behind most of it. Without this filter `dev:env` wrote a
- * `localhost:52xx` URL for each of those, so the console believed the tool
+ * `localhost:53xx` URL for each of those, so the console believed the tool
  * was configured and every panel for it failed on a refused connection, while
  * `dev:tunnel` spun forever retrying a Service that is never coming back.
  *

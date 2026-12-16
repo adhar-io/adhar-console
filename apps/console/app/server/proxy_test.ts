@@ -28,3 +28,11 @@ Deno.test('proxy: prototype keys are not tools', async () => {
     assertEquals(res.status, 404, t)
   }
 })
+
+Deno.test('an unreachable loopback upstream is reported as a missing dev tunnel, not a broken tool', async () => {
+  const { unreachableDetail } = await import('./proxy.ts')
+  const local = unreachableDetail('http://127.0.0.1:5304', new Error('Connection refused'))
+  assertEquals(local.includes('127.0.0.1:5304'), true)
+  assertEquals(local.includes('dev:tunnel'), true)
+  assertEquals(unreachableDetail('http://argocd.svc:80', new Error('boom')), 'boom')
+})

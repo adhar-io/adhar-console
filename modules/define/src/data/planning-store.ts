@@ -75,6 +75,8 @@ export interface ProjectMeta {
   estimate?: EstimateScale
   /** Default sprint length in days for "Start sprint". */
   sprintDays?: number
+  /** Lower-cased emails of the people who marked the project a favourite (Plane's API has no favourites). */
+  starredBy?: string[]
 }
 
 export interface AutomationDoc {
@@ -93,6 +95,8 @@ export interface Retro {
   actions?: string
   /** 1–5 team mood, optional. */
   mood?: number
+  /** Action lines already turned into work items (so a second press adds only the new ones). */
+  created?: string[]
 }
 
 export interface SprintMeta {
@@ -115,6 +119,8 @@ export interface IntakeMeta {
   sla?: SlaPolicy
   /** Shareable request-form note shown with the intake link. */
   formNote?: string
+  /** Why a request was declined, by the request's work item id (Plane keeps no reason). */
+  declines?: Record<string, { reason: string; by?: string; at: string }>
 }
 
 export interface MemberMeta {

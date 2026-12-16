@@ -18,7 +18,8 @@ import { AskAiButton } from '../components/integrations.tsx'
 import { DEFAULT_TOKENS } from '../data/tokens-starter.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
 import type { ColorToken, MotionToken, TokenSet, TokenSnapshot, ValueToken } from '../data/types.ts'
-import { useDesignParams, useSetDesignParams } from '../data/nav.ts'
+import { CollabButton } from '../components/collab-panel.tsx'
+import { designHref, useDesignParams, useSetDesignParams } from '../data/nav.ts'
 import {
   CATEGORIES,
   CATEGORY_LABEL,
@@ -237,6 +238,7 @@ export function Tokens() {
         </div>
       </div>
       <PageActions>
+        <CollabButton size="md" type="tokens" id={docId} title={project ? `Design tokens — ${project}` : 'Design tokens'} noun="token set" href={designHref('tokens', project ? { project } : {})} />
         <AskAiButton size="md" onClick={() => setAiOpen(true)}>Palette with AI</AskAiButton>
         <Button variant="secondary" onClick={() => setSaveOpen(true)} leading={<IconHistory size={12} />}>
           Save version

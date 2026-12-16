@@ -27,7 +27,7 @@ import { IconChevron, PRIORITIES, PRIORITY_LABEL, PriorityIcon, StateDot } from 
  * smooth.
  */
 
-export type ColumnId = 'key' | 'title' | 'state' | 'priority' | 'assignees' | 'labels' | 'estimate' | 'start' | 'due' | 'sprint' | 'epic' | 'parent' | 'subtasks' | 'project' | 'created' | 'updated'
+export type ColumnId = 'key' | 'title' | 'state' | 'priority' | 'assignees' | 'labels' | 'estimate' | 'start' | 'due' | 'sprint' | 'epic' | 'release' | 'parent' | 'subtasks' | 'project' | 'created' | 'updated'
 
 export const COLUMNS: Record<ColumnId, { label: string; width: string; sort?: SortField }> = {
   key: { label: 'Key', width: '88px', sort: 'key' },
@@ -41,6 +41,7 @@ export const COLUMNS: Record<ColumnId, { label: string; width: string; sort?: So
   due: { label: 'Due', width: '92px', sort: 'due' },
   sprint: { label: 'Sprint', width: '140px' },
   epic: { label: 'Epic', width: '140px' },
+  release: { label: 'Release', width: '130px' },
   parent: { label: 'Parent', width: '96px' },
   subtasks: { label: 'Sub-tasks', width: '96px' },
   project: { label: 'Project', width: '110px' },
@@ -338,6 +339,7 @@ export function IssueTable({
             const isFocus = focusedId === i.id
             const sg = scope.stateById.get(i.state)?.group
             const sp = subs.get(i.id)
+            const rel = releaseNames(scope, i)
             const parent = i.parent ? scope.itemById.get(i.parent) : undefined
             return (
               <div
@@ -388,6 +390,8 @@ export function IssueTable({
                           return <SprintField item={i} data={scope} edit={edit} lite={lite} />
                         case 'epic':
                           return <EpicField item={i} data={scope} edit={edit} lite={lite} />
+                        case 'release':
+                          return rel.length ? <span className="truncate px-1.5 text-[11.5px] text-content-muted" title={rel.join(', ')}>{rel.join(', ')}</span> : <span className="px-1.5 text-content-subtle">—</span>
                         case 'parent':
                           return parent ? <button type="button" onClick={() => onOpen(parent)} className="truncate px-1 font-mono text-[11px] text-content-muted hover:underline">{scope.keyOf(parent)}</button> : <span className="px-1.5 text-content-subtle">—</span>
                         case 'subtasks':
@@ -413,3 +417,8 @@ export function IssueTable({
 
 /** Group label helpers shared with Board. */
 export { GROUP_LABEL }
+
+/** Names of the releases an item ships in — listed there itself, or through its epic. */
+export function releaseNames(scope: WorkScope, i: Pick<WorkItem, 'id' | 'module'>): string[] {
+  return (scope.ctx.releases ?? []).filter((r) => r.issues.includes(i.id) || (!!i.module && !!r.epics?.includes(i.module))).map((r) => r.name)
+}

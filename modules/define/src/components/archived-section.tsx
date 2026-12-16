@@ -8,7 +8,7 @@ import { planeError } from '../data/plane.ts'
  * is fetched until it is opened — archive lists only grow, and Plane's API
  * key is shared by everyone under a per-minute limit.
  */
-export function ArchivedSection({ noun, open, onToggle, loading, items, onRestore, restoring }: {
+export function ArchivedSection({ noun, open, onToggle, loading, items, onRestore, restoring, onDelete }: {
   noun: string
   open: boolean
   onToggle(): void
@@ -16,6 +16,8 @@ export function ArchivedSection({ noun, open, onToggle, loading, items, onRestor
   items: Array<{ id: string; name: string; archived_at?: string | null; meta?: string }>
   onRestore(id: string): Promise<unknown>
   restoring: boolean
+  /** Offer a permanent delete beside Restore (the caller confirms). */
+  onDelete?(id: string): void
 }) {
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
@@ -54,6 +56,7 @@ export function ArchivedSection({ noun, open, onToggle, loading, items, onRestor
                 >
                   Restore
                 </Button>
+                {onDelete ? <Button size="xs" variant="ghost" onClick={() => onDelete(it.id)}>Delete</Button> : null}
               </li>
             ))}
           </ul>

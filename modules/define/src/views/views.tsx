@@ -132,7 +132,7 @@ export function Views({
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1">
                   <Button size="xs" leading={<IconList size={12} />} onClick={() => navigateTo(defineHref('issues', { view: v.id }))}>List</Button>
-                  <Button size="xs" leading={<IconBoard size={12} />} onClick={() => navigateTo(defineHref('board', { q: v.data.jql }))}>Board</Button>
+                  <Button size="xs" leading={<IconBoard size={12} />} onClick={() => navigateTo(defineHref('board', { view: v.id }))}>Board</Button>
                   {v.data.projectId ? (defaultId === v.id ? <Button size="xs" variant="ghost" onClick={() => setDefault(null)}>Unset default</Button> : <Button size="xs" variant="ghost" onClick={() => setDefault(v)}>Make default</Button>) : null}
                   <Button size="xs" variant="ghost" onClick={() => create.mutate({ ...v.data, name: `${v.data.name} (copy)`, owner: me, visibility: 'personal', starredBy: [] }, { onSuccess: () => toast.success('Duplicated as a personal view'), onError: (e) => toast.error(storeError(e)) })}>Duplicate</Button>
                   {mine ? <Button size="xs" variant="ghost" onClick={() => setEditing(v)}>Edit</Button> : null}

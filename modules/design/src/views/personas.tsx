@@ -27,11 +27,13 @@ import {
 import { PERSONA_TEMPLATES } from '../data/persona-templates.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
 import type { Journey, Persona } from '../data/types.ts'
-import { useDesignParams, useGoDesign, useSetDesignParams } from '../data/nav.ts'
+import { useDesignParams, useGoDesign, useSetDesignParams, designHref } from '../data/nav.ts'
 import { type DesignScope, useDesignScope } from '../data/design-scope.ts'
 import { PersonaAiModal, PersonaEvidence, PersonaWorkItems, ProjectTagSelect } from '../components/ux-integrations.tsx'
 import { AskAiButton } from '../components/integrations.tsx'
 import { SharedChip } from '../components/scope-picker.tsx'
+import { CollabButton } from '../components/collab-panel.tsx'
+import { TransferMenu } from '../components/import-dialogs.tsx'
 import {
   personaCompleteness,
   personaMatches,
@@ -222,11 +224,12 @@ export function Personas() {
         />
       </div>
       <PageActions>
-        {items.length ? (
-          <Button variant="ghost" onClick={exportAll} leading={<IconDownload size={12} />}>
-            Export
-          </Button>
-        ) : null}
+        <TransferMenu
+          kinds={['persona', 'journey']}
+          fileName="personas"
+          scope={scope.tag()}
+          exportItems={items.length ? [{ label: 'Export Markdown', hint: 'personas.md', onSelect: exportAll }] : []}
+        />
         <AskAiButton size="md" onClick={() => setAiOpen(true)}>Draft with AI</AskAiButton>
         <Button variant="primary" onClick={() => setTemplatesOpen(true)} leading={<IconPlus size={12} />}>
           New persona
@@ -574,6 +577,15 @@ function PersonaDrawer({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <CollabButton
+              type="persona"
+              id={persona.id}
+              title={p.name}
+              noun="persona"
+              href={designHref('personas', { persona: persona.id })}
+              snapshot={() => JSON.stringify({ ...p, id: undefined, _createdAt: undefined, _updatedAt: undefined, _updatedBy: undefined }, null, 2)}
+              onRestore={(text) => edit(() => ({ ...(JSON.parse(text) as Persona), id: persona.id }))}
+            />
             <IconBtn
               label="Export as Markdown"
               onClick={() => {

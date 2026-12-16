@@ -333,7 +333,7 @@ export type GiteaApi = (path: string, init?: RequestInit) => Promise<Response>
 export interface PublishDeps {
   identity(req: Request): Promise<K8sIdentity | null>
   /** A Gitea client acting AS the caller (Sudo), or why not. */
-  giteaAs(who: { email?: string; username?: string }): Promise<{ ok: true; username: string; fetch: GiteaApi } | { ok: false; detail: string; status?: number }>
+  giteaAs(who: { subject?: string; email?: string; username?: string }): Promise<{ ok: true; username: string; fetch: GiteaApi } | { ok: false; detail: string; status?: number }>
   /** The organisations of projects named `project` that the caller can see (Project XRs, read as the user). */
   projectOrgs(id: K8sIdentity, project: string): Promise<string[]>
   record(req: Request, id: K8sIdentity, action: string, target: string, meta: Record<string, unknown>, outcome: 'success' | 'failure'): Promise<void>
@@ -435,7 +435,7 @@ export async function handlePublish(req: Request, deps: PublishDeps): Promise<Re
   if (!home.ok) return fail(home.status, home.status === 400 ? 'invalid' : 'home_unresolved', home.detail)
   const h = home.home
 
-  const as = await deps.giteaAs({ email: id.user.email, username: id.user.username })
+  const as = await deps.giteaAs({ subject: id.user.id, email: id.user.email, username: id.user.username })
   if (!as.ok) return fail(as.status ?? 409, 'gitea_account_missing', `Publishing commits as you, and ${as.detail}.`)
   const api = as.fetch
   const repoPath = `/repos/${encodeURIComponent(h.owner)}/${encodeURIComponent(h.repo)}`
@@ -558,7 +558,7 @@ export async function handleHistory(req: Request, deps: PublishDeps): Promise<Re
   const home = await resolveHome(id, q.get('home') ?? '', deps)
   if (!home.ok) return fail(home.status, home.status === 400 ? 'invalid' : 'home_unresolved', home.detail)
   const h = home.home
-  const as = await deps.giteaAs({ email: id.user.email, username: id.user.username })
+  const as = await deps.giteaAs({ subject: id.user.id, email: id.user.email, username: id.user.username })
   if (!as.ok) return fail(as.status ?? 409, 'gitea_account_missing', `History is read as you, and ${as.detail}.`)
   const repoPath = `/repos/${encodeURIComponent(h.owner)}/${encodeURIComponent(h.repo)}`
   const repoRes = await as.fetch(repoPath)

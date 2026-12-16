@@ -26,7 +26,7 @@ import {
 } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
 import type { Journey, JourneyEmotion, JourneyStage, Persona } from '../data/types.ts'
-import { useDesignParams, useGoDesign, useSetDesignParams } from '../data/nav.ts'
+import { useDesignParams, useGoDesign, useSetDesignParams, designHref } from '../data/nav.ts'
 import { type DesignScope, useDesignScope } from '../data/design-scope.ts'
 import { scopedApps, useCatalogApps } from '../data/designer-repos.ts'
 import { analyticsProblem, FUNNEL_RANGES, pct, useEventNames, useJourneyFunnel } from '../data/analytics.ts'
@@ -34,6 +34,8 @@ import { usePlaneIssueIndex } from '../data/plane.ts'
 import { AskAiButton, CohortField, ComponentChips, IssueStateChip, type PickableApp, PlaneLinksList } from '../components/integrations.tsx'
 import { JourneyAiModal, JourneyWorkItemsButton, ProjectTagSelect } from '../components/ux-integrations.tsx'
 import { SharedChip } from '../components/scope-picker.tsx'
+import { CollabButton } from '../components/collab-panel.tsx'
+import { TransferMenu } from '../components/import-dialogs.tsx'
 import {
   EMOTION_EMOJI,
   EMOTION_SCORE,
@@ -168,6 +170,7 @@ export function Journeys() {
   return (
     <div className="space-y-4">
       <PageActions>
+        <TransferMenu kinds={['journey', 'persona']} fileName="journeys" scope={scope.tag()} />
         <Button variant="primary" onClick={() => setCreateOpen(true)} leading={<IconPlus size={12} />}>
           New journey
         </Button>
@@ -362,6 +365,16 @@ function JourneyEditor({
         <div className="flex flex-wrap items-center gap-1.5">
           <AskAiButton onClick={() => setAiOpen(true)}>Draft stages</AskAiButton>
           <JourneyWorkItemsButton journey={j} persona={persona} scope={scope} onLinks={(planeLinks) => set({ planeLinks })} />
+          <CollabButton
+            type="journey"
+            id={journey.id}
+            title={j.name}
+            noun="journey map"
+            href={designHref('journeys', { journey: journey.id })}
+            anchors={j.stages.map((s) => s.name)}
+            snapshot={() => JSON.stringify({ ...j, id: undefined, _createdAt: undefined, _updatedAt: undefined, _updatedBy: undefined }, null, 2)}
+            onRestore={(text) => edit(() => ({ ...(JSON.parse(text) as Journey), id: journey.id }))}
+          />
           <ExportMenu open={exportOpen} setOpen={setExportOpen} onPick={exportAs} />
           <Button size="sm" variant="ghost" onClick={onDuplicate} leading={<IconDuplicate size={12} />}>
             Duplicate

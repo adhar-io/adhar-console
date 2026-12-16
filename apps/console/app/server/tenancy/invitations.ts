@@ -50,6 +50,12 @@ export interface InvitationRecord {
   /** join-org: the organisation (slug) and its display name at issue time. */
   orgSlug?: string
   orgName?: string
+  /**
+   * join-org: the organisation's console tenant id at issue time. A slug can
+   * come back as ANOTHER organisation (given back, purged, created again);
+   * an invitation into the old one must not open the new one.
+   */
+  orgTenantId?: string
   /** join-org: the role and (optional) team the redeemer gets. */
   role?: OrgRole
   team?: string
@@ -72,10 +78,25 @@ export interface InvitationRecord {
 
 export type InvitationState = 'active' | 'expired' | 'revoked' | 'used'
 
-/** Where invitations and their claims are kept. The database in production, memory in tests. */
+/**
+ * Where invitations and their claims are kept. The database in production,
+ * memory in tests.
+ *
+ * `put` writes a WHOLE record and is for issuing only. Every later change —
+ * a revocation, a redemption, the delivery result — is a single-key update of
+ * the record as it is NOW (`revoke`, `addRedemption`, `setDelivery`), so two
+ * of them racing cannot undo each other: a redemption written back from a
+ * copy read before a revocation would un-revoke the invitation.
+ */
 export interface InvitationStore {
   get(hash: string): Promise<InvitationRecord | null>
   put(rec: InvitationRecord, by: string): Promise<void>
+  /** Set revokedAt/revokedBy unless already set; the record afterwards, or null when there is none. */
+  revoke(hash: string, revokedAt: string, revokedBy: { id: string; label: string }): Promise<InvitationRecord | null>
+  /** Append one redemption to the record as it is now. */
+  addRedemption(hash: string, entry: { userId: string; label: string; at: string; orgSlug?: string }): Promise<void>
+  /** Record how the invitation email went, touching nothing else. */
+  setDelivery(hash: string, delivery: NonNullable<InvitationRecord['delivery']>, by: string): Promise<void>
   list(filter: { kind?: InvitationKind; orgSlug?: string }): Promise<InvitationRecord[]>
   /** Insert claim `<hash>:<slot>` if absent; true when THIS call inserted it. */
   claim(hash: string, slot: number, by: string): Promise<boolean>
@@ -129,6 +150,7 @@ export interface IssueInput {
   kind: InvitationKind
   orgSlug?: string
   orgName?: string
+  orgTenantId?: string
   role?: OrgRole
   team?: string
   email?: string
@@ -165,7 +187,15 @@ export function normaliseIssue(input: IssueInput): IssueInput | IssueProblem {
   const note = typeof input.note === 'string' ? input.note.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 200) : ''
   return {
     kind: input.kind,
-    ...(input.kind === 'join-org' ? { orgSlug: input.orgSlug, orgName: input.orgName, role: input.role, ...(input.team ? { team: input.team } : {}) } : {}),
+    ...(input.kind === 'join-org'
+      ? {
+        orgSlug: input.orgSlug,
+        orgName: input.orgName,
+        ...(input.orgTenantId ? { orgTenantId: input.orgTenantId } : {}),
+        role: input.role,
+        ...(input.team ? { team: input.team } : {}),
+      }
+      : {}),
     ...(email ? { email } : {}),
     maxUses,
     expiresInDays: days,
@@ -190,6 +220,7 @@ export async function issueInvitation(
     kind: n.kind,
     ...(n.orgSlug ? { orgSlug: n.orgSlug } : {}),
     ...(n.orgName ? { orgName: n.orgName } : {}),
+    ...(n.orgTenantId ? { orgTenantId: n.orgTenantId } : {}),
     ...(n.role ? { role: n.role } : {}),
     ...(n.team ? { team: n.team } : {}),
     ...(n.email ? { email: n.email } : {}),
@@ -292,6 +323,10 @@ export async function releaseClaim(store: InvitationStore, hash: string, slot: n
   )
 }
 
+/**
+ * Note who redeemed it. An append to the record as it is NOW — never a write
+ * of a copy read earlier, which would drop a revocation made in between.
+ */
 export async function recordRedemption(
   store: InvitationStore,
   hash: string,
@@ -299,10 +334,7 @@ export async function recordRedemption(
   now = Date.now(),
 ): Promise<void> {
   try {
-    const rec = await store.get(hash)
-    if (!rec) return
-    const redemptions = [...(rec.redemptions ?? []), { ...entry, at: new Date(now).toISOString() }].slice(-MAX_USES)
-    await store.put({ ...rec, redemptions }, entry.userId)
+    await store.addRedemption(hash, { ...entry, at: new Date(now).toISOString() })
   } catch (e) {
     console.warn('[invitations] could not record a redemption:', e instanceof Error ? e.message : e)
   }
@@ -315,12 +347,10 @@ export async function revokeInvitation(
   now = Date.now(),
 ): Promise<InvitationRecord | null> {
   if (!HASH_RE.test(hash)) return null
-  const rec = await store.get(hash)
-  if (!rec) return null
-  if (rec.revokedAt) return rec
-  const next = { ...rec, revokedAt: new Date(now).toISOString(), revokedBy: by }
-  await store.put(next, by.id)
-  return next
+  // One update of the record as it is now: a redemption recorded between a
+  // read and a write-back would otherwise be lost. A second revocation keeps
+  // the first one's time and author.
+  return await store.revoke(hash, new Date(now).toISOString(), by)
 }
 
 /** What a list shows: never the hash's preimage, and the state as of now. */
@@ -429,6 +459,22 @@ export function memoryInvitationStore(): InvitationStore & { records: Map<string
       records.set(rec.hash, structuredClone(rec))
       return Promise.resolve()
     },
+    revoke: (hash, revokedAt, revokedBy) => {
+      const rec = records.get(hash)
+      if (!rec) return Promise.resolve(null)
+      if (!rec.revokedAt) Object.assign(rec, { revokedAt, revokedBy: structuredClone(revokedBy) })
+      return Promise.resolve(structuredClone(rec))
+    },
+    addRedemption: (hash, entry) => {
+      const rec = records.get(hash)
+      if (rec) rec.redemptions = [...(rec.redemptions ?? []), structuredClone(entry)]
+      return Promise.resolve()
+    },
+    setDelivery: (hash, delivery) => {
+      const rec = records.get(hash)
+      if (rec) rec.delivery = structuredClone(delivery)
+      return Promise.resolve()
+    },
     list: ({ kind, orgSlug }) =>
       Promise.resolve(
         [...records.values()]
@@ -456,11 +502,22 @@ interface ClaimDb {
   }
 }
 
-/** The console database: `_invitations` documents, claims inserted atomically. */
-export function dbInvitationStore(): InvitationStore {
+/** What `dbInvitationStore` needs of the console database (workspace/store.ts `Store`). */
+type InvitationDbStore = Pick<import('../workspace/store.ts').Store, 'conn' | 'mod' | 'get' | 'put' | 'query' | 'remove'>
+
+async function openInvitationDb(): Promise<InvitationDbStore | null> {
+  const { openStore } = await import('../workspace/store.ts')
+  return await openStore(INVITATIONS_TENANT)
+}
+
+/**
+ * The console database: `_invitations` documents, claims inserted atomically,
+ * and every change after issue a single-key update in the database
+ * (`mergeDocument` / `appendToDocumentArray`), never a read-modify-write.
+ */
+export function dbInvitationStore(openDb: () => Promise<InvitationDbStore | null> = openInvitationDb): InvitationStore {
   const open = async () => {
-    const { openStore } = await import('../workspace/store.ts')
-    const store = await openStore(INVITATIONS_TENANT)
+    const store = await openDb()
     if (!store) throw new Error('database not configured')
     return store
   }
@@ -472,6 +529,26 @@ export function dbInvitationStore(): InvitationStore {
     },
     async put(rec, by) {
       await (await open()).put(INVITATION_KIND, rec.hash, rec, by)
+    },
+    async revoke(hash, revokedAt, revokedBy) {
+      if (!HASH_RE.test(hash)) return null
+      const store = await open()
+      const done = await store.mod.mergeDocument(store.conn, INVITATIONS_TENANT, INVITATION_KIND, hash, { revokedAt, revokedBy }, revokedBy.id, {
+        unlessSet: 'revokedAt',
+      })
+      // Null: no such invitation, or it was revoked already — then its first revocation stands.
+      const doc = done ?? (await store.get<InvitationRecord>(INVITATION_KIND, hash))
+      return doc ? { ...(doc.data as InvitationRecord), hash: doc.id } : null
+    },
+    async addRedemption(hash, entry) {
+      if (!HASH_RE.test(hash)) return
+      const store = await open()
+      await store.mod.appendToDocumentArray(store.conn, INVITATIONS_TENANT, INVITATION_KIND, hash, 'redemptions', entry, entry.userId)
+    },
+    async setDelivery(hash, delivery, by) {
+      if (!HASH_RE.test(hash)) return
+      const store = await open()
+      await store.mod.mergeDocument(store.conn, INVITATIONS_TENANT, INVITATION_KIND, hash, { delivery }, by)
     },
     async list({ kind, orgSlug }) {
       const store = await open()

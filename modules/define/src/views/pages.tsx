@@ -1,4 +1,5 @@
 import { type DragEvent, useEffect, useMemo, useState } from 'react'
+import { AiDraftModal, SparkIcon } from '../components/ai-assist.tsx'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { Button, docStore, EmptyState, Field, Input, Modal, PageActions, Select, StatusBadge, Textarea, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
@@ -401,6 +402,7 @@ function PageView({ page, pages, project, mode, onMode, onOpen, onWiki, onAddChi
   const open = useOpenDefine()
   const user = useOptionalUser()
   const [draft, setDraft] = useState<string | null>(null)
+  const [aiOpen, setAiOpen] = useState(false)
   const [title, setTitle] = useState(page.title)
   const [base, setBase] = useState(page.version)
   const [conflict, setConflict] = useState<PageMeta | null>(null)
@@ -497,6 +499,7 @@ function PageView({ page, pages, project, mode, onMode, onOpen, onWiki, onAddChi
                 }}>
                   Cancel
                 </Button>
+                <Button size="sm" leading={<SparkIcon />} onClick={() => setAiOpen(true)}>Adhar AI</Button>
                 <Button size="sm" variant="primary" loading={m.save.isPending} disabled={!dirty} onClick={() => save()}>Save</Button>
               </>
             )
@@ -514,6 +517,28 @@ function PageView({ page, pages, project, mode, onMode, onOpen, onWiki, onAddChi
                   onExport={() => setExporting(true)}
                   onAddChild={onAddChild}
                   onCopy={() => void navigator.clipboard?.writeText(defineLink({ page: page.id, mode: undefined })).then(() => toast.success('Link copied'))}
+                  onDuplicate={() => {
+                    if (body.isLoading || body.error) return toast.error('The page is still loading — try again in a moment')
+                    m.create.mutate(
+                      { project: page.project, parent: page.parent, title: `${page.title} (copy)`, template: page.template, published: false, order: pages.filter((p) => p.parent === page.parent).length, body: text },
+                      {
+                        onSuccess: (p) => {
+                          toast.success('Duplicated as a private draft')
+                          onOpen(p.id)
+                        },
+                        onError: (e) => toast.error("Couldn't duplicate", { description: classifyError(e).message }),
+                      },
+                    )
+                  }}
+                  onDownload={() => {
+                    if (body.isLoading || body.error) return toast.error('The page is still loading — try again in a moment')
+                    const url = URL.createObjectURL(new Blob([`# ${page.title}\n\n${text}`], { type: 'text/markdown' }))
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `${page.title.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'page'}.md`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                  }}
                   onDelete={async () => {
                     const kids = descendants(page.id, pages)
                     if (!(await confirmAction({ title: `Delete “${page.title}”?`, description: `${kids.length ? `Its ${kids.length} sub-page${kids.length === 1 ? ' is' : 's are'} deleted too, with` : 'This removes'} all versions and comments. This can't be undone.` }))) return
@@ -532,6 +557,21 @@ function PageView({ page, pages, project, mode, onMode, onOpen, onWiki, onAddChi
             )}
         </div>
       </header>
+
+      {aiOpen && draft !== null
+        ? (
+          <AiDraftModal
+            task={draft.trim().length > 80 ? 'page-improve' : 'page'}
+            title={draft.trim().length > 80 ? 'Revise this page with Adhar AI' : 'Draft this page with Adhar AI'}
+            description="The draft replaces the editor's text; nothing is saved until you press Save."
+            placeholder={draft.trim().length > 80 ? 'What should change? e.g. "tighten it", "add a rollout section", "turn the notes into decisions and actions"…' : 'What is this page? e.g. "runbook for rotating the registry credentials", "notes from the sprint review"…'}
+            context={[{ description: 'Page title', value: title || page.title }, ...(draft.trim() ? [{ description: 'Current page text', value: draft.slice(0, 12000) }] : [])]}
+            applyLabel="Put in the editor"
+            onApply={(md) => setDraft(`${md}\n`)}
+            onClose={() => setAiOpen(false)}
+          />
+        )
+        : null}
 
       {conflict
         ? (
@@ -612,6 +652,8 @@ function PageMenu(props: {
   onExport(): void
   onAddChild(): void
   onCopy(): void
+  onDuplicate(): void
+  onDownload(): void
   onDelete(): void
   canDelete: boolean
 }) {
@@ -619,10 +661,12 @@ function PageMenu(props: {
   const items: Array<{ value: string; label: string; run(): void }> = [
     { value: 'child', label: 'Add sub-page', run: props.onAddChild },
     { value: 'copy', label: 'Copy link', run: props.onCopy },
+    { value: 'duplicate', label: 'Duplicate', run: props.onDuplicate },
     { value: 'move', label: 'Move…', run: props.onMove },
     { value: 'lock', label: page.locked ? 'Unlock' : 'Lock editing', run: props.onLock },
     { value: 'publish', label: page.published === false ? 'Publish to everyone' : 'Make private draft', run: props.onPublish },
     { value: 'export', label: 'Export to repo as PR…', run: props.onExport },
+    { value: 'download', label: 'Download as Markdown', run: props.onDownload },
     { value: 'archive', label: page.archived ? 'Restore from archive' : 'Archive', run: props.onArchive },
     ...(props.canDelete ? [{ value: 'delete', label: 'Delete…', run: props.onDelete }] : []),
   ]

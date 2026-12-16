@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   EmptyState,
@@ -128,8 +128,13 @@ export function GrafanaBoard({
   const effFrom = from || d?.time?.from || 'now-6h'
   const effTo = to || d?.time?.to || 'now'
   const time = useMemo(() => resolveRange(effFrom, effTo), [effFrom, effTo, tick])
-  const datasources = dsQ.data ?? []
-  const { variables, vars, selected, setValue } = useBoardVariables(d, datasources, time, initialUrl.vars)
+  const datasources = dsQ.data ?? NO_DATASOURCES
+  const { variables, vars: liveVars, selected, setValue } = useBoardVariables(d, datasources, time, initialUrl.vars)
+  // The variable map is rebuilt on every render; hand panels the same object until its content changes,
+  // so one variable answer or a typed filter does not redraw every chart on the board.
+  const varsKey = JSON.stringify(liveVars)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by content
+  const vars = useMemo(() => liveVars, [varsKey])
 
   // Keep the URL in step so the address bar is a shareable deep link.
   useEffect(() => {
@@ -145,7 +150,11 @@ export function GrafanaBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, JSON.stringify(Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, [v.values, v.options.length]])))])
 
-  const ctx: PanelContext = { datasources, dsKnown: dsQ.isSuccess && datasources.length > 0, vars, time, tick }
+  const dsKnown = dsQ.isSuccess && datasources.length > 0
+  const ctx: PanelContext = useMemo(() => ({ datasources, dsKnown, vars, time, tick }), [datasources, dsKnown, vars, time, tick])
+  // Expand all / Collapse all: sections follow the last press, and can still be toggled one by one after it.
+  const [fold, setFold] = useState<{ collapsed: boolean; n: number } | null>(null)
+  const rowCount = sections.filter((s) => s.row).length
   const openUrl = d ? boardLink(grafanaBase, uid, effFrom, effTo, vars) : ''
 
   if (dash.isLoading) {
@@ -220,6 +229,12 @@ export function GrafanaBoard({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {rowCount > 0 ? (
+            <div className="flex items-center gap-1">
+              <Button size="sm" variant="secondary" onClick={() => setFold((f) => ({ collapsed: false, n: (f?.n ?? 0) + 1 }))}>Expand all</Button>
+              <Button size="sm" variant="secondary" onClick={() => setFold((f) => ({ collapsed: true, n: (f?.n ?? 0) + 1 }))}>Collapse all</Button>
+            </div>
+          ) : null}
           <TimePicker from={effFrom} to={effTo} onChange={(f, t) => { setFrom(f); setTo(t) }} />
           <select
             aria-label="Auto refresh"
@@ -266,7 +281,7 @@ export function GrafanaBoard({
         <EmptyState compact title="This board has no panels" />
       ) : (
         sections.map((s, i) => (
-          <BoardSection key={`${s.row?.id ?? 'top'}-${i}`} section={s} ctx={ctx} uid={uid} base={grafanaBase} from={effFrom} to={effTo} />
+          <BoardSection key={`${s.row?.id ?? 'top'}-${i}`} section={s} ctx={ctx} uid={uid} base={grafanaBase} from={effFrom} to={effTo} fold={fold} />
         ))
       )}
     </div>
@@ -466,14 +481,18 @@ function MultiPicker({
 
 /* ─────────── sections & grid ─────────── */
 
-function BoardSection({
+const NO_DATASOURCES: NonNullable<ReturnType<typeof useGrafanaDatasources>['data']> = []
+
+const BoardSection = memo(function BoardSection({
   section,
   ctx,
   uid,
   base,
   from,
   to,
+  fold,
 }: {
+  fold: { collapsed: boolean; n: number } | null
   section: ReturnType<typeof layoutSections>[number]
   ctx: PanelContext
   uid: string
@@ -482,6 +501,10 @@ function BoardSection({
   to: string
 }) {
   const [collapsed, setCollapsed] = useState(!!section.row?.collapsed)
+  useEffect(() => {
+    if (fold && section.row) setCollapsed(fold.collapsed)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each press, not each render
+  }, [fold?.n])
   const ref = useRef<HTMLDivElement>(null)
   const width = useElementWidth(ref)
   const narrow = width > 0 && width < 760
@@ -530,7 +553,7 @@ function BoardSection({
       )}
     </section>
   )
-}
+})
 
 /** Only query panels that are on (or near) screen. */
 function useInView<T extends HTMLElement>(): [React.RefObject<T | null>, boolean] {
@@ -557,7 +580,7 @@ function useInView<T extends HTMLElement>(): [React.RefObject<T | null>, boolean
 
 /* ─────────── panel ─────────── */
 
-function Panel({ panel, ctx, uid, base, from, to }: { panel: GrafanaPanel; ctx: PanelContext; uid: string; base: string; from: string; to: string }) {
+const Panel = memo(function Panel({ panel, ctx, uid, base, from, to }: { panel: GrafanaPanel; ctx: PanelContext; uid: string; base: string; from: string; to: string }) {
   const [ref, inView] = useInView<HTMLDivElement>()
   const width = useElementWidth(ref)
   // Grafana's maxDataPoints defaults to the panel width — freeze the first
@@ -667,7 +690,7 @@ function Panel({ panel, ctx, uid, base, from, to }: { panel: GrafanaPanel; ctx: 
       ) : null}
     </div>
   )
-}
+})
 
 function Placeholder({ link, reason }: { link: string; reason: string }) {
   return (

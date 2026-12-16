@@ -44,9 +44,11 @@ function setup(opts: { org: string | null; groups?: string[]; appOrg: Applicatio
       const method = (init?.method ?? 'GET').toUpperCase()
       const sudo = (init?.headers as Record<string, string> | undefined)?.Sudo
       gitea.push({ method, path, ...(sudo ? { sudo } : {}) })
-      if (path.startsWith('/admin/emails/search')) {
-        return Promise.resolve(Response.json(opts.giteaUser === false ? [] : [{ email: 'ann@acme.test', username: 'ann' }]))
+      // Ann's account of Gitea's Keycloak source, found by her subject (u1).
+      if (path.startsWith('/admin/users?login_name=u1')) {
+        return Promise.resolve(Response.json(opts.giteaUser === false ? [] : [{ login: 'ann', email: 'ann@acme.test', login_name: 'u1', source_id: 2 }]))
       }
+      if (path.startsWith('/admin/emails/search')) return Promise.resolve(Response.json([]))
       if (path.startsWith('/users/')) return Promise.resolve(new Response('nope', { status: 404 }))
       if (method === 'GET') {
         return Promise.resolve(opts.repo === 'gone' ? new Response('no', { status: 404 }) : Response.json({ name: 'shop', mirror: false, archived: false }))
@@ -127,11 +129,13 @@ Deno.test('giteaAsUser sends every request with Sudo: <the caller\'s Gitea usern
   invalidateGiteaIdentity()
   const seen: Array<string | undefined> = []
   const api = (path: string, init?: RequestInit) => {
-    if (path.startsWith('/admin/emails/search')) return Promise.resolve(Response.json([{ email: 'ann@acme.test', username: 'ann' }]))
+    if (path.startsWith('/admin/users?login_name=u-ann')) {
+      return Promise.resolve(Response.json([{ login: 'ann', email: 'ann@acme.test', login_name: 'u-ann', source_id: 2 }]))
+    }
     seen.push((init?.headers as Record<string, string> | undefined)?.Sudo)
     return Promise.resolve(new Response(null, { status: 204 }))
   }
-  const as = await giteaAsUser(api, { email: 'ann@acme.test' })
+  const as = await giteaAsUser(api, { subject: 'u-ann', email: 'ann@acme.test' })
   assert(as.ok)
   await as.fetch('/repos/acme/shop', { method: 'DELETE' })
   assertEquals(seen, ['ann'])

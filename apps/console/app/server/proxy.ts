@@ -403,6 +403,8 @@ export interface GiteaWriteContext {
   actor: string
   /** The Gitea username the write runs as; absent only on a laptop without auth. */
   sudo?: string
+  /** The caller's Keycloak subject — what their Gitea account is found by. */
+  subject?: string
   email?: string
   username?: string
   publicUrl: string
@@ -464,7 +466,8 @@ export async function guardGitea(
     })
   }
 
-  const who = { email: auth.user.email, username: auth.user.username }
+  // The Keycloak subject is what finds the person's Gitea account (gitea-sudo.ts).
+  const who = { subject: auth.user.id, email: auth.user.email, username: auth.user.username }
   const adminGet = adminGetter(def)
   const actor = auth.user.email || auth.user.id
   const resolved = await resolveGiteaUsername(who, adminGet)
@@ -888,8 +891,8 @@ export async function proxyToolRequest(
         giteaUser: ctx.sudo!,
         publicGiteaUrl: ctx.publicUrl,
         stillExists: async () => {
-          invalidateGiteaIdentity(ctx.email)
-          const again = await resolveGiteaUsername({ email: ctx.email, username: ctx.username }, ctx.adminGet)
+          invalidateGiteaIdentity(ctx)
+          const again = await resolveGiteaUsername({ subject: ctx.subject, email: ctx.email, username: ctx.username }, ctx.adminGet)
           // Only a definite "no such account" changes the answer; a failed
           // lookup or a renamed account passes Gitea's own 404 through.
           return again.ok || again.reason !== 'no_account'

@@ -1,4 +1,4 @@
-import { resolveGiteaUsername } from '../gitea-sudo.ts'
+import { resolveGiteaUsername, type SessionIdentity } from '../gitea-sudo.ts'
 import { apiServerFetch } from '../k8s/gateway.ts'
 import { getK8sServiceToken } from '../tool-registry.ts'
 import { listProjectOwners } from './org-projects.ts'
@@ -59,7 +59,7 @@ export function mayChangeRepoOf(who: { staff: boolean; orgSlug: string | null },
  */
 export async function giteaAsUser(
   api: GiteaApi,
-  who: { email?: string; username?: string },
+  who: SessionIdentity,
 ): Promise<{ ok: true; username: string; fetch: GiteaApi } | { ok: false; detail: string }> {
   const r = await resolveGiteaUsername(who, (path) => api(path.replace(/^\/api\/v1/, '')))
   if (!r.ok) {

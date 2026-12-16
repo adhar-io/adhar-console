@@ -231,6 +231,17 @@ export function attributedActor(html: string | null | undefined): string | undef
   return m ? m[1].trim() : undefined
 }
 
+/**
+ * Whether this console user wrote the comment. Every console comment is
+ * posted with the shared API key, so Plane would let anyone delete any of
+ * them — the console only offers it on the comments that carry your name.
+ */
+export function isOwnComment(html: string | null | undefined, actor: { name?: string; email?: string } | null | undefined): boolean {
+  const who = actor?.name || actor?.email
+  const via = attributedActor(html)
+  return !!who && !!via && via === escapeHtml(who).trim()
+}
+
 /** Plain-text excerpt length guard used by cards and CSV. */
 export function excerpt(text: string | null | undefined, max = 140): string {
   const t = (text ?? '').replace(/\s+/g, ' ').trim()

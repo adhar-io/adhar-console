@@ -34,6 +34,7 @@ export type FieldName =
   | 'priority'
   | 'epic'
   | 'sprint'
+  | 'release'
   | 'estimate'
   | 'due'
   | 'start'
@@ -61,6 +62,9 @@ export const FIELD_ALIASES: Record<string, FieldName> = {
   module: 'epic',
   sprint: 'sprint',
   cycle: 'sprint',
+  release: 'release',
+  version: 'release',
+  fixversion: 'release',
   estimate: 'estimate',
   points: 'estimate',
   storypoints: 'estimate',
@@ -92,6 +96,7 @@ export const FIELD_DOCS: Array<{ field: FieldName; hint: string }> = [
   { field: 'priority', hint: 'urgent, high, medium, low, none' },
   { field: 'epic', hint: 'Plane module — epic = "Auth revamp"' },
   { field: 'sprint', hint: 'Plane cycle — sprint in openSprints()' },
+  { field: 'release', hint: 'Release (console-side) — release = "v1.4", release in unreleasedVersions()' },
   { field: 'estimate', hint: 'Estimate value — estimate >= 3' },
   { field: 'due', hint: 'Target date — due < now(), due <= +7d' },
   { field: 'start', hint: 'Start date' },
@@ -135,6 +140,8 @@ export const FUNCTIONS = [
   'openSprints',
   'futureSprints',
   'closedSprints',
+  'unreleasedVersions',
+  'releasedVersions',
 ] as const
 
 const KEYWORDS = new Set(['and', 'or', 'not', 'in', 'is', 'empty', 'null', 'order', 'by', 'asc', 'desc'])
@@ -469,6 +476,8 @@ export interface QlContext {
   members: Array<{ id: string; name: string; email?: string }>
   cycles: Array<{ id: string; name: string; status?: string; project?: string }>
   modules: Array<{ id: string; name: string; project?: string }>
+  /** Releases (console-side): the work items and epics each one ships. */
+  releases?: Array<{ id: string; name: string; status?: string; project?: string; issues: string[]; epics?: string[] }>
   /** Plane user id of the signed-in console user, when their email matches a member. */
   me?: string
   now?: number
@@ -565,6 +574,13 @@ export function compile(src: string, ctx: QlContext): Compiled {
   const textTerms: string[] = []
 
   const stateById = new Map(ctx.states.map((s) => [s.id, s]))
+  // An item ships in a release when it is listed there, or its epic is.
+  const releasesByIssue = new Map<string, string[]>()
+  const releasesByEpic = new Map<string, string[]>()
+  for (const r of ctx.releases ?? []) {
+    for (const id of r.issues) (releasesByIssue.get(id) ?? releasesByIssue.set(id, []).get(id)!).push(r.id)
+    for (const id of r.epics ?? []) (releasesByEpic.get(id) ?? releasesByEpic.set(id, []).get(id)!).push(r.id)
+  }
 
   const resolveIds = (field: FieldName, v: Value): Set<string> | 'empty' => {
     const out = new Set<string>()
@@ -627,6 +643,17 @@ export function compile(src: string, ctx: QlContext): Compiled {
         if (!out.size) warn(`No sprint (cycle) "${v.kind === 'literal' ? v.text : ''}"`)
         return out
       }
+      case 'release': {
+        const all = ctx.releases ?? []
+        if (v.kind === 'fn') {
+          const want = v.name === 'unreleasedVersions' ? 'unreleased' : v.name === 'releasedVersions' ? 'released' : ''
+          for (const r of all) if (r.status === want) out.add(r.id)
+          return out
+        }
+        for (const r of all) if (lc(r.name) === text || r.id === text) out.add(r.id)
+        if (!out.size) warn(`No release "${v.kind === 'literal' ? v.text : ''}"`)
+        return out
+      }
       case 'key':
       case 'parent': {
         const raw = v.kind === 'literal' ? v.text.trim().toUpperCase() : ''
@@ -685,6 +712,8 @@ export function compile(src: string, ctx: QlContext): Compiled {
         return i.module ? [i.module] : []
       case 'sprint':
         return i.cycle ? [i.cycle] : []
+      case 'release':
+        return [...new Set([...(releasesByIssue.get(i.id) ?? []), ...(i.module ? releasesByEpic.get(i.module) ?? [] : [])])]
       case 'key': {
         const k = keyOf(i)
         return [k, `#${i.sequence_id ?? ''}`]
@@ -940,6 +969,8 @@ function valuesFor(field: FieldName | undefined, ctx: QlContext): Suggestion[] {
       return [...vals(ctx.modules.map((m) => m.name), 'epic'), { label: 'EMPTY', insert: 'EMPTY', kind: 'keyword' }]
     case 'sprint':
       return [...fns(['openSprints', 'futureSprints', 'closedSprints']), ...vals(ctx.cycles.map((c) => c.name), 'sprint'), { label: 'EMPTY', insert: 'EMPTY', kind: 'keyword' }]
+    case 'release':
+      return [...fns(['unreleasedVersions', 'releasedVersions']), ...vals((ctx.releases ?? []).map((r) => r.name), 'release'), { label: 'EMPTY', insert: 'EMPTY', kind: 'keyword' }]
     case 'due':
     case 'start':
     case 'created':

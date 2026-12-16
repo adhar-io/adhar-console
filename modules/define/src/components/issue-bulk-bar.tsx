@@ -8,6 +8,7 @@ import { useBulkRunner, type WorkItem } from '../data/work-hooks.ts'
 import { useWorkRulesCtx, viewOf } from '../data/work-rules.ts'
 import type { WorkScope } from '../data/work-scope.ts'
 import { memberItems } from './issue-fields.tsx'
+import { IssueSearch } from './issue-search.tsx'
 import { IconArchive, IconClose, IconDownload, PickMenu, type PickItem, Popover, PRIORITIES, PRIORITY_LABEL, PriorityIcon, StateDot } from './work-ui.tsx'
 
 /**
@@ -25,10 +26,11 @@ const mergePlans = (plans: BulkPlan[]): BulkPlan => ({
   moduleAdd: plans.flatMap((p) => p.moduleAdd),
   moduleRemove: plans.flatMap((p) => p.moduleRemove),
   archive: plans.flatMap((p) => p.archive),
+  remove: plans.flatMap((p) => p.remove),
   skipped: plans.flatMap((p) => p.skipped),
 })
 
-type Menu = 'state' | 'assignees' | 'priority' | 'labels' | 'sprint' | 'epic' | 'estimate' | null
+type Menu = 'state' | 'assignees' | 'priority' | 'labels' | 'sprint' | 'epic' | 'estimate' | 'dates' | 'parent' | null
 
 export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected: WorkItem[]; scope: WorkScope; onClear(): void; onExport(items: WorkItem[]): void }) {
   const toast = useToast()
@@ -37,6 +39,8 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
   const [menu, setMenu] = useState<Menu>(null)
   const [mode, setMode] = useState<'add' | 'set' | 'remove'>('add')
   const [estimate, setEstimate] = useState('')
+  const [dateField, setDateField] = useState<'target_date' | 'start_date'>('target_date')
+  const [dateValue, setDateValue] = useState('')
   const [pending, setPending] = useState<{ title: string; plan: BulkPlan } | null>(null)
   const [running, setRunning] = useState(false)
   const anchors = {
@@ -47,6 +51,8 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
     sprint: useRef<HTMLButtonElement>(null),
     epic: useRef<HTMLButtonElement>(null),
     estimate: useRef<HTMLButtonElement>(null),
+    dates: useRef<HTMLButtonElement>(null),
+    parent: useRef<HTMLButtonElement>(null),
   }
   const projects = useMemo(() => [...new Set(selected.map((i) => i.project))], [selected])
   const single = projects.length === 1 ? projects[0] : undefined
@@ -120,7 +126,7 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
         toast.error(`${title}: ${res.ok} updated, ${res.failed.reduce((n, f) => n + f.ids.length, 0)} failed`, { id, description: planeError(res.failed[0].error) })
       } else {
         toast.success(`${title}: ${res.ok} item${res.ok === 1 ? '' : 's'} updated`, { id, description: plan.skipped.length ? `${plan.skipped.length} skipped (no change needed or not allowed).` : undefined })
-        if (plan.archive.length) onClear()
+        if (plan.archive.length || plan.remove.length) onClear()
       }
     } catch (e) {
       toast.error(planeError(e, 'Bulk update failed.'), { id })
@@ -159,7 +165,10 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
         <button ref={anchors.sprint} type="button" className={btn} disabled={!single || lite} title={!single ? 'Sprints belong to one project — select items from a single project' : undefined} onClick={() => setMenu('sprint')}>Sprint ▾</button>
         <button ref={anchors.epic} type="button" className={btn} disabled={!single || lite} title={!single ? 'Epics belong to one project — select items from a single project' : undefined} onClick={() => setMenu('epic')}>Epic ▾</button>
         <button ref={anchors.estimate} type="button" className={btn} onClick={() => setMenu('estimate')}>Estimate ▾</button>
+        <button ref={anchors.dates} type="button" className={btn} onClick={() => { setDateValue(''); setMenu('dates') }}>Dates ▾</button>
+        <button ref={anchors.parent} type="button" className={btn} disabled={!single} title={!single ? 'A parent and its sub-items share a project — select items from a single project' : undefined} onClick={() => setMenu('parent')}>Parent ▾</button>
         <button type="button" className={btn} onClick={() => propose('Archive', { kind: 'archive' })}><IconArchive /> Archive</button>
+        <button type="button" className={cn(btn, 'text-rose-700 dark:text-rose-300')} onClick={() => propose('Delete', { kind: 'delete' })}>Delete</button>
         <button type="button" className={btn} onClick={() => onExport(selected)}><IconDownload /> CSV</button>
         <button type="button" aria-label="Clear selection" onClick={onClear} className="ml-auto flex h-7 w-7 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content"><IconClose /></button>
       </div>
@@ -215,6 +224,44 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
           <Button size="xs" variant="primary" block type="submit">Apply</Button>
         </form>
       </Popover>
+      <Popover anchor={anchors.dates} open={menu === 'dates'} onClose={() => setMenu(null)} width={240}>
+        <form
+          className="space-y-2 p-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const what = dateField === 'target_date' ? 'Due date' : 'Start date'
+            propose(dateValue ? `${what} → ${dateValue}` : `Clear ${what.toLowerCase()}`, { kind: 'date', field: dateField, value: dateValue || null })
+          }}
+        >
+          <div className="flex gap-0.5 rounded-md bg-surface-sunken p-0.5">
+            {(['target_date', 'start_date'] as const).map((f) => (
+              <button key={f} type="button" aria-pressed={dateField === f} onClick={() => setDateField(f)} className={cn('flex-1 rounded px-2 py-1 text-[11px] font-medium', dateField === f ? 'bg-surface-raised text-content shadow-sm' : 'text-content-muted hover:text-content')}>
+                {f === 'target_date' ? 'Due date' : 'Start date'}
+              </button>
+            ))}
+          </div>
+          <input autoFocus type="date" aria-label={dateField === 'target_date' ? 'Due date' : 'Start date'} value={dateValue} onChange={(e) => setDateValue(e.target.value)} className="h-8 w-full rounded-md border border-edge-default bg-surface-app px-2 text-[12.5px]" />
+          <Button size="xs" variant="primary" block type="submit">{dateValue ? 'Apply' : 'Clear the date'}</Button>
+        </form>
+      </Popover>
+
+      <Popover anchor={anchors.parent} open={menu === 'parent'} onClose={() => setMenu(null)} width={320}>
+        <div className="space-y-2 p-2">
+          <IssueSearch
+            autoFocus
+            project={single}
+            exclude={selected.map((i) => i.id)}
+            placeholder="Make sub-items of…"
+            onPick={(h) => {
+              // The picked parent's own ancestors: none of them may become its child.
+              const ancestors: string[] = []
+              for (let cur = scope.itemById.get(h.id)?.parent; cur && !ancestors.includes(cur); cur = scope.itemById.get(cur)?.parent) ancestors.push(cur)
+              propose(`Move under ${h.project__identifier ? `${h.project__identifier}-${h.sequence_id}` : h.name}`, { kind: 'parent', parent: h.id, parentProject: h.project_id, ancestors })
+            }}
+          />
+          <Button size="xs" block onClick={() => propose('Remove parent', { kind: 'parent', parent: null })}>Remove parent</Button>
+        </div>
+      </Popover>
 
       <Modal
         open={!!pending}
@@ -224,8 +271,8 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
         footer={
           <>
             <Button size="sm" variant="ghost" onClick={() => setPending(null)} disabled={running}>Cancel</Button>
-            <Button size="sm" variant={pending?.plan.archive.length ? 'danger' : 'primary'} loading={running} onClick={execute}>
-              {pending?.plan.archive.length ? `Archive ${pending.plan.archive.length}` : 'Apply'}
+            <Button size="sm" variant={pending?.plan.archive.length || pending?.plan.remove.length ? 'danger' : 'primary'} loading={running} onClick={execute}>
+              {pending?.plan.remove.length ? `Delete ${pending.plan.remove.length}` : pending?.plan.archive.length ? `Archive ${pending.plan.archive.length}` : 'Apply'}
             </Button>
           </>
         }
@@ -254,6 +301,11 @@ function PlanSummary({ plan, scope }: { plan: BulkPlan; scope: WorkScope }) {
         {plan.moduleRemove.length ? <li>{plan.moduleRemove.length} removed from their epic</li> : null}
         {plan.archive.length ? <li><strong className="text-content">{plan.archive.length} archived</strong> — Plane hides archived items everywhere; restore them from Plane's Archives.</li> : null}
       </ul>
+      {plan.remove.length ? (
+        <p className="rounded-lg bg-rose-50 p-2.5 text-[12.5px] text-rose-900 dark:bg-rose-500/10 dark:text-rose-200">
+          <strong>{plan.remove.length} work item{plan.remove.length === 1 ? '' : 's'} will be deleted from Plane</strong>, with comments, links and history. This cannot be undone; sub-items stay and lose their parent. Archive instead to keep them.
+        </p>
+      ) : null}
       {reasons.size ? (
         <div className="rounded-lg bg-surface-sunken/70 p-2.5 text-[12px] text-content-muted">
           <p className="font-medium text-content">Skipped</p>

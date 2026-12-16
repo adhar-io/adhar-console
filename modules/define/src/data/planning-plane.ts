@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { gitea, plane } from '@adhar/api-clients'
 import { CONSOLE_PERMISSIONS, useCan, usePlaneWorkspace } from '@adhar/shell-ui'
 import { planeClient, planeError } from './plane.ts'
-import { dayKey, takeSnapshot, wallNow, withSnapshot, type WorkItem } from './planning-model.ts'
+import { dayKey, type NextSprint, takeSnapshot, wallNow, withSnapshot, type WorkItem } from './planning-model.ts'
 import { type AutomationEvent, checkTransition, evaluateAutomation, issueKeysIn, type ItemView } from './planning-workflow.ts'
 import {
   type AutomationDoc,
@@ -306,17 +306,30 @@ export function useSprintActions(projectId?: string) {
    * the backlog, and record the outcome + retrospective.
    */
   const complete = useMutation({
-    mutationFn: async (v: { cycle: plane.Cycle; carryTo: string | 'backlog'; openIds: string[]; retro?: SprintMeta['retro']; items: WorkItem[] }) => {
+    mutationFn: async (v: { cycle: plane.Cycle; carryTo: string | 'backlog' | 'new'; newSprint?: NextSprint; openIds: string[]; retro?: SprintMeta['retro']; items: WorkItem[] }) => {
+      // A new sprint to carry into is created first: if that fails, nothing has changed yet.
+      let carryTo: string = v.carryTo
+      if (v.carryTo === 'new' && v.openIds.length) {
+        if (!v.newSprint) throw new Error('Name the new sprint first.')
+        const made = await planeClient.createCycle(slug, projectId!, {
+          name: v.newSprint.name.trim(),
+          start_date: new Date(`${v.newSprint.start}T00:00:00`).toISOString(),
+          end_date: new Date(`${v.newSprint.end}T23:59:59`).toISOString(),
+        } as Partial<plane.Cycle>)
+        carryTo = made.id
+      } else if (v.carryTo === 'new') {
+        carryTo = 'backlog'
+      }
       const endMs = Date.parse(v.cycle.end_date ?? '')
       const stillRunning = !Number.isFinite(endMs) || endMs + (v.cycle.end_date?.length === 10 ? 86_400_000 : 0) > Date.now()
       if (stillRunning) {
         await planning.setCycleDates(slug, projectId!, v.cycle.id, { end_date: new Date(Date.now() - 60_000).toISOString() })
       }
       if (v.openIds.length) {
-        if (v.carryTo === 'backlog') {
+        if (carryTo === 'backlog') {
           for (const id of v.openIds) await planning.removeCycleIssue(slug, projectId!, v.cycle.id, id)
         } else {
-          await planning.transferCycle(slug, projectId!, v.cycle.id, v.carryTo)
+          await planning.transferCycle(slug, projectId!, v.cycle.id, carryTo)
         }
       }
       const snap = takeSnapshot(v.items, points)
@@ -324,13 +337,13 @@ export function useSprintActions(projectId?: string) {
         ...(cur ?? { project: projectId! }),
         project: projectId!,
         completedAt: new Date().toISOString(),
-        carriedTo: v.openIds.length ? v.carryTo : undefined,
+        carriedTo: v.openIds.length ? carryTo : undefined,
         retro: v.retro ?? cur?.retro,
         snapshots: withSnapshot(cur?.snapshots, dayKey(wallNow()), snap) ?? cur?.snapshots,
       }))
       notify('sprintCompleted', {
         title: `Sprint completed: ${v.cycle.name}`,
-        description: `${snap.done.length} of ${snap.ids.length} done${v.openIds.length ? ` · ${v.openIds.length} carried ${v.carryTo === 'backlog' ? 'to the backlog' : 'over'}` : ''}`,
+        description: `${snap.done.length} of ${snap.ids.length} done${v.openIds.length ? ` · ${v.openIds.length} carried ${carryTo === 'backlog' ? 'to the backlog' : v.carryTo === 'new' ? `into ${v.newSprint?.name}` : 'over'}` : ''}`,
         key: `define:sprint-complete:${v.cycle.id}`,
       })
     },
@@ -345,7 +358,12 @@ export function useSprintActions(projectId?: string) {
       planning.setCycleDates(slug, projectId!, cycle, { start_date, end_date }),
     onSettled: done,
   })
-  return { addIssues, removeIssue, start, complete, transfer, setDates, patchMeta }
+  /** Rename, describe or re-date a sprint. */
+  const update = useMutation({
+    mutationFn: ({ cycle, patch }: { cycle: string; patch: Partial<plane.Cycle> }) => planeClient.updateCycle(slug, projectId!, cycle, patch),
+    onSettled: done,
+  })
+  return { addIssues, removeIssue, start, complete, transfer, setDates, update, patchMeta }
 }
 
 /**
@@ -407,6 +425,26 @@ export function useReschedule() {
     onSettled: (_d, _e, v) => {
       qc.invalidateQueries({ queryKey: ['plane', v.kind === 'issue' ? 'plan-issues' : 'modules', slug, v.project] })
       qc.invalidateQueries({ queryKey: ['plane', 'issues', slug, v.project] })
+    },
+  })
+}
+
+/** Draw a dependency: `from` blocks `to`. (Plane's public API cannot remove one.) */
+export function useLinkBlocks() {
+  const slug = usePlaneWorkspace()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { project: string; from: string; to: string }) => planeClient.createRelation(slug, v.project, v.from, 'blocking', [v.to]),
+    onSuccess: (_d, v) => {
+      // Plane records the reverse side itself; show it now on both ends.
+      const patch = (id: string, side: 'blocking' | 'blocked_by', other: string) => {
+        for (const [key, cur] of qc.getQueriesData<plane.PlanRelations>({ queryKey: ['plane', 'plan-relations', slug] })) {
+          if (key[key.length - 1] === id && cur && !cur[side].includes(other)) qc.setQueryData(key, { ...cur, [side]: [...cur[side], other] })
+        }
+      }
+      patch(v.from, 'blocking', v.to)
+      patch(v.to, 'blocked_by', v.from)
+      qc.invalidateQueries({ queryKey: ['plane', 'relations'] })
     },
   })
 }

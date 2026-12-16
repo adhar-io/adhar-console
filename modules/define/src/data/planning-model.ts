@@ -633,3 +633,108 @@ export function wallDay(v: string | null | undefined, offsetMin?: number): strin
 export function wallItems<T extends WorkItem>(items: T[], offsetMin?: number): T[] {
   return items.map((i) => ({ ...i, created_at: wallIso(i.created_at, offsetMin) ?? i.created_at, completed_at: wallIso(i.completed_at, offsetMin) ?? null }))
 }
+
+/**
+ * The retrospective's action items, one per line: list markers and check
+ * boxes are dropped, blanks and repeats skipped, and lines already turned
+ * into work items left out.
+ */
+export function retroActionLines(text: string | undefined, created: string[] = []): string[] {
+  const seen = new Set(created.map((c) => c.toLowerCase()))
+  const out: string[] = []
+  for (const raw of (text ?? '').split('\n')) {
+    const line = raw.replace(/^\s*(?:[-*•]|\d+[.)])?\s*(?:\[[ xX]?\])?\s*/, '').trim().slice(0, 255)
+    if (!line || seen.has(line.toLowerCase())) continue
+    seen.add(line.toLowerCase())
+    out.push(line)
+  }
+  return out
+}
+
+/* ───── editing a sprint's details ───── */
+
+export interface SprintEdit {
+  name: string
+  description: string
+  /** `yyyy-mm-dd`, or '' for none. */
+  start: string
+  end: string
+}
+
+/**
+ * What a sprint edit sends to Plane, or why it can't be saved. Plane wants
+ * both dates or neither; a day-only end means the end of that day, as Start
+ * sprint records it.
+ */
+export function sprintEditPatch(v: SprintEdit): { patch: { name: string; description: string; start_date: string | null; end_date: string | null } } | { error: string } {
+  const name = v.name.trim()
+  if (!name) return { error: 'Give the sprint a name.' }
+  if (!!v.start !== !!v.end) return { error: 'Set both dates, or clear both.' }
+  if (v.start && v.end < v.start) return { error: 'The end date is before the start date.' }
+  return {
+    patch: {
+      name,
+      description: v.description.trim(),
+      start_date: v.start ? new Date(`${v.start}T00:00:00`).toISOString() : null,
+      end_date: v.end ? new Date(`${v.end}T23:59:59`).toISOString() : null,
+    },
+  }
+}
+
+/** A stored date (ISO datetime or day) as the `yyyy-mm-dd` a date input shows, in the viewer's timezone. */
+export function inputDay(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v.length === 10) return v
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/* ───── the sprint after this one ───── */
+
+export interface NextSprint {
+  name: string
+  /** `yyyy-mm-dd` */
+  start: string
+  end: string
+}
+
+/**
+ * The sprint to carry unfinished work into when none is planned: the next
+ * name in the series ("Sprint 7" after "Sprint 6"), starting tomorrow and as
+ * long as the one that just ran (two weeks when that one had no dates).
+ */
+export function nextSprint(cycle: { name: string; start_date?: string | null; end_date?: string | null }, existingNames: string[], today: string): NextSprint {
+  const taken = new Set(existingNames.map((n) => n.trim().toLowerCase()))
+  const m = /^(.*?)(\d+)(\D*)$/.exec(cycle.name.trim())
+  let name = ''
+  if (m) {
+    for (let n = Number(m[2]) + 1; n < Number(m[2]) + 500; n++) {
+      // Keep zero padding: "Sprint 09" is followed by "Sprint 10".
+      name = `${m[1]}${String(n).padStart(m[2].length, '0')}${m[3]}`
+      if (!taken.has(name.toLowerCase())) break
+    }
+  } else {
+    for (let n = 2; n < 500; n++) {
+      name = `${cycle.name.trim()} ${n}`
+      if (!taken.has(name.toLowerCase())) break
+    }
+  }
+  const day = (s?: string | null) => (s ? Date.parse(`${inputDay(s) || s.slice(0, 10)}T00:00:00Z`) : NaN)
+  const span = Math.round((day(cycle.end_date) - day(cycle.start_date)) / 86_400_000)
+  const days = Number.isFinite(span) && span >= 1 && span <= 60 ? span : 13
+  const startMs = Date.parse(`${today}T00:00:00Z`) + 86_400_000
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+  return { name, start: iso(startMs), end: iso(startMs + days * 86_400_000) }
+}
+
+/** Why a new sprint can't be created as given, or null. */
+export function nextSprintProblem(v: NextSprint, existingNames: string[], today: string): string | null {
+  if (!v.name.trim()) return 'Give the new sprint a name.'
+  if (existingNames.some((n) => n.trim().toLowerCase() === v.name.trim().toLowerCase())) return 'A sprint with that name already exists.'
+  if (!v.start || !v.end) return 'Set both dates.'
+  if (v.end < v.start) return 'The end date is before the start date.'
+  // Plane only transfers work into a sprint that has not ended.
+  if (v.end < today) return 'The new sprint would already be over.'
+  return null
+}

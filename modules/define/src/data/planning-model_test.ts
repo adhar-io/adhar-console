@@ -1,5 +1,8 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
 import {
+  inputDay,
+  retroActionLines,
+  sprintEditPatch,
   burnSeries,
   capacityPlan,
   daysOffIn,
@@ -160,4 +163,39 @@ Deno.test('capacity: a member with no capacity set is not "over capacity"; one o
   const by = new Map(plan.rows.map((r) => [r.member, r]))
   assertEquals([by.get('u1')!.over, by.get('u1')!.load], [false, null])
   assertEquals(by.get('u2')!.over, true)
+})
+
+Deno.test('a sprint edit needs a name and both dates or neither, in order', () => {
+  const base = { name: ' Sprint 7 ', description: ' ship it ', start: '', end: '' }
+  assertEquals(sprintEditPatch({ ...base, name: '  ' }), { error: 'Give the sprint a name.' })
+  assertEquals(sprintEditPatch({ ...base, start: '2026-10-05' }), { error: 'Set both dates, or clear both.' })
+  assertEquals(sprintEditPatch({ ...base, start: '2026-10-05', end: '2026-10-01' }), { error: 'The end date is before the start date.' })
+  assertEquals(sprintEditPatch(base), { patch: { name: 'Sprint 7', description: 'ship it', start_date: null, end_date: null } })
+  const ok = sprintEditPatch({ ...base, start: '2026-10-05', end: '2026-10-16' })
+  assert('patch' in ok)
+  // Round-trips through the date inputs unchanged, whatever the timezone.
+  assertEquals([inputDay(ok.patch.start_date), inputDay(ok.patch.end_date)], ['2026-10-05', '2026-10-16'])
+  assertEquals(inputDay('2026-10-05'), '2026-10-05')
+  assertEquals(inputDay(null), '')
+})
+
+Deno.test('retro action lines drop markers, blanks, repeats and ones already created', () => {
+  const text = '- Pair on reviews\n* [ ] Fix the flaky test\n\n2. pair on reviews\n[x] Write the runbook\nPlain line'
+  assertEquals(retroActionLines(text), ['Pair on reviews', 'Fix the flaky test', 'Write the runbook', 'Plain line'])
+  assertEquals(retroActionLines(text, ['fix the flaky test', 'Plain line']), ['Pair on reviews', 'Write the runbook'])
+  assertEquals(retroActionLines(undefined), [])
+})
+
+Deno.test('the next sprint continues the series and keeps the length', async () => {
+  const { nextSprint, nextSprintProblem } = await import('./planning-model.ts')
+  assertEquals(nextSprint({ name: 'Sprint 6', start_date: '2026-12-01', end_date: '2026-12-14' }, ['Sprint 6', 'sprint 7'], '2026-12-16'), { name: 'Sprint 8', start: '2026-12-17', end: '2026-12-30' })
+  assertEquals(nextSprint({ name: 'Sprint 09' }, [], '2026-12-16'), { name: 'Sprint 10', start: '2026-12-17', end: '2026-12-30' })
+  assertEquals(nextSprint({ name: 'Hardening', start_date: '2026-12-01T00:00:00Z', end_date: '2026-12-07T23:59:59Z' }, ['Hardening', 'Hardening 2'], '2026-12-16').name, 'Hardening 3')
+  assertEquals(nextSprint({ name: '2026 Q4 wk50 (team A)' }, [], '2026-12-16').name, '2026 Q4 wk51 (team A)')
+  const ok = { name: 'Sprint 8', start: '2026-12-17', end: '2026-12-30' }
+  assertEquals(nextSprintProblem(ok, ['Sprint 7'], '2026-12-16'), null)
+  assertEquals(nextSprintProblem(ok, ['SPRINT 8'], '2026-12-16'), 'A sprint with that name already exists.')
+  assertEquals(nextSprintProblem({ ...ok, end: '2026-12-10' }, [], '2026-12-16'), 'The end date is before the start date.')
+  assertEquals(nextSprintProblem({ name: 'x', start: '2026-12-01', end: '2026-12-10' }, [], '2026-12-16'), 'The new sprint would already be over.')
+  assertEquals(nextSprintProblem({ ...ok, name: ' ' }, [], '2026-12-16'), 'Give the new sprint a name.')
 })

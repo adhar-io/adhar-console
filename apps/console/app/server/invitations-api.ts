@@ -99,9 +99,21 @@ export async function redeemerOf(kc: IdentityDirectory | null, user: { id: strin
   }
 }
 
-async function callerIsPlatformAdmin(deps: InvitationsDeps, ctx: RequestContext): Promise<boolean> {
+/**
+ * Platform staff by the groups Keycloak holds NOW — null when allowed, else
+ * the refusal. When Keycloak cannot say, the answer is 503, never the
+ * session's groups: a role taken away since sign-in is still in the token.
+ */
+async function platformAdminRefusal(deps: InvitationsDeps, ctx: RequestContext, detail?: string): Promise<Response | null> {
   const live = await deps.liveGroups.get(ctx.user.id, 0).catch(() => null)
-  return isPlatformAdmin(live ?? ctx.user.groups ?? [])
+  if (live === null) {
+    return json({
+      error: 'authorization_unavailable',
+      detail: 'Your platform role could not be checked with Keycloak right now, so nothing was done. Try again shortly.',
+    }, 503)
+  }
+  if (!isPlatformAdmin(live)) return json({ error: 'requires_platform_admin', ...(detail ? { detail } : {}) }, 403)
+  return null
 }
 
 /** Org admin of the ACTIVE organisation, confirmed live — null when allowed, else the refusal. */
@@ -153,7 +165,8 @@ async function list(req: Request, deps: InvitationsDeps, ctx: RequestContext): P
   const scope = new URL(req.url).searchParams.get('scope') ?? 'org'
   let records
   if (scope === 'platform') {
-    if (!(await callerIsPlatformAdmin(deps, ctx))) return json({ error: 'requires_platform_admin' }, 403)
+    const refused = await platformAdminRefusal(deps, ctx)
+    if (refused) return refused
     records = await deps.store.list({ kind: 'create-org' })
   } else {
     const refused = await orgAdminRefusal(deps, ctx)
@@ -175,9 +188,8 @@ async function issue(req: Request, deps: InvitationsDeps, ctx: RequestContext): 
   let orgStore: Store | null = null
   let team: string | undefined
   if (kind === 'create-org') {
-    if (!(await callerIsPlatformAdmin(deps, ctx))) {
-      return json({ error: 'requires_platform_admin', detail: 'Only platform staff can invite someone to create an organisation.' }, 403)
-    }
+    const refused = await platformAdminRefusal(deps, ctx, 'Only platform staff can invite someone to create an organisation.')
+    if (refused) return refused
   } else {
     const refused = await orgAdminRefusal(deps, ctx)
     if (refused) return refused
@@ -194,7 +206,10 @@ async function issue(req: Request, deps: InvitationsDeps, ctx: RequestContext): 
   const issued = await issueInvitation(deps.store, {
     kind,
     // An unknown role reaches normaliseIssue as typed and is refused there.
-    ...(kind === 'join-org' ? { orgSlug: ctx.org!.slug, orgName: ctx.org!.name, role: (body.role ?? 'member') as OrgRole, team } : {}),
+    // The tenant id binds it to THIS organisation, not to whatever holds the slug when it is redeemed.
+    ...(kind === 'join-org'
+      ? { orgSlug: ctx.org!.slug, orgName: ctx.org!.name, orgTenantId: ctx.org!.tenantId, role: (body.role ?? 'member') as OrgRole, team }
+      : {}),
     email: typeof body.email === 'string' ? body.email : undefined,
     maxUses: body.maxUses === undefined ? undefined : Number(body.maxUses),
     expiresInDays: body.expiresInDays === undefined ? undefined : Number(body.expiresInDays),
@@ -227,7 +242,7 @@ async function issue(req: Request, deps: InvitationsDeps, ctx: RequestContext): 
       email = res.sent ? { status: 'sent' } : { status: 'failed', detail: 'The email could not be delivered — copy the link instead.' }
       if (!res.sent) console.warn('[invitations] invitation email failed:', res.detail ?? res.reason)
     }
-    await deps.store.put({ ...record, delivery: { email: email.status, to: record.email, at: new Date().toISOString() } }, by.id)
+    await deps.store.setDelivery(record.hash, { email: email.status, to: record.email, at: new Date().toISOString() }, by.id)
   }
 
   if (kind === 'join-org' && orgStore) {
@@ -246,7 +261,8 @@ async function revoke(req: Request, deps: InvitationsDeps, ctx: RequestContext, 
   const rec = await deps.store.get(id)
   if (!rec) return json({ error: 'not_found' }, 404)
   if (rec.kind === 'create-org') {
-    if (!(await callerIsPlatformAdmin(deps, ctx))) return json({ error: 'requires_platform_admin' }, 403)
+    const refused = await platformAdminRefusal(deps, ctx)
+    if (refused) return refused
   } else {
     const refused = await orgAdminRefusal(deps, ctx)
     if (refused) return refused

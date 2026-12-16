@@ -20,6 +20,8 @@ import type { QlContext } from './work-ql.ts'
 export const workClient = plane.PlaneWorkClient.auto({ tool: 'plane' })
 export type WorkItem = plane.WorkItem
 
+import { useReleaseDocs } from './planning-store.ts'
+
 const STALE = 30_000
 /**
  * Only the page's own project is re-read on a timer — every read spends the
@@ -122,6 +124,8 @@ export function useQlContext(projectIds: string[]): QlContext & { ready: boolean
   const members = useMembers()
   const meta = useScopeMeta(projectIds)
   const me = useMeMember()
+  // Releases are console-side; when the store can't be read the field just matches nothing.
+  const releases = useReleaseDocs()
   return useMemo(
     () => ({
       ready: !!projects.data && !meta.isLoading,
@@ -131,9 +135,10 @@ export function useQlContext(projectIds: string[]): QlContext & { ready: boolean
       members: (members.data ?? []).map((m) => ({ id: m.member?.id ?? m.id, name: memberDisplayName(m), email: m.member?.email ?? m.email })),
       cycles: meta.cycles.map((c) => ({ id: c.id, name: c.name, status: c.status, project: c.project })),
       modules: meta.modules.map((m) => ({ id: m.id, name: m.name, project: m.project })),
+      releases: (releases.data ?? []).filter((d) => projectIds.includes(d.data.project)).map((d) => ({ id: d.id, name: d.data.name, status: d.data.status, project: d.data.project, issues: d.data.issues ?? [], epics: d.data.epics })),
       me: me.id,
     }),
-    [projects.data, members.data, meta, me.id],
+    [projects.data, members.data, meta, me.id, releases.data, projectIds],
   )
 }
 
@@ -279,6 +284,7 @@ export function useBulkRunner() {
         moduleAdd: (p, m, ids) => workClient.addIssuesToModule(slug, p, m, ids),
         moduleRemove: (p, m, id) => workClient.removeIssueFromModule(slug, p, m, id),
         archive: (p, id) => workClient.archiveIssue(slug, p, id),
+        remove: (p, id) => planeClient.deleteIssue(slug, p, id),
       }
       const res = await runBulk(plan, exec, { concurrency: 2, onProgress })
       const projects = new Set([
@@ -288,6 +294,7 @@ export function useBulkRunner() {
         ...plan.moduleAdd.map((x) => x.project),
         ...plan.moduleRemove.map((x) => x.project),
         ...plan.archive.map((x) => x.project),
+        ...plan.remove.map((x) => x.project),
       ])
       for (const p of projects) {
         qc.invalidateQueries({ queryKey: ['plane', 'issues', slug, p] })

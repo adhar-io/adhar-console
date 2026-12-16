@@ -5,8 +5,10 @@ import {
   controlChart,
   createdVsResolved,
   DAY,
+  dueText,
   epicForecast,
   firstStarted,
+  groupByDue,
   rollingAverage,
   sprintReport,
   timeInStatus,
@@ -187,4 +189,34 @@ Deno.test('burndown ideal starts from work left on day one', () => {
   const { points } = burn(items, T0, T0 + 2 * DAY, T0 + 2 * DAY)
   assertEquals(points.map((p) => p.ideal), [2, 1, 0])
   assertEquals(points[0].remaining, 2)
+})
+
+Deno.test('due text counts whole days from today', () => {
+  const now = T0 + 10 * 3_600_000
+  const due = (d: string | undefined) => dueText(item('i1', 't', -5, undefined, { target_date: d }), now)
+  assertEquals(due(undefined), '')
+  assertEquals(due('2026-09-28'), 'Overdue by 3 days')
+  assertEquals(due('2026-09-30'), 'Overdue by 1 day')
+  assertEquals(due('2026-10-01'), 'Due today')
+  assertEquals(due('2026-10-02'), 'Due tomorrow')
+  assertEquals(due('2026-10-05'), 'Due in 4 days')
+  assertEquals(due('2026-11-12'), 'Due 12 Nov')
+})
+
+Deno.test('due groups keep their order and drop empty buckets', () => {
+  const now = T0 + 10 * 3_600_000
+  const weekEnd = T0 + 4 * DAY - 1
+  const items = [
+    item('i1', 't', -5),
+    item('i2', 't', -5, undefined, { target_date: '2026-10-20' }),
+    item('i3', 't', -5, undefined, { target_date: '2026-09-29' }),
+    item('i4', 't', -5, undefined, { target_date: '2026-10-01' }),
+  ]
+  assertEquals(groupByDue(items, now, weekEnd).map((g) => [g.id, g.items.map((i) => i.id)]), [
+    ['overdue', ['i3']],
+    ['week', ['i4']],
+    ['later', ['i2']],
+    ['none', ['i1']],
+  ])
+  assertEquals(groupByDue(items.slice(0, 1), now, weekEnd).map((g) => g.id), ['none'])
 })

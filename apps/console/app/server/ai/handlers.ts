@@ -245,8 +245,9 @@ export async function handleAi(req: Request, name: string): Promise<Response> {
   const live = ctx ? await sharedLiveGroups.get(ctx.user.id, 0).catch(() => null) : null
   const source = ctx
     ? {
-      staff: isPlatformAdmin(live ?? ctx.user.groups ?? []),
+      staff: (live ? isPlatformAdmin(live) : false),
       orgSlug: ctx.org?.slug ?? null,
+      subject: ctx.user.id,
       email: ctx.user.email,
       username: (ctx.user as { username?: string }).username,
     }

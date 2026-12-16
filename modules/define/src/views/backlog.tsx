@@ -22,6 +22,10 @@ import { issueParam, useSetWorkParams, useWorkParams } from '../data/work-nav.ts
 import { IssueQueryBar, QUICK_FILTERS } from '../components/issue-query-bar.tsx'
 import { NewIssueModal } from '../components/new-issue-modal.tsx'
 import { BoardDrawer } from './board.tsx'
+import { IssueBulkBar } from '../components/issue-bulk-bar.tsx'
+import { SelectBox, SelectionProvider, useExportItems, useSelectionState } from '../components/item-selection.tsx'
+import { EstimateField, useItemEditor } from '../components/issue-fields.tsx'
+import { type CarryChoice, carryProblem, CarryTo, initialCarry } from '../components/carry-to.tsx'
 import { Avatar, ConsoleSide, IconChevron, IconGrip, IconPlus, Kbd, PlaneErrorState, PriorityIcon, ProgressBar, StateDot, useHotkeys } from '../components/work-ui.tsx'
 
 /**
@@ -67,7 +71,9 @@ export function Backlog({ projectId }: { projectId?: string }) {
   const [starting, setStarting] = useState<plane.Cycle | null>(null)
   const [completing, setCompleting] = useState<plane.Cycle | null>(null)
 
-  useHotkeys({ c: () => setCreateOpen(true), '/': () => queryInput.current?.focus() }, !!projectId)
+  const selection = useSelectionState()
+  const exportCsv = useExportItems(scope, 'backlog')
+  useHotkeys({ c: () => setCreateOpen(true), '/': () => queryInput.current?.focus(), Escape: () => selection.clear() }, !!projectId)
 
   const items = useMemo(() => scope.items.filter((i) => i.project === projectId), [scope.items, projectId])
   const allProject = useMemo(() => scope.all.filter((i) => i.project === projectId), [scope.all, projectId])
@@ -140,6 +146,7 @@ export function Backlog({ projectId }: { projectId?: string }) {
 
   return (
     <WorkRulesProvider value={rules}>
+    <SelectionProvider value={selection}>
     <div className="space-y-3">
       <PageActions>
         <Button variant="secondary" onClick={() => setNewSprint(true)} leading={<IconPlus />}>Create sprint</Button>
@@ -147,6 +154,8 @@ export function Backlog({ projectId }: { projectId?: string }) {
       </PageActions>
       <IssueQueryBar value={jql} onRun={(q) => { setJql(q); setParams({ q: q || undefined }) }} ctx={scope.ctx} compiled={scope.compiled} inputRef={queryInput} quick={quick} onQuick={setQuick} count={items.length} total={allProject.length} busy={scope.isFetching && !scope.isLoading} />
       {unresolved ? <p className="text-[11.5px] text-amber-700 dark:text-amber-300">Items carry Plane estimates, but this Plane build's public API doesn't expose estimate points, so the console can't read their values — commitment is counted in items.</p> : null}
+
+      {selection.ids.size ? <IssueBulkBar selected={items.filter((i) => selection.ids.has(i.id))} scope={scope} onClear={selection.clear} onExport={exportCsv} /> : null}
 
       {firstError && !scope.all.length ? <PlaneErrorState error={firstError.error} /> : scope.isLoading && !scope.all.length ? (
         <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-40 animate-pulse rounded-xl bg-surface-sunken/70" />)}</div>
@@ -201,6 +210,18 @@ export function Backlog({ projectId }: { projectId?: string }) {
                     </>
                   ) : null}
                   <span className="text-[12px] text-content-subtle">{l.items.length} item{l.items.length === 1 ? '' : 's'}{usesPoints ? ` · ${pointsSum} pts` : ''}</span>
+                  {l.items.length ? (
+                    <button
+                      type="button"
+                      className="text-[11.5px] font-medium text-content-muted hover:text-content"
+                      onClick={() => {
+                        const allOn = l.items.every((i) => selection.ids.has(i.id))
+                        for (const i of l.items) if (selection.ids.has(i.id) === allOn) selection.toggle(i.id)
+                      }}
+                    >
+                      {l.items.every((i) => selection.ids.has(i.id)) ? 'Clear' : 'Select all'}
+                    </button>
+                  ) : null}
                   {c ? (
                     <div className="ml-auto flex flex-wrap items-center gap-2">
                       <CapacityEditor
@@ -264,10 +285,12 @@ export function Backlog({ projectId }: { projectId?: string }) {
           targets={cycles.filter((c) => c.id !== completing.id)}
           busy={sprints.complete.isPending}
           onClose={() => setCompleting(null)}
-          onComplete={(moveTo, unfinished) =>
-            sprints.complete.mutate({ cycle: completing, carryTo: moveTo, openIds: unfinished, items: allProject.filter((i) => i.cycle === completing.id).map(toPlan) }, {
+          allNames={scope.cycles.filter((c) => c.project === projectId).map((c) => c.name)}
+          onComplete={(carry, unfinished) =>
+            sprints.complete.mutate({ cycle: completing, carryTo: carry.carryTo, newSprint: carry.newSprint, openIds: unfinished, items: allProject.filter((i) => i.cycle === completing.id).map(toPlan) }, {
               onSuccess: () => {
-                toast.success(`${completing.name} completed`, { description: unfinished.length ? `${unfinished.length} unfinished item${unfinished.length === 1 ? '' : 's'} moved to ${moveTo === 'backlog' ? 'the backlog' : scope.cycleById.get(moveTo)?.name}.` : undefined })
+                const where = carry.carryTo === 'backlog' ? 'the backlog' : carry.carryTo === 'new' ? carry.newSprint.name.trim() : scope.cycleById.get(carry.carryTo)?.name
+                toast.success(`${completing.name} completed`, { description: unfinished.length ? `${unfinished.length} unfinished item${unfinished.length === 1 ? '' : 's'} moved to ${where}.` : undefined })
                 setCompleting(null)
               },
               onError: (e) => toast.error(planeError(e, "Couldn't complete the sprint.")),
@@ -276,13 +299,14 @@ export function Backlog({ projectId }: { projectId?: string }) {
       ) : null}
       <BoardDrawer projectId={projectId} />
     </div>
+    </SelectionProvider>
     </WorkRulesProvider>
   )
 }
 
 function Row({ item, scope, onOpen, onDragStart, onDragEnd }: { item: WorkItem; scope: WorkScope; onOpen(): void; onDragStart(): void; onDragEnd(): void }) {
   const st = scope.stateById.get(item.state)
-  const pts = effectivePoints(item, useWorkRulesCtx())
+  const edit = useItemEditor()
   const who = item.assignees.map((a) => scope.memberById.get(a)).filter(Boolean) as plane.Member[]
   const epic = item.module ? scope.moduleById.get(item.module) : undefined
   const labels = item.labels.map((l) => scope.labelById.get(l)).filter(Boolean) as plane.Label[]
@@ -298,6 +322,7 @@ function Row({ item, scope, onOpen, onDragStart, onDragEnd }: { item: WorkItem; 
       className="group flex h-10 items-center gap-2 border-b border-edge-subtle px-2 text-[13px] last:border-b-0 hover:bg-surface-sunken/50"
     >
       <span className="cursor-grab text-content-subtle opacity-40 group-hover:opacity-100" aria-hidden><IconGrip /></span>
+      <SelectBox id={item.id} label={scope.keyOf(item)} />
       <PriorityIcon priority={item.priority} size={13} />
       <span className="w-[4.5rem] shrink-0 font-mono text-[11px] text-content-subtle">{scope.keyOf(item)}</span>
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 truncate text-left font-medium text-content hover:text-brand-700 dark:hover:text-brand-300">{item.name}</button>
@@ -306,7 +331,7 @@ function Row({ item, scope, onOpen, onDragStart, onDragEnd }: { item: WorkItem; 
       </span>
       {epic ? <span className="hidden max-w-[9rem] truncate rounded bg-violet-50 px-1.5 text-[11px] text-violet-700 sm:inline dark:bg-violet-500/10 dark:text-violet-300">{epic.name}</span> : null}
       <span className="hidden items-center gap-1 text-[11.5px] text-content-muted sm:flex"><StateDot state={st} /> {st?.name}</span>
-      <span className="w-6 text-right text-[11.5px] font-semibold tabular-nums text-content-muted" title={pts.source === 'console' ? 'Story points (console-side)' : 'Estimate'}>{pts.value ?? ''}</span>
+      <span className="w-12 shrink-0"><EstimateField item={item} edit={edit} /></span>
       {who[0] ? <Avatar member={who[0]} size={20} title={memberDisplayName(who[0])} /> : <span className="h-5 w-5 rounded-full border border-dashed border-edge-strong" title="Unassigned" />}
     </div>
   )
@@ -400,40 +425,33 @@ function StartSprintModal({ cycle, hasActive, goal, busy, onClose, onStart }: { 
   )
 }
 
-function CompleteSprintModal({ cycle, items, allItems, groupOf, targets, busy, onClose, onComplete }: {
+function CompleteSprintModal({ cycle, items, allItems, groupOf, targets, allNames, busy, onClose, onComplete }: {
   cycle: plane.Cycle
   items: WorkItem[]
   allItems: WorkItem[]
   groupOf(s: string): string | undefined
   targets: plane.Cycle[]
+  allNames: string[]
   busy: boolean
   onClose(): void
-  onComplete(moveTo: string | 'backlog', unfinished: string[]): void
+  onComplete(carry: CarryChoice, unfinished: string[]): void
 }) {
   const list = allItems.length >= items.length ? allItems : items
   const done = list.filter((i) => groupOf(i.state) === 'completed').length
   const unfinished = list.filter((i) => { const g = groupOf(i.state); return g !== 'completed' && g !== 'cancelled' })
-  const [moveTo, setMoveTo] = useState<string>(targets[0]?.id ?? 'backlog')
+  const [carry, setCarry] = useState<CarryChoice>(() => initialCarry(cycle, targets, allNames))
+  const bad = unfinished.length ? carryProblem(carry, allNames) : null
   return (
     <Modal
       open
       onClose={onClose}
       title={`Complete ${cycle.name}`}
       description="Ends the Plane cycle now (Plane reads a cycle as completed once its end date has passed)."
-      footer={<><Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button><Button size="sm" variant="primary" loading={busy} onClick={() => onComplete(moveTo, unfinished.map((i) => i.id))}>Complete sprint</Button></>}
+      footer={<><Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button><Button size="sm" variant="primary" loading={busy} disabled={!!bad} onClick={() => onComplete(carry, unfinished.map((i) => i.id))}>Complete sprint</Button></>}
     >
       <div className="space-y-3 text-[13px]">
         <p className="text-content-muted"><strong className="text-content">{done}</strong> done · <strong className="text-content">{unfinished.length}</strong> unfinished</p>
-        {unfinished.length ? (
-          <label className="block text-[12px] text-content-muted">
-            Move unfinished items to
-            <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="mt-1 block h-9 w-full rounded-lg border border-edge-default bg-surface-raised px-2 text-[13px] text-content">
-              {targets.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.status})</option>)}
-              <option value="backlog">Backlog</option>
-            </select>
-          </label>
-        ) : null}
-        {unfinished.length && moveTo === 'backlog' ? <p className="text-[11.5px] text-content-subtle">Moving to the backlog removes each item from the sprint first — {unfinished.length} Plane request{unfinished.length === 1 ? '' : 's'}. Moving to another sprint is one request.</p> : null}
+        {unfinished.length ? <CarryTo count={unfinished.length} targets={targets} allNames={allNames} value={carry} onChange={setCarry} /> : null}
       </div>
     </Modal>
   )

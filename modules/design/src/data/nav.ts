@@ -29,6 +29,7 @@ export type DesignSection =
   | 'wireframes'
   | 'tokens'
   | 'api-schemas'
+  | 'specs'
   | 'catalog'
   | 'builder'
 
@@ -47,6 +48,8 @@ export interface DesignParams {
   q?: string
   /** `1` opens the section's "create" dialog (quick-create links). */
   new?: string
+  /** Specs: the open document. */
+  page?: string
   /** Item selections owned by other Design views (ADRs, diagrams, …). */
   adr?: string
   diagram?: string
@@ -75,6 +78,7 @@ const KEYS = [
   'diagram',
   'board',
   'spec',
+  'page',
   'wireframe',
   'doc',
   'project',

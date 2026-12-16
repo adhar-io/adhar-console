@@ -386,7 +386,7 @@ export interface ProvisionDeps {
   /** Null when the cluster cannot be asked (not the same as "not ready"). */
   readXr(m: XrManifest): Promise<XrReadiness | null>
   openStore(tenant: string): Promise<Store | null>
-  ensureGitea(input: { org: string; role: 'admin'; email?: string; username?: string }): Promise<GiteaMembershipResult>
+  ensureGitea(input: { org: string; role: 'admin'; subject?: string; email?: string; username?: string }): Promise<GiteaMembershipResult>
   identity(input: ProvisionInput): Promise<ProvisionStepResult>
   grafana(input: ProvisionInput): Promise<ProvisionStepResult>
   /** The direct path, for a platform without a control plane. */
@@ -588,7 +588,7 @@ export async function runProvisioning(
         await set('gitea-access', { status: 'skipped', detail: 'no Gitea organisation: the organisation resource was refused' })
       } else if (giteaUp && deps.now() - giteaTriedAt >= 30_000 && input.user) {
         giteaTriedAt = deps.now()
-        const g = await deps.ensureGitea({ org: input.slug, role: 'admin', email: input.user.email, username: input.user.name })
+        const g = await deps.ensureGitea({ org: input.slug, role: 'admin', subject: input.user.id, email: input.user.email, username: input.user.name })
         await set('gitea-access', {
           status: g.status === 'pending' ? 'deferred' : g.status,
           detail: g.detail,

@@ -3,7 +3,9 @@ import { Button, EmptyState, interactiveCardClass, Markdown, Modal, PageActions,
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useUpdate } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
-import type { ApiSpec } from '../data/types.ts'
+import type { ApiSpec, Diagram as DiagramDoc } from '../data/types.ts'
+import { CollabButton } from '../components/collab-panel.tsx'
+import { schemasToErd } from '../data/interchange.ts'
 import {
   componentSchemas,
   detectKind,
@@ -45,7 +47,7 @@ import { CatalogApis, ClientPanel, RepoPanel } from '../components/api-platform.
 import { AskAiModal, SparkIcon } from '../components/ai-draft.tsx'
 import { EntityChip } from '../components/catalog-bits.tsx'
 import { ScopeChip, ScopeModal } from '../components/scope-bits.tsx'
-import { designHref } from '../data/deep-link.ts'
+import { designHref, useOpenDesign } from '../data/deep-link.ts'
 
 /**
  * API & Schemas — design OpenAPI 3.x / Swagger 2.0, AsyncAPI and JSON Schema
@@ -683,6 +685,22 @@ function SpecEditor({
   const errors = issues.filter((i) => i.severity === 'error').length
   const isJson = (parsed.format ?? (draft.document.trim().startsWith('{') ? 'json' : 'yaml')) === 'json'
   const base = slugify(draft.name, 'api')
+  const createDiagram = useCreate<DiagramDoc>(KIND.diagram)
+  const openDesign = useOpenDesign()
+  /** The component schemas as an ER diagram — downloaded, or added to Diagrams. */
+  const erd = (to: 'file' | 'diagram') => {
+    const source = schemasToErd(doc)
+    if (!source) return toast.info('This spec has no component schemas')
+    if (to === 'file') return downloadText(source, `${base}-schemas.mmd`)
+    const now = new Date().toISOString()
+    createDiagram.mutate(
+      { id: newId('diag'), title: `${draft.name} — data model`, type: 'erDiagram', source, tags: ['api', 'generated'], description: `Schemas of ${draft.name} ${draft.version}.`, created_at: now, updated_at: now, updated_by: user?.name, ...(spec.project ? { project: spec.project } : {}), ...(spec.team ? { team: spec.team } : {}) } as DiagramDoc,
+      {
+        onSuccess: (d) => toast.success('ER diagram created', { action: { label: 'Open', onClick: () => openDesign('diagrams', { diagram: d.id }) } }),
+        onError: (e) => toast.error('Could not create the diagram', { description: e.message }),
+      },
+    )
+  }
 
   const setDocument = (document: string) => setDraft((d) => ({ ...d, document }))
   const convert = (to: 'json' | 'yaml') => {
@@ -737,6 +755,7 @@ function SpecEditor({
               { id: 'docs', label: <Icon name="eye" />, title: 'Explorer only' },
             ]}
           />
+          <CollabButton type="api-spec" id={spec.id} title={`${draft.name} ${draft.version}`} noun="API spec" href={designHref('api-schemas', { spec: spec.id })} anchors={ops.slice(0, 200).map((o) => o.key)} />
           <Button size="sm" leading={<SparkIcon />} onClick={() => setAiOpen(true)}>Ask AI</Button>
           <Button size="sm" leading={<Icon name="history" />} onClick={() => setSnapOpen(true)}>Save version</Button>
           <Menu
@@ -745,6 +764,8 @@ function SpecEditor({
             items={[
               { label: isJson ? 'Download JSON' : 'Download YAML', onSelect: () => downloadText(draft.document, `${base}.${isJson ? 'json' : 'yaml'}`) },
               { label: 'Publish as pull request…', onSelect: () => setCommitOpen(true) },
+              { label: 'Schemas as ER diagram (.mmd)', onSelect: () => erd('file') },
+              { label: 'Add ER diagram to Diagrams', onSelect: () => erd('diagram') },
               'separator',
               { label: 'Convert to YAML', onSelect: () => convert('yaml'), disabled: !isJson },
               { label: 'Convert to JSON', onSelect: () => convert('json'), disabled: isJson },

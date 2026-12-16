@@ -216,7 +216,7 @@ export async function handleAppDelete(req: Request, overrides: Partial<AppDelete
 
   // ── whose application is this? Decided before anything is touched. ──
   const live = await deps.liveGroups.get(auth.user.id, 0).catch(() => null)
-  const staff = isPlatformAdmin(live ?? auth.user.groups ?? [])
+  const staff = (live ? isPlatformAdmin(live) : false)
   const callerOrg = auth.org?.slug ?? null
   const installOrg = deps.installOrg()
   const scope = repoOrgFor({ staff, orgSlug: callerOrg }, installOrg)
@@ -261,7 +261,7 @@ export async function handleAppDelete(req: Request, overrides: Partial<AppDelete
         if (why) return json({ error: 'repo_protected', detail: `${why} Nothing was deleted.` }, 400, cookie)
       }
       if (!repoGone) {
-        const as = await giteaAsUser(api, { email: auth.user.email, username: (auth.user as { username?: string }).username })
+        const as = await giteaAsUser(api, { subject: auth.user.id, email: auth.user.email, username: (auth.user as { username?: string }).username })
         if (!as.ok) return json({ error: 'gitea_account_missing', detail: `The repository is deleted as you, and ${as.detail}. Nothing was deleted.` }, 409, cookie)
         asUser = as.fetch
       }

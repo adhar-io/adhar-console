@@ -52,7 +52,8 @@ import {
   stickiesForWork,
 } from '../data/whiteboard-model.ts'
 import { BOARD_TEMPLATES, type BoardTemplate } from '../data/whiteboard-templates.ts'
-import { designLink, useDesignParams, useNewFlag, useSetDesignParams } from '../data/deep-link.ts'
+import { designHref, designLink, useDesignParams, useNewFlag, useSetDesignParams } from '../data/deep-link.ts'
+import { CollabButton } from '../components/collab-panel.tsx'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
 import { copyText, downloadBlob, downloadText, pickTextFile, svgToPng } from '../components/export.ts'
 import { useAutosave } from '../components/use-autosave.ts'
@@ -1110,6 +1111,20 @@ function BoardCanvas({
             <IconBtn label="Undo (⌘Z)" onClick={doUndo} disabled={!history.past.length}><Icon name="undo" /></IconBtn>
             <IconBtn label="Redo (⇧⌘Z)" onClick={doRedo} disabled={!history.future.length}><Icon name="redo" /></IconBtn>
           </div>
+          <CollabButton
+            type="board"
+            id={board.id}
+            title={name || 'Untitled board'}
+            noun="whiteboard"
+            href={designHref('whiteboard', { board: board.id })}
+            snapshot={() => JSON.stringify({ name, elements }, null, 1)}
+            onRestore={(text) => {
+              const saved = JSON.parse(text) as { elements?: BoardEl[] }
+              if (!Array.isArray(saved.elements)) throw new Error('This version has no board content.')
+              // Through the undo history, so a restore can itself be undone.
+              commit(saved.elements)
+            }}
+          />
           <Menu
             label="Export"
             icon={<Icon name="download" />}

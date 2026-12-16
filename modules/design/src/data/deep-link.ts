@@ -30,13 +30,15 @@ export interface DesignParams {
   spec?: string
   /** Selected operation inside a spec (`GET /users/{id}`). */
   op?: string
+  /** Open spec document id (Specs). */
+  page?: string
   /** Page-level tab inside an editor. */
   tab?: string
   /** `1` — open the section's create flow (Design Dashboard "New" menu). */
   new?: string
 }
 
-const KEYS = ['adr', 'mode', 'diagram', 'board', 'spec', 'op', 'tab', 'new'] as const
+const KEYS = ['adr', 'mode', 'diagram', 'board', 'spec', 'op', 'page', 'tab', 'new'] as const
 
 function clean(o: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}

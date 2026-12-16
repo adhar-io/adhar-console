@@ -266,7 +266,7 @@ export async function handleTeardown(req: Request): Promise<Response> {
         // it was not checked, and an unchecked repository is never deleted.
         const why = meta ? repoRefusal({ ...meta, name: meta.name ?? target.repo }) : null
         // The delete runs AS the caller (Sudo), so Gitea's permissions apply too.
-        const as = why || !info.ok ? null : await giteaAsUser(api, { email: auth.user.email, username: (auth.user as { username?: string }).username })
+        const as = why || !info.ok ? null : await giteaAsUser(api, { subject: auth.user.id, email: auth.user.email, username: (auth.user as { username?: string }).username })
         if (as && !as.ok) {
           step({ id: 'repo', label: 'Source repository', ok: false, detail: `kept — ${as.detail}` })
           return withCookie(Response.json({ ok: false, name, steps }), auth.refreshedCookie)
@@ -314,7 +314,7 @@ export function giteaRepoOf(url: string, hosts: string[] = giteaHosts()): { owne
 async function callerRepoScope(req: Request, user: { id: string; groups?: string[] }): Promise<{ staff: boolean; orgSlug: string | null }> {
   const ctx = await getRequestContext(req).catch(() => null)
   const live = await sharedLiveGroups.get(user.id, 0).catch(() => null)
-  return { staff: isPlatformAdmin(live ?? user.groups ?? []), orgSlug: ctx?.org?.slug ?? null }
+  return { staff: (live ? isPlatformAdmin(live) : false), orgSlug: ctx?.org?.slug ?? null }
 }
 
 function giteaHosts(): string[] {

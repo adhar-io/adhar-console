@@ -186,9 +186,23 @@ export async function writeSmtpSecret(
   }
 }
 
-async function platformAdmin(deps: SmtpSettingsDeps, ctx: RequestContext): Promise<boolean> {
+/**
+ * Platform admin by the groups Keycloak holds NOW; null when allowed, else the
+ * refusal. When Keycloak cannot say: 503, never the session's groups (a role
+ * taken away since sign-in is still in the token).
+ */
+async function platformAdminRefusal(deps: SmtpSettingsDeps, ctx: RequestContext): Promise<Response | null> {
   const live = await deps.liveGroups.get(ctx.user.id, 0).catch(() => null)
-  return isPlatformAdmin(live ?? ctx.user.groups ?? [])
+  if (live === null) {
+    return json({
+      error: 'authorization_unavailable',
+      detail: 'Your platform role could not be checked with Keycloak right now, so nothing was read or changed. Try again shortly.',
+    }, 503)
+  }
+  if (!isPlatformAdmin(live)) {
+    return json({ error: 'requires_platform_admin', detail: 'Only platform admins can see or change the platform\'s email server.' }, 403)
+  }
+  return null
 }
 
 /** Per-admin ceiling on test sends — each is a real email to an address someone typed. */
@@ -207,9 +221,8 @@ export async function handleSmtpSettings(req: Request, subpath: string, override
   if (!ctx) return unauthorized()
   const method = req.method.toUpperCase()
   if (method !== 'GET' && !deps.originOk(req)) return json({ error: 'origin_not_allowed' }, 403)
-  if (!(await platformAdmin(deps, ctx))) {
-    return json({ error: 'requires_platform_admin', detail: 'Only platform admins can see or change the platform\'s email server.' }, 403)
-  }
+  const refused = await platformAdminRefusal(deps, ctx)
+  if (refused) return refused
   const seg = subpath.replace(/^\/+|\/+$/g, '')
 
   const current = await deps.read()

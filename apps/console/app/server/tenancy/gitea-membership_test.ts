@@ -13,7 +13,9 @@ function fakeGitea(teams: Array<{ id: number; name: string }> | null) {
   const api: GiteaApi = (path, init) => {
     const method = (init?.method ?? 'GET').toUpperCase()
     calls.push(`${method} ${path}`)
-    if (path.startsWith('/admin/emails/search')) return Promise.resolve(Response.json([{ email: 'ann@acme.test', username: 'ann' }]))
+    if (path.startsWith('/admin/users?login_name=sub-ann')) {
+      return Promise.resolve(Response.json([{ login: 'ann', email: 'ann@acme.test', login_name: 'sub-ann', source_id: 2 }]))
+    }
     if (path.startsWith('/orgs/acme/teams') && method === 'GET') {
       return Promise.resolve(teams ? Response.json(teams) : new Response('not found', { status: 404 }))
     }
@@ -26,16 +28,16 @@ function fakeGitea(teams: Array<{ id: number; name: string }> | null) {
 Deno.test('a member goes into `members`, an admin into Owners', async () => {
   invalidateGiteaIdentity()
   const g = fakeGitea([{ id: 1, name: 'Owners' }, { id: 2, name: 'members' }, { id: 3, name: 'delivery' }])
-  assertEquals((await ensureGiteaOrgMembership({ org: 'acme', role: 'member', email: 'ann@acme.test' }, g.api)).status, 'done')
+  assertEquals((await ensureGiteaOrgMembership({ org: 'acme', role: 'member', subject: 'sub-ann', email: 'ann@acme.test' }, g.api)).status, 'done')
   assertEquals(g.calls.filter((c) => c.startsWith('PUT')), ['PUT /teams/2/members/ann'])
-  assertEquals((await ensureGiteaOrgMembership({ org: 'acme', role: 'admin', email: 'ann@acme.test' }, g.api)).status, 'done')
+  assertEquals((await ensureGiteaOrgMembership({ org: 'acme', role: 'admin', subject: 'sub-ann', email: 'ann@acme.test' }, g.api)).status, 'done')
   assertEquals(g.calls.filter((c) => c.startsWith('PUT')).at(-1), 'PUT /teams/1/members/ann')
 })
 
 Deno.test('a missing `members` team is waited for, never created by the console', async () => {
   invalidateGiteaIdentity()
   const g = fakeGitea([{ id: 1, name: 'Owners' }])
-  const r = await ensureGiteaOrgMembership({ org: 'acme', role: 'member', email: 'ann@acme.test' }, g.api)
+  const r = await ensureGiteaOrgMembership({ org: 'acme', role: 'member', subject: 'sub-ann', email: 'ann@acme.test' }, g.api)
   assertEquals(r.status, 'pending')
   assertEquals(g.calls.filter((c) => c.startsWith('POST') || c.startsWith('PUT')), [], 'no team created, nobody put in Owners')
 })

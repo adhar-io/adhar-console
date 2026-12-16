@@ -315,6 +315,68 @@ export async function insertDocumentIfAbsent(
   return rows.length > 0
 }
 
+/**
+ * Merge `patch` into an EXISTING document's top-level keys in one statement
+ * (`data = data || patch`), leaving every other key as the row holds it NOW —
+ * not as some earlier read of it did. Two writers changing different keys of
+ * one document (a revocation and a redemption of the same invitation) cannot
+ * undo each other this way; a get-then-putDocument can, because the second
+ * put writes back the whole stale copy.
+ *
+ * `unlessSet`: write only while that top-level key is absent (first writer
+ * wins, e.g. `revokedAt`). Returns the document after the write, or null when
+ * there is no such document or the guard held it back.
+ */
+export async function mergeDocument(
+  db: Db,
+  tenant: string,
+  kind: string,
+  id: string,
+  patch: Record<string, unknown>,
+  userId: string,
+  opts: { unlessSet?: string } = {},
+): Promise<StoredDocument | null> {
+  const rows = await db
+    .update(documents)
+    .set({ data: sql`${documents.data} || ${JSON.stringify(patch)}::jsonb`, updatedBy: userId, updatedAt: new Date() })
+    .where(and(
+      eq(documents.tenant, tenant),
+      eq(documents.kind, kind),
+      eq(documents.id, id),
+      ...(opts.unlessSet ? [sql`NOT (${documents.data} ? ${opts.unlessSet}::text)`] : []),
+    ))
+    .returning()
+  return rows[0] ? toStored(rows[0]) : null
+}
+
+/**
+ * Append `item` to the array at top-level key `key` of an EXISTING document,
+ * in one statement — the array as the row holds it now, every other key
+ * untouched (see `mergeDocument`). A missing or non-array value starts a new
+ * array. Null when there is no such document.
+ */
+export async function appendToDocumentArray(
+  db: Db,
+  tenant: string,
+  kind: string,
+  id: string,
+  key: string,
+  item: unknown,
+  userId: string,
+): Promise<StoredDocument | null> {
+  const current = sql`${documents.data} -> ${key}::text`
+  const rows = await db
+    .update(documents)
+    .set({
+      data: sql`jsonb_set(${documents.data}, ARRAY[${key}::text], (CASE WHEN jsonb_typeof(${current}) = 'array' THEN ${current} ELSE '[]'::jsonb END) || jsonb_build_array(${JSON.stringify(item)}::jsonb))`,
+      updatedBy: userId,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(documents.tenant, tenant), eq(documents.kind, kind), eq(documents.id, id)))
+    .returning()
+  return rows[0] ? toStored(rows[0]) : null
+}
+
 export interface DocumentSummary {
   id: string
   createdAt: string

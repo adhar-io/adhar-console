@@ -26,8 +26,10 @@ import { DEFAULT_SLA, formatDuration, type SlaPolicy, slaState, sprintStatus } f
 import { planningHref, usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
 import { BUILTIN_TEMPLATES, type TemplateDoc } from '../data/work-store.ts'
 import { IssueSearch } from '../components/issue-search.tsx'
+import { SearchInput } from '../components/list-toolbar.tsx'
 import { IssueDrawer } from '../components/issue-drawer.tsx'
-import { RichView } from '../components/rich-editor.tsx'
+import { RichEditor, RichView } from '../components/rich-editor.tsx'
+import { useMeMember } from '../data/work-hooks.ts'
 import { IconLink, Loading, Notice, ProblemState } from '../components/planning-ui.tsx'
 import { confirmAction } from '../components/confirm.tsx'
 
@@ -85,13 +87,17 @@ export function Intake({ projectId }: { projectId?: string }) {
     }
   }, [params.tab, setParams])
 
+  const [search, setSearch] = useState('')
+  const [prio, setPrio] = useState('')
   const items = useMemo(() => [...(all.data ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)), [all.data])
   const counts = useMemo(() => {
     const m = new Map<plane.IntakeStatus, number>()
     for (const i of items) m.set(i.status, (m.get(i.status) ?? 0) + 1)
     return m
   }, [items])
-  const shown = TAB_STATUS[tab] === undefined ? items : items.filter((i) => i.status === TAB_STATUS[tab])
+  const inTab = TAB_STATUS[tab] === undefined ? items : items.filter((i) => i.status === TAB_STATUS[tab])
+  const needle = search.trim().toLowerCase()
+  const shown = inTab.filter((i) => (!prio || (i.issue_detail?.priority ?? 'none') === prio) && (!needle || (i.issue_detail?.name ?? '').toLowerCase().includes(needle)))
   const current = shown.find((i) => i.issue === selected) ?? shown[0]
   const breached = useMemo(() => items.filter((i) => i.status === -2 && slaState(i.created_at, i.issue_detail?.priority, policy)?.breached), [items, policy])
 
@@ -172,6 +178,16 @@ export function Intake({ projectId }: { projectId?: string }) {
             </button>
           ))}
         </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search requests…" />
+          <Select
+            aria-label="Priority"
+            value={prio}
+            onChange={(e) => setPrio(e.target.value)}
+            options={[{ value: '', label: 'Any priority' }, ...(['urgent', 'high', 'medium', 'low', 'none'] as const).map((v) => ({ value: v, label: v === 'none' ? 'No priority' : v[0].toUpperCase() + v.slice(1) }))]}
+            className="h-8 py-1 text-sm"
+          />
+        </div>
       </div>
       <PageActions>
         <Button variant="ghost" onClick={() => setPolicyOpen(true)}>Triage SLA</Button>
@@ -181,7 +197,9 @@ export function Intake({ projectId }: { projectId?: string }) {
 
       {breached.length ? <Notice tone="warn">{breached.length} pending request{breached.length === 1 ? ' is' : 's are'} past the triage SLA.</Notice> : null}
 
-      {all.isLoading ? <Loading label="Loading intake…" /> : all.isError ? <ProblemState error={all.error} onRetry={() => all.refetch()} /> : shown.length === 0
+      {all.isLoading ? <Loading label="Loading intake…" /> : all.isError ? <ProblemState error={all.error} onRetry={() => all.refetch()} /> : inTab.length > 0 && shown.length === 0
+        ? <EmptyState compact title="No requests match" description="Nothing in this tab matches the search or priority." action={<Button size="sm" onClick={() => { setSearch(''); setPrio('') }}>Clear filters</Button>} />
+        : shown.length === 0
         ? (
           <EmptyState icon={<EmptyIcon name="inbox" />}
             title={tab === 'pending' ? 'Nothing to triage' : `No ${tab} requests`}
@@ -247,7 +265,7 @@ export function Intake({ projectId }: { projectId?: string }) {
                   })}
                 </ul>
               </div>
-              {current ? <IntakeDetail key={current.issue} projectId={projectId} identifier={p?.identifier} item={current} policy={policy} onOpenIssue={() => setOpenIssue(current.issue)} /> : null}
+              {current ? <IntakeDetail key={current.issue} projectId={projectId} identifier={p?.identifier} item={current} policy={policy} declined={meta.data?.declines?.[current.issue]} onOpenIssue={() => setOpenIssue(current.issue)} /> : null}
             </div>
           </>
         )}
@@ -329,12 +347,37 @@ function BulkBar({ projectId, ids, onDone }: { projectId: string; ids: string[];
 
 const SNOOZE: Array<[string, number]> = [['Tomorrow', 1], ['Next week', 7], ['In two weeks', 14], ['Next month', 30]]
 
-function IntakeDetail({ projectId, identifier, item, policy, onOpenIssue }: { projectId: string; identifier?: string; item: plane.IntakeItem; policy: SlaPolicy; onOpenIssue(): void }) {
+function IntakeDetail({ projectId, identifier, item, policy, declined, onOpenIssue }: { projectId: string; identifier?: string; item: plane.IntakeItem; policy: SlaPolicy; declined?: { reason: string; by?: string; at: string }; onOpenIssue(): void }) {
   const update = useUpdateIntake(projectId)
   const remove = useDeleteIntake(projectId)
   const toast = useToast()
-  const [mode, setMode] = useState<null | 'snooze' | 'duplicate' | 'accept'>(null)
+  const [mode, setMode] = useState<null | 'snooze' | 'duplicate' | 'accept' | 'decline' | 'edit'>(null)
+  const [reason, setReason] = useState('')
+  const [draft, setDraft] = useState<{ name: string; priority: plane.Priority }>({ name: '', priority: 'none' })
+  const patchMeta = usePatchIntakeMeta()
+  const slug = usePlaneWorkspace()
+  const me = useMeMember()
   const d = item.issue_detail
+
+  /** Decline, and keep the reason: in the console (shown here) and as a comment the requester sees in Plane. */
+  const decline = () => {
+    const why = reason.trim()
+    update.mutate({ issue: item.issue, patch: { status: -1 } }, {
+      onSuccess: () => {
+        toast.success('Declined')
+        setMode(null)
+        setReason('')
+        if (!why) return
+        const by = me.consoleName ?? me.name
+        patchMeta.mutate(
+          { id: projectId, fn: (cur) => ({ ...(cur ?? {}), declines: { ...(cur?.declines ?? {}), [item.issue]: { reason: why, by, at: new Date().toISOString() } } }) },
+          { onError: (e) => toast.warning('Declined, but the reason was not saved in the console', { description: storeError(e) }) },
+        )
+        planeClient.createComment(slug, projectId, item.issue, { comment_html: `<p><strong>Declined${by ? ` by ${escapeHtml(by)}` : ''}:</strong> ${escapeHtml(why).replace(/\n/g, '<br>')}</p>` }).catch(() => undefined)
+      },
+      onError: (e) => toast.error(planeError(e, 'Decline failed.')),
+    })
+  }
   const sla = item.status === -2 ? slaState(item.created_at, d?.priority, policy) : null
   const act = (label: string, patch: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate({ issue: item.issue, patch }, {
@@ -356,10 +399,38 @@ function IntakeDetail({ projectId, identifier, item, policy, onOpenIssue }: { pr
           <span>submitted {formatRelative(item.created_at)}{item.source ? ` · via ${item.source.replace('_', ' ')}` : ''}</span>
           {item.status === 0 && item.snoozed_till ? <span>· back {formatRelative(item.snoozed_till)}</span> : null}
         </div>
-        <h3 className="mt-1.5 text-[17px] font-semibold leading-snug text-content">{d?.name ?? 'Untitled request'}</h3>
+        {mode === 'edit' ? (
+          <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <Input autoFocus aria-label="Request title" value={draft.name} onChange={(e) => setDraft((v) => ({ ...v, name: e.target.value }))} />
+            <Select aria-label="Priority" value={draft.priority} onChange={(e) => setDraft((v) => ({ ...v, priority: e.target.value as plane.Priority }))} options={(['urgent', 'high', 'medium', 'low', 'none'] as const).map((p) => ({ value: p, label: p === 'none' ? 'No priority' : p[0].toUpperCase() + p.slice(1) }))} />
+          </div>
+        ) : (
+          <div className="mt-1.5 flex items-start gap-2">
+            <h3 className="min-w-0 flex-1 text-[17px] font-semibold leading-snug text-content">{d?.name ?? 'Untitled request'}</h3>
+            {pending ? (
+              <Button size="xs" variant="ghost" onClick={() => { setDraft({ name: d?.name ?? '', priority: d?.priority ?? 'none' }); setMode('edit') }}>Edit</Button>
+            ) : null}
+          </div>
+        )}
+        {item.status === -1 && declined ? (
+          <p className="mt-2 rounded-lg bg-surface-sunken/70 px-3 py-2 text-[12.5px] text-content-muted">
+            <span className="font-medium text-content">Declined{declined.by ? ` by ${declined.by}` : ''} {formatRelative(declined.at)}:</span> <span className="whitespace-pre-wrap">{declined.reason}</span>
+          </p>
+        ) : null}
       </header>
       <div className="px-5 py-4">
-        {d?.description_html && d.description_html !== '<p></p>'
+        {mode === 'edit' ? (
+          <RichEditor
+            initial={d?.description_html}
+            placeholder="What is being asked for, and why?"
+            saving={update.isPending}
+            onCancel={() => setMode(null)}
+            onSave={(html) => {
+              if (!draft.name.trim()) return toast.error('Give the request a title.')
+              act('Request updated', { issue: { name: draft.name.trim(), priority: draft.priority, description_html: html } })
+            }}
+          />
+        ) : d?.description_html && d.description_html !== '<p></p>'
           // Intake requests come from external submitters — never render their HTML unsanitised.
           ? <RichView html={d.description_html} className="text-[13px]" />
           : <p className="text-[13px] italic text-content-subtle">No description.</p>}
@@ -385,6 +456,20 @@ function IntakeDetail({ projectId, identifier, item, policy, onOpenIssue }: { pr
             <Button size="xs" variant="ghost" onClick={() => setMode(null)}>Cancel</Button>
           </div>
         )
+        : mode === 'decline'
+        ? (
+          <div className="space-y-2 border-t border-edge-subtle px-5 py-3">
+            <label className="block text-[12px] text-content-muted">
+              Why is this declined?
+              <Textarea autoFocus rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Out of scope this quarter, already covered by…, needs more detail…" className="mt-1" />
+            </label>
+            <p className="text-[11.5px] text-content-subtle">The reason is shown here and added as a comment on the request in Plane.</p>
+            <div className="flex gap-2">
+              <Button size="xs" variant="danger" loading={update.isPending} onClick={decline}>{reason.trim() ? 'Decline' : 'Decline without a reason'}</Button>
+              <Button size="xs" variant="ghost" onClick={() => setMode(null)}>Cancel</Button>
+            </div>
+          </div>
+        )
         : mode === 'accept'
         ? <AcceptAs projectId={projectId} item={item} onDone={() => setMode(null)} />
         : null}
@@ -397,7 +482,7 @@ function IntakeDetail({ projectId, identifier, item, policy, onOpenIssue }: { pr
             <>
               <Button variant="primary" size="sm" loading={update.isPending} onClick={() => act('Accepted — added to the backlog', { status: 1 })}>Accept</Button>
               <Button size="sm" onClick={() => setMode(mode === 'accept' ? null : 'accept')}>Accept as…</Button>
-              <Button size="sm" onClick={() => act('Declined', { status: -1 })}>Decline</Button>
+              <Button size="sm" onClick={() => setMode('decline')}>Decline…</Button>
               <Button size="sm" variant="ghost" onClick={() => setMode('snooze')}>Snooze…</Button>
               <Button size="sm" variant="ghost" onClick={() => setMode('duplicate')}>Duplicate of…</Button>
             </>

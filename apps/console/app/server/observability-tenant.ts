@@ -67,7 +67,7 @@ export async function obsCallerOf(req: Request): Promise<ObsCaller | null> {
   const ctx = await getRequestContext(req).catch(() => null)
   if (!ctx) return null
   const live = await sharedLiveGroups.get(ctx.user.id, 0).catch(() => null)
-  return { staff: isPlatformAdmin(live ?? ctx.user.groups ?? []), org: ctx.org?.slug ?? null }
+  return { staff: (live ? isPlatformAdmin(live) : false), org: ctx.org?.slug ?? null }
 }
 
 /** Headers with `X-Scope-OrgID` set to `tenant` (replacing the static one, whatever its case). */

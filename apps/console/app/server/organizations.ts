@@ -46,6 +46,7 @@ import {
   type AttemptLimiter,
   claimInvitation,
   dbInvitationStore,
+  type InvitationRecord,
   type InvitationStore,
   recordRedemption,
   REDEEM_DETAIL,
@@ -57,6 +58,7 @@ import { redeemerOf } from './invitations-api.ts'
 import { deleteConsoleXr, projectManifest, teamManifest } from './control-plane.ts'
 import { DEFAULT_TEAM_SLUG } from './tenancy/defaults.ts'
 import {
+  defaultGiteaApi,
   ensureGiteaOrgMembership,
   reconcileGiteaMemberships,
   removeGiteaOrgMembership,
@@ -148,34 +150,78 @@ const PLATFORM_NAMESPACE_RE = /^(kube-|adhar-|openshift-)|^(adhar|dev|test|prod|
  * with the same name as someone else's made the creator a member of THEIR
  * group, with access to THEIR namespace.
  *
+ * Gitea is asked too: its users and organisations share ONE name space, and
+ * every Keycloak account gets a Gitea user named after its email's local part
+ * (the keycloak package's account stage), so signing up as `acme@…` takes
+ * `acme` in Gitea. An organisation created over it would have its Gitea org
+ * refused by the composition, and the person who owns the name would own
+ * everything addressed to `acme/…`.
+ *
  * Checked with the console's own credentials. A check that cannot run at all
- * (no SA token / no Keycloak admin) is skipped, because then the provisioner
- * cannot act on that system either; a check that runs and FAILS counts as
- * taken — refusing a name is recoverable, adopting someone's group is not.
+ * (no SA token / no Keycloak admin / no Gitea admin) is skipped, because then
+ * the provisioner cannot act on that system either; a check that runs and
+ * FAILS counts as taken — refusing a name is recoverable, adopting someone's
+ * group is not.
+ *
+ * A retried create of the caller's OWN organisation never gets here: it is
+ * answered by `resumeOwnOrganization` first, so the Gitea org its first
+ * attempt provisioned does not count against it.
  */
 export async function slugConflict(
   slug: string,
-  deps: {
-    namespaceExists: (slug: string) => Promise<boolean | null>
-    groupExists: (name: string) => Promise<boolean | null>
-    /** The organisation's credential Secret survives its deletion (see below). */
-    credentialsExist?: (slug: string) => Promise<boolean | null>
-  } = { namespaceExists: k8sNamespaceExists, groupExists: keycloakGroupExists, credentialsExist: k8sCredentialsExist },
+  deps: SlugChecks = DEFAULT_SLUG_CHECKS,
 ): Promise<'reserved' | 'taken' | 'retired' | null> {
   if (RESERVED_ORG_SLUGS.has(slug) || PLATFORM_NAMESPACE_RE.test(slug)) return 'reserved'
-  const [ns, member, admin, creds] = await Promise.all([
+  const [ns, member, admin, creds, gitea] = await Promise.all([
     deps.namespaceExists(slug),
     deps.groupExists(orgMemberGroup(slug)),
     deps.groupExists(orgAdminGroup(slug)),
     deps.credentialsExist ? deps.credentialsExist(slug) : Promise.resolve(null),
+    deps.giteaNameTaken ? deps.giteaNameTaken(slug) : Promise.resolve(null),
   ])
   if (ns || member || admin) return 'taken'
   // A name once used stays the old organisation's: its Gitea org, Harbor
   // project, object-store user and vhost outlive it, and the Organisation's
   // setup Job refuses to hand them to a NEW Organisation (another uid on
   // Secret adhar-system/tenant-<slug>-delivery). Refused here, with the
-  // reason, rather than created and then stuck at "credentials".
-  return creds ? 'retired' : null
+  // reason, rather than created and then stuck at "credentials". (Its Gitea
+  // org outlives it too, so this is decided before the Gitea answer.)
+  if (creds) return 'retired'
+  return gitea ? 'taken' : null
+}
+
+/**
+ * Whether a Gitea user or organisation is called `slug`
+ * (`GET /api/v1/users/<name>` answers for both, with the admin credentials):
+ * null when the console has no Gitea admin to ask, and anything but a
+ * definite 404 counts as taken.
+ */
+export async function giteaNameExists(slug: string, api = defaultGiteaApi()): Promise<boolean | null> {
+  if (!api) return null
+  try {
+    const res = await api(`/users/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(10_000) })
+    await res.body?.cancel()
+    return res.status !== 404
+  } catch {
+    return true
+  }
+}
+
+export interface SlugChecks {
+  namespaceExists: (slug: string) => Promise<boolean | null>
+  groupExists: (name: string) => Promise<boolean | null>
+  /** The organisation's credential Secret survives its deletion (see below). */
+  credentialsExist?: (slug: string) => Promise<boolean | null>
+  /** A Gitea user OR organisation holds the name. */
+  giteaNameTaken?: (slug: string) => Promise<boolean | null>
+}
+
+/** What a create asks when no test replaced it: the cluster, Keycloak, the credential Secret and Gitea. */
+export const DEFAULT_SLUG_CHECKS: SlugChecks = {
+  namespaceExists: (slug) => k8sNamespaceExists(slug),
+  groupExists: (name) => keycloakGroupExists(name),
+  credentialsExist: (slug) => k8sCredentialsExist(slug),
+  giteaNameTaken: (slug) => giteaNameExists(slug),
 }
 
 /** Secret adhar-system/tenant-<slug>-delivery exists; null when the console cannot ask. */
@@ -630,9 +676,19 @@ async function createOrganization(
   if (denied) return attach(denied)
   const body = (await req.json().catch(() => ({}))) as CreateBody
 
+  // Who may create — platform staff, or the creator of the organisation being
+  // retried — is decided by the groups Keycloak holds NOW. When it cannot say,
+  // nothing is created: the session's groups may be ones Keycloak has since
+  // taken away.
   const kc = deps.kc()
-  const liveGroups = kc ? await kc.getUserGroups(auth.user.id).catch(() => null) : null
-  const groupsNow = liveGroups ?? auth.user.groups ?? []
+  if (!kc) return attach(keycloakNotConfigured())
+  const groupsNow = await kc.getUserGroups(auth.user.id).catch(() => null)
+  if (!groupsNow) {
+    return attach(json({
+      error: 'authorization_unavailable',
+      detail: 'Your platform role could not be checked with Keycloak right now, so nothing was created. Try again shortly.',
+    }, 503))
+  }
 
   // A retried create of the caller's own organisation.
   const name = typeof body.name === 'string' ? body.name.trim() : ''
@@ -955,9 +1011,19 @@ async function activateOrganization(
  * Redeem a JOIN invitation: the caller becomes a member (or admin) of the
  * invitation's organisation — and of its team, when it names one — in
  * Keycloak, gets Gitea access to its repositories, and the session moves
- * into it. The use is claimed first and released if Keycloak refuses, so a
- * failure never spends it. Someone already in the organisation with at least
- * the invited role is simply moved into it; nothing is consumed.
+ * into it. The use is claimed first and released unless someone was actually
+ * added, so a failure never spends it. Someone already in the organisation
+ * with at least the invited role is simply moved into it; nothing is consumed.
+ *
+ * An invitation carries its issuer's authority, so that authority is checked
+ * at REDEMPTION, live: an issuer who has since been removed from the
+ * organisation or demoted (or whose account is gone) no longer lets anyone in
+ * — `invitation_issuer_lost`. That is the one check that covers every way
+ * someone loses the role (leaving, Settings → Members, Keycloak's own admin
+ * console), so invitations are not revoked one by one when it happens. The
+ * invitation is also bound to the organisation's tenant id at issue: a slug
+ * given back and created again is another organisation (`organisation_gone`).
+ * And a team invitation never re-creates a team that was deleted (`team_gone`).
  */
 async function joinOrganization(
   req: Request,
@@ -982,25 +1048,64 @@ async function joinOrganization(
     return attach(invitationRefusal(claimed.error))
   }
   const inv = claimed.record
-  const release = () => releaseClaim(deps.invitations, inv.hash, claimed.slot)
+  // The use goes back unless someone was actually added — whatever refuses
+  // or fails before that, thrown or answered.
+  let spent = false
+  try {
+    return await joinWithClaim(req, deps, auth, reg, kc, inv, () => {
+      spent = true
+    })
+  } finally {
+    if (!spent) await releaseClaim(deps.invitations, inv.hash, claimed.slot)
+  }
+}
+
+async function joinWithClaim(
+  req: Request,
+  deps: OrganizationsDeps,
+  auth: RequestContext,
+  reg: Registry,
+  kc: IdentityDirectory,
+  inv: InvitationRecord,
+  spend: () => void,
+): Promise<Response> {
+  const attach = (res: Response) => withCookie(res, auth.refreshedCookie)
   const entry = inv.orgSlug ? await deps.directory.bySlug(inv.orgSlug) : null
-  if (!entry) {
-    await release()
+  // An invitation issued before the tenant id was recorded has only the slug to go by.
+  if (!entry || (inv.orgTenantId && entry.tenantId !== inv.orgTenantId)) {
     return attach(json({ error: 'organisation_gone', detail: 'The organisation this invitation is for no longer exists.' }, 410))
   }
   const slug = entry.slug
+  // The issuer's authority, now — an admin of this organisation, or platform
+  // staff (orgAccess). A Keycloak that cannot say is thrown on (503).
+  try {
+    await confirmOrgAdminLive(kc, inv.createdBy.id, slug)
+  } catch (e) {
+    if (!(e instanceof OrgAccessError)) throw e
+    return attach(json({
+      error: 'invitation_issuer_lost',
+      detail: `Whoever sent this invitation is no longer an admin of ${entry.name}, so it no longer lets anyone in. Ask an admin of ${entry.name} for a new one.`,
+    }, 403))
+  }
   const role: OrgRole = inv.role === 'admin' ? 'admin' : 'member'
+  const teamWanted = inv.team ? teamGroup(slug, inv.team) : null
+  // Looked up, never created: adding someone to a team group that was deleted
+  // would bring the team back as a group with no team behind it.
+  if (teamWanted && !(await kc.findGroup(teamWanted))) {
+    return attach(json({
+      error: 'team_gone',
+      detail: `The team this invitation is for (${inv.team}) no longer exists in ${entry.name}. Ask an admin of ${entry.name} for a new invitation.`,
+    }, 410))
+  }
   const groups = await kc.getUserGroups(auth.user.id)
   const has = groups.includes(orgAdminGroup(slug)) ? 'admin' : groups.includes(orgMemberGroup(slug)) ? 'member' : null
-  const teamWanted = inv.team ? teamGroup(slug, inv.team) : null
   const wanted = [
     orgMemberGroup(slug),
     ...(role === 'admin' ? [orgAdminGroup(slug)] : []),
     ...(teamWanted ? [teamWanted] : []),
   ].filter((g) => !groups.includes(g))
   const alreadyThere = wanted.length === 0 || (has === 'admin' && !teamWanted) || (has === role && !teamWanted)
-  if (alreadyThere) await release()
-  else {
+  if (!alreadyThere) {
     const added: string[] = []
     try {
       for (const g of wanted) {
@@ -1009,9 +1114,9 @@ async function joinOrganization(
       }
     } catch (e) {
       for (const g of added.reverse()) await kc.removeUserFromGroup(auth.user.id, g).catch(() => {})
-      await release()
       throw e
     }
+    spend()
     await recordRedemption(deps.invitations, inv.hash, { userId: auth.user.id, label: auth.user.email || auth.user.name, orgSlug: slug })
   }
   deps.liveGroups.invalidate(auth.user.id)
@@ -1034,7 +1139,7 @@ async function joinOrganization(
   }
   // Gitea: the person can push to the organisation's repositories (pending
   // until their Gitea account exists — then the organisation list retries).
-  const gitea = await deps.ensureGitea({ org: slug, role: finalRole, email: auth.user.email, username: auth.user.name })
+  const gitea = await deps.ensureGitea({ org: slug, role: finalRole, subject: auth.user.id, email: auth.user.email, username: auth.user.name })
     .catch((e) => ({ status: 'failed' as const, detail: e instanceof Error ? e.message : String(e) }))
 
   const known = reg.seeded ? [] : reg.orgs
@@ -1263,7 +1368,7 @@ async function leaveOrganization(
   await kc.removeUserFromGroup(auth.user.id, orgMemberGroup(slug))
   deps.liveGroups.invalidate(auth.user.id)
   // Someone who left keeps no write access to the organisation's code.
-  const gitea = await deps.removeGitea({ org: slug, email: auth.user.email, username: auth.user.name }).catch(() => null)
+  const gitea = await deps.removeGitea({ org: slug, subject: auth.user.id, email: auth.user.email, username: auth.user.name }).catch(() => null)
   if (gitea && gitea.status === 'failed') console.warn(`[organizations] removing a leaver from Gitea org ${slug} failed: ${gitea.detail}`)
   // Recorded in the ORGANISATION's audit trail, like every other membership
   // change. That record is also what the membership migration reads: its

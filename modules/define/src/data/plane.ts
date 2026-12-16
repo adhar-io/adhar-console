@@ -396,6 +396,19 @@ export function useCreateComment(projectId?: string, issueId?: string) {
   })
 }
 
+export function useDeleteComment(projectId?: string, issueId?: string) {
+  const WORKSPACE_SLUG = usePlaneWorkspace()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (comment: string) => planeClient.deleteComment(WORKSPACE_SLUG, projectId!, issueId!, comment),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: ['plane', 'comments', WORKSPACE_SLUG, projectId, issueId],
+      })
+    },
+  })
+}
+
 /* ───── lookup helpers ───── */
 
 export function memberDisplayName(m?: plane.Member): string {

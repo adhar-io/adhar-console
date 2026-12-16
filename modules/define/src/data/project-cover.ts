@@ -85,3 +85,24 @@ export function resolvePlaneUrl(raw: string, planeBase?: string): string | undef
   if (base && raw.toLowerCase().startsWith(`${base.toLowerCase()}/`)) return `${PLANE_PROXY}${raw.slice(base.length)}`
   return raw
 }
+
+/** Plane's "128640-65039" code-point form of an emoji. */
+export function encodeEmoji(glyph: string): string {
+  return [...glyph].map((c) => c.codePointAt(0)!).join('-')
+}
+
+/** The project patch that sets (or clears) the emoji logo, in both the forms Plane has used. */
+export function emojiPatch(glyph: string): { emoji: string | null; logo_props: Record<string, unknown> } {
+  const g = glyph.trim()
+  if (!g) return { emoji: null, logo_props: {} }
+  return { emoji: g, logo_props: { in_use: 'emoji', emoji: { value: encodeEmoji(g), url: '' } } }
+}
+
+/** Why a project identifier cannot be used, or null. Plane allows up to 12 letters and digits. */
+export function identifierProblem(id: string): string | null {
+  if (!id) return 'An identifier is required.'
+  if (!/^[A-Z0-9]+$/.test(id)) return 'Use capital letters and digits only.'
+  if (id.length > 12) return 'At most 12 characters.'
+  if (!/^[A-Z]/.test(id)) return 'Start with a letter.'
+  return null
+}

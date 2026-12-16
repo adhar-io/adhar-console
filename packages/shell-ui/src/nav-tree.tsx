@@ -256,6 +256,8 @@ export const DEFAULT_NAV: NavSection[] = [
           { id: 'design.wireframes', label: 'Wireframes', to: '/design', search: 'wireframes' },
           { id: 'design.tokens', label: 'Design Tokens', to: '/design', search: 'tokens' },
           { id: 'design.apischemas', label: 'API & Schemas', to: '/design', search: 'api-schemas' },
+          { id: 'design.specs', label: 'Specs', to: '/design', search: 'specs' },
+          { id: 'design.catalog', label: 'Component Catalog', to: '/design', search: 'catalog' },
           { id: 'design.builder', label: 'Visual Designer', to: '/design', search: 'builder' },
         ],
       },

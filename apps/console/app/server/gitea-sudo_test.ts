@@ -73,45 +73,95 @@ function giteaStub(routes: Record<string, () => Response>) {
   }
 }
 
-Deno.test('username resolves by email via the admin email search, and is cached', async () => {
+/** A Gitea account row as the admin views show it (`login_name`/`source_id` are admin-only). */
+const acct = (login: string, email: string, loginName: string, sourceId: number) => ({ login, email, login_name: loginName, source_id: sourceId })
+
+Deno.test('the account is the Keycloak source\'s account for the session\'s subject, and is cached', async () => {
   invalidateGiteaIdentity()
   const g = giteaStub({
-    '/api/v1/admin/emails/search': () =>
-      Response.json([{ email: 'jane@acme.io.other', username: 'nope' }, { email: 'Jane@Acme.io', username: 'jane' }]),
+    '/api/v1/admin/users?login_name=sub-jane': () =>
+      Response.json([acct('someone', 'x@acme.io', 'sub-other', 2), acct('jane', 'jane@acme.io', 'sub-jane', 2)]),
   })
-  assertEquals(await resolveGiteaUsername({ email: 'jane@acme.io', username: 'jane@acme.io' }, g.get), { ok: true, username: 'jane' })
-  await resolveGiteaUsername({ email: 'JANE@acme.io' }, g.get)
-  assertEquals(g.calls.length, 1)
+  assertEquals(await resolveGiteaUsername({ subject: 'sub-jane', email: 'jane@acme.io' }, g.get, Date.now, null), { ok: true, username: 'jane' })
+  assertEquals(g.calls, ['/api/v1/admin/users?login_name=sub-jane&limit=50'])
+  await resolveGiteaUsername({ subject: 'sub-jane', email: 'other@acme.io' }, g.get, Date.now, null)
+  assertEquals(g.calls.length, 1, 'cached by subject')
 })
 
-Deno.test('no matching email means no account (negative-cached briefly)', async () => {
+// The token's email may be unverified: whoever signs up with the address of a
+// LOCAL Gitea account (the admin, a bot) must not get Sudo as that account.
+Deno.test('a LOCAL Gitea account carrying the session\'s email is never the caller\'s', async () => {
+  invalidateGiteaIdentity()
+  const g = giteaStub({
+    // A local account even holds this subject as its login name: still not a Keycloak account.
+    '/api/v1/admin/users?login_name=sub-mallory': () => Response.json([acct('gitea_admin', 'admin@platform.io', 'sub-mallory', 0)]),
+    '/api/v1/admin/emails/search': () => Response.json([{ email: 'admin@platform.io', username: 'gitea_admin' }]),
+    '/api/v1/users/gitea_admin': () => Response.json(acct('gitea_admin', 'admin@platform.io', '', 0)),
+  })
+  const r = await resolveGiteaUsername({ subject: 'sub-mallory', email: 'admin@platform.io', username: 'admin@platform.io' }, g.get, Date.now, null)
+  assertEquals(r, { ok: false, reason: 'no_account' })
+})
+
+Deno.test('email is a fallback only to a Keycloak-source account no other subject holds', async () => {
+  const route = (account: ReturnType<typeof acct>) =>
+    giteaStub({
+      '/api/v1/admin/users': () => Response.json([]),
+      '/api/v1/admin/emails/search': () => Response.json([{ email: 'jane@acme.io', username: 'jane' }]),
+      '/api/v1/users/jane': () => Response.json(account),
+    })
+  const who = { subject: 'sub-jane', email: 'jane@acme.io' }
+  invalidateGiteaIdentity()
+  assertEquals(await resolveGiteaUsername(who, route(acct('jane', 'jane@acme.io', '', 2)).get, Date.now, null), { ok: true, username: 'jane' })
+  invalidateGiteaIdentity()
+  assertEquals(await resolveGiteaUsername(who, route(acct('jane', 'jane@acme.io', 'sub-jane', 2)).get, Date.now, null), { ok: true, username: 'jane' })
+  invalidateGiteaIdentity()
+  assertEquals(await resolveGiteaUsername(who, route(acct('jane', 'jane@acme.io', 'sub-someone-else', 2)).get, Date.now, null), { ok: false, reason: 'no_account' })
+  invalidateGiteaIdentity()
+  assertEquals(await resolveGiteaUsername(who, route(acct('jane', 'jane@acme.io', '', 0)).get, Date.now, null), { ok: false, reason: 'no_account' })
+})
+
+Deno.test('a pinned Keycloak source id (GITEA_KEYCLOAK_SOURCE_ID) is asked for and required', async () => {
+  invalidateGiteaIdentity()
+  const g = giteaStub({
+    '/api/v1/admin/users?login_name=sub-jane&source_id=3': () => Response.json([acct('jane', 'jane@acme.io', 'sub-jane', 2)]),
+    '/api/v1/admin/emails/search': () => Response.json([]),
+  })
+  assertEquals(await resolveGiteaUsername({ subject: 'sub-jane', email: 'jane@acme.io' }, g.get, Date.now, 3), { ok: false, reason: 'no_account' })
+  assertEquals(g.calls[0], '/api/v1/admin/users?login_name=sub-jane&source_id=3&limit=50')
+  invalidateGiteaIdentity()
+  const ok = giteaStub({ '/api/v1/admin/users?login_name=sub-jane&source_id=3': () => Response.json([acct('jane', 'jane@acme.io', 'sub-jane', 3)]) })
+  assertEquals(await resolveGiteaUsername({ subject: 'sub-jane' }, ok.get, Date.now, 3), { ok: true, username: 'jane' })
+})
+
+Deno.test('no account means no account (negative-cached briefly)', async () => {
   invalidateGiteaIdentity()
   let t = 0
-  const g = giteaStub({ '/api/v1/admin/emails/search': () => Response.json([]) })
-  assertEquals(await resolveGiteaUsername({ email: 'new@acme.io' }, g.get, () => t), { ok: false, reason: 'no_account' })
-  await resolveGiteaUsername({ email: 'new@acme.io' }, g.get, () => t)
-  assertEquals(g.calls.length, 1)
+  const g = giteaStub({ '/api/v1/admin/users': () => Response.json([]), '/api/v1/admin/emails/search': () => Response.json([]) })
+  assertEquals(await resolveGiteaUsername({ subject: 'sub-new', email: 'new@acme.io' }, g.get, () => t, null), { ok: false, reason: 'no_account' })
+  const asked = g.calls.length
+  await resolveGiteaUsername({ subject: 'sub-new', email: 'new@acme.io' }, g.get, () => t, null)
+  assertEquals(g.calls.length, asked)
   t = 60_000
-  await resolveGiteaUsername({ email: 'new@acme.io' }, g.get, () => t)
-  assertEquals(g.calls.length, 2)
+  await resolveGiteaUsername({ subject: 'sub-new', email: 'new@acme.io' }, g.get, () => t, null)
+  assertEquals(g.calls.length, asked * 2)
 })
 
-Deno.test('fallback by normalised username only accepts the same email', async () => {
+Deno.test('fallback by normalised username only accepts the same email, from the Keycloak source', async () => {
   invalidateGiteaIdentity()
   const same = giteaStub({
     '/api/v1/admin/emails/search': () => new Response('forbidden', { status: 403 }),
-    '/api/v1/users/jane': () => Response.json({ login: 'jane', email: 'jane@acme.io' }),
+    '/api/v1/users/jane': () => Response.json(acct('jane', 'jane@acme.io', '', 2)),
   })
-  assertEquals(await resolveGiteaUsername({ email: 'jane@acme.io', username: 'jane@acme.io' }, same.get), { ok: true, username: 'jane' })
+  assertEquals(await resolveGiteaUsername({ email: 'jane@acme.io', username: 'jane@acme.io' }, same.get, Date.now, null), { ok: true, username: 'jane' })
   invalidateGiteaIdentity()
   const other = giteaStub({
     '/api/v1/admin/emails/search': () => new Response('forbidden', { status: 403 }),
-    '/api/v1/users/jane': () => Response.json({ login: 'jane', email: 'jane@other.org' }),
+    '/api/v1/users/jane': () => Response.json(acct('jane', 'jane@other.org', '', 2)),
   })
-  assertEquals(await resolveGiteaUsername({ email: 'jane@acme.io', username: 'jane@acme.io' }, other.get), { ok: false, reason: 'no_account' })
+  assertEquals(await resolveGiteaUsername({ email: 'jane@acme.io', username: 'jane@acme.io' }, other.get, Date.now, null), { ok: false, reason: 'no_account' })
 })
 
-Deno.test('no email in the session is not guessed', async () => {
+Deno.test('neither a subject nor an email is not guessed', async () => {
   const g = giteaStub({})
   assertEquals(await resolveGiteaUsername({ username: 'jane' }, g.get), { ok: false, reason: 'no_identity' })
   assertEquals(g.calls.length, 0)
@@ -168,7 +218,7 @@ const staffAuthed = () => {
 }
 
 Deno.test('guard: a write gets the session user as sudo and client sudo is dropped', withFetch(
-  (url) => url.includes('/admin/emails/search') ? Response.json([{ email: 'jane@acme.io', username: 'jane' }]) : new Response('', { status: 500 }),
+  (url) => url.includes('/admin/users?login_name=u1') ? Response.json([acct('jane', 'jane@acme.io', 'u1', 2)]) : new Response('', { status: 500 }),
   async () => {
     invalidateGiteaIdentity()
     const req = new Request('http://console/api/svc/gitea/api/v1/repos/adhar/x/branches?sudo=root', {
@@ -198,7 +248,7 @@ Deno.test('guard: a platform-staff read stays on the admin identity but still lo
 // Reads as the admin handed every organisation's private repositories to any
 // signed-in user (2026-11-29): everyone but platform staff reads as themselves.
 Deno.test('guard: a member\'s read runs as the member, never as the admin', withFetch(
-  (url) => url.includes('/admin/emails/search') ? Response.json([{ email: 'jane@acme.io', username: 'jane' }]) : new Response('', { status: 500 }),
+  (url) => url.includes('/admin/users?login_name=u1') ? Response.json([acct('jane', 'jane@acme.io', 'u1', 2)]) : new Response('', { status: 500 }),
   async () => {
     invalidateGiteaIdentity()
     const req = new Request('http://console/api/svc/gitea/api/v1/repos/globex/private/contents/README.md?sudo=root', { headers: { Sudo: 'root' } })

@@ -5,15 +5,20 @@
  * email is that address.
  */
 import { assert, assertEquals, assertFalse, assertMatch, assertNotEquals } from 'jsr:@std/assert@1'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import * as dbModule from '@adhar/db'
 import {
   AttemptLimiter,
   claimInvitation,
+  dbInvitationStore,
   extractInvitationToken,
   hashInvitationToken,
   inspectInvitation,
   issueInvitation,
+  type InvitationStore,
   memoryInvitationStore,
   mintInvitationToken,
+  recordRedemption,
   type Redeemer,
   releaseClaim,
   revokeInvitation,
@@ -143,4 +148,117 @@ Deno.test('failed attempts are limited per caller and per address, and the wait 
   assertEquals(lim.retryAfter(['u:y', 'ip:1.2.3.4']), 60)
   t = 61_000
   assertEquals(lim.retryAfter(keys), 0)
+})
+
+/* ─────────── a redemption and a revocation cannot undo each other ─────────── */
+
+/**
+ * The store as another replica sees it: the FIRST time this request touches
+ * the record, `rival` changes it underneath — after a read has been taken,
+ * before any write. A read-modify-write then writes its stale copy back.
+ */
+function racing(base: ReturnType<typeof memoryInvitationStore>, rival: () => void): InvitationStore {
+  let fired = false
+  const fire = () => {
+    if (!fired) (fired = true), rival()
+  }
+  return {
+    ...base,
+    get: async (hash) => {
+      const snapshot = await base.get(hash)
+      fire()
+      return snapshot
+    },
+    put: (rec, by) => (fire(), base.put(rec, by)),
+    revoke: (hash, at, by) => (fire(), base.revoke(hash, at, by)),
+    addRedemption: (hash, entry) => (fire(), base.addRedemption(hash, entry)),
+    setDelivery: (hash, d, by) => (fire(), base.setDelivery(hash, d, by)),
+  }
+}
+
+Deno.test('a redemption recorded while the invitation is revoked keeps the revocation', async () => {
+  const base = memoryInvitationStore()
+  const { token, record } = await issued(base, { kind: 'join-org', orgSlug: 'acme', role: 'member', maxUses: 2 })
+  const store = racing(base, () => Object.assign(base.records.get(record.hash)!, { revokedAt: '2026-12-16T00:00:00Z', revokedBy: staff }))
+  await recordRedemption(store, record.hash, { userId: ann.userId, label: ann.label, orgSlug: 'acme' })
+  const after = (await base.get(record.hash))!
+  assertEquals(after.revokedAt, '2026-12-16T00:00:00Z', 'the revocation made in between still stands')
+  assertEquals(after.redemptions?.map((r) => r.userId), [ann.userId])
+  // And the second use is refused.
+  const next = await claimInvitation(base, token, bob, 'join-org')
+  assertEquals(next.ok ? null : next.error, 'invitation_revoked')
+})
+
+Deno.test('a revocation made while a redemption is recorded keeps the redemption, and a second one keeps the first', async () => {
+  const base = memoryInvitationStore()
+  const { record } = await issued(base, { kind: 'join-org', orgSlug: 'acme', role: 'member', maxUses: 2 })
+  const rec = base.records.get(record.hash)!
+  const store = racing(base, () => (rec.redemptions = [...(rec.redemptions ?? []), { userId: 'u-bob', label: 'bob', at: '2026-12-16T00:00:00Z' }]))
+  const revoked = await revokeInvitation(store, record.hash, staff, Date.parse('2026-12-16T01:00:00Z'))
+  assertEquals(revoked?.revokedAt, '2026-12-16T01:00:00.000Z')
+  const after = (await base.get(record.hash))!
+  assertEquals(after.redemptions?.map((r) => r.userId), ['u-bob'], 'the redemption recorded in between is kept')
+  const again = await revokeInvitation(base, record.hash, { id: 'other', label: 'other' }, Date.parse('2026-12-17T00:00:00Z'))
+  assertEquals([again?.revokedAt, again?.revokedBy?.id], ['2026-12-16T01:00:00.000Z', staff.id])
+})
+
+/** A Drizzle handle over a fake postgres.js client: records every statement, answers with `rows`. */
+function recordingDb(rows: () => unknown[][]) {
+  const statements: Array<{ sql: string; params: unknown[] }> = []
+  const client = {
+    options: { parsers: {}, serializers: {} },
+    unsafe(sql: string, params: unknown[]) {
+      statements.push({ sql, params })
+      const out = Object.assign(Promise.resolve(rows()), { values: () => Promise.resolve(rows()) })
+      return out
+    },
+  }
+  // deno-lint-ignore no-explicit-any
+  return { conn: drizzle({ client: client as any }), statements }
+}
+
+Deno.test('the database store changes an issued invitation in place, never by writing a whole copy back', async () => {
+  const hash = 'a'.repeat(64)
+  const row = [
+    '_invitations',
+    'tenancy.invitation',
+    hash,
+    { hash, kind: 'join-org', revokedAt: 'x', revokedBy: staff },
+    'staff-1',
+    'staff-1',
+    new Date(),
+    new Date(),
+  ]
+  const { conn, statements } = recordingDb(() => [row])
+  const fake = {
+    conn,
+    mod: dbModule,
+    get: () => Promise.reject(new Error('read-modify-write: an update read the record first')),
+    put: () => Promise.reject(new Error('read-modify-write: an update wrote a whole record')),
+    query: () => Promise.reject(new Error('unexpected query')),
+    remove: () => Promise.reject(new Error('unexpected remove')),
+  }
+  // deno-lint-ignore no-explicit-any
+  const store = dbInvitationStore(() => Promise.resolve(fake as any))
+
+  await recordRedemption(store, hash, { userId: 'u-ann', label: 'ann', orgSlug: 'acme' })
+  await revokeInvitation(store, hash, staff)
+  await store.setDelivery(hash, { email: 'sent', at: '2026-12-16T00:00:00Z' }, 'staff-1')
+
+  assertEquals(statements.length, 3)
+  for (const s of statements) {
+    assertMatch(s.sql, /^update "documents" set "data" = /, s.sql)
+    assertFalse(/insert into/i.test(s.sql), 'no upsert of the whole document')
+  }
+  const [redeem, revoke, delivery] = statements
+  // The redemption appends to the array the row holds and writes nothing about revocation.
+  assertMatch(redeem.sql, /jsonb_set\("documents"\."data", ARRAY\[\$\d+::text\]/)
+  assertFalse(redeem.params.some((p) => typeof p === 'string' && p.includes('revokedAt')), 'a redemption never carries revokedAt')
+  // The revocation merges two keys, only while none is set.
+  assertMatch(revoke.sql, /"documents"\."data" \|\| \$\d+::jsonb/)
+  assertMatch(revoke.sql, /NOT \("documents"\."data" \? \$\d+::text\)/)
+  assert(revoke.params.includes('revokedAt'))
+  assertFalse(revoke.params.some((p) => typeof p === 'string' && p.includes('redemptions')), 'a revocation never carries redemptions')
+  assert(delivery.params.some((p) => typeof p === 'string' && p.includes('"delivery"')))
+  assertFalse(delivery.params.some((p) => typeof p === 'string' && (p.includes('revokedAt') || p.includes('redemptions'))))
 })

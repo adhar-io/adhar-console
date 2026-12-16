@@ -114,9 +114,21 @@ export function verifyRefusal(callerId: string, liveGroups: readonly string[] | 
   return null
 }
 
-async function staff(deps: PeopleDeps, ctx: RequestContext): Promise<boolean> {
+/**
+ * Platform staff by the groups Keycloak holds NOW; null when allowed, else the
+ * refusal — 503 when Keycloak cannot say, like `verifyRefusal`, never the
+ * session's groups.
+ */
+async function staffRefusal(deps: PeopleDeps, ctx: RequestContext, detail: string): Promise<Response | null> {
   const live = await deps.liveGroups.get(ctx.user.id, 0).catch(() => null)
-  return isPlatformAdmin(live ?? ctx.user.groups ?? [])
+  if (live === null) {
+    return json({
+      error: 'authorization_unavailable',
+      detail: 'Your platform role could not be checked with Keycloak right now. Try again shortly.',
+    }, 503)
+  }
+  if (!isPlatformAdmin(live)) return json({ error: 'requires_platform_admin', detail }, 403)
+  return null
 }
 
 export async function handlePeople(req: Request, subpath: string, overrides: Partial<PeopleDeps> = {}): Promise<Response> {
@@ -157,9 +169,8 @@ async function me(deps: PeopleDeps, ctx: RequestContext): Promise<Response> {
 }
 
 async function unverified(req: Request, deps: PeopleDeps, ctx: RequestContext): Promise<Response> {
-  if (!(await staff(deps, ctx))) {
-    return json({ error: 'requires_platform_admin', detail: 'Only platform admins see every unverified account.' }, 403)
-  }
+  const refused = await staffRefusal(deps, ctx, 'Only platform admins see every unverified account.')
+  if (refused) return refused
   const kc = deps.kc()
   if (!kc) return keycloakNotConfigured()
   const q = (new URL(req.url).searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100)

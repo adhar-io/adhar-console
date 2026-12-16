@@ -5,6 +5,8 @@ import { getDemoSession, useAuth, type Session } from '@adhar/auth'
 import { cn } from '@adhar/utils'
 import {
   abandonOrganization,
+  createFailureAction,
+  createFailureDetail,
   createOrganization,
   type CreatedOrg,
   getProvisioningJob,
@@ -500,6 +502,8 @@ function OnboardingWizard() {
                   watchOnly={watching.current}
                   navHome={() => nav({ to: '/' })}
                   onSignIn={parkAndSignIn}
+                  // Back to naming with everything else — the invitation included — as it was.
+                  onChooseAnotherName={() => setStep(2)}
                 />
               )}
             </div>
@@ -1155,12 +1159,15 @@ function StepProvision({
   watchOnly,
   navHome,
   onSignIn,
+  onChooseAnotherName,
 }: {
   state: State
   /** Opened from a notification: show the active organisation's latest job, create nothing. */
   watchOnly: boolean
   navHome: () => void
   onSignIn: () => void
+  /** The name was refused: back to the naming step, the rest of the wizard kept. */
+  onChooseAnotherName: () => void
 }) {
   const [org, setOrg] = useState<CreatedOrg | null>(null)
   const [orgError, setOrgError] = useState<{ status: number; error?: string; detail: string } | null>(null)
@@ -1184,7 +1191,7 @@ function StepProvision({
       if (res.job?.id) setJobId(res.job.id)
       return
     }
-    setOrgError({ status: res.status, error: res.error, detail: res.detail ?? res.error ?? 'Organization creation failed.' })
+    setOrgError({ status: res.status, error: res.error, detail: createFailureDetail(res) })
   }
 
   useEffect(() => {
@@ -1275,8 +1282,8 @@ function StepProvision({
   const finished = job && job.status !== 'running'
   const doneCount = steps.filter((s) => s.status === 'done' || s.status === 'deferred' || s.status === 'skipped').length
   const pct = steps.length ? Math.round((doneCount / steps.length) * 100) : org ? 5 : 0
-  const needsAuth = orgError?.status === 401
-  const invitationProblem = orgError?.error?.startsWith('invitation') || orgError?.error === 'org_limit_reached'
+  // Retrying a refused NAME would only be refused again: that one goes back to naming.
+  const failureAction = orgError ? createFailureAction(orgError) : null
 
   return (
     <div className="space-y-6">
@@ -1301,10 +1308,12 @@ function StepProvision({
           </div>
           {orgError ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              {needsAuth ? (
+              {failureAction === 'sign_in' ? (
                 <Button size="sm" variant="primary" onClick={onSignIn}>Sign in</Button>
-              ) : invitationProblem ? (
+              ) : failureAction === 'new_invitation' ? (
                 <Button size="sm" variant="secondary" onClick={() => globalThis.location.assign('/onboarding')}>Use another invitation</Button>
+              ) : failureAction === 'choose_name' && !org ? (
+                <Button size="sm" variant="primary" onClick={onChooseAnotherName}>Choose another name</Button>
               ) : (
                 <Button size="sm" variant="primary" onClick={() => void retry()} loading={creating}>Retry</Button>
               )}

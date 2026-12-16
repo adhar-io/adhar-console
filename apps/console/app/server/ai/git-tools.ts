@@ -8,6 +8,8 @@ export interface GitCaller {
   staff: boolean
   /** The organisation the caller works in; null = a personal workspace. */
   orgSlug: string | null
+  /** Keycloak subject — what the caller's Gitea account is found by (gitea-sudo.ts). */
+  subject?: string
   email?: string
   username?: string
 }
@@ -237,7 +239,7 @@ export async function executeGitTool(
   if ('error' in where) return JSON.stringify({ error: where.error })
   const org = where.org
   // Every read AS the caller (Sudo): Gitea answers only what they may see.
-  const as = await giteaAsUser(admin, { email: caller!.email, username: caller!.username })
+  const as = await giteaAsUser(admin, { subject: caller!.subject, email: caller!.email, username: caller!.username })
   if (!as.ok) return JSON.stringify({ error: `Source code is read with your own Gitea access, and ${as.detail}.` })
   const api = as.fetch
   // The org is fixed; only the repo name comes from the model, and a name that

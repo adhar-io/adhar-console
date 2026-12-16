@@ -141,6 +141,8 @@ export const WORKSPACE_ERROR_MESSAGE: Record<string, string> = {
   invitation_email_unverified: 'That invitation is for your email address, but your account has not verified it yet. Verify your email, sign in again, and use it then.',
   org_limit_reached: 'You have created as many organizations as one account may. Ask the platform team if you need another.',
   organisation_gone: 'The organization this invitation is for no longer exists.',
+  invitation_issuer_lost: 'Whoever sent this invitation is no longer an admin of that organization, so it no longer lets anyone in. Ask one of its admins for a new one.',
+  team_gone: 'The team this invitation is for no longer exists. Ask an admin of the organization for a new invitation.',
   organisation_in_use: 'Other people are in this organization, so it cannot be given back. Remove them first, or delete it from Settings → Danger zone.',
   not_creator: 'Only the person who created this organization can give it back.',
   requires_platform_admin: 'Only platform admins can do this.',

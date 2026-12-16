@@ -19,6 +19,9 @@ export interface BulkIssue {
   cycle?: string | null
   module?: string | null
   estimate_point?: number | null
+  start_date?: string | null
+  target_date?: string | null
+  parent?: string | null
 }
 
 export type BulkChange =
@@ -29,7 +32,12 @@ export type BulkChange =
   | { kind: 'cycle'; cycle: string | null }
   | { kind: 'module'; module: string | null }
   | { kind: 'estimate'; value: number | null }
+  /** A `yyyy-mm-dd` day, or null to clear it. */
+  | { kind: 'date'; field: 'start_date' | 'target_date'; value: string | null }
   | { kind: 'archive' }
+  /** Make every item a sub-item of `parent` (null: no parent). `ancestors` are the parent's own ancestors. */
+  | { kind: 'parent'; parent: string | null; parentProject?: string; ancestors?: string[] }
+  | { kind: 'delete' }
 
 export interface BulkPatch {
   id: string
@@ -47,6 +55,7 @@ export interface BulkPlan {
   moduleAdd: Array<{ project: string; module: string; ids: string[] }>
   moduleRemove: Array<{ project: string; module: string; id: string }>
   archive: Array<{ project: string; id: string }>
+  remove: Array<{ project: string; id: string }>
   skipped: Array<{ id: string; reason: string }>
 }
 
@@ -68,7 +77,7 @@ export function planBulk(
   change: BulkChange,
   opts: { stateGroup?(stateId: string): string | undefined; stateProject?(stateId: string): string | undefined } = {},
 ): BulkPlan {
-  const plan: BulkPlan = { patches: [], cycleAdd: [], cycleRemove: [], moduleAdd: [], moduleRemove: [], archive: [], skipped: [] }
+  const plan: BulkPlan = { patches: [], cycleAdd: [], cycleRemove: [], moduleAdd: [], moduleRemove: [], archive: [], remove: [], skipped: [] }
   const addTo = (list: Array<{ project: string; ids: string[] } & Record<string, unknown>>, key: string, project: string, container: string, id: string) => {
     let entry = list.find((x) => x.project === project && x[key] === container)
     if (!entry) {
@@ -109,6 +118,15 @@ export function planBulk(
         if ((i.estimate_point ?? null) === change.value) plan.skipped.push({ id: i.id, reason: 'already that estimate' })
         else plan.patches.push({ id: i.id, project: i.project, patch: { estimate_point: change.value }, via: 'mapped' })
         break
+      case 'date': {
+        const other = change.field === 'start_date' ? i.target_date : i.start_date
+        // Plane rejects a start after the due date; say so instead of failing the request.
+        const bad = change.value && other && (change.field === 'start_date' ? change.value > other.slice(0, 10) : change.value < other.slice(0, 10))
+        if ((i[change.field] ?? null)?.slice(0, 10) === change.value || (!change.value && !i[change.field])) plan.skipped.push({ id: i.id, reason: 'already that date' })
+        else if (bad) plan.skipped.push({ id: i.id, reason: change.field === 'start_date' ? 'the start would be after its due date' : 'the due date would be before its start' })
+        else plan.patches.push({ id: i.id, project: i.project, patch: { [change.field]: change.value }, via: 'raw' })
+        break
+      }
       case 'cycle': {
         const cur = i.cycle ?? null
         if (cur === change.cycle) {
@@ -130,6 +148,18 @@ export function planBulk(
         if (change.module) addTo(plan.moduleAdd as never, 'module', i.project, change.module, i.id)
         break
       }
+      case 'parent': {
+        if ((i.parent ?? null) === change.parent) plan.skipped.push({ id: i.id, reason: change.parent ? 'already under that item' : 'has no parent' })
+        else if (change.parent === i.id) plan.skipped.push({ id: i.id, reason: 'an item cannot be its own parent' })
+        // The new parent sits below this item: the move would make a loop.
+        else if (change.ancestors?.includes(i.id)) plan.skipped.push({ id: i.id, reason: 'the new parent is one of its own sub-items' })
+        else if (change.parent && change.parentProject && change.parentProject !== i.project) plan.skipped.push({ id: i.id, reason: 'the parent is in another project' })
+        else plan.patches.push({ id: i.id, project: i.project, patch: { parent: change.parent }, via: 'raw' })
+        break
+      }
+      case 'delete':
+        plan.remove.push({ project: i.project, id: i.id })
+        break
       case 'archive': {
         const g = opts.stateGroup?.(i.state)
         if (g !== 'completed' && g !== 'cancelled') plan.skipped.push({ id: i.id, reason: 'only done or cancelled items can be archived (Plane rule)' })
@@ -143,7 +173,7 @@ export function planBulk(
 
 /** Plane requests a plan will make. */
 export function requestCount(plan: BulkPlan): number {
-  return plan.patches.length + plan.cycleAdd.length + plan.cycleRemove.length + plan.moduleAdd.length + plan.moduleRemove.length + plan.archive.length
+  return plan.patches.length + plan.cycleAdd.length + plan.cycleRemove.length + plan.moduleAdd.length + plan.moduleRemove.length + plan.archive.length + plan.remove.length
 }
 
 /** Seconds Plane asked us to wait, from a DRF throttle error ("Expected available in 37 seconds."). */
@@ -164,6 +194,7 @@ export interface BulkExecutors {
   moduleAdd(project: string, module: string, ids: string[]): Promise<unknown>
   moduleRemove(project: string, module: string, id: string): Promise<unknown>
   archive(project: string, id: string): Promise<unknown>
+  remove(project: string, id: string): Promise<unknown>
 }
 
 export interface BulkResult {
@@ -191,6 +222,7 @@ export async function runBulk(
     ...plan.moduleAdd.map((t) => ({ ids: t.ids, run: () => exec.moduleAdd(t.project, t.module, t.ids) })),
     ...plan.patches.map((p) => ({ ids: [p.id], run: () => exec.patch(p) })),
     ...plan.archive.map((t) => ({ ids: [t.id], run: () => exec.archive(t.project, t.id) })),
+    ...plan.remove.map((t) => ({ ids: [t.id], run: () => exec.remove(t.project, t.id) })),
   ]
   const result: BulkResult = { ok: 0, failed: [] }
   let next = 0

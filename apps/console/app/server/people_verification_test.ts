@@ -163,6 +163,17 @@ Deno.test('when Keycloak cannot confirm the caller is staff, nothing is verified
   assertEquals(puts(h).length, 0)
 })
 
+Deno.test('when Keycloak cannot confirm the caller is staff, the realm\'s unverified accounts are not listed', async () => {
+  const h = setup()
+  // The session still says platform-admin.
+  const r = await call(h, { userId: h.ids.pat, groups: ['platform-admin'] }, 'GET', 'unverified', undefined, {
+    liveGroups: { get: () => Promise.resolve(null), invalidate: () => {} },
+  })
+  assertEquals([r.status, r.body.error], [503, 'authorization_unavailable'])
+  assertFalse('items' in r.body)
+  assertFalse(JSON.stringify(r.body).includes('eve@else.test'))
+})
+
 Deno.test('no audit trail, no verification; a foreign origin is refused', async () => {
   const h = setup()
   const r = await call(h, { userId: h.ids.pat }, 'POST', `${h.ids.eve}/verify-email`, undefined, { openStore: () => Promise.resolve(null) })

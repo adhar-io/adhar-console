@@ -22,9 +22,15 @@ import { Button } from './button.tsx'
 import { StatusBadge } from './status-badge.tsx'
 import { FilterBar } from './filter-bar.tsx'
 import type { Facet, FacetValues } from './filter-model.ts'
+import { InsightsPanel, useInsights } from './insights-panel.tsx'
+import { TabPanel, Tabs } from './tabs.tsx'
 
 /**
  * Notification Center — the full page (`/notifications`).
+ *
+ * Two tabs. **Insights** (the default) is what needs attention across the
+ * platform right now, read live and briefed by Adhar AI (insights-panel.tsx).
+ * **Notifications** is the inbox:
  *
  * Everything the platform tells you, in one inbox: workspace operations,
  * platform insights (events, GitOps drift, policy, certificates), Adhar AI
@@ -68,8 +74,30 @@ const FACETS: Facet[] = [
   { id: 'state', label: 'State', kind: 'single', options: [{ value: 'unread', label: 'Unread only' }] },
 ]
 
+type CenterTab = 'insights' | 'feed'
+
+/** `?tab=feed` opens the inbox; anything else is Insights. Kept in the URL so the bell can link straight to the inbox. */
+function useCenterTab(): [CenterTab, (t: CenterTab) => void] {
+  const read = (): CenterTab => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('tab') === 'feed' ? 'feed' : 'insights')
+  const [tab, setTab] = useState<CenterTab>(read)
+  useEffect(() => {
+    const on = () => setTab(read())
+    globalThis.addEventListener('popstate', on)
+    return () => globalThis.removeEventListener('popstate', on)
+  }, [])
+  return [tab, (t) => {
+    setTab(t)
+    const url = new URL(location.href)
+    if (t === 'feed') url.searchParams.set('tab', 'feed')
+    else url.searchParams.delete('tab')
+    history.replaceState(history.state, '', url)
+  }]
+}
+
 export function NotificationCenter() {
   const api = useNotifications()
+  const [tab, setTab] = useCenterTab()
+  const insights = useInsights()
   const ai = useAi()
   const toast = useToast()
   const ticket = useCreateSupportTicket()
@@ -147,7 +175,7 @@ export function NotificationCenter() {
       {/* The same header every other page has — title, badge, description,
           actions on the right — so this page sits at the same margins. */}
       <PageHeader
-        title="Notifications"
+        title="Notifications & Insights"
         badge={api.unreadCount ? <StatusBadge kind="info">{api.unreadCount} unread</StatusBadge> : null}
         actions={
           <>
@@ -161,6 +189,18 @@ export function NotificationCenter() {
         }
       />
 
+      <Tabs
+        ariaLabel="Notifications and insights"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'insights' as const, label: 'Insights', badge: insights.data?.signals.length || undefined },
+          { id: 'feed' as const, label: 'Notifications', badge: api.unreadCount || undefined },
+        ]}
+      />
+      <TabPanel className="mt-5">
+      {tab === 'insights' ? <InsightsPanel /> : (
+      <>
       {/* A feed that failed outright, or has no database, says so once in the
           list's own empty state. Only a failed REFRESH over a list already on
           screen needs this strip — the rows below are the last good read. */}
@@ -262,6 +302,9 @@ export function NotificationCenter() {
           </div>
         ) : null}
       </div>
+      </>
+      )}
+      </TabPanel>
     </>
   )
 }

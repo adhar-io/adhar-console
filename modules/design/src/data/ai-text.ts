@@ -11,7 +11,7 @@ export function extractFenced(text: string, lang?: string | string[]): string {
   return (pick ? pick.body : text).replace(/\s+$/, '') + '\n'
 }
 
-export type DraftKind = 'adr' | 'adr-improve' | 'diagram' | 'api' | 'stickies'
+export type DraftKind = 'adr' | 'adr-improve' | 'diagram' | 'api' | 'stickies' | 'doc' | 'doc-improve'
 
 const RULES: Record<DraftKind, string> = {
   adr: [
@@ -25,6 +25,17 @@ const RULES: Record<DraftKind, string> = {
     'You improve an existing Architecture Decision Record in MADR 3 format.',
     'Keep its decision and facts; tighten wording, fill gaps the context supports, and flag open questions.',
     'Reply with ONE fenced ```markdown block containing the complete revised ADR.',
+  ].join(' '),
+  doc: [
+    'You write software specification documents in Markdown: product requirements, technical designs, RFCs and UX specifications.',
+    'Reply with ONE fenced ```markdown block containing the document and nothing else of substance.',
+    'Start with "# <title>", then "## " sections that fit the kind of document asked for. Use tables for requirements and bullet lists for goals.',
+    'Where the context does not say, write an explicit open question instead of inventing a fact, a number or a date.',
+  ].join(' '),
+  'doc-improve': [
+    'You revise an existing specification document written in Markdown.',
+    'Keep its headings, decisions and facts; fill empty sections the context supports, tighten wording, and list open questions where information is missing.',
+    'Reply with ONE fenced ```markdown block containing the complete revised document, starting with its "# <title>" line.',
   ].join(' '),
   diagram: [
     'You write Mermaid diagrams.',

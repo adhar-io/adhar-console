@@ -81,9 +81,39 @@ Deno.test('runBulk: order, 429 wait-and-retry, per-item failures', async () => {
       return Promise.resolve()
     },
     archive: () => Promise.resolve(),
+    remove: () => Promise.resolve(),
   }, { concurrency: 1, sleep: (ms) => (sleeps.push(ms), Promise.resolve()) })
   assertEquals(log[0], 'remove m1 a')
   assertEquals(sleeps, [2250])
   assertEquals(res.ok, 4) // a removed, a+b added (after retry), c added
   assertEquals(res.failed.map((f) => f.ids), [['z']])
+})
+
+Deno.test('bulk dates skip unchanged items and ones that would end before they start', () => {
+  const items = [mk('a', { target_date: '2026-10-09' }), mk('b', { start_date: '2026-10-12' }), mk('c')]
+  const due = planBulk(items, { kind: 'date', field: 'target_date', value: '2026-10-09' })
+  assertEquals(due.patches.map((x) => [x.id, x.patch]), [['c', { target_date: '2026-10-09' }]])
+  assertEquals(due.skipped.map((s) => [s.id, s.reason]), [['a', 'already that date'], ['b', 'the due date would be before its start']])
+  const clear = planBulk(items, { kind: 'date', field: 'target_date', value: null })
+  assertEquals(clear.patches.map((x) => [x.id, x.patch]), [['a', { target_date: null }]])
+  const start = planBulk(items, { kind: 'date', field: 'start_date', value: '2026-10-10' })
+  assertEquals(start.skipped.map((s) => s.id), ['a'])
+  assertEquals(start.patches.map((x) => x.id), ['b', 'c'])
+})
+
+Deno.test('bulk re-parent refuses loops, self and other projects; delete takes every item', () => {
+  const items = [mk('a', { parent: 'p' }), mk('b'), mk('p'), mk('g'), mk('x', { project: 'p2' })]
+  // `p` is the new parent; `g` is p's own parent, so g cannot go under p.
+  const plan = planBulk(items, { kind: 'parent', parent: 'p', parentProject: 'p1', ancestors: ['g'] })
+  assertEquals(plan.patches.map((x) => [x.id, x.patch]), [['b', { parent: 'p' }]])
+  assertEquals(plan.skipped.map((s) => [s.id, s.reason]), [
+    ['a', 'already under that item'],
+    ['p', 'an item cannot be its own parent'],
+    ['g', 'the new parent is one of its own sub-items'],
+    ['x', 'the parent is in another project'],
+  ])
+  const detach = planBulk(items, { kind: 'parent', parent: null })
+  assertEquals(detach.patches.map((x) => [x.id, x.patch]), [['a', { parent: null }]])
+  const del = planBulk(items, { kind: 'delete' })
+  assertEquals([del.remove.length, requestCount(del)], [5, 5])
 })

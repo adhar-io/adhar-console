@@ -5,6 +5,7 @@
 export { getDb, getMigratedDb, ensureMigrated, isDbConfigured, pingDb, type Db } from './client.ts'
 export { INIT_DDL, runInitDdl } from './migrate.ts'
 export {
+  appendToDocumentArray,
   deleteDocument,
   deleteDocuments,
   deleteDocumentsBefore,
@@ -16,6 +17,7 @@ export {
   listDocumentSummaries,
   listPreferencesByScope,
   listTenantsWithKinds,
+  mergeDocument,
   putDocument,
   queryDocuments,
   setNotificationState,

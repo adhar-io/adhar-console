@@ -1,5 +1,5 @@
 import { giteaConn, giteaFetcher } from '../gitea-auth.ts'
-import { resolveGiteaUsername } from '../gitea-sudo.ts'
+import { resolveGiteaUsername, type SessionIdentity } from '../gitea-sudo.ts'
 import type { OrgRole } from './org-access.ts'
 
 /**
@@ -61,7 +61,7 @@ async function teams(api: GiteaApi, org: string): Promise<Team[] | null> {
 
 
 /** Resolve the Gitea account of `who`: its username, or null when there is none yet. */
-async function giteaUser(api: GiteaApi, who: { email?: string; username?: string }): Promise<string | null | { error: string }> {
+async function giteaUser(api: GiteaApi, who: SessionIdentity): Promise<string | null | { error: string }> {
   const r = await resolveGiteaUsername(who, (path) => api(path.replace(/^\/api\/v1/, '')))
   if (r.ok) return r.username
   if (r.reason === 'lookup_failed') return { error: r.detail }
@@ -70,7 +70,7 @@ async function giteaUser(api: GiteaApi, who: { email?: string; username?: string
 
 /** Put `who` in the Gitea organisation with the access their role gives. Never throws. */
 export async function ensureGiteaOrgMembership(
-  input: { org: string; role: OrgRole; email?: string; username?: string },
+  input: { org: string; role: OrgRole } & SessionIdentity,
   api: GiteaApi | null = defaultGiteaApi(),
 ): Promise<GiteaMembershipResult> {
   if (!api) return { status: 'skipped', detail: 'Gitea admin is not configured on this console' }
@@ -105,7 +105,7 @@ export async function ensureGiteaOrgMembership(
 
 /** Take `who` out of the Gitea organisation (every team of it). Never throws. */
 export async function removeGiteaOrgMembership(
-  input: { org: string; email?: string; username?: string },
+  input: { org: string } & SessionIdentity,
   api: GiteaApi | null = defaultGiteaApi(),
 ): Promise<GiteaMembershipResult> {
   if (!api) return { status: 'skipped', detail: 'Gitea admin is not configured on this console' }
@@ -146,7 +146,7 @@ export function reconcileGiteaMemberships(
   for (const o of due) settled.set(`${who.userId}\u0000${o.slug}`, now)
   return (async () => {
     for (const o of due) {
-      const r = await ensure({ org: o.slug, role: o.role, email: who.email, username: who.username })
+      const r = await ensure({ org: o.slug, role: o.role, subject: who.userId, email: who.email, username: who.username })
       // 0 = done for good; otherwise retried after the gap.
       if (r.status === 'done' || r.status === 'skipped') settled.set(`${who.userId}\u0000${o.slug}`, 0)
     }

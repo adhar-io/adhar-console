@@ -313,7 +313,7 @@ function NotificationsMenu() {
               <button type="button" onClick={dismissAll} disabled={items.length === 0} className="rounded px-2 py-1 font-medium text-content-muted transition-colors hover:bg-surface-raised hover:text-content disabled:cursor-not-allowed disabled:text-content-subtle">Clear</button>
               {api.live ? <button type="button" onClick={() => void api.scan(true)} disabled={api.scanning} className="rounded px-2 py-1 font-medium text-content-muted transition-colors hover:bg-surface-raised hover:text-content disabled:opacity-50">{api.scanning ? 'Scanning…' : 'Scan'}</button> : null}
             </div>
-            <Link to="/notifications" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 rounded px-2 py-1 font-semibold text-brand-700 hover:bg-surface-raised dark:text-brand-300">
+            <Link to="/notifications" search={{ tab: 'feed' } as never} onClick={() => setOpen(false)} className="inline-flex items-center gap-1 rounded px-2 py-1 font-semibold text-brand-700 hover:bg-surface-raised dark:text-brand-300">
               Notification Center <IconArrowRight />
             </Link>
           </div>

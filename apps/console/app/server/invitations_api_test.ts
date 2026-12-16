@@ -148,3 +148,38 @@ Deno.test('inspecting a token says what it is for and consumes nothing; a wrong 
   }
   assertEquals((await call(h, { userId: h.ids.dave, tenant: '_u_dave' }, 'POST', 'inspect', { token: ok.body.token })).status, 429)
 })
+
+Deno.test('when Keycloak cannot confirm the caller is platform staff, create-org invitations are neither issued, listed nor revoked', async () => {
+  const h = setup()
+  const issued = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'POST', '', { kind: 'create-org' })
+  assertEquals(issued.status, 201)
+  // Pat's token still says platform-admin; Keycloak cannot be asked.
+  h.deps.liveGroups = { get: () => Promise.resolve(null), invalidate: () => {} }
+  const issue = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'POST', '', { kind: 'create-org' })
+  assertEquals([issue.status, issue.body.error], [503, 'authorization_unavailable'])
+  const list = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'GET', '', undefined, '?scope=platform')
+  assertEquals([list.status, list.body.error], [503, 'authorization_unavailable'])
+  const revoke = await call(h, { userId: h.ids.pat, tenant: 'default' }, 'DELETE', issued.body.invitation.id)
+  assertEquals([revoke.status, revoke.body.error], [503, 'authorization_unavailable'])
+  assertEquals(h.store.records.size, 1, 'nothing was issued')
+  assertFalse(Boolean(h.store.records.get(issued.body.invitation.id)?.revokedAt), 'nothing was revoked')
+})
+
+Deno.test('a join invitation is bound to the organisation\'s tenant id when it is issued', async () => {
+  const h = setup()
+  const ok = await call(h, { userId: h.ids.alice }, 'POST', '', { kind: 'join-org', role: 'member' })
+  assertEquals(h.store.records.get(ok.body.invitation.id)?.orgTenantId, ACME)
+})
+
+Deno.test('recording how the email went never undoes a revocation made while it was being sent', async () => {
+  const h = setup()
+  // Another admin revokes it while the mail server is still answering.
+  h.deps.send = () => {
+    for (const r of h.store.records.values()) Object.assign(r, { revokedAt: '2026-12-16T00:00:00Z', revokedBy: { id: 'olga', label: 'olga' } })
+    return Promise.resolve({ sent: true, transport: 'smtp' })
+  }
+  const r = await call(h, { userId: h.ids.alice }, 'POST', '', { kind: 'join-org', role: 'member', email: 'erin@acme.test', sendEmail: true })
+  assertEquals(r.body.email.status, 'sent')
+  const rec = h.store.records.get(r.body.invitation.id)!
+  assertEquals([rec.revokedAt, rec.delivery?.email], ['2026-12-16T00:00:00Z', 'sent'])
+})

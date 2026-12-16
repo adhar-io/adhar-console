@@ -30,6 +30,8 @@ export const KIND = {
   wireframe: 'design.wireframe',
   tokenSet: 'design.token-set',
   apiSpec: 'design.api-spec',
+  /** Spec documents — requirements, technical designs, RFCs (Specs section). */
+  doc: 'design.doc',
   /** Saved versions of the design-token set (Design Tokens → History). */
   tokenSnapshot: 'design.token-snapshot',
   /** Where the token set was published to code (one doc per scope). */

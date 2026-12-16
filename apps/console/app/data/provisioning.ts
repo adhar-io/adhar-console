@@ -159,6 +159,37 @@ export async function createOrganization(
   }
 }
 
+/**
+ * Refusals of the NAME itself, with what to tell the person when the server
+ * gave no sentence of its own. Retrying the same name cannot succeed; another
+ * name can — with the same invitation, which a refused create never spends.
+ */
+export const NAME_REFUSALS: Readonly<Record<string, string>> = Object.freeze({
+  name_taken: 'An organization with that name already exists on this platform. Choose another name.',
+  name_retired: 'An organization of that name existed before, and its data is still held under the name. Choose another name.',
+  name_reserved: 'That name is reserved by the platform. Choose another name.',
+  invalid_name: 'An organization name must start with a letter, and may not end in "admin". Choose another name.',
+  name_too_long: 'An organization name is at most 60 characters. Choose a shorter one.',
+  name_required: 'Give the organization a name.',
+})
+
+/** What the provisioning step offers after a create failed. */
+export type CreateFailureAction = 'sign_in' | 'new_invitation' | 'choose_name' | 'retry'
+
+export function createFailureAction(e: { status: number; error?: string }): CreateFailureAction {
+  if (e.status === 401) return 'sign_in'
+  if (e.error && Object.hasOwn(NAME_REFUSALS, e.error)) return 'choose_name'
+  if (e.error?.startsWith('invitation') || e.error === 'org_limit_reached') return 'new_invitation'
+  return 'retry'
+}
+
+/** The sentence to show for a failed create: the server's, unless all it sent was the code. */
+export function createFailureDetail(e: { error?: string; detail?: string }): string {
+  const own = e.detail && e.detail !== e.error ? e.detail : ''
+  return own || (e.error && Object.hasOwn(NAME_REFUSALS, e.error) ? NAME_REFUSALS[e.error] : '') || e.detail || e.error ||
+    'Organization creation failed.'
+}
+
 /* ─────────── async provisioning job ─────────── */
 
 export interface ProvisioningJob {

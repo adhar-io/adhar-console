@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
-import { barFor, criticalPath, dependencyEdges, edgePath, scheduleConflicts, shiftDates, type Span, ticks, timelineRange } from './planning-roadmap.ts'
+import { barFor, criticalPath, dependencyEdges, edgePath, scheduleConflicts, shiftDates, type Span, ticks, timelineRange, linkProblem, placeDates } from './planning-roadmap.ts'
 
 const D = (s: string) => Date.parse(`${s}T00:00:00Z`)
 
@@ -55,4 +55,21 @@ Deno.test('dependency edges dedupe both directions; conflicts and the critical p
 Deno.test('edge paths route forward or around a conflict', () => {
   assertEquals(edgePath({ x: 0, w: 10, y: 5 }, { x: 40, y: 25 }), 'M10,5 H32 V25 H40')
   assert(edgePath({ x: 0, w: 50, y: 5 }, { x: 20, y: 25 }).includes('h8'))
+})
+
+Deno.test('placing an undated row: a click gives the default length, a drag spans the days', () => {
+  const range = { start: Date.UTC(2026, 11, 1), end: Date.UTC(2026, 11, 31) }
+  assertEquals(placeDates(range, 12, 25, 25, 7), { start_date: '2026-12-03', target_date: '2026-12-09' })
+  assertEquals(placeDates(range, 12, 60, 14, 7), { start_date: '2026-12-02', target_date: '2026-12-06' })
+  assertEquals(placeDates(range, 12, -40, -40, 1), { start_date: '2026-12-01', target_date: '2026-12-01' })
+})
+
+Deno.test('drawing a dependency refuses self, duplicates and loops', () => {
+  const edges = [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }]
+  assertEquals(linkProblem(edges, 'a', 'a'), 'An item cannot block itself.')
+  assertEquals(linkProblem(edges, 'a', 'b'), 'That dependency already exists.')
+  assertEquals(linkProblem(edges, 'c', 'a'), 'That would make the two items block each other.')
+  assertEquals(linkProblem(edges, 'b', 'a'), 'That would make the two items block each other.')
+  assertEquals(linkProblem(edges, 'a', 'c'), null)
+  assertEquals(linkProblem(edges, 'c', 'd'), null)
 })

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AiDraftModal, SparkIcon } from '../components/ai-assist.tsx'
+import { itemsContext } from '../data/ai-text.ts'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, type Column, DataTable, EmptyState, Field, Input, Markdown, Modal, PageActions, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, type Column, DataTable, EmptyState, Field, Input, Markdown, Modal, PageActions, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
 import { useLabels, useModules, useProject } from '../data/plane.ts'
 import { toWorkItem, useDefineNotify, useModulesIssueIds, usePlanIssues } from '../data/planning-plane.ts'
@@ -38,6 +40,7 @@ export function Releases({ projectId }: { projectId?: string }) {
   const p = usePlanningParams()
   const notify = useDefineNotify(projectId)
   const [status, setStatus] = useState('open')
+  const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
   const all = useMemo(() => toReleases(docs.data, projectId), [docs.data, projectId])
   const items = useMemo(() => new Map((issues.data ?? []).map((i) => [i.id, toWorkItem(i)] as const)), [issues.data])
@@ -56,8 +59,10 @@ export function Releases({ projectId }: { projectId?: string }) {
   if (docs.isLoading) return <Loading label="Loading releases…" />
   if (docs.isError) return <ProblemState error={docs.error} onRetry={() => docs.refetch()} />
 
+  const needle = search.trim().toLowerCase()
   const rows = all
     .filter((r) => status === 'all' || (status === 'open' ? r.status === 'unreleased' : r.status === status))
+    .filter((r) => !needle || r.name.toLowerCase().includes(needle) || (r.description ?? '').toLowerCase().includes(needle))
     .sort((a, b) => (a.release_date ?? '9999').localeCompare(b.release_date ?? '9999'))
   const open = all.find((r) => r.id === p.release)
   const columns: Column<Release>[] = [
@@ -91,7 +96,8 @@ export function Releases({ projectId }: { projectId?: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-56"><SearchInput value={search} onChange={setSearch} placeholder="Search releases…" block /></div>
         <Select
           aria-label="Status"
           value={status}
@@ -104,7 +110,7 @@ export function Releases({ projectId }: { projectId?: string }) {
       </PageActions>
       {all.length === 0
         ? <EmptyState icon={<EmptyIcon name="release" />} title="No releases yet" description="A release groups the work items that ship together, tracks its date and generates release notes." action={<Button size="sm" onClick={() => setCreating(true)}>New release</Button>} />
-        : <DataTable tableId="define-releases" columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={(r) => params({ release: r.id }, { push: true })} empty={<EmptyState compact title="No releases in this view" />} />}
+        : <DataTable tableId="define-releases" columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={(r) => params({ release: r.id }, { push: true })} features={{ columns: true, density: true, export: true }} empty={<EmptyState compact title="No releases in this view" />} />}
       {creating ? <ReleaseForm projectId={projectId} onClose={() => setCreating(false)} onSaved={(id) => params({ release: id }, { push: true })} /> : null}
       {open ? <ReleaseDetail projectId={projectId} release={open} items={items} plan={issues.data ?? []} onClose={() => params({ release: undefined })} /> : null}
     </div>
@@ -211,6 +217,7 @@ function ReleaseDetail({ projectId, release, items, plan, onClose }: { projectId
   const [tab, setTab] = useState('overview')
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [aiNotes, setAiNotes] = useState(false)
   const identifier = project.data?.identifier ?? ''
   const prog = releaseProgress(release, items)
   const health = releaseHealth(release, prog)
@@ -323,13 +330,32 @@ function ReleaseDetail({ projectId, release, items, plan, onClose }: { projectId
                       >
                         Copy Markdown
                       </Button>
+                      <Button size="sm" leading={<SparkIcon />} onClick={() => setAiNotes(true)}>Write with Adhar AI</Button>
                       <Button size="sm" variant="primary" onClick={() => write((c) => ({ ...c, notes }), 'Release notes saved')}>Save as published notes</Button>
                     </span>
                   </div>
                   <div className="rounded-xl border border-edge-default bg-surface-raised p-4 text-[13px]">
-                    <Markdown text={notes} />
+                    <Markdown text={release.notes || notes} />
                   </div>
-                  {release.notes && release.notes !== notes ? <Notice>The saved notes differ from what the work items say now — save again to update them.</Notice> : null}
+                  {aiNotes
+                    ? (
+                      <AiDraftModal
+                        task="release-notes"
+                        title={`Release notes for ${release.name}`}
+                        description="Written for the people who use the product, from this release's work items. Saved as the published notes when you apply it."
+                        placeholder='Optional: audience or tone, e.g. "for customers, plain language", "internal, keep the keys"…'
+                        requestOptional
+                        context={[
+                          { description: 'Release', value: [release.name, release.description ?? '', release.release_date ? `Date: ${release.release_date}` : ''].filter(Boolean).join('\n') },
+                          itemsContext('Work items in the release', inRelease.map((i) => ({ key: `${identifier}-${i.sequence_id}`, name: i.name, state: i.state_name, done: i.state_group === 'completed', labels: i.labels.map((l) => labels.data?.find((x) => x.id === l)?.name ?? '').filter(Boolean) }))),
+                        ]}
+                        applyLabel="Save as published notes"
+                        onApply={(md) => write((c) => ({ ...c, notes: md }), 'Release notes saved')}
+                        onClose={() => setAiNotes(false)}
+                      />
+                    )
+                    : null}
+                  {release.notes && release.notes !== notes ? <Notice>Showing the published notes. They differ from the list generated from the work items — “Save as published notes” replaces them with that list.</Notice> : null}
                 </>
               )
               : active === 'deploy'

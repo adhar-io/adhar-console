@@ -59,6 +59,20 @@ what the console and the platform each do on the way. Written 2026-12-02.
   a second list for them) and `join-org` (issued by that organisation's admins,
   confirmed live against Keycloak; role `admin|member`, optional team of that
   organisation).
+- A join invitation carries its issuer's authority, so that is checked again
+  at **redemption**, live: the issuer must still be an admin of the
+  organisation (`org-<slug>-admin`) or platform staff, or the invitation lets
+  nobody in (`403 invitation_issuer_lost`; Keycloak unreachable ⇒ 503). This
+  covers every way someone loses the role — leaving, Settings → Members,
+  Keycloak's own admin console — so their invitations are not revoked one by
+  one. It is bound to the organisation's tenant id at issue: a name given back
+  and created again is another organisation (`410 organisation_gone`). A team
+  invitation is refused when the team's group no longer exists
+  (`410 team_gone`); it never re-creates it. Every refusal gives the use back.
+- After issue a record is only ever changed one key at a time in the database
+  (revocation, redemption, email delivery — `mergeDocument` /
+  `appendToDocumentArray` in `@adhar/db`), never by writing a copy read
+  earlier, so a redemption cannot undo a concurrent revocation or vice versa.
 - Expire (default 14 days create / 7 days join, at most 90), revocable, 1–50
   uses (default 1). Bound to an email address ⇒ single use, and only an
   account whose **verified** email (read from Keycloak, never from the token or
@@ -76,6 +90,15 @@ what the console and the platform each do on the way. Written 2026-12-02.
 ## Creating an organisation (`POST /api/organizations`)
 
 - RBAC `create organizations.console.adhar.io` remains a coarse switch.
+- Who may create (staff, or the creator of a retried create) is read from
+  Keycloak NOW; when it cannot be asked nothing is created
+  (`503 authorization_unavailable`), never the session's groups.
+- The name must be free in Gitea too: Gitea users and organisations share one
+  name space and every account gets a Gitea user named after its email's
+  local part, so `GET /api/v1/users/<slug>` answering 200 is `409 name_taken`
+  (a Gitea that cannot be asked is skipped; one that answers anything but 404
+  counts as taken). A refused name is offered "Choose another name" on the
+  provisioning step, which returns to naming with the invitation kept.
 - Not platform staff ⇒ a valid `create-org` invitation is required, and at most
   `ADHAR_ORG_CREATE_LIMIT` (default 3) organisations created per account.
 - **A retried create is success.** If the caller already created an
@@ -126,6 +149,12 @@ what the console and the platform each do on the way. Written 2026-12-02.
   own), the catalog teardown's repository step and scorecard fixes. Platform
   staff may act on any organisation. No Gitea account yet ⇒ nothing is
   written, never an admin write instead.
+- The caller's Gitea account is the Keycloak auth source's account whose
+  `login_name` is their Keycloak subject (`gitea-sudo.ts`;
+  `GITEA_KEYCLOAK_SOURCE_ID` pins the source, otherwise any non-local source
+  counts — Gitea's API does not list auth sources). The token's email may be
+  unverified, so it is only a fallback, and never to a local account or to an
+  account another subject holds.
 - Team names `owners`, `members` and `delivery` are reserved in every
   organisation (`400 reserved_team_slug`); the Team composition refuses them too.
 - Repositories and Applications: the scaffolder puts a tenant's repository in
@@ -165,7 +194,9 @@ adhar-system/adhar-smtp   (labels adhar.io/contract=smtp, app.kubernetes.io/mana
 ```
 
 - `GET/PUT /api/settings/smtp`, `POST /api/settings/smtp/test` — platform
-  admins only (live groups). The page also shows the realm's state read-only
+  admins only (live groups; Keycloak unreachable ⇒ 503, never the session's
+  groups — the same for issuing/listing/revoking create-org invitations and
+  `GET /api/people/unverified`). The page also shows the realm's state read-only
   (`smtpServer.host`, `verifyEmail`, `resetPasswordAllowed`, via view-realm)
   and says **Keycloak applies changes within 5 minutes**. An enabled server
   without host/from, a bad port or an unknown security is refused before
@@ -229,7 +260,8 @@ Every code the endpoints above return has a user-facing message in
 `modules/workspace/src/data/members-model.ts` (pinned by
 `members-model_test.ts`): `invitation_required`, `invalid_invitation`,
 `invitation_expired|revoked|used|wrong_kind|email_mismatch|email_unverified`,
-`org_limit_reached`, `organisation_gone`, `organisation_in_use`, `not_creator`,
+`org_limit_reached`, `organisation_gone`, `invitation_issuer_lost`, `team_gone`,
+`authorization_unavailable`, `organisation_in_use`, `not_creator`,
 `requires_platform_admin`, `rate_limited`, `project_name_taken`, `no_team`, `name_retired`, `reserved_team_slug`,
 `invalid_environment`.
 

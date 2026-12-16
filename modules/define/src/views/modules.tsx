@@ -10,6 +10,7 @@ import { planningHref, usePlanningParams, useSetPlanningParams } from '../data/p
 import { AppLink } from '../components/app-link.tsx'
 import { ArchivedSection } from '../components/archived-section.tsx'
 import { CreateModuleModal } from '../components/create-forms.tsx'
+import { EditDetailsModal } from '../components/edit-details-modal.tsx'
 import { ItemList, PickItemsModal } from '../components/cycle-detail.tsx'
 import { IssueDrawer } from '../components/issue-drawer.tsx'
 import { Avatar, DayLineChart, fmtDate, fmtRange, Loading, Meter, Notice, ProblemState, SectionTitle, SidePanel, Stat, usePeople, useSeriesColor } from '../components/planning-ui.tsx'
@@ -139,7 +140,7 @@ export function Modules({ projectId }: { projectId?: string }) {
             rows={rows}
             rowKey={(m) => m.id}
             onRowClick={(m) => setParams({ epic: m.id }, { push: true })}
-            features={{ columns: true, density: true }}
+            features={{ columns: true, density: true, export: true }}
             defaultSort={{ key: 'target', dir: 'asc' }}
             empty={<EmptyState compact title="No epics match" />}
           />
@@ -196,6 +197,7 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
   const burn = useMemo(() => burnupByCreation({ items: wallItems(items), start: epic.start_date, end: epic.target_date, now: wallNow() }), [items, epic.start_date, epic.target_date])
   const p = progressOf(epic)
   const linkedOkrs = meta?.okrs ?? []
+  const [editing, setEditing] = useState(false)
   const save = (patch: Partial<plane.Module>, msg: string) =>
     actions.update.mutate({ module: epic.id, patch }, { onSuccess: () => toast.success(msg), onError: (e) => toast.error(planeError(e, "Couldn't update the epic.")) })
   const inEpic = new Set(children.map((i) => i.id))
@@ -209,6 +211,7 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
       meta={<span>{fmtRange(epic.start_date, epic.target_date)}{epic.description ? ` · ${epic.description}` : ''}</span>}
       actions={
         <>
+          <Button size="sm" onClick={() => setEditing(true)}>Edit</Button>
           <Button
             size="sm"
             loading={life.archive.isPending}
@@ -385,6 +388,27 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
                 },
                 onError: (e) => toast.error(planeError(e, "Couldn't add to the epic.")),
               })}
+          />
+        )
+        : null}
+      {editing
+        ? (
+          <EditDetailsModal
+            noun="epic"
+            initial={{ name: epic.name, description: epic.description ?? '', start: '', end: '' }}
+            busy={actions.update.isPending}
+            onClose={() => setEditing(false)}
+            onSave={(v) => {
+              const name = v.name.trim()
+              if (!name) return 'Give the epic a name.'
+              actions.update.mutate({ module: epic.id, patch: { name, description: v.description.trim() } }, {
+                onSuccess: () => {
+                  toast.success('Epic updated')
+                  setEditing(false)
+                },
+                onError: (e) => toast.error(planeError(e, "Couldn't update the epic.")),
+              })
+            }}
           />
         )
         : null}

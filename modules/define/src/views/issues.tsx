@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDefineAssist } from '../data/assist-hooks.ts'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { Button, EmptyState, Modal, PageActions, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
@@ -17,7 +18,8 @@ import { IssueDrawer } from '../components/issue-drawer.tsx'
 import { NewIssueModal } from '../components/new-issue-modal.tsx'
 import { IssueQueryBar, QUICK_FILTERS } from '../components/issue-query-bar.tsx'
 import { IssueBulkBar } from '../components/issue-bulk-bar.tsx'
-import { ALL_COLUMNS, COLUMNS, type ColumnId, DEFAULT_COLUMNS, GROUP_OPTIONS, type GroupBy, IssueTable } from '../components/issue-table.tsx'
+import { ImportIssuesModal } from '../components/import-issues-modal.tsx'
+import { ALL_COLUMNS, COLUMNS, type ColumnId, DEFAULT_COLUMNS, GROUP_OPTIONS, type GroupBy, IssueTable, releaseNames } from '../components/issue-table.tsx'
 import { useItemEditor } from '../components/issue-fields.tsx'
 import { ViewSaveModal } from '../components/view-save-modal.tsx'
 import { AppLink } from '../components/app-link.tsx'
@@ -65,6 +67,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
   const [columns, setColumns] = useState<ColumnId[]>(() => readLs('columns', DEFAULT_COLUMNS))
   const [activeView, setActiveView] = useState<string | undefined>(params.view)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [importOpen, setImportOpen] = useState(false)
   const [focusedId, setFocusedId] = useState<string>()
   const [signal, setSignal] = useState<{ id: string; col: 'state' | 'assignees' | 'priority'; n: number } | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -125,6 +128,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
 
   const open = (i: Pick<WorkItem, 'id' | 'project'>) => setParams({ issue: issueParam(i.project, i.id) }, { push: true })
   const openTarget = parseIssueParam(params.issue, projectId)
+  useDefineAssist({ page: 'Issues', projectId, scope, patch: edit.patch, open })
   const close = () => setParams({ issue: undefined })
 
   const items = scope.items
@@ -190,6 +194,8 @@ export function Issues({ projectId, appliedQuery }: Props) {
           return i.cycle ? scope.cycleById.get(i.cycle)?.name ?? '' : ''
         case 'epic':
           return i.module ? scope.moduleById.get(i.module)?.name ?? '' : ''
+        case 'release':
+          return releaseNames(scope, i).join('; ')
         case 'parent': {
           const p = i.parent ? scope.itemById.get(i.parent) : undefined
           return p ? scope.keyOf(p) : ''
@@ -246,6 +252,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
         </div>
       </div>
       <PageActions>
+        <Button variant="secondary" onClick={() => setImportOpen(true)} disabled={!(scope.primary ?? projectId)} title="Create work items from a CSV file">Import</Button>
         <Button variant="secondary" leading={<IconDownload />} onClick={() => exportCsv(items)} disabled={!items.length}>CSV</Button>
         <Button variant="secondary" onClick={() => setSaveOpen('new')}>Save view</Button>
         <Button variant="primary" leading={<IconPlus />} onClick={() => setCreateOpen(true)}>New item <Kbd>C</Kbd></Button>
@@ -325,6 +332,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
         />
       </Popover>
 
+      {importOpen && (scope.primary ?? projectId) ? <ImportIssuesModal projectId={(scope.primary ?? projectId)!} scope={scope} onClose={() => setImportOpen(false)} /> : null}
       {createOpen ? (
         <NewIssueModal projectId={scope.primary ?? projectId} onClose={() => setCreateOpen(false)} onCreated={(i) => setFocusedId(i.id)} />
       ) : null}

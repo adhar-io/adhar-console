@@ -123,8 +123,8 @@ export interface WorkspaceDeps {
   /** The console's OIDC client id, for that redirect. */
   clientId(): string | undefined
   /** Gitea organisation membership follows Keycloak membership (tenancy/gitea-membership.ts). */
-  ensureGitea(input: { org: string; role: OrgRole; email?: string; username?: string }): Promise<GiteaMembershipResult>
-  removeGitea(input: { org: string; email?: string; username?: string }): Promise<GiteaMembershipResult>
+  ensureGitea(input: { org: string; role: OrgRole; subject?: string; email?: string; username?: string }): Promise<GiteaMembershipResult>
+  removeGitea(input: { org: string; subject?: string; email?: string; username?: string }): Promise<GiteaMembershipResult>
 }
 
 const DEFAULT_DEPS: WorkspaceDeps = {
@@ -724,7 +724,7 @@ async function addMember(ctx: Ctx): Promise<Response> {
   await addToGroups(kc, userId, groupsFor(ctx.org.slug, role, teams))
   touched(ctx, userId)
   // They can push to the organisation's repositories (pending until their Gitea account exists).
-  void ctx.deps.ensureGitea({ org: ctx.org.slug, role, email: target.email, username: target.username }).catch(() => {})
+  void ctx.deps.ensureGitea({ org: ctx.org.slug, role, subject: userId, email: target.email, username: target.username }).catch(() => {})
   await writeAudit(
     ctx.store,
     ctx.user,
@@ -792,7 +792,7 @@ async function patchMember(ctx: Ctx, userId: string): Promise<Response> {
   touched(ctx, userId)
   if (previous !== role) {
     // Owners in Gitea follow admins here; a demoted admin leaves Owners.
-    const who = { org: slug, email: target.email, username: target.username }
+    const who = { org: slug, subject: userId, email: target.email, username: target.username }
     void (async () => {
       if (role === 'member') await ctx.deps.removeGitea(who)
       await ctx.deps.ensureGitea({ ...who, role })
@@ -862,7 +862,7 @@ async function removeMember(ctx: Ctx, userId: string): Promise<Response> {
   }
   touched(ctx, userId)
   // Someone removed keeps no write access to the organisation's code.
-  const gitea = await ctx.deps.removeGitea({ org: slug, email: target.email, username: target.username }).catch(() => null)
+  const gitea = await ctx.deps.removeGitea({ org: slug, subject: userId, email: target.email, username: target.username }).catch(() => null)
   if (gitea?.status === 'failed') console.warn(`[workspace] removing a member from Gitea org ${slug} failed: ${gitea.detail}`)
   await writeAudit(
     ctx.store,

@@ -6,6 +6,8 @@ import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue } from '../data/plane.ts'
 import { useMoveWork, usePatchWork, type WorkItem } from '../data/work-hooks.ts'
 import { useWorkScope, type WorkScope } from '../data/work-scope.ts'
+import { IssueBulkBar } from '../components/issue-bulk-bar.tsx'
+import { SelectBox, SelectionProvider, useExportItems, useSelection, useSelectionState } from '../components/item-selection.tsx'
 import { effectivePoints, useWorkRules, useWorkRulesCtx, viewOf, WorkRulesProvider } from '../data/work-rules.ts'
 import { andQuery } from '../data/work-ql.ts'
 import {
@@ -28,6 +30,8 @@ import { type ChecklistDoc, checklistProgress, KINDS, storeError, useDocById, us
 import { issueParam, parseIssueParam, useSetWorkParams, useWorkParams } from '../data/work-nav.ts'
 import { IssueQueryBar, QUICK_FILTERS } from '../components/issue-query-bar.tsx'
 import { IssueDrawer } from '../components/issue-drawer.tsx'
+import { ViewSaveModal } from '../components/view-save-modal.tsx'
+import { useSavedViews } from '../data/work-views.ts'
 import { NewIssueModal } from '../components/new-issue-modal.tsx'
 import {
   AvatarStack,
@@ -78,6 +82,8 @@ interface DropAt {
   index: number
 }
 
+const isSwimlane = (v: unknown): v is SwimlaneBy => v === 'none' || v === 'assignee' || v === 'epic' || v === 'priority'
+
 export function Board({ projectId }: { projectId?: string }) {
   const params = useWorkParams()
   const setParams = useSetWorkParams()
@@ -93,6 +99,22 @@ export function Board({ projectId }: { projectId?: string }) {
   useEffect(() => {
     if (params.q !== undefined && params.q !== jql) setJql(params.q)
   }, [params.q]) // eslint-disable-line react-hooks/exhaustive-deps
+  // `?view=<id>` opens a saved view as a board: its query, and its swimlanes when it has them.
+  const views = useSavedViews(projectId)
+  const [saveOpen, setSaveOpen] = useState<'new' | 'update' | null>(null)
+  const appliedView = useRef<string | undefined>(undefined)
+  const view = views.views.find((v) => v.id === params.view)
+  useEffect(() => {
+    if (!views.data || !params.view || appliedView.current === params.view) return
+    appliedView.current = params.view
+    if (!view) {
+      toast.warning('That saved view no longer exists, or is personal to someone else.')
+      return
+    }
+    setJql(view.data.jql ?? '')
+    if (isSwimlane(view.data.swimlane)) setLane(view.data.swimlane)
+  }, [views.data, params.view]) // eslint-disable-line react-hooks/exhaustive-deps
+  const viewDirty = !!view && (view.data.jql !== jql || (view.data.swimlane ?? 'none') !== lane)
 
   const effective = useMemo(() => andQuery(jql, QUICK_FILTERS.filter((f) => quick.includes(f.id)).map((f) => f.jql)), [jql, quick])
   const scope = useWorkScope(projectId, effective, byRank)
@@ -120,7 +142,9 @@ export function Board({ projectId }: { projectId?: string }) {
   const [drop, setDrop] = useState<DropAt | null>(null)
   const dragId = useRef<string | null>(null)
 
-  useHotkeys({ c: () => setCreateIn({}), '/': () => queryInput.current?.focus() }, !!projectId)
+  const selection = useSelectionState()
+  const exportCsv = useExportItems(scope, 'board')
+  useHotkeys({ c: () => setCreateIn({}), '/': () => queryInput.current?.focus(), Escape: () => selection.clear() }, !!projectId)
 
   if (!projectId) return <EmptyState icon={<EmptyIcon name="folder" />} title="Pick a project" description="Choose one from the project picker above to see its board." />
 
@@ -187,7 +211,21 @@ export function Board({ projectId }: { projectId?: string }) {
 
   return (
     <WorkRulesProvider value={rules}>
+    <SelectionProvider value={selection}>
     <div className="space-y-3">
+      <ViewSaveModal
+        open={!!saveOpen}
+        onClose={() => setSaveOpen(null)}
+        projectId={projectId}
+        existing={saveOpen === 'update' ? view : undefined}
+        isDefault={saveOpen === 'update' && !!view && views.defaultId === view.id}
+        // Updating a view made on Issues keeps its list layout, grouping and columns.
+        draft={saveOpen === 'update' && view ? { jql, layout: view.data.layout, groupBy: view.data.groupBy, columns: view.data.columns, swimlane: lane } : { jql, layout: 'board', swimlane: lane }}
+        onSaved={(id) => {
+          appliedView.current = id
+          setParams({ view: id, q: undefined })
+        }}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           label="Swimlanes"
@@ -201,6 +239,8 @@ export function Board({ projectId }: { projectId?: string }) {
         <Segmented label="Density" value={compact ? 'compact' : 'comfortable'} options={[['comfortable', 'Comfortable'], ['compact', 'Compact']]} onChange={(v) => { setCompact(v === 'compact'); lsSet('compact', v === 'compact') }} />
       </div>
       <PageActions>
+        {view && viewDirty && view.data.owner?.toLowerCase() === views.me ? <Button variant="secondary" onClick={() => setSaveOpen('update')}>Update “{view.data.name}”</Button> : null}
+        <Button variant="secondary" onClick={() => setSaveOpen('new')}>Save view</Button>
         <Button variant={wipEdit ? 'primary' : 'secondary'} onClick={() => setWipEdit((w) => !w)}>{wipEdit ? 'Done' : 'WIP limits'}</Button>
         <Button variant="primary" leading={<IconPlus />} onClick={() => setCreateIn({})}>New item <Kbd>C</Kbd></Button>
       </PageActions>
@@ -210,6 +250,7 @@ export function Board({ projectId }: { projectId?: string }) {
       {cross ? <p className="text-[11.5px] text-content-subtle">Several projects — one column per state group, since each project has its own workflow. Dropping a card moves it to its project's first state in that group.</p> : null}
       {wip.isError && wipEdit ? <p className="text-[12px] text-rose-700 dark:text-rose-300">{storeError(wip.error)}</p> : null}
 
+      {selection.ids.size ? <IssueBulkBar selected={scope.items.filter((i) => selection.ids.has(i.id))} scope={scope} onClear={selection.clear} onExport={exportCsv} /> : null}
       {firstError && !scope.all.length ? <PlaneErrorState error={firstError.error} /> : scope.isLoading && !scope.all.length ? (
         <div className="flex gap-3 overflow-hidden">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-96 w-72 shrink-0 animate-pulse rounded-xl bg-surface-sunken/70" />)}</div>
       ) : !columns.length ? (
@@ -323,6 +364,7 @@ export function Board({ projectId }: { projectId?: string }) {
       {createIn ? <NewIssueModal projectId={scope.primary ?? projectId} defaultState={createIn.state} onClose={() => setCreateIn(null)} /> : null}
       <BoardDrawer projectId={projectId} />
     </div>
+    </SelectionProvider>
     </WorkRulesProvider>
   )
 }
@@ -434,6 +476,8 @@ function Card({ item, scope, compact, sub, checklist, onOpen, onDragStart, onDra
   const cp = checklistProgress(checklist)
   const pts = effectivePoints(item, useWorkRulesCtx())
   const done = group === 'completed' || group === 'cancelled'
+  const sel = useSelection()
+  const picked = !!sel?.ids.has(item.id)
   return (
     <div
       role="button"
@@ -445,8 +489,18 @@ function Card({ item, scope, compact, sub, checklist, onOpen, onDragStart, onDra
         onDragStart()
       }}
       onDragEnd={onDragEnd}
-      onClick={onOpen}
+      onClick={(e) => {
+        // ⌘/Ctrl-click (or any click while a selection is being built) selects instead of opening.
+        if (sel && (e.metaKey || e.ctrlKey || e.shiftKey || sel.ids.size)) sel.toggle(item.id)
+        else onOpen()
+      }}
+      aria-pressed={sel?.ids.size ? picked : undefined}
       onKeyDown={(e) => {
+        if (e.key === 'x' && sel) {
+          e.preventDefault()
+          sel.toggle(item.id)
+          return
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           onOpen()
@@ -466,6 +520,7 @@ function Card({ item, scope, compact, sub, checklist, onOpen, onDragStart, onDra
         ) : null}
         <div className={cn('text-[13px] font-medium leading-snug text-content', done ? 'text-content-muted line-through' : '', compact ? 'line-clamp-2' : 'line-clamp-3')}>{item.name}</div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-content-subtle">
+          <SelectBox id={item.id} label={scope.keyOf(item)} className={cn('h-3.5 w-3.5 shrink-0 accent-brand-600', sel?.ids.size ? '' : 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100')} />
           <span className="font-mono">{scope.keyOf(item)}</span>
           <PriorityIcon priority={item.priority} size={12} />
           {item.target_date ? <span className={cn('inline-flex items-center gap-0.5', overdue ? 'rounded bg-rose-600 px-1 font-medium text-white' : '')} title={overdue ? 'Overdue' : 'Due'}><IconCalendar size={11} />{new Date(`${item.target_date.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span> : null}

@@ -114,7 +114,7 @@ export async function handleScorecardFix(req: Request): Promise<Response> {
   // payments-owned repository.
   const ctx = await getRequestContext(req).catch(() => null)
   const live = await sharedLiveGroups.get(auth.user.id, 0).catch(() => null)
-  const scope = { staff: isPlatformAdmin(live ?? auth.user.groups ?? []), orgSlug: ctx?.org?.slug ?? null }
+  const scope = { staff: (live ? isPlatformAdmin(live) : false), orgSlug: ctx?.org?.slug ?? null }
   if (!mayChangeRepoOf(scope, fix.org, catalogOrg())) {
     return json({ error: 'not_found', detail: `Repository ${fix.org}/${fix.repo} is not one of your organisation's.` }, 404, cookie)
   }
@@ -190,7 +190,7 @@ export async function handleScorecardFix(req: Request): Promise<Response> {
     const who = actorName(auth.user as { name?: string; email?: string; username?: string; id?: string })
     const email = (auth.user as { email?: string }).email
     // Writes run AS the caller (Sudo): Gitea's own permissions apply too.
-    const as = await giteaAsUser(gitea, { email, username: (auth.user as { username?: string }).username })
+    const as = await giteaAsUser(gitea, { subject: (auth.user as { id?: string }).id, email, username: (auth.user as { username?: string }).username })
     if (!as.ok) return json({ error: 'gitea_account_missing', detail: `The fix is committed as you, and ${as.detail}.` }, 409, cookie)
     const commitRes = await as.fetch(`${repoPath}/contents`, {
       method: 'POST',

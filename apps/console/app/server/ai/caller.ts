@@ -37,12 +37,13 @@ export async function resolveAiCaller(req: Request): Promise<AiCaller | null> {
 
 /**
  * Platform staff, read live from Keycloak (a demoted admin loses access at
- * once), falling back to the token's groups when Keycloak cannot be asked —
- * the same rule as smtp-settings.ts and app-delete.ts.
+ * once). When Keycloak cannot be asked the caller is NOT staff: the token's
+ * groups are what a demoted admin still carries until it expires, and not
+ * being staff only narrows the caller to their own organisation.
  */
 export async function callerIsPlatformAdmin(c: AiCaller): Promise<boolean> {
   const live = await sharedLiveGroups.get(c.id, 0).catch(() => null)
-  return isPlatformAdmin(live ?? c.groups)
+  return (live ? isPlatformAdmin(live) : false)
 }
 
 export function withCookie(res: Response, cookie?: string): Response {

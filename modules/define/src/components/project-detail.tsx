@@ -6,7 +6,9 @@ import { usePlanIssues } from '../data/planning-plane.ts'
 import { useProjectMeta } from '../data/planning-store.ts'
 import { daysLeft, deriveHealth, effectiveHealth, isBugLabel, isOpen, isOverdue, toMs } from '../data/planning-model.ts'
 import { usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
-import { LabelsTab, ProjectArchive, ProjectFeatures, ProjectMembersTab, WorkflowTab } from './project-admin.tsx'
+import { ProjectCoverSection } from './cover-picker.tsx'
+import { ProjectAdharPanel } from './project-adhar.tsx'
+import { LabelsTab, ProjectArchive, ProjectDelete, ProjectFeatures, ProjectHousekeeping, ProjectMembersTab, WorkflowTab } from './project-admin.tsx'
 import { EstimatesTab, HealthOverrideForm, NotificationsTab, ProjectDetailsForm, TenancyLink } from './project-settings.tsx'
 import { AutomationEditor } from './automation-editor.tsx'
 import { ProjectMark } from './project-picker.tsx'
@@ -67,7 +69,7 @@ export function ProjectDetail({
           onChange={(t) => setTab(t as Tab)}
           tabs={[
             { id: 'overview', label: 'Overview' },
-            { id: 'members', label: 'Members', badge: summary.data?.counts.members ? { kind: 'unknown', value: summary.data.counts.members } : undefined },
+            { id: 'members', label: 'Members', badge: summary.data?.counts?.members ? { kind: 'unknown', value: summary.data.counts.members } : undefined },
             { id: 'workflow', label: 'Workflow' },
             { id: 'labels', label: 'Labels' },
             { id: 'estimates', label: 'Estimates' },
@@ -93,6 +95,7 @@ export function ProjectDetail({
                 : active === 'settings'
                 ? (
                   <div className="space-y-8">
+                    <ProjectCoverSection project={p} />
                     <ProjectDetailsForm project={p} />
                     <TenancyLink project={p} />
                     <HealthOverrideForm projectId={projectId} />
@@ -101,10 +104,12 @@ export function ProjectDetail({
                       <p className="text-[12px] text-content-muted">Templates for new work items (bug, story, task) are managed from the Issues page's new-item dialog.</p>
                     </section>
                     <ProjectFeatures project={p} />
+                    <ProjectHousekeeping project={p} />
                     <ProjectArchive project={p} onArchived={onClose} />
+                    <ProjectDelete project={p} onDeleted={onClose} />
                   </div>
                 )
-                : <Overview projectId={projectId} />}
+                : <Overview projectId={projectId} onLink={() => setTab('settings')} />}
             </div>
           )}
         </Tabs>
@@ -113,7 +118,7 @@ export function ProjectDetail({
   )
 }
 
-function Overview({ projectId }: { projectId: string }) {
+function Overview({ projectId, onLink }: { projectId: string; onLink(): void }) {
   const issues = usePlanIssues(projectId)
   const cycles = useCycles(projectId)
   const modules = useModules(projectId)
@@ -165,6 +170,8 @@ function Overview({ projectId }: { projectId: string }) {
         <Stat label="Overdue" value={data.overdue} tone={data.overdue ? 'warn' : undefined} />
         <Stat label="Open bugs" value={data.bugs} tone={data.bugs ? 'warn' : undefined} />
       </div>
+
+      <ProjectAdharPanel projectId={projectId} onLink={onLink} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section>

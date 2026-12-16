@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CoverGallery } from './cover-picker.tsx'
 import { Button, Modal, useToast } from '@adhar/shell-ui'
 import { usePatchSprintMeta } from '../data/planning-store.ts'
 import type { plane } from '@adhar/api-clients'
@@ -45,6 +46,7 @@ export function CreateProjectModal({
   const [identifier, setIdentifier] = useState('')
   const [emoji, setEmoji] = useState('')
   const [description, setDescription] = useState('')
+  const [cover, setCover] = useState('')
 
   const submit = () => {
     const trimmed = name.trim()
@@ -56,6 +58,7 @@ export function CreateProjectModal({
           identifier.trim() || trimmed.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase(),
         emoji: emoji || null,
         description: description || undefined,
+        ...(cover ? { cover_image: cover } : {}),
       },
       {
         onError: (e) => toast.error(planeError(e, "Couldn't create the project.")),
@@ -66,6 +69,7 @@ export function CreateProjectModal({
           setIdentifier('')
           setEmoji('')
           setDescription('')
+          setCover('')
           onClose()
         },
       },
@@ -124,6 +128,9 @@ export function CreateProjectModal({
             />
           </Field>
         </div>
+        <Field label="Cover" hint="Optional — more choices, uploads and links are in the project's settings.">
+          <CoverGallery compact value={cover} onPick={(u) => setCover(u === cover ? '' : u)} />
+        </Field>
         <Field label="Description">
           <textarea
             value={description}

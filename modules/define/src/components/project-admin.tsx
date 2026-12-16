@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, Checkbox, EmptyState, Select, Spinner, StatusBadge, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { Button, Checkbox, EmptyState, Field, Input, Modal, Select, Spinner, StatusBadge, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import {
@@ -10,6 +10,7 @@ import {
   ROLE_OPTIONS,
   rolePill,
   useArchiveProject,
+  useDeleteProject,
   useLabelMutations,
   useLabels,
   useMembers,
@@ -601,6 +602,39 @@ export function ProjectFeatures({ project }: { project: plane.Project }) {
   )
 }
 
+const MONTHS = [{ value: '0', label: 'Never' }, ...[1, 2, 3, 6, 9, 12].map((n) => ({ value: String(n), label: n === 1 ? 'After 1 month' : `After ${n} months` }))]
+
+/** Plane's own time-based housekeeping: it runs these itself once the numbers are set. */
+export function ProjectHousekeeping({ project }: { project: plane.Project }) {
+  const update = useUpdateProject()
+  const qc = useQueryClient()
+  const slug = usePlaneWorkspace()
+  const toast = useToast()
+  const set = (key: 'archive_in' | 'close_in', v: string, done: string) =>
+    update.mutate({ id: project.id, patch: { [key]: Number(v) } as Partial<plane.Project> }, {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: ['plane', 'project', slug, project.id] })
+        toast.success(done)
+      },
+      onError: (e) => toast.error(planeError(e, "Couldn't change the setting.")),
+    })
+  const opts = (cur: number | undefined) => (MONTHS.some((m) => m.value === String(cur ?? 0)) ? MONTHS : [...MONTHS, { value: String(cur), label: `After ${cur} months` }])
+  return (
+    <section>
+      <h3 className="text-[14px] font-semibold text-content">Housekeeping</h3>
+      <p className="mb-3 text-[12px] text-content-muted">Plane tidies the project on its own schedule. Archived and closed items keep their history and can be brought back.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Archive finished items" hint="Done or cancelled items leave the lists after this long.">
+          <Select value={String(project.archive_in ?? 0)} disabled={update.isPending} onChange={(e) => set('archive_in', e.target.value, e.target.value === '0' ? 'Auto-archive off' : 'Auto-archive on')} options={opts(project.archive_in)} />
+        </Field>
+        <Field label="Close stale items" hint="Open items nobody has touched for this long are moved to a cancelled status.">
+          <Select value={String(project.close_in ?? 0)} disabled={update.isPending} onChange={(e) => set('close_in', e.target.value, e.target.value === '0' ? 'Auto-close off' : 'Auto-close on')} options={opts(project.close_in)} />
+        </Field>
+      </div>
+    </section>
+  )
+}
+
 export function ProjectArchive({ project, onArchived }: { project: plane.Project; onArchived(): void }) {
   const archive = useArchiveProject()
   const toast = useToast()
@@ -635,12 +669,67 @@ export function ProjectArchive({ project, onArchived }: { project: plane.Project
   )
 }
 
+/** Deleting is permanent in Plane, so the project's key has to be typed. */
+export function DeleteProjectModal({ project, onClose, onDeleted }: { project: plane.Project; onClose(): void; onDeleted(): void }) {
+  const del = useDeleteProject()
+  const toast = useToast()
+  const [typed, setTyped] = useState('')
+  const match = typed.trim().toUpperCase() === project.identifier.toUpperCase()
+  return (
+    <Modal
+      open
+      onClose={del.isPending ? () => {} : onClose}
+      width="sm"
+      title={`Delete ${project.name}?`}
+      description="This removes the project from Plane with every work item, sprint, epic, page and comment in it. It cannot be undone — archive it instead if you may need it again."
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} disabled={del.isPending}>Cancel</Button>
+          <Button
+            variant="danger"
+            disabled={!match}
+            loading={del.isPending}
+            onClick={() =>
+              del.mutate(project.id, {
+                onSuccess: () => {
+                  toast.success(`Deleted ${project.name}`)
+                  onDeleted()
+                },
+                onError: (e) => toast.error(planeError(e, "Couldn't delete the project.")),
+              })}
+          >
+            Delete project
+          </Button>
+        </div>
+      }
+    >
+      <Field label={`Type ${project.identifier} to confirm`}>
+        <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" spellCheck={false} aria-label="Project key" />
+      </Field>
+    </Modal>
+  )
+}
+
+export function ProjectDelete({ project, onDeleted }: { project: plane.Project; onDeleted(): void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section className="rounded-xl bg-rose-50/40 p-4 dark:bg-rose-500/5">
+      <h3 className="text-[14px] font-semibold text-content">Delete project</h3>
+      <p className="mt-1 text-[12px] text-content-muted">Removes the project and everything in it from Plane for good. Archiving keeps it restorable.</p>
+      <Button className="mt-3" size="sm" variant="danger" onClick={() => setOpen(true)}>Delete project…</Button>
+      {open ? <DeleteProjectModal project={project} onClose={() => setOpen(false)} onDeleted={onDeleted} /> : null}
+    </section>
+  )
+}
+
 /** Kept for callers of the previous drawer layout. */
 export function ProjectSettingsTab({ project, onArchived }: { project: plane.Project; onArchived(): void }) {
   return (
     <div className="space-y-6">
       <ProjectFeatures project={project} />
+      <ProjectHousekeeping project={project} />
       <ProjectArchive project={project} onArchived={onArchived} />
+      <ProjectDelete project={project} onDeleted={onArchived} />
     </div>
   )
 }

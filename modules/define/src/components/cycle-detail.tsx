@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react'
 import { Button, EmptyState, Field, Input, Modal, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
-import { planeError, useCycleLifecycle, useCycles, useDeleteCycle, useProject, useProjectMembers } from '../data/plane.ts'
+import { planeError, useCreateIssue, useCycleLifecycle, useCycles, useDeleteCycle, useProject, useProjectMembers } from '../data/plane.ts'
 import { planeProblem, useSprintActions } from '../data/planning-plane.ts'
 import { useSprintData, useVelocityData } from '../data/planning-sprint.ts'
 import { type SprintMeta, storeError, useMemberMetas, usePatchSprintMeta, useSetIssuePoints } from '../data/planning-store.ts'
-import { capacityPlan, dayKey, daysLeft, daysOffIn, isDone, type Metric, pointsOf, scopeChanges, type SprintStatus, startOfDay, toMs, wallNow, workdays } from '../data/planning-model.ts'
+import { capacityPlan, dayKey, daysLeft, daysOffIn, inputDay, isDone, type Metric, retroActionLines, pointsOf, scopeChanges, sprintEditPatch, type SprintStatus, startOfDay, toMs, wallNow, workdays } from '../data/planning-model.ts'
 import { usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
 import { AvailabilityModal } from './availability-modal.tsx'
+import { EditDetailsModal } from './edit-details-modal.tsx'
 import { IssueDrawer } from './issue-drawer.tsx'
 import {
   AvatarStack,
@@ -28,6 +29,7 @@ import {
   usePeople,
   useSeriesColor,
 } from './planning-ui.tsx'
+import { type CarryChoice, carryProblem, CarryTo, initialCarry } from './carry-to.tsx'
 import { confirmAction } from './confirm.tsx'
 
 /**
@@ -63,6 +65,8 @@ export function CycleDetail({ projectId, cycle, onClose }: { projectId: string; 
   const toast = useToast()
   const [starting, setStarting] = useState(false)
   const [completing, setCompleting] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const edit = useSprintActions(projectId).update
   const [openIssue, setOpenIssue] = useState<string | null>(null)
   const status = data.status
   const ended = status === 'completed'
@@ -86,11 +90,13 @@ export function CycleDetail({ projectId, cycle, onClose }: { projectId: string; 
           <span>{fmtRange(cycle.start_date, cycle.end_date)}</span>
           {status === 'active' ? <span>{daysLeft(cycle.end_date) ?? '—'} days left</span> : null}
           {data.goal ? <span className="text-content">Goal: {data.goal}</span> : null}
+          {cycle.description ? <span className="basis-full">{cycle.description}</span> : null}
         </span>
       }
       actions={
         <>
           {status === 'upcoming' || status === 'draft' ? <Button size="sm" variant="primary" onClick={() => setStarting(true)}>Start sprint</Button> : null}
+          <Button size="sm" onClick={() => setEditing(true)}>Edit</Button>
           {status === 'active' || (ended && !finalized && openIds.length > 0) ? <Button size="sm" variant="primary" onClick={() => setCompleting(true)}>Complete sprint</Button> : null}
           {ended
             ? (
@@ -167,6 +173,28 @@ export function CycleDetail({ projectId, cycle, onClose }: { projectId: string; 
         </Tabs>
       )}
       {starting ? <StartSprintModal projectId={projectId} cycle={cycle} data={data} onClose={() => setStarting(false)} /> : null}
+      {editing
+        ? (
+          <EditDetailsModal
+            noun="sprint"
+            initial={{ name: cycle.name, description: cycle.description ?? '', start: inputDay(cycle.start_date), end: inputDay(cycle.end_date) }}
+            dates={{ note: status === 'active' ? 'Moving the dates of a running sprint keeps the commitment recorded when it started.' : 'A sprint with both dates in the future is upcoming; without dates it is a draft.' }}
+            busy={edit.isPending}
+            onClose={() => setEditing(false)}
+            onSave={(v) => {
+              const r = sprintEditPatch(v)
+              if ('error' in r) return r.error
+              edit.mutate({ cycle: cycle.id, patch: r.patch }, {
+                onSuccess: () => {
+                  toast.success('Sprint updated')
+                  setEditing(false)
+                },
+                onError: (e) => toast.error(planeError(e, "Couldn't update the sprint.")),
+              })
+            }}
+          />
+        )
+        : null}
       {completing
         ? <CompleteSprintModal projectId={projectId} cycle={cycle} cycles={cycles.data ?? []} data={data} openIds={openIds} onClose={() => setCompleting(false)} />
         : null}
@@ -585,13 +613,38 @@ function RetroTab({ cycle, projectId, meta, error }: { cycle: plane.Cycle; proje
   const [improve, setImprove] = useState(meta?.retro?.improve ?? '')
   const [actionsText, setActions] = useState(meta?.retro?.actions ?? '')
   const [mood, setMood] = useState(meta?.retro?.mood ?? 0)
+  const createIssue = useCreateIssue(projectId)
+  const [creating, setCreating] = useState(false)
+  const fresh = retroActionLines(actionsText, meta?.retro?.created)
+  // One work item per action line, in the backlog; the lines are remembered so a second press adds only new ones.
+  const createActions = async () => {
+    setCreating(true)
+    const made: string[] = []
+    try {
+      for (const name of fresh) {
+        await createIssue.mutateAsync({ name, description_html: `<p>Action item from the ${cycle.name} retrospective.</p>` })
+        made.push(name)
+      }
+      toast.success(`Created ${made.length} work item${made.length === 1 ? '' : 's'} in the backlog`)
+    } catch (e) {
+      toast.error(planeError(e, "Couldn't create every action item."), { description: made.length ? `${made.length} of ${fresh.length} were created.` : undefined })
+    } finally {
+      setCreating(false)
+      if (made.length) {
+        patch.mutate(
+          { id: cycle.id, fn: (cur) => ({ ...(cur ?? { project: projectId }), project: projectId, retro: { ...(cur?.retro ?? {}), well, improve, actions: actionsText, mood: mood || undefined, created: [...(cur?.retro?.created ?? []), ...made] } }) },
+          { onError: (er) => toast.error(storeError(er)) },
+        )
+      }
+    }
+  }
   if (error) return <Notice tone="warn">{storeError(error)}</Notice>
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
-        patch.mutate({ id: cycle.id, fn: (cur) => ({ ...(cur ?? { project: projectId }), project: projectId, retro: { well, improve, actions: actionsText, mood: mood || undefined } }) }, {
+        patch.mutate({ id: cycle.id, fn: (cur) => ({ ...(cur ?? { project: projectId }), project: projectId, retro: { ...(cur?.retro ?? {}), well, improve, actions: actionsText, mood: mood || undefined } }) }, {
           onSuccess: () => toast.success('Retrospective saved'),
           onError: (er) => toast.error(storeError(er)),
         })
@@ -616,7 +669,10 @@ function RetroTab({ cycle, projectId, meta, error }: { cycle: plane.Cycle; proje
             {n}
           </button>
         ))}
-        <Button type="submit" variant="primary" size="sm" loading={patch.isPending} className="ml-auto">Save retrospective</Button>
+        <Button type="button" size="sm" className="ml-auto" disabled={!fresh.length} loading={creating} title={fresh.length ? undefined : 'Every action line is already a work item'} onClick={createActions}>
+          {fresh.length ? `Create ${fresh.length} work item${fresh.length === 1 ? '' : 's'}` : 'Create work items'}
+        </Button>
+        <Button type="submit" variant="primary" size="sm" loading={patch.isPending}>Save retrospective</Button>
       </div>
     </form>
   )
@@ -767,7 +823,9 @@ function CompleteSprintModal({ projectId, cycle, cycles, data, openIds, onClose 
   const actions = useSprintActions(projectId)
   const toast = useToast()
   const targets = cycles.filter((c) => c.id !== cycle.id && (c.status === 'upcoming' || c.status === 'draft' || c.status === 'current'))
-  const [carryTo, setCarryTo] = useState<string>(targets.find((c) => c.status === 'upcoming')?.id ?? targets[0]?.id ?? 'backlog')
+  const names = cycles.map((c) => c.name)
+  const [carry, setCarry] = useState<CarryChoice>(() => initialCarry(cycle, targets, names))
+  const carryBad = openIds.length ? carryProblem(carry, names) : null
   const [well, setWell] = useState(data.meta.data?.retro?.well ?? '')
   const [improve, setImprove] = useState(data.meta.data?.retro?.improve ?? '')
   const [act, setAct] = useState(data.meta.data?.retro?.actions ?? '')
@@ -785,10 +843,11 @@ function CompleteSprintModal({ projectId, cycle, cycles, data, openIds, onClose 
           <Button
             variant="primary"
             loading={actions.complete.isPending}
+            disabled={!!carryBad}
             onClick={() =>
-              actions.complete.mutate({ cycle, carryTo, openIds, items: data.items, retro: well || improve || act ? { well, improve, actions: act } : undefined }, {
+              actions.complete.mutate({ cycle, carryTo: carry.carryTo, newSprint: carry.newSprint, openIds, items: data.items, retro: well || improve || act ? { well, improve, actions: act } : undefined }, {
                 onSuccess: () => {
-                  toast.success(`${cycle.name} completed${openIds.length ? ` · ${openIds.length} carried over` : ''}`)
+                  toast.success(`${cycle.name} completed${openIds.length ? ` · ${openIds.length} carried ${carry.carryTo === 'new' ? `into ${carry.newSprint.name.trim()}` : carry.carryTo === 'backlog' ? 'to the backlog' : 'over'}` : ''}`)
                   onClose()
                 },
                 onError: (e) => toast.error(planeError(e, "Couldn't complete the sprint.")),
@@ -802,13 +861,7 @@ function CompleteSprintModal({ projectId, cycle, cycles, data, openIds, onClose 
       <div className="space-y-4">
         {openIds.length
           ? (
-            <Field label={`Move ${openIds.length} unfinished work item${openIds.length === 1 ? '' : 's'} to`} hint={carryTo === 'backlog' ? 'They leave the sprint and go back to the backlog.' : 'Plane transfers them into that sprint.'}>
-              <Select
-                value={carryTo}
-                onChange={(e) => setCarryTo(e.target.value)}
-                options={[...targets.map((c) => ({ value: c.id, label: `${c.name}${c.status === 'upcoming' ? ' (next)' : c.status === 'draft' ? ' (draft)' : ''}` })), { value: 'backlog', label: 'Backlog' }]}
-              />
-            </Field>
+            <CarryTo count={openIds.length} targets={targets} allNames={names} value={carry} onChange={setCarry} />
           )
           : <Notice>Everything in this sprint is done.</Notice>}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">

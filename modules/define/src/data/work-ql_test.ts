@@ -166,3 +166,28 @@ Deno.test('autocomplete walks field → operator → value → keyword', () => {
   // Multi-word values insert quoted.
   assertEquals(suggest('status = In', 11, ctx).items[0].insert, '"In Progress"')
 })
+
+Deno.test('release: by name, by status function, through an epic, and EMPTY', () => {
+  const withReleases: QlContext = {
+    ...ctx,
+    releases: [
+      { id: 'r1', name: 'v1.4', status: 'released', issues: ['a'] },
+      { id: 'r2', name: 'v1.5', status: 'unreleased', issues: ['c'], epics: ['m-auth'] },
+    ],
+  }
+  const go = (q: string) => {
+    const c = compile(q, withReleases)
+    return { ids: ISSUES.filter(c.predicate).map((i) => i.id).sort(), c }
+  }
+  assertEquals(go('release = "v1.4"').ids, ['a'])
+  // `b` is in epic m-auth, which v1.5 ships.
+  assertEquals(go('fixVersion = v1.5').ids, ['b', 'c'])
+  assertEquals(go('release in unreleasedVersions()').ids, ['b', 'c'])
+  assertEquals(go('release in releasedVersions()').ids, ['a'])
+  assertEquals(go('release is EMPTY').ids, ['d'])
+  assertEquals(go('release != v1.4').ids, ['b', 'c', 'd'])
+  assert(go('release = nope').c.warnings.some((w) => w.includes('No release "nope"')))
+  assert(suggest('release in (', 'release in ('.length, withReleases).items.some((s) => s.label === 'unreleasedVersions()'))
+  // Without release data the field still parses and matches nothing.
+  assertEquals(run('release is not EMPTY').ids, [])
+})

@@ -1,3 +1,5 @@
+import { env } from '@adhar/utils'
+
 /**
  * Gitea writes through `/api/svc/gitea` act as the signed-in user.
  *
@@ -23,16 +25,28 @@
  *   • writes are only proxied to `/api/v1/…` — the only router that honours
  *     `Sudo`. A web route or git smart-HTTP push would run as the admin.
  *
- * Username mapping. Keycloak runs with `registrationEmailAsUsername`, so
- * `preferred_username` is the email, and Gitea's OAuth source auto-registers
- * with `USERNAME=preferred_username` → `NormalizeUserName()` → the email's
- * local part (`ACCOUNT_LINKING=auto` can instead link an existing local
- * account by email). The AUTHORITATIVE mapping is therefore the email: the
- * account is looked up with the admin `GET /api/v1/admin/emails/search` (Gitea
- * email addresses are unique across users). Only when that endpoint is not
- * usable is the normalised `preferred_username` tried, and then only when the
- * account's email matches the session's — two people called `jane@…` must
- * never be confused.
+ * Username mapping. The person's Gitea account is the one Gitea's KEYCLOAK
+ * auth source holds for their Keycloak subject: the platform creates every
+ * account with `source_id` = that source and `login_name` = the person's
+ * Keycloak id (the keycloak package's `gitea-team-map` account stage), and
+ * Gitea's own OAuth auto-registration stores the same `sub` as `login_name`.
+ * So the account is found with the admin `GET /api/v1/admin/users?login_name=
+ * <sub>`, and only a row whose source is not local counts.
+ *
+ * The email is NOT the key. The token's email may be unverified, and an email
+ * lookup would happily return a LOCAL Gitea account (the admin, a bot, a
+ * break-glass login) that carries that address — Sudo would then act as it.
+ * Email is only a fallback (a session without a subject, an account Gitea
+ * linked without one), and then only for an account whose source is the
+ * Keycloak source and whose `login_name`, when it has one, is this subject:
+ * found with the admin `GET /api/v1/admin/emails/search`, or — when that is
+ * not usable — by the normalised `preferred_username` with the same email.
+ *
+ * Gitea's REST API does not list auth sources, so "the Keycloak source" is the
+ * one `GITEA_KEYCLOAK_SOURCE_ID` names when set, and otherwise any non-local
+ * source — the platform configures exactly one, `keycloak`
+ * (gitea-oauth-config). A Keycloak subject is a UUID no other source's login
+ * name could be.
  *
  * Platform admins get no bypass: they are Gitea admins through the OAuth
  * source's `--admin-group platform-admin`, so acting as themselves already
@@ -108,6 +122,8 @@ export async function bodyNamesSudo(contentType: string | null, body: ArrayBuffe
 /* ───────────────────────── identity resolution ───────────────────────── */
 
 export interface SessionIdentity {
+  /** The Keycloak subject (`sub`) — what Gitea holds as the account's `login_name`. */
+  subject?: string
   email?: string
   username?: string
 }
@@ -125,9 +141,38 @@ const POSITIVE_TTL_MS = 10 * 60_000
 const NEGATIVE_TTL_MS = 20_000
 const cache = new Map<string, { username: string | null; exp: number }>()
 
-export function invalidateGiteaIdentity(email?: string): void {
-  if (email) cache.delete(email.toLowerCase())
-  else cache.clear()
+const cacheKey = (who: SessionIdentity): string | null => {
+  const sub = who.subject?.trim()
+  if (sub) return `sub:${sub}`
+  const email = who.email?.trim().toLowerCase()
+  return email ? `email:${email}` : null
+}
+
+/** Forget one person's resolution (or everyone's). */
+export function invalidateGiteaIdentity(who?: SessionIdentity): void {
+  if (!who) return cache.clear()
+  const key = cacheKey(who)
+  if (key) cache.delete(key)
+}
+
+/** The Keycloak auth source's id when pinned (`GITEA_KEYCLOAK_SOURCE_ID`), else null: any non-local source. */
+export function pinnedKeycloakSourceId(): number | null {
+  const n = Number(env('GITEA_KEYCLOAK_SOURCE_ID') ?? '')
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
+/** What Gitea's admin views say about an account (`login_name`/`source_id` are admin-only fields). */
+interface GiteaAccount {
+  login?: string
+  email?: string
+  login_name?: string
+  source_id?: number
+}
+
+/** Whether `a` is an account of the Keycloak source — never a local one. */
+function fromKeycloak(a: GiteaAccount, source: number | null): boolean {
+  const id = Number(a.source_id ?? 0)
+  return source === null ? id > 0 : id === source
 }
 
 /** Resolve the Gitea username for a console session — see the module comment. */
@@ -135,20 +180,47 @@ export async function resolveGiteaUsername(
   who: SessionIdentity,
   get: AdminGet,
   now: () => number = Date.now,
+  source: number | null = pinnedKeycloakSourceId(),
 ): Promise<Resolution> {
-  const email = who.email?.trim().toLowerCase()
-  if (!email) return { ok: false, reason: 'no_identity' }
-  const hit = cache.get(email)
+  const subject = who.subject?.trim() || undefined
+  const email = who.email?.trim().toLowerCase() || undefined
+  const key = cacheKey(who)
+  if (!key) return { ok: false, reason: 'no_identity' }
+  const hit = cache.get(key)
   if (hit && hit.exp > now()) {
     return hit.username ? { ok: true, username: hit.username } : { ok: false, reason: 'no_account' }
   }
 
   const remember = (username: string | null): Resolution => {
-    cache.set(email, { username, exp: now() + (username ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS) })
+    cache.set(key, { username, exp: now() + (username ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS) })
     return username ? { ok: true, username } : { ok: false, reason: 'no_account' }
   }
+  const failed = (e: unknown): Resolution => ({ ok: false, reason: 'lookup_failed', detail: e instanceof Error ? e.message : String(e) })
 
-  // 1. Authoritative: the admin email search (covers secondary addresses too).
+  // 1. Authoritative: the Keycloak source's account for this subject.
+  if (subject) {
+    try {
+      const q = `login_name=${encodeURIComponent(subject)}${source !== null ? `&source_id=${source}` : ''}&limit=50`
+      const r = await get(`/api/v1/admin/users?${q}`)
+      if (r.ok) {
+        const rows = (await r.json().catch(() => [])) as GiteaAccount[]
+        const match = Array.isArray(rows)
+          ? rows.find((u) => u.login_name === subject && fromKeycloak(u, source) && typeof u.login === 'string' && u.login)
+          : undefined
+        if (match) return remember(match.login!)
+      } else {
+        await r.body?.cancel()
+      }
+    } catch (e) {
+      return failed(e)
+    }
+  }
+  if (!email) return remember(null)
+
+  // 2. Fallback by email — only to an account of the Keycloak source that no
+  //    OTHER subject holds. A local account with this address is not theirs.
+  let candidate: string | null = null
+  let emailChecked = false
   try {
     const r = await get(`/api/v1/admin/emails/search?q=${encodeURIComponent(email)}&limit=50`)
     if (r.ok) {
@@ -156,16 +228,17 @@ export async function resolveGiteaUsername(
       const match = Array.isArray(rows)
         ? rows.find((e) => e.email?.toLowerCase() === email && typeof e.username === 'string' && e.username)
         : undefined
-      return remember(match?.username ?? null)
+      if (!match) return remember(null)
+      candidate = match.username!
+      emailChecked = true
+    } else {
+      await r.body?.cancel()
+      // The email search is not usable: the name Gitea's OAuth auto-registration would have chosen.
+      candidate = normalizeGiteaUsername(who.username || email) || null
     }
-    await r.body?.cancel()
   } catch (e) {
-    return { ok: false, reason: 'lookup_failed', detail: e instanceof Error ? e.message : String(e) }
+    return failed(e)
   }
-
-  // 2. Fallback: the name Gitea's OAuth auto-registration would have chosen,
-  //    accepted only when the account's email is the session's.
-  const candidate = normalizeGiteaUsername(who.username || email)
   if (!candidate) return remember(null)
   try {
     const r = await get(`/api/v1/users/${encodeURIComponent(candidate)}`)
@@ -177,10 +250,12 @@ export async function resolveGiteaUsername(
       await r.body?.cancel()
       return { ok: false, reason: 'lookup_failed', detail: `Gitea answered ${r.status} looking up ${candidate}` }
     }
-    const u = (await r.json().catch(() => ({}))) as { login?: string; email?: string }
-    return remember(u.email?.toLowerCase() === email && u.login ? u.login : null)
+    const u = (await r.json().catch(() => ({}))) as GiteaAccount
+    const sameEmail = emailChecked || u.email?.toLowerCase() === email
+    const theirs = !u.login_name || !subject || u.login_name === subject
+    return remember(sameEmail && fromKeycloak(u, source) && theirs && u.login ? u.login : null)
   } catch (e) {
-    return { ok: false, reason: 'lookup_failed', detail: e instanceof Error ? e.message : String(e) }
+    return failed(e)
   }
 }
 

@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { coverImageUrl, decodeEmoji, projectEmoji, projectIconColor } from './project-cover.ts'
+import { coverImageUrl, decodeEmoji, emojiPatch, encodeEmoji, identifierProblem, projectEmoji, projectIconColor } from './project-cover.ts'
 
 Deno.test('decodeEmoji reads Plane code points and passes glyphs through', () => {
   assertEquals(decodeEmoji('128640'), '🚀')
@@ -26,4 +26,17 @@ Deno.test('coverImageUrl routes Plane paths through the proxy', () => {
   assertEquals(coverImageUrl({ cover_image_url: '', cover_image: null }), undefined)
   assertEquals(coverImageUrl({ cover_image: 'javascript:alert(1)' }), undefined)
   assertEquals(coverImageUrl(undefined), undefined)
+})
+
+Deno.test('emoji patch writes both of Plane\'s logo forms and round-trips', () => {
+  assertEquals(encodeEmoji('⚽️'), '9917-65039')
+  assertEquals(decodeEmoji(encodeEmoji('🛰️')), '🛰️')
+  assertEquals(emojiPatch('🚀'), { emoji: '🚀', logo_props: { in_use: 'emoji', emoji: { value: '128640', url: '' } } })
+  assertEquals(projectEmoji(emojiPatch('🚀')), '🚀')
+  assertEquals(emojiPatch('  '), { emoji: null, logo_props: {} })
+})
+
+Deno.test('project identifiers: capitals and digits, letter first, at most 12', () => {
+  assertEquals(identifierProblem('CON2'), null)
+  for (const bad of ['', 'con', '2CON', 'A-B', 'ABCDEFGHIJKLM']) assertEquals(typeof identifierProblem(bad), 'string', bad)
 })

@@ -14,6 +14,7 @@ const Journeys = lazy(() => import('./views/journeys.tsx').then((m) => ({ defaul
 const Wireframes = lazy(() => import('./views/wireframes.tsx').then((m) => ({ default: m.Wireframes })))
 const Tokens = lazy(() => import('./views/tokens.tsx').then((m) => ({ default: m.Tokens })))
 const ApiSchemas = lazy(() => import('./views/api-schemas.tsx').then((m) => ({ default: m.ApiSchemas })))
+const Specs = lazy(() => import('./views/specs.tsx').then((m) => ({ default: m.Specs })))
 const Catalog = lazy(() => import('./views/catalog.tsx').then((m) => ({ default: m.Catalog })))
 const Builder = lazy(() => import('./views/builder.tsx').then((m) => ({ default: m.Builder })))
 
@@ -30,6 +31,7 @@ type Section =
   | 'wireframes'
   | 'tokens'
   | 'api-schemas'
+  | 'specs'
   | 'catalog'
   | 'builder'
 
@@ -70,6 +72,10 @@ const SECTIONS: Record<Section, { label: string; description: string }> = {
     label: 'API & Schemas',
     description: 'OpenAPI-driven API design — endpoints grouped by tag and component schemas.',
   },
+  specs: {
+    label: 'Specs',
+    description: 'Requirements, technical designs, RFCs and UX specifications — written in Markdown, reviewed, and published to a repository.',
+  },
   catalog: {
     label: 'Component Catalog',
     description: 'Live reference for @adhar/shell-ui, plus each project\'s own components discovered from its repositories.',
@@ -101,6 +107,7 @@ export default function DesignHome({ section }: { section?: string } = {}) {
         {active === 'wireframes' && <Wireframes />}
         {active === 'tokens' && <Tokens />}
         {active === 'api-schemas' && <ApiSchemas />}
+        {active === 'specs' && <Specs />}
         {active === 'catalog' && <Catalog />}
         {active === 'builder' && <Builder />}
       </Suspense>

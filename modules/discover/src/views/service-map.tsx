@@ -519,7 +519,7 @@ export function ServiceMap() {
             </div>
 
             {asideOpen ? (
-              <aside className="min-w-0 overflow-hidden rounded-xl border border-edge-default bg-surface-canvas shadow-sm" style={{ height: paneH }}>
+              <aside className="min-w-0 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm" style={{ height: paneH }}>
                 {details ? (
                   <div className="h-full overflow-y-auto">{details}</div>
                 ) : (
@@ -552,7 +552,7 @@ export function ServiceMap() {
           </div>
 
           {!wide && feedOpen && !metricsMode ? (
-            <section className="overflow-hidden rounded-xl border border-edge-default bg-surface-canvas shadow-sm">
+            <section className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
               <div className="border-b border-edge-default bg-surface-raised px-3 py-2 text-[12px] font-semibold text-content">Live flows</div>
               <FlowFeed rows={feedRows(live.feed, graph)} height={360} paused={paused} />
             </section>

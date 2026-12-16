@@ -18,6 +18,9 @@ import {
   useSnapshots,
 } from '../data/insights-data.ts'
 import { useDrill } from '../data/insights-drill.ts'
+import { estimateVariance, worklogReport } from '../data/worklog-report.ts'
+import { KINDS, useDocs, type WorklogDoc } from '../data/work-store.ts'
+import { formatMinutes } from '../data/work-time.ts'
 import {
   averageAge,
   burn,
@@ -61,7 +64,7 @@ import { fmtDay, GroupedBars, LineChart, Meter, RankBars, Scatter, StackedArea, 
  *     exact time in status and cycle time.
  */
 
-type ReportId = 'burndown' | 'burnup' | 'velocity' | 'cfd' | 'control' | 'created' | 'age' | 'status' | 'workload' | 'sprint' | 'epic'
+type ReportId = 'burndown' | 'burnup' | 'velocity' | 'cfd' | 'control' | 'created' | 'age' | 'status' | 'workload' | 'sprint' | 'epic' | 'worklog'
 
 const REPORTS: Array<{ id: ReportId; label: string; description: string }> = [
   { id: 'burndown', label: 'Burndown', description: 'Remaining sprint work vs the ideal line' },
@@ -75,6 +78,7 @@ const REPORTS: Array<{ id: ReportId; label: string; description: string }> = [
   { id: 'workload', label: 'Workload', description: 'Open work per person' },
   { id: 'sprint', label: 'Sprint report', description: 'What a sprint finished' },
   { id: 'epic', label: 'Epic report', description: 'Progress and forecast of an epic' },
+  { id: 'worklog', label: 'Time logged', description: 'Hours logged per person, item and day' },
 ]
 
 const RANGES = [
@@ -154,6 +158,7 @@ export function Reports({ projectId }: { projectId?: string }) {
               {id === 'workload' ? <WorkloadReport ctx={ctx} /> : null}
               {id === 'sprint' ? <SprintReportView ctx={ctx} /> : null}
               {id === 'epic' ? <EpicReport ctx={ctx} /> : null}
+              {id === 'worklog' ? <WorklogReportView ctx={ctx} /> : null}
             </div>
           )}
       </Tabs>
@@ -775,3 +780,98 @@ function EpicReport({ ctx }: { ctx: Ctx }) {
   )
 }
 
+
+/* ───── time logged ───── */
+
+const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+function WorklogReportView({ ctx }: { ctx: Ctx }) {
+  const c = useSeriesColor()
+  const docs = useDocs<WorklogDoc>(KINDS.worklog)
+  const drill = useDrill(ctx.project ? [ctx.project] : [])
+  const byId = useMemo(() => new Map(ctx.allItems.map((i) => [i.id, i])), [ctx.allItems])
+  const r = useMemo(
+    () =>
+      worklogReport((docs.data ?? []).map((d) => d.data), {
+        projectId: ctx.projectId,
+        from: dayKey(ctx.from),
+        to: dayKey(ctx.now),
+        only: ctx.filtered ? new Set(ctx.items.map((i) => i.id)) : undefined,
+      }),
+    [docs.data, ctx.projectId, ctx.from, ctx.now, ctx.filtered, ctx.items],
+  )
+  // Past ~6 weeks a bar per day is too thin to read: sum into weeks.
+  const weekly = ctx.days > 45
+  const buckets = useMemo(() => {
+    if (!weekly) return r.byDay.map((d) => ({ label: fmtDay(Date.parse(d.day)), minutes: d.minutes }))
+    const out: Array<{ label: string; minutes: number }> = []
+    for (let i = 0; i < r.byDay.length; i += 7) {
+      const week = r.byDay.slice(i, i + 7)
+      out.push({ label: fmtDay(Date.parse(week[0].day)), minutes: week.reduce((n, d) => n + d.minutes, 0) })
+    }
+    return out
+  }, [r.byDay, weekly])
+  const label = (id: string) => {
+    const i = byId.get(id)
+    return i ? `${i.key ? `${i.key} · ` : ''}${i.name}` : 'Item no longer in this project'
+  }
+  const head = (
+    <ReportHead
+      title="Time logged"
+      subtitle={r.total ? `${formatMinutes(r.total)} in ${r.entries} ${r.entries === 1 ? 'entry' : 'entries'} · ${r.byPerson.length} ${r.byPerson.length === 1 ? 'person' : 'people'} · ${r.byItem.length} ${r.byItem.length === 1 ? 'item' : 'items'}` : 'Time people logged on work items in this project.'}
+      controls={<RangeSelect />}
+      csvName="time-logged"
+      csv={() => r.rows.map((x) => ({ date: x.date, key: byId.get(x.issueId)?.key ?? '', item: byId.get(x.issueId)?.name ?? '', person: x.name, minutes: x.minutes, hours: Math.round((x.minutes / 60) * 100) / 100, note: x.note }))}
+    />
+  )
+  if (docs.isLoading) return <>{head}<Loading label="Loading logged time…" /></>
+  if (docs.error) return <>{head}<SourceNote kind="other" title="Logged time could not be read" message={(docs.error as Error).message} /></>
+  if (!r.total) {
+    return (
+      <>
+        {head}
+        <EmptyState icon={<EmptyIcon name="chart" />} title="No time logged in this range" description="Open a work item and use Log time to record hours against it. The report fills in from those entries." />
+      </>
+    )
+  }
+  return (
+    <>
+      {head}
+      <Card>
+        <GroupedBars height={220} categories={buckets.map((b) => b.label)} series={[{ name: weekly ? 'Logged per week' : 'Logged per day', color: c(0), values: buckets.map((b) => b.minutes) }]} formatY={(v) => (v < 60 ? `${Math.round(v)}m` : `${Math.round((v / 60) * 10) / 10}h`)} />
+      </Card>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card>
+          <h3 className="mb-2 text-[13px] font-semibold text-content">By person</h3>
+          <RankBars
+            rows={r.byPerson.map((p) => ({ key: p.by, label: p.name, value: p.minutes, sub: `${p.items} ${p.items === 1 ? 'item' : 'items'} · ${p.days} ${p.days === 1 ? 'day' : 'days'}` }))}
+            color={c(0)}
+            format={(v) => formatMinutes(v)}
+          />
+        </Card>
+        <Card>
+          <h3 className="mb-2 text-[13px] font-semibold text-content">By item</h3>
+          <RankBars
+            rows={r.byItem.slice(0, 25).map((i) => {
+              const v = estimateVariance(i.minutes, i.original)
+              return {
+                key: i.issueId,
+                label: label(i.issueId),
+                value: i.minutes,
+                sub: [v ? `${formatMinutes(v.minutes)} ${v.over ? 'over' : 'under'} the ${formatMinutes(i.original)} estimate` : 'no estimate', i.remaining != null ? `${formatMinutes(i.remaining)} remaining` : null, `${i.people} ${i.people === 1 ? 'person' : 'people'}`].filter(Boolean).join(' · '),
+              }
+            })}
+            color={c(1)}
+            format={(v) => formatMinutes(v)}
+            onSelect={(k) => {
+              const i = byId.get(k)
+              if (i) drill.item(i)
+            }}
+          />
+          {r.byItem.length > 25 ? <p className="mt-2 text-[11px] text-content-subtle">Top 25 of {r.byItem.length} items — the CSV has every entry.</p> : null}
+        </Card>
+      </div>
+      <Provenance>Time is logged in the console (Plane's API has no time tracking). Estimates are each item's original estimate.{ctx.filtered ? ' Filters apply.' : ''}</Provenance>
+    </>
+  )
+}

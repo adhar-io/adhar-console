@@ -44,6 +44,7 @@ import {
 import { useLinkResolver } from '../data/okrs-links.ts'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { CheckInModal, GradeModal, ObjectiveEditor } from '../components/okr-editor.tsx';
+import { CarryOverModal } from '../components/okr-carry.tsx'
 import { Avatar, ConsoleSideBadge, Loading, SourceNote, Stat } from '../components/insights-ui.tsx';
 import { LineChart, Meter, useSeriesColor } from '../components/insights-viz.tsx';
 import { confirmAction } from '../components/confirm.tsx'
@@ -70,6 +71,7 @@ export function Okrs({ projectId }: { projectId?: string }) {
   const [level, setLevel] = useState<LevelFilter>('all');
   const [allProjects, setAllProjects] = useState(false);
   const [editing, setEditing] = useState<Objective | 'new' | null>(null);
+  const [carrying, setCarrying] = useState(false);
   const all = q.data ?? [];
 
   const inQuarter = all.filter((o) =>
@@ -188,6 +190,7 @@ export function Okrs({ projectId }: { projectId?: string }) {
         </div>
       </div>
       <PageActions>
+        {inQuarter.length ? <Button onClick={() => setCarrying(true)}>Carry over</Button> : null}
         <Button variant='primary' onClick={() => setEditing('new')}>New objective</Button>
       </PageActions>
 
@@ -263,6 +266,24 @@ export function Okrs({ projectId }: { projectId?: string }) {
             all={all}
             saving={m.create.isPending || m.save.isPending}
             onSave={save}
+          />
+        )
+        : null}
+
+      {carrying
+        ? (
+          <CarryOverModal
+            quarter={quarter}
+            scope={inQuarter}
+            all={all}
+            resolve={resolve}
+            progressOf={progressOf}
+            create={(data) => m.create.mutateAsync(data)}
+            onClose={() => setCarrying(false)}
+            onDone={(to) => {
+              setCarrying(false);
+              setParams({ quarter: to === currentQuarter() ? undefined : to });
+            }}
           />
         )
         : null}

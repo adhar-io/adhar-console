@@ -82,6 +82,8 @@ export interface Objective {
   key_results: KeyResult[]
   /** Final grade 0–1 set when the quarter closes; otherwise derived. */
   score?: number
+  /** The objective of an earlier quarter this one continues. */
+  carriedFrom?: string
   created_at: string
   updated_at: string
 }
@@ -302,4 +304,54 @@ export function upgradeObjective(o: Objective): Objective {
     level: o.level ?? (o.project ? 'team' : 'company'),
     key_results: o.key_results.map((kr) => ({ ...kr, type: kr.type ?? 'metric', checkIns: kr.checkIns ?? [], links: kr.links ?? [] })),
   }
+}
+
+/* ───── carry-over ───── */
+
+/**
+ * The objective to create in `toQuarter` so unfinished work continues:
+ * finished key results stay behind, metric key results restart from where
+ * they got to, milestone key results keep only what is still open, and
+ * check-ins start fresh. The grade is not carried.
+ */
+export function carriedObjective(o: Objective, toQuarter: string, mkId: (prefix: string) => string, resolve?: LinkResolver): Omit<Objective, 'id' | 'created_at' | 'updated_at'> {
+  const key_results: KeyResult[] = []
+  for (const kr of o.key_results) {
+    if (krProgress(kr, resolve) >= 100) continue
+    const next: KeyResult = { ...kr, id: mkId('kr'), checkIns: [] }
+    if ((kr.type ?? 'metric') === 'milestone') next.milestones = (kr.milestones ?? []).filter((m) => !m.done).map((m) => ({ ...m, id: mkId('ms') }))
+    else next.start = kr.current
+    key_results.push(next)
+  }
+  const { id: _i, created_at: _c, updated_at: _u, score: _s, parentId: _p, ...rest } = o
+  return { ...rest, quarter: toQuarter, key_results, carriedFrom: o.id }
+}
+
+export interface CarryRow {
+  objective: Objective
+  progress: number
+  /** Already continued in the target quarter (by an earlier carry-over). */
+  carried: boolean
+}
+
+/** Unfinished objectives of `fromQuarter`, parents before the objectives aligned to them. */
+export function carryCandidates(all: Objective[], scope: Objective[], toQuarter: string, progressOf: (o: Objective) => number): CarryRow[] {
+  const done = new Set(all.filter((o) => o.quarter === toQuarter && o.carriedFrom).map((o) => o.carriedFrom!))
+  const out: CarryRow[] = []
+  const walk = (n: OkrNode) => {
+    const progress = progressOf(n.objective)
+    if (progress < 100) out.push({ objective: n.objective, progress, carried: done.has(n.objective.id) })
+    n.children.forEach(walk)
+  }
+  alignmentTree(scope).forEach(walk)
+  return out
+}
+
+/**
+ * Where a carried objective aligns: the carried copy of its old parent when
+ * there is one (made in this run or an earlier one), otherwise nothing.
+ */
+export function carriedParent(o: Objective, all: Objective[], toQuarter: string, made: Map<string, string>): string | undefined {
+  if (!o.parentId) return undefined
+  return made.get(o.parentId) ?? all.find((x) => x.quarter === toQuarter && x.carriedFrom === o.parentId)?.id
 }

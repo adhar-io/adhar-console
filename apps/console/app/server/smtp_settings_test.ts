@@ -45,7 +45,8 @@ Deno.test('the Secret contract: adhar-system/adhar-smtp with exactly these keys'
   assertEquals(atob(secretDataFromSettings({ ...SAVED, enabled: false }).enabled), 'false')
 })
 
-function setup(opts: { admin?: boolean; stored?: SmtpSettings | null } = {}) {
+/** `live`: the caller's groups as Keycloak holds them now (default: the session's); null = Keycloak cannot say. */
+function setup(opts: { admin?: boolean; stored?: SmtpSettings | null; live?: string[] | null } = {}) {
   const writes: SmtpSettings[] = []
   const sent: Array<{ msg: MailMessage; s: SmtpSettings }> = []
   let current: SmtpRead = opts.stored === null || opts.stored === undefined ? { found: false } : { found: true, settings: opts.stored }
@@ -59,7 +60,7 @@ function setup(opts: { admin?: boolean; stored?: SmtpSettings | null } = {}) {
   }
   const deps: Partial<SmtpSettingsDeps> = {
     context: () => Promise.resolve(ctx),
-    liveGroups: { get: () => Promise.resolve(null), invalidate: () => {} },
+    liveGroups: { get: () => Promise.resolve(opts.live === undefined ? ctx.user.groups ?? [] : opts.live), invalidate: () => {} },
     read: () => Promise.resolve(current),
     write: (s) => {
       writes.push(s)
@@ -109,6 +110,21 @@ Deno.test('only platform admins see or change the email server', async () => {
   assertEquals((await h.call('PUT', '', { host: 'evil.example.test' })).status, 403)
   assertEquals((await h.call('POST', 'test', { to: 'a@b.test' })).status, 403)
   assertEquals(h.writes.length, 0)
+})
+
+Deno.test('when Keycloak cannot confirm the caller is a platform admin, the email server is neither shown nor changed', async () => {
+  // The session still says platform-admin; Keycloak cannot be asked.
+  const h = setup({ stored: SAVED, live: null })
+  for (const [m, sub, body] of [['GET', '', undefined], ['PUT', '', { host: 'evil.example.test' }], ['POST', 'test', { to: 'a@b.test' }]] as const) {
+    const r = await h.call(m, sub, body)
+    assertEquals([r.status, r.body.error], [503, 'authorization_unavailable'], `${m} ${sub}`)
+    assertFalse(JSON.stringify(r.body).includes(SAVED.host), 'nothing of the settings is shown')
+  }
+  assertEquals([h.writes.length, h.sent.length], [0, 0])
+  // A platform-admin role Keycloak no longer holds counts for nothing either.
+  const stale = setup({ stored: SAVED, live: [] })
+  assertEquals((await stale.call('PUT', '', { host: 'evil.example.test' })).status, 403)
+  assertEquals(stale.writes.length, 0)
 })
 
 Deno.test('validation: incomplete, bad host, header injection and plaintext auth to the internet are refused', () => {

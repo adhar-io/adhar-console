@@ -5,6 +5,12 @@ import { apiServerFetch, resolveIdentity } from './k8s/gateway.ts'
 import { requirePermission } from './k8s/access.ts'
 import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
 import { emitNotification, NOTIFICATION_KIND, type NotificationDoc } from './notify.ts'
+import { type Brief, briefMessages, type InsightArea, parseBrief, type Signal, toSignals } from './insights.ts'
+import { aiNotConfiguredReason, getAiConfig, streamChatWithFailover } from './ai/provider.ts'
+import { secondaryModel } from './ai/models.ts'
+import { adharAiFindings, isAdharAiConfigured } from './ai/adhar-ai.ts'
+
+type Identity = NonNullable<Awaited<ReturnType<typeof resolveIdentity>>>
 
 /**
  * Notification Center API (`/api/notifications*`).
@@ -14,6 +20,8 @@ import { emitNotification, NOTIFICATION_KIND, type NotificationDoc } from './not
  *   POST /api/notifications   { id | ids, read?, dismissed? }   → state patch
  *   POST /api/notifications   { title, ... }                    → create (audience = caller)
  *   POST /api/notifications/scan                                → run the insights scan
+ *   GET  /api/notifications/insights                            → live signals across the platform (no database needed)
+ *   POST /api/notifications/insights/brief                      → Adhar AI's briefing over those signals
  *
  * The insights scan reads the cluster WITH THE CALLER'S TOKEN (RBAC-scoped)
  * and turns what it finds into `insight` notifications addressed to that
@@ -35,6 +43,8 @@ export async function handleNotificationsApi(req: Request, subpath: string): Pro
   const sub = subpath.replace(/^\/+|\/+$/g, '')
 
   if (sub === 'scan' && method === 'POST') return withCookie(await scan(req, auth), auth.refreshedCookie)
+  if (sub === 'insights' && method === 'GET') return withCookie(await insights(req, auth), auth.refreshedCookie)
+  if (sub === 'insights/brief' && method === 'POST') return withCookie(await brief(req, auth), auth.refreshedCookie)
   if (sub) return Response.json({ error: 'not_found' }, { status: 404 })
 
   if (method === 'GET') return withCookie(await list(req, auth), auth.refreshedCookie)
@@ -201,24 +211,37 @@ async function scan(req: Request, auth: Auth): Promise<Response> {
   const store = await openStore(auth.activeTenant)
   if (!id || !store) return Response.json({ ok: false, persisted: false }, { status: 503 })
 
-  const token = id
+  const { insights, results } = await collectInsights(id, now)
   const created: string[] = []
-  interface Insight {
-    kind: NotificationDoc['kind']
-    title: string
-    description?: string
-    href?: string
-    key?: string
-    severity?: NotificationDoc['severity']
-    target?: NotificationDoc['target']
-    prompt?: string
-    source?: NotificationDoc['source']
-  }
-  const emit = async (doc: Insight) => {
+  for (const { area: _area, ...doc } of insights) {
     const full: NotificationDoc = { ...doc, source: doc.source ?? 'platform', audience: [auth.user.id], at: new Date().toISOString() }
     const nid = await emitNotification(store, full, auth.user.id)
     if (nid) created.push(nid)
   }
+  return Response.json({ ok: true, created: created.length, results })
+}
+
+export interface Insight {
+  /** Which part of the platform it is about. */
+  area: InsightArea
+  kind: NotificationDoc['kind']
+  title: string
+  description?: string
+  href?: string
+  key?: string
+  severity?: NotificationDoc['severity']
+  target?: NotificationDoc['target']
+  prompt?: string
+  source?: NotificationDoc['source']
+}
+
+/**
+ * Read the cluster with the caller's identity (RBAC-scoped) and return what
+ * deserves attention. A source the caller cannot read, or that is not
+ * installed, contributes nothing; a source that failed is named in `results`.
+ */
+export async function collectInsights(token: Identity, now: number): Promise<{ insights: Insight[]; results: Record<string, unknown> }> {
+  const out: Insight[] = []
   const results: Record<string, unknown> = {}
 
   // 1. Warning-event bursts (last hour), grouped by namespace + reason.
@@ -243,7 +266,8 @@ async function scan(req: Request, auth: Auth): Promise<Response> {
       for (const g of top) {
         if (g.n < 3) continue
         const sev = /OOM|Failed|BackOff|Unhealthy|Evict/i.test(g.reason) ? 'high' : 'medium'
-        await emit({
+        out.push({
+          area: 'reliability',
           kind: 'insight',
           key: `insight:events:${g.ns}:${g.reason}`,
           severity: sev,
@@ -271,7 +295,8 @@ async function scan(req: Request, auth: Auth): Promise<Response> {
         const name = a.metadata?.name ?? 'app'
         const sync = a.status?.sync?.status ?? 'Unknown'
         const health = a.status?.health?.status ?? 'Unknown'
-        await emit({
+        out.push({
+          area: 'delivery',
           kind: health === 'Degraded' ? 'error' : 'insight',
           source: 'gitops',
           key: `insight:argocd:${name}:${sync}:${health}`,
@@ -303,7 +328,8 @@ async function scan(req: Request, auth: Auth): Promise<Response> {
       const top = [...byPolicy.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 5)
       results.policyFailures = top.length
       for (const [policy, g] of top) {
-        await emit({
+        out.push({
+          area: 'policy',
           kind: 'insight',
           source: 'policy',
           key: `insight:policy:${policy}`,
@@ -333,7 +359,8 @@ async function scan(req: Request, auth: Auth): Promise<Response> {
         const name = `${c.metadata?.namespace}/${c.metadata?.name}`
         const days = c.status?.notAfter ? Math.max(0, Math.round((new Date(c.status.notAfter).getTime() - now) / 86_400_000)) : null
         const failing = notReady.includes(c)
-        await emit({
+        out.push({
+          area: 'security',
           kind: failing ? 'error' : 'warning',
           source: 'security',
           key: `insight:cert:${name}:${failing ? 'notready' : 'expiring'}`,
@@ -350,5 +377,162 @@ async function scan(req: Request, auth: Auth): Promise<Response> {
     results.certs = `error: ${e instanceof Error ? e.message : e}`
   }
 
-  return Response.json({ ok: true, created: created.length, results })
+
+  // 5. Nodes that are not Ready, or cordoned.
+  try {
+    const res = await apiServerFetch(token, '/api/v1/nodes', { search: '?limit=500' })
+    if (res.ok) {
+      const nodes = ((await res.json()).items ?? []) as Array<{ metadata?: { name?: string }; spec?: { unschedulable?: boolean }; status?: { conditions?: Array<{ type: string; status: string; message?: string }> } }>
+      const down = nodes.filter((n) => n.status?.conditions?.some((x) => x.type === 'Ready' && x.status !== 'True'))
+      const pressure = nodes.filter((n) => !down.includes(n) && n.status?.conditions?.some((x) => /Pressure$/.test(x.type) && x.status === 'True'))
+      results.nodes = { total: nodes.length, notReady: down.length, pressure: pressure.length }
+      for (const n of [...down, ...pressure].slice(0, 6)) {
+        const name = n.metadata?.name ?? 'node'
+        const isDown = down.includes(n)
+        const cond = n.status?.conditions?.find((x) => (isDown ? x.type === 'Ready' : /Pressure$/.test(x.type) && x.status === 'True'))
+        out.push({
+          area: 'capacity',
+          kind: isDown ? 'error' : 'warning',
+          key: `insight:node:${name}:${isDown ? 'notready' : cond?.type}`,
+          severity: isDown ? 'high' : 'medium',
+          title: isDown ? `Node ${name} is not Ready` : `Node ${name} reports ${cond?.type}`,
+          description: cond?.message?.slice(0, 200),
+          href: `/platform?section=nodes`,
+          target: { type: 'node', id: name, label: name },
+          prompt: `Node "${name}" ${isDown ? 'is not Ready' : `reports ${cond?.type}`}. Check its conditions and the pods on it, and explain what to do.`,
+        })
+      }
+    }
+  } catch (e) {
+    results.nodes = `error: ${e instanceof Error ? e.message : e}`
+  }
+
+  // 6. Pipeline runs that failed in the last 24 hours (Tekton).
+  try {
+    const res = await apiServerFetch(token, '/apis/tekton.dev/v1/pipelineruns', { search: '?limit=300' })
+    if (res.ok) {
+      const runs = ((await res.json()).items ?? []) as Array<{ metadata?: { name?: string; namespace?: string; labels?: Record<string, string> }; status?: { completionTime?: string; conditions?: Array<{ type: string; status: string; reason?: string; message?: string }> } }>
+      const cutoff = now - 24 * 60 * 60_000
+      const byPipeline = new Map<string, { ns: string; pipeline: string; n: number; reason: string; message: string }>()
+      for (const r of runs) {
+        const c = r.status?.conditions?.find((x) => x.type === 'Succeeded')
+        const done = r.status?.completionTime ? new Date(r.status.completionTime).getTime() : 0
+        if (c?.status !== 'False' || done < cutoff) continue
+        const ns = r.metadata?.namespace ?? 'default'
+        const pipeline = r.metadata?.labels?.['tekton.dev/pipeline'] ?? r.metadata?.name ?? 'pipeline'
+        const g = byPipeline.get(`${ns}/${pipeline}`) ?? { ns, pipeline, n: 0, reason: c.reason ?? 'Failed', message: c.message ?? '' }
+        g.n++
+        byPipeline.set(`${ns}/${pipeline}`, g)
+      }
+      const top = [...byPipeline.values()].sort((a, b) => b.n - a.n).slice(0, 5)
+      results.failedPipelines = top.length
+      for (const g of top) {
+        out.push({
+          area: 'delivery',
+          kind: 'warning',
+          key: `insight:pipeline:${g.ns}:${g.pipeline}`,
+          severity: g.n >= 3 ? 'high' : 'medium',
+          title: `Pipeline ${g.pipeline} failed ${g.n}× in ${g.ns} (last 24 hours)`,
+          description: `${g.reason}: ${g.message.slice(0, 180)}`,
+          href: `/develop?section=builds`,
+          target: { type: 'pipeline', id: `${g.ns}/${g.pipeline}`, label: g.pipeline },
+          prompt: `Tekton pipeline "${g.pipeline}" in namespace "${g.ns}" failed ${g.n} times in the last 24 hours (${g.reason}). Find the failing step and explain the cause.`,
+        })
+      }
+    }
+  } catch (e) {
+    results.pipelines = `error: ${e instanceof Error ? e.message : e}`
+  }
+
+  return { insights: out, results }
+}
+
+/* ─────────── insights: live signals + Adhar AI's briefing ─────────── */
+
+const SIGNALS_TTL_MS = 60_000
+const BRIEF_COOLDOWN_MS = 20_000
+const BRIEF_TIMEOUT_MS = 60_000
+const signalCache = new Map<string, { at: number; signals: Signal[]; sources: Record<string, unknown> }>()
+const lastBrief = new Map<string, number>()
+
+/** The caller's current signals: the cluster read with their identity, plus what Adhar AI's operators recorded. */
+async function readSignals(req: Request, auth: Auth, fresh: boolean): Promise<{ at: number; signals: Signal[]; sources: Record<string, unknown> } | null> {
+  const now = Date.now()
+  const key = `${auth.activeTenant}:${auth.user.id}`
+  const hit = signalCache.get(key)
+  // `fresh` (the Refresh button) is still held to a short floor: each read fans out cluster-wide LISTs.
+  if (hit && now - hit.at < (fresh ? FORCED_SCAN_COOLDOWN_MS : SIGNALS_TTL_MS)) return hit
+  const id = await resolveIdentity(req)
+  if (!id) return null
+  const { insights: found, results } = await collectInsights(id, now)
+  const raw: Array<Omit<Signal, 'id' | 'severity'> & { severity?: string }> = found.map((i) => ({ area: i.area, severity: i.severity, title: i.title, description: i.description, href: i.href, prompt: i.prompt }))
+  if (isAdharAiConfigured()) {
+    const res = await adharAiFindings({ bearer: id.token, limit: 10 })
+    if (res.ok) {
+      const list = res.data.findings ?? res.data.items ?? []
+      results.adharAi = list.length
+      for (const f of list) {
+        if (!f.title) continue
+        raw.push({
+          area: 'ai',
+          severity: f.severity === 'critical' ? 'high' : f.severity === 'warning' ? 'medium' : 'low',
+          title: f.title.slice(0, 160),
+          description: [f.operator ? `${f.operator} operator` : '', f.summary ?? ''].filter(Boolean).join(' · ').slice(0, 300) || undefined,
+          prompt: `Your ${f.operator ?? ''} operator recorded this finding: "${f.title}". Explain it and what I should do.`,
+        })
+      }
+    } else {
+      results.adharAi = `error: ${res.error}`
+    }
+  }
+  if (signalCache.size > 2_000) for (const [k, v] of signalCache) if (now - v.at > SIGNALS_TTL_MS) signalCache.delete(k)
+  const entry = { at: now, signals: toSignals(raw), sources: results }
+  signalCache.set(key, entry)
+  return entry
+}
+
+async function insights(req: Request, auth: Auth): Promise<Response> {
+  const fresh = new URL(req.url).searchParams.get('fresh') === '1'
+  const read = await readSignals(req, auth, fresh)
+  if (!read) return Response.json({ error: 'unauthenticated' }, { status: 401 })
+  const reason = aiNotConfiguredReason()
+  return Response.json({ at: new Date(read.at).toISOString(), signals: read.signals, sources: read.sources, ai: { configured: reason === null, reason } })
+}
+
+async function brief(req: Request, auth: Auth): Promise<Response> {
+  const reason = aiNotConfiguredReason()
+  if (reason) return Response.json({ error: 'ai_not_configured', detail: reason }, { status: 503 })
+  const now = Date.now()
+  const key = `${auth.activeTenant}:${auth.user.id}`
+  const last = lastBrief.get(key) ?? 0
+  if (now - last < BRIEF_COOLDOWN_MS) return Response.json({ error: 'too_soon', nextInMs: BRIEF_COOLDOWN_MS - (now - last) }, { status: 429 })
+  if (lastBrief.size > 5_000) for (const [k, t] of lastBrief) if (now - t > BRIEF_COOLDOWN_MS) lastBrief.delete(k)
+  lastBrief.set(key, now)
+  const [read, id] = await Promise.all([readSignals(req, auth, false), resolveIdentity(req)])
+  if (!read || !id) return Response.json({ error: 'unauthenticated' }, { status: 401 })
+  // Nothing to brief on is an answer, not a model call.
+  if (!read.signals.length) return Response.json({ brief: null, signals: 0 })
+  const cfg = getAiConfig(id.token)
+  if (!cfg) return Response.json({ error: 'ai_not_configured' }, { status: 503 })
+  const ac = new AbortController()
+  const timer = setTimeout(() => ac.abort(), BRIEF_TIMEOUT_MS)
+  const abort = () => ac.abort()
+  req.signal.addEventListener('abort', abort)
+  try {
+    let text = ''
+    let model = cfg.model
+    for await (const d of streamChatWithFailover(cfg, briefMessages(read.signals), { temperature: 0.1, signal: ac.signal, secondary: secondaryModel(cfg.model) })) {
+      if (d.content) text += d.content
+      if (d.model) model = d.model
+    }
+    const parsed: Brief | null = parseBrief(text, read.signals)
+    if (!parsed) return Response.json({ error: 'unreadable_answer', detail: 'Adhar AI answered, but not with a briefing the console could read.' }, { status: 502 })
+    return Response.json({ brief: parsed, model, at: new Date().toISOString(), signals: read.signals.length })
+  } catch (e) {
+    const detail = ac.signal.aborted && !req.signal.aborted ? 'Adhar AI did not answer within a minute.' : e instanceof Error ? e.message.slice(0, 300) : String(e)
+    return Response.json({ error: 'ai_unavailable', detail }, { status: 502 })
+  } finally {
+    clearTimeout(timer)
+    req.signal.removeEventListener('abort', abort)
+  }
 }

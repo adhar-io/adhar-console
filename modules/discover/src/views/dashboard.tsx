@@ -274,22 +274,30 @@ function SourceLine({
     )
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-content-muted">
-      <span className="text-content-subtle">Request metrics</span>
-      {src ? (
-        <span title={src.hint} className="rounded bg-surface-sunken px-1.5 py-0.5 font-medium text-content">
-          {src.label}
-          {detected.length > 1 ? <span className="text-content-subtle"> · {detected.length - 1} more available</span> : null}
-        </span>
-      ) : (
-        <span className="text-amber-700 dark:text-amber-300">none scraped — latency, traffic and error panels have no source</span>
-      )}
-      <span className="text-content-subtle">·</span>
-      <span>
-        <span className="mr-1 inline-block size-1.5 rotate-45 bg-content-muted align-middle" />
-        {argoError ? 'Argo CD unreachable — no deploy markers' : `${deploys} Argo CD deploy${deploys === 1 ? '' : 's'} in range`}
-      </span>
-    </div>
+    <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-content-muted">
+      <div className="flex items-center gap-2">
+        <dt>Request metrics</dt>
+        <dd className="flex items-center gap-2">
+          {src ? (
+            <>
+              <span title={src.hint} className="rounded-md bg-surface-raised px-2 py-0.5 font-medium text-content shadow-sm">{src.label}</span>
+              {detected.length > 1 ? <span>+{detected.length - 1} more available</span> : null}
+            </>
+          ) : (
+            <span className="font-medium text-amber-700 dark:text-amber-300">none scraped — latency, traffic and error panels have no source</span>
+          )}
+        </dd>
+      </div>
+      <div className="flex items-center gap-2">
+        <dt>Deploy markers</dt>
+        <dd className="flex items-center gap-1.5">
+          <span className="inline-block size-1.5 rotate-45 bg-content-muted" aria-hidden />
+          {argoError
+            ? <span className="font-medium text-amber-700 dark:text-amber-300">Argo CD unreachable</span>
+            : <span><span className="font-medium tabular-nums text-content">{deploys}</span> Argo CD deploy{deploys === 1 ? '' : 's'} in range</span>}
+        </dd>
+      </div>
+    </dl>
   )
 }
 

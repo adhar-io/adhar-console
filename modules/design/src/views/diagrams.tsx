@@ -37,7 +37,11 @@ import { GenerateDiagramModal, RegenerateModal } from '../components/diagram-pla
 import { AskAiModal, SparkIcon } from '../components/ai-draft.tsx'
 import { EntityChips, EntityPickerModal } from '../components/catalog-bits.tsx'
 import { ScopeChip, ScopeFields } from '../components/scope-bits.tsx'
-import { CommitToRepoModal } from '../components/git-dialogs.tsx'
+import { CommitToRepoModal, ImportFromRepoModal } from '../components/git-dialogs.tsx'
+import { CollabButton, CollabMarks } from '../components/collab-panel.tsx'
+import { ImportTextModal } from '../components/import-dialogs.tsx'
+import { useCollabIndex } from '../data/collab-store.ts'
+import { mermaidFromText } from '../data/interchange.ts'
 import { PrBadge } from '../components/work-bits.tsx'
 
 /**
@@ -107,6 +111,9 @@ export function Diagrams() {
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [generateOpen, setGenerateOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState<'text' | 'repo' | null>(null)
+  const [importing, setImporting] = useState(false)
+  const collabIndex = useCollabIndex()
   const scope = useDesignScope()
   const catalog = usePlatformCatalog(aiOpen || !!params.diagram)
   useNewFlag(() => setGalleryOpen(true), !isLoading)
@@ -140,6 +147,36 @@ export function Diagrams() {
       },
       onError: (e) => toast.error('Could not create diagram', { description: e.message }),
     })
+  }
+
+  /** Import one or many diagrams; a single one opens, several stay on the list. */
+  const importDiagrams = async (found: { title: string; source: string }[], from: string) => {
+    if (!found.length) {
+      toast.error('No Mermaid diagram found', { description: 'Expected Mermaid source, or Markdown with ```mermaid blocks.' })
+      return
+    }
+    setImporting(true)
+    const now = new Date().toISOString()
+    let made = 0
+    let last: string | undefined
+    try {
+      for (const f of found) {
+        const { type, syntax } = typeFromSource(f.source, 'flowchart')
+        const created = await createDiag.mutateAsync({
+          id: newId('diag'), title: f.title, type, syntax, source: f.source, tags: ['imported'], description: `Imported from ${from}.`,
+          created_at: now, updated_at: now, updated_by: user?.name, ...scope.initial,
+        })
+        made++
+        last = created.id
+      }
+      toast.success(made === 1 ? 'Diagram imported' : `${made} diagrams imported`)
+      setImportOpen(null)
+      if (made === 1) open(last)
+    } catch (e) {
+      toast.error(made ? `Imported ${made} of ${found.length} diagrams` : 'Could not import', { description: (e as Error).message })
+    } finally {
+      setImporting(false)
+    }
   }
 
   const duplicate = (d: DiagramDoc) =>
@@ -249,6 +286,14 @@ export function Diagrams() {
         </div>
       </div>
       <PageActions>
+        <Menu
+          label="Import"
+          icon={<Icon name="upload" />}
+          items={[
+            { label: 'File or pasted text…', hint: '.mmd · .md', onSelect: () => setImportOpen('text') },
+            { label: 'From a repository…', onSelect: () => setImportOpen('repo') },
+          ]}
+        />
         <Button variant="secondary" onClick={() => setGalleryOpen(true)} leading={<Icon name="template" />}>
           Templates
         </Button>
@@ -281,6 +326,9 @@ export function Diagrams() {
                 <Button size="sm" onClick={() => setGalleryOpen(true)} leading={<Icon name="template" />}>
                   Browse templates
                 </Button>
+                <Button size="sm" onClick={() => setImportOpen('text')} leading={<Icon name="upload" />}>
+                  Import
+                </Button>
               </div>
             }
           />
@@ -294,6 +342,7 @@ export function Diagrams() {
                 key={d.id}
                 d={d}
                 scope={scope}
+                marks={<CollabMarks type="diagram" id={d.id} index={collabIndex} />}
                 onOpen={() => open(d.id)}
                 onDuplicate={() => duplicate(d)}
                 onDelete={() => remove(d)}
@@ -306,6 +355,27 @@ export function Diagrams() {
           </div>
         )}
 
+      <ImportTextModal
+        open={importOpen === 'text'}
+        onClose={() => setImportOpen(null)}
+        title="Import diagrams"
+        description="Mermaid source, or a Markdown document — every ```mermaid block becomes a diagram."
+        accept=".mmd,.mermaid,.md,.markdown,.txt"
+        placeholder={'flowchart LR\n  client --> api --> db'}
+        busy={importing}
+        check={(text, name) => {
+          const n = mermaidFromText(text, name).length
+          return n ? { ok: true, summary: `${n} diagram${n === 1 ? '' : 's'}` } : { ok: false, error: 'No Mermaid diagram found in this text.' }
+        }}
+        onImport={(text, name) => void importDiagrams(mermaidFromText(text, name), name || 'pasted text')}
+      />
+      <ImportFromRepoModal
+        open={importOpen === 'repo'}
+        onClose={() => setImportOpen(null)}
+        title="Import diagrams from a repository"
+        accept={/\.(mmd|mermaid|md|markdown)$/i}
+        onImport={(f) => void importDiagrams(mermaidFromText(f.text, f.path.split('/').pop() ?? ''), `${f.repo}/${f.path}`)}
+      />
       <GalleryModal
         open={galleryOpen}
         onClose={() => setGalleryOpen(false)}
@@ -412,6 +482,7 @@ function TypePill({ d }: { d: DiagramDoc }) {
 function DiagramCard({
   d,
   scope,
+  marks,
   onOpen,
   onDuplicate,
   onDelete,
@@ -419,6 +490,7 @@ function DiagramCard({
 }: {
   d: Listed<DiagramDoc>
   scope: DesignScope
+  marks?: React.ReactNode
   onOpen(): void
   onDuplicate(): void
   onDelete(): void
@@ -456,6 +528,7 @@ function DiagramCard({
             : null}
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-content-subtle">
             <ScopeChip item={d} scope={scope} />
+            {marks}
             {d.generator ? <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">generated</span> : null}
             <span>
               Updated {formatRelative(d.updated_at)}
@@ -711,6 +784,15 @@ function DiagramEditor({
               </Button>
             )
             : null}
+          <CollabButton
+            type="diagram"
+            id={diagram.id}
+            title={draft.title || 'Untitled diagram'}
+            noun="diagram"
+            href={designHref('diagrams', { diagram: diagram.id })}
+            snapshot={() => draft.source}
+            onRestore={(source) => setDraft((d) => ({ ...d, source }))}
+          />
           <Button size="sm" onClick={() => setAiOpen(true)} leading={<SparkIcon />}>Ask AI</Button>
           <Button size="sm" onClick={() => setTplOpen(true)} leading={<Icon name="template" />}>
             Templates

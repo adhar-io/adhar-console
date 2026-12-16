@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
 import {
   attributedActor,
+  isOwnComment,
   markdownToHtml,
   mentionedIds,
   renderMentions,
@@ -71,4 +72,13 @@ Deno.test('attribution is appended once and read back', () => {
 
 Deno.test('CSV quoting and formula guard', () => {
   assertEquals(toCsv([['Key', 'Title'], ['CON-1', 'a, "b"'], ['CON-2', '=SUM(A1)'], ['CON-3', null]]), 'Key,Title\r\nCON-1,"a, ""b"""\r\nCON-2,\'=SUM(A1)\r\nCON-3,')
+})
+
+Deno.test('only the comments a console user wrote are theirs to delete', () => {
+  const mine = withAttribution('<p>x</p>', { name: 'Ada <L>', email: 'ada@x.io' })
+  assert(isOwnComment(mine, { name: 'Ada <L>' }))
+  assert(!isOwnComment(mine, { name: 'Bob' }))
+  assert(!isOwnComment('<p>written in Plane</p>', { name: 'Ada <L>' }))
+  assert(!isOwnComment(mine, null))
+  assert(isOwnComment(withAttribution('<p>x</p>', { email: 'ada@x.io' }), { email: 'ada@x.io' }))
 })

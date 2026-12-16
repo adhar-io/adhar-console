@@ -86,7 +86,7 @@ export const defaultResolveCaller: ResolveCaller = async (p, req) => {
       identity,
       tenant: r.tenant,
       org: orgSlug,
-      source: { staff: isPlatformAdmin(live ?? p.groups), orgSlug, email: p.email, username: p.username },
+      source: { staff: (live ? isPlatformAdmin(live) : false), orgSlug, email: p.email, username: p.username },
     }
   } catch {
     // Tenancy unreadable: cluster tools still work as the caller; source tools refuse (no organisation).

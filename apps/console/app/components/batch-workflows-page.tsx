@@ -44,27 +44,32 @@ export function BatchWorkflowsPage({ section }: { section: string }) {
   const tabs = visibleBatchWorkflowsPages(group.pages, { active, staff, capabilities: { temporal } })
     .map((p) => ({ id: p.id, label: p.label, description: p.description }))
 
+  const body = (
+    page?.owner === 'batch'
+      ? <RemoteModule key='batch' loader={loadBatch} label='Batch' fallback={<BodyLoading />} componentProps={{ section }} />
+      : page?.owner === 'automation'
+      ? <RemoteModule key='automation' loader={loadAutomation} label='Automation' fallback={<BodyLoading />} componentProps={{ section }} />
+      : page?.owner === 'durable'
+      ? <RemoteModule key='durable' loader={loadDurableWorkers} label='Durable workers' fallback={<BodyLoading />} componentProps={{ section }} />
+      : <RemoteModule key='workflows' loader={loadWorkflows} label='Workflows' fallback={<BodyLoading />} componentProps={{ section }} />
+  )
+
   return (
     <div className='space-y-6'>
       <PageHeader title={group.label} actions={<div id={PAGE_ACTIONS_SLOT_ID} className='flex items-center gap-2' />} />
-      <Tabs
-        tabs={tabs}
-        value={active}
-        onChange={(id) => void navigate({ to: '/platform', search: { section: id } as never })}
-        ariaLabel={group.label}
-      >
-        {() => (
-          <div className='pt-4'>
-            {page?.owner === 'batch'
-              ? <RemoteModule key='batch' loader={loadBatch} label='Batch' fallback={<BodyLoading />} componentProps={{ section }} />
-              : page?.owner === 'automation'
-              ? <RemoteModule key='automation' loader={loadAutomation} label='Automation' fallback={<BodyLoading />} componentProps={{ section }} />
-              : page?.owner === 'durable'
-              ? <RemoteModule key='durable' loader={loadDurableWorkers} label='Durable workers' fallback={<BodyLoading />} componentProps={{ section }} />
-              : <RemoteModule key='workflows' loader={loadWorkflows} label='Workflows' fallback={<BodyLoading />} componentProps={{ section }} />}
-          </div>
-        )}
-      </Tabs>
+      {/* One page in the group: a tab row with a single tab says nothing, so the body sits under the title. */}
+      {tabs.length > 1
+        ? (
+          <Tabs
+            tabs={tabs}
+            value={active}
+            onChange={(id) => void navigate({ to: '/platform', search: { section: id } as never })}
+            ariaLabel={group.label}
+          >
+            {() => <div className='pt-4'>{body}</div>}
+          </Tabs>
+        )
+        : body}
     </div>
   )
 }

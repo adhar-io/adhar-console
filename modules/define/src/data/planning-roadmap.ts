@@ -220,3 +220,37 @@ export function edgePath(a: { x: number; w: number; y: number }, b: { x: number;
   const drop = a.y + (b.y >= a.y ? 10 : -10)
   return `M${x1},${a.y} h8 V${drop} H${x2 - 8} V${b.y} H${x2}`
 }
+
+/**
+ * Dates for an undated row placed on the timeline: a press at `x0` released
+ * at `x1` (pixels from the timeline's left edge). A plain click gives the
+ * default length starting on the clicked day.
+ */
+export function placeDates(range: Range, pxPerDay: number, x0: number, x1: number, defaultDays: number): { start_date: string; target_date: string } {
+  const dayAt = (x: number) => startOfDay(range.start) + Math.floor(Math.max(0, x) / pxPerDay) * DAY_MS
+  const a = dayAt(Math.min(x0, x1))
+  const b = dayAt(Math.max(x0, x1))
+  const end = a === b ? a + (Math.max(1, defaultDays) - 1) * DAY_MS : b
+  return { start_date: dayKey(a), target_date: dayKey(end) }
+}
+
+/** Why `from` cannot be drawn as a blocker of `to`, or null when it can. */
+export function linkProblem(edges: Edge[], from: string, to: string): string | null {
+  if (from === to) return 'An item cannot block itself.'
+  if (edges.some((e) => e.from === from && e.to === to)) return 'That dependency already exists.'
+  // Would close a loop when `from` is already reachable downstream of `to`.
+  const next = new Map<string, string[]>()
+  for (const e of edges) next.set(e.from, [...(next.get(e.from) ?? []), e.to])
+  const seen = new Set<string>([to])
+  const stack = [to]
+  while (stack.length) {
+    for (const n of next.get(stack.pop()!) ?? []) {
+      if (n === from) return 'That would make the two items block each other.'
+      if (!seen.has(n)) {
+        seen.add(n)
+        stack.push(n)
+      }
+    }
+  }
+  return null
+}

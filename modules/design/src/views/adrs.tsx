@@ -35,6 +35,7 @@ import { designHref, designLink, useDesignParams, useNewFlag, useOpenDesign, use
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
 import { CommitToRepoModal, ImportFromRepoModal } from '../components/git-dialogs.tsx'
 import { copyText, downloadText, pickTextFile } from '../components/export.ts'
+import { CollabButton } from '../components/collab-panel.tsx'
 import { useAutosave } from '../components/use-autosave.ts'
 import { Icon, Menu, SaveDot, SearchBox, TagInput, useConfirm } from '../components/ui-bits.tsx'
 import type { AdrStatus, Diagram } from '../data/types.ts'
@@ -772,6 +773,7 @@ function AdrView({
             ? <Button size="sm" onClick={() => setSupersedeOpen(true)}>Supersede…</Button>
             : null}
           <Button size="sm" leading={<Icon name="edit" />} onClick={onEdit}>Edit</Button>
+          <CollabButton type="adr" id={adr.id} title={adr.title} noun="decision record" href={designHref('adrs', { adr: adr.id })} hideReview snapshot={() => md} />
           <Menu
             ariaLabel="More actions"
             icon={<Icon name="more" />}

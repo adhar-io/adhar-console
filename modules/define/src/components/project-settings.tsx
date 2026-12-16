@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Can, Checkbox, CONSOLE_PERMISSIONS, Field, Input, Select, Textarea, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
+import { cn } from '@adhar/utils'
+import { emojiPatch, identifierProblem, projectEmoji } from '../data/project-cover.ts'
 import { memberDisplayName, planeError, useMembers, useProjectMembers, useUpdateProject } from '../data/plane.ts'
 import { useEstimatePoints, usePlanIssues } from '../data/planning-plane.ts'
 import {
@@ -23,6 +25,20 @@ import { HealthBadge, Notice } from './planning-ui.tsx'
 
 /* ─────────── details ─────────── */
 
+const EMOJI = ['🚀', '🛰️', '🧭', '🎯', '⚙️', '🧩', '🛠️', '📦', '🔐', '🧪', '📊', '💡', '🌐', '📱', '🖥️', '☁️', '🗂️', '📝', '💳', '🛒', '🤖', '🧠', '🎨', '📣', '🔥', '🌱', '⭐', '🏗️', '🔭', '🧱']
+
+function EmojiPicker({ value, onChange }: { value: string; onChange(v: string): void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Project icon">
+      <button type="button" role="radio" aria-checked={!value} onClick={() => onChange('')} className={cn('h-8 rounded-md px-2 text-[12px]', !value ? 'bg-brand-600 text-white' : 'text-content-muted hover:bg-surface-sunken')}>None</button>
+      {EMOJI.map((e) => (
+        <button key={e} type="button" role="radio" aria-checked={value === e} aria-label={e} onClick={() => onChange(e)} className={cn('flex h-8 w-8 items-center justify-center rounded-md text-[17px] leading-none', value === e ? 'bg-brand-600/15 ring-2 ring-brand-500' : 'hover:bg-surface-sunken')}>{e}</button>
+      ))}
+      <Input value={EMOJI.includes(value) ? '' : value} onChange={(e) => onChange([...e.target.value.trim()].slice(0, 4).join(''))} placeholder="Other…" aria-label="Another emoji" className="h-8 w-24 text-[14px]" />
+    </div>
+  )
+}
+
 export function ProjectDetailsForm({ project }: { project: plane.Project }) {
   const update = useUpdateProject()
   const members = useProjectMembers(project.id)
@@ -34,18 +50,27 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
   const [description, setDescription] = useState(project.description ?? '')
   const [lead, setLead] = useState(project.project_lead ?? '')
   const [assignee, setAssignee] = useState(project.default_assignee ?? '')
+  const [identifier, setIdentifier] = useState(project.identifier)
+  const [network, setNetwork] = useState(String(project.network ?? 2))
+  const [emoji, setEmoji] = useState(projectEmoji(project) ?? '')
   useEffect(() => {
     setName(project.name)
     setDescription(project.description ?? '')
     setLead(project.project_lead ?? '')
     setAssignee(project.default_assignee ?? '')
-  }, [project.id, project.name, project.description, project.project_lead, project.default_assignee])
+    setIdentifier(project.identifier)
+    setNetwork(String(project.network ?? 2))
+    setEmoji(projectEmoji(project) ?? '')
+  }, [project.id, project.name, project.description, project.project_lead, project.default_assignee, project.identifier, project.network, project.emoji])
 
   const people = (members.data ?? []).map((m) => ({ value: m.id, label: m.display_name || m.email || m.id }))
   if (!people.length) {
     for (const m of workspace.data ?? []) people.push({ value: m.member?.id ?? m.id, label: memberDisplayName(m) })
   }
-  const dirty = name !== project.name || description !== (project.description ?? '') || lead !== (project.project_lead ?? '') || assignee !== (project.default_assignee ?? '')
+  const idProblem = identifierProblem(identifier)
+  const idChanged = identifier !== project.identifier
+  const emojiChanged = emoji !== (projectEmoji(project) ?? '')
+  const dirty = name !== project.name || description !== (project.description ?? '') || lead !== (project.project_lead ?? '') || assignee !== (project.default_assignee ?? '') || idChanged || network !== String(project.network ?? 2) || emojiChanged
 
   return (
     <section className="space-y-3">
@@ -57,7 +82,12 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
         className="grid grid-cols-1 gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault()
-          update.mutate({ id: project.id, patch: { name: name.trim(), description, project_lead: lead || null, default_assignee: assignee || null } }, {
+          const patch: Partial<plane.Project> & Record<string, unknown> = { name: name.trim(), description, project_lead: lead || null, default_assignee: assignee || null }
+          if (idChanged) patch.identifier = identifier
+          if (network !== String(project.network ?? 2)) patch.network = Number(network)
+          // Plane keeps the logo in `logo_props` (newer) and `emoji` (older); send both forms.
+          if (emojiChanged) Object.assign(patch, emojiPatch(emoji))
+          update.mutate({ id: project.id, patch }, {
             onSuccess: () => {
               qc.invalidateQueries({ queryKey: ['plane', 'project', slug, project.id] })
               toast.success('Project details saved')
@@ -69,8 +99,14 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
         <Field label="Name" required>
           <Input value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
-        <Field label="Identifier" hint="Prefix of work item keys; change it in Plane.">
-          <Input value={project.identifier} readOnly disabled />
+        <Field label="Identifier" hint={idChanged && !idProblem ? `Every key changes: ${project.identifier}-12 becomes ${identifier}-12. Links that quote old keys stop matching.` : 'Prefix of work item keys.'} error={idProblem ?? undefined}>
+          <Input value={identifier} onChange={(e) => setIdentifier(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))} className="font-mono" spellCheck={false} autoComplete="off" />
+        </Field>
+        <Field label="Icon" className="sm:col-span-2" hint="Shown beside the project's name here and in Plane.">
+          <EmojiPicker value={emoji} onChange={setEmoji} />
+        </Field>
+        <Field label="Who can find it" hint={network === '0' ? 'Only people added to the project see it.' : 'Anyone in the workspace can find and join it.'}>
+          <Select value={network} onChange={(e) => setNetwork(e.target.value)} options={[{ value: '2', label: 'Public to the workspace' }, { value: '0', label: 'Private — members only' }]} />
         </Field>
         <Field label="Lead">
           <Select value={lead} onChange={(e) => setLead(e.target.value)} options={[{ value: '', label: 'No lead' }, ...people]} />
@@ -82,7 +118,7 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
           <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <div className="flex justify-end sm:col-span-2">
-          <Button type="submit" variant="primary" size="sm" disabled={!dirty || !name.trim()} loading={update.isPending}>Save details</Button>
+          <Button type="submit" variant="primary" size="sm" disabled={!dirty || !name.trim() || !!idProblem} loading={update.isPending}>Save details</Button>
         </div>
       </form>
     </section>

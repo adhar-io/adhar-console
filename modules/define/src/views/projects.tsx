@@ -9,13 +9,17 @@ import {
   SearchInput,
   Select,
   StatusBadge,
+  useOptionalUser,
+  useToast,
   useToolPublicUrl,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
-import { useProjects } from '../data/plane.ts'
+import { useArchiveProject, useProjects } from '../data/plane.ts'
+import { ArchivedSection } from '../components/archived-section.tsx'
+import { DeleteProjectModal } from '../components/project-admin.tsx'
 import { usePortfolio } from '../data/planning-plane.ts'
-import { type ProjectMeta, useProjectMetas } from '../data/planning-store.ts'
+import { type ProjectMeta, storeError, usePatchProjectMeta, useProjectMetas } from '../data/planning-store.ts'
 import { daysLeft, deriveHealth, effectiveHealth, type Health, isBugLabel, isOpen, isOverdue, toMs } from '../data/planning-model.ts'
 import { usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
 import { hashHue, ProjectMark } from '../components/project-picker.tsx'
@@ -64,16 +68,27 @@ export function Projects({ activeId, onPick }: Props) {
   const { people } = usePeople()
   const [search, setSearch] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [archivedOpen, setArchivedOpen] = useState(false)
+  const [deleting, setDeleting] = useState<plane.Project | null>(null)
+  const restore = useArchiveProject()
+  const me = (useOptionalUser()?.email ?? '').toLowerCase()
+  const patchMeta = usePatchProjectMeta()
+  const toast = useToast()
+  const toggleStar = (id: string, on: boolean) =>
+    patchMeta.mutate({ id, fn: (cur) => ({ ...(cur ?? {}), starredBy: on ? [...new Set([...(cur?.starredBy ?? []), me])] : (cur?.starredBy ?? []).filter((x) => x !== me) }) }, { onError: (e) => toast.error(storeError(e)) })
   const layout = params.layout === 'table' ? 'table' : 'cards'
   const healthFilter = (params.health ?? 'all') as Health | 'all'
 
   const all = useMemo(() => (projects.data ?? []).filter((p) => !p.archived_at), [projects.data])
+  const archived = useMemo(() => (projects.data ?? []).filter((p) => p.archived_at), [projects.data])
   const metaById = useMemo(() => new Map((metas.data ?? []).map((d) => [d.id, d.data] as const)), [metas.data])
 
   const ids = useMemo(() => all.map((p) => p.id), [all])
   const portfolio = usePortfolio(ids, { labels: true })
 
-  const rows: PortfolioRow[] = useMemo(() => all.map((p) => buildRow(p, portfolio, metaById.get(p.id))), [all, portfolio, metaById])
+  const starred = useMemo(() => new Set(me ? all.filter((p) => metaById.get(p.id)?.starredBy?.includes(me)).map((p) => p.id) : []), [all, metaById, me])
+  // Favourites lead; the rest keep Plane's order.
+  const rows: PortfolioRow[] = useMemo(() => all.map((p) => buildRow(p, portfolio, metaById.get(p.id))).sort((a, b) => Number(starred.has(b.project.id)) - Number(starred.has(a.project.id))), [all, portfolio, metaById, starred])
   const f = search.trim().toLowerCase()
   const shown = rows.filter((r) =>
     (healthFilter === 'all' || r.health === healthFilter) &&
@@ -145,9 +160,25 @@ export function Projects({ activeId, onPick }: Props) {
         ? <PortfolioTable rows={shown} people={people} activeId={activeId} onOpen={open} planeBase={planeBase} />
         : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {shown.map((r) => <ProjectCard key={r.project.id} row={r} cover={coverImageUrl(r.project, planeBase)} lead={people.get(r.project.project_lead ?? '')} active={r.project.id === activeId} onOpen={() => open(r.project.id)} onPick={() => onPick(r.project.id)} />)}
+            {shown.map((r) => <ProjectCard key={r.project.id} row={r} cover={coverImageUrl(r.project, planeBase)} lead={people.get(r.project.project_lead ?? '')} active={r.project.id === activeId} onOpen={() => open(r.project.id)} onPick={() => onPick(r.project.id)} starred={starred.has(r.project.id)} onStar={me ? (on) => toggleStar(r.project.id, on) : undefined} />)}
           </div>
         )}
+
+      {archived.length
+        ? (
+          <ArchivedSection
+            noun="project"
+            open={archivedOpen}
+            onToggle={() => setArchivedOpen((v) => !v)}
+            loading={false}
+            items={archived.map((p) => ({ id: p.id, name: p.name, archived_at: p.archived_at, meta: p.identifier }))}
+            onRestore={(id) => restore.mutateAsync({ id, archive: false })}
+            restoring={restore.isPending}
+            onDelete={(id) => setDeleting(archived.find((p) => p.id === id) ?? null)}
+          />
+        )
+        : null}
+      {deleting ? <DeleteProjectModal project={deleting} onClose={() => setDeleting(null)} onDeleted={() => setDeleting(null)} /> : null}
 
       <CreateProjectModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={(p) => onPick(p.id)} />
       {params.pd
@@ -201,7 +232,7 @@ export function buildRow(project: plane.Project, portfolio: ReturnType<typeof us
   }
 }
 
-function ProjectCard({ row, cover, lead, active, onOpen, onPick }: { row: PortfolioRow; cover?: string; lead?: Person; active: boolean; onOpen(): void; onPick(): void }) {
+function ProjectCard({ row, cover, lead, active, onOpen, onPick, starred, onStar }: { row: PortfolioRow; cover?: string; lead?: Person; active: boolean; onOpen(): void; onPick(): void; starred?: boolean; onStar?(on: boolean): void }) {
   const p = row.project
   const pct = row.total ? Math.round((row.done / row.total) * 100) : 0
   const left = row.activeSprint ? daysLeft(row.activeSprint.end_date) : undefined
@@ -226,7 +257,23 @@ function ProjectCard({ row, cover, lead, active, onOpen, onPick }: { row: Portfo
           </span>
         </div>
         <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-semibold tracking-tight text-content">{p.name}</h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight text-content">{p.name}</h3>
+            {onStar
+              ? (
+                <button
+                  type="button"
+                  aria-pressed={!!starred}
+                  aria-label={starred ? `Remove ${p.name} from favourites` : `Add ${p.name} to favourites`}
+                  title={starred ? 'Favourite — click to remove' : 'Add to favourites'}
+                  onClick={() => onStar(!starred)}
+                  className={cn('pointer-events-auto -mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-surface-sunken', starred ? 'text-amber-500' : 'text-content-subtle opacity-0 focus-visible:opacity-100 group-hover:opacity-100')}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill={starred ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z" /></svg>
+                </button>
+              )
+              : null}
+          </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-content-subtle">
             <span className="font-mono font-semibold">{p.identifier}</span>
             <span>· {p.total_members ?? '—'} members</span>

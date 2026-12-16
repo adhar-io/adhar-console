@@ -77,6 +77,12 @@ export async function withProxyHarness(fn: (h: Harness) => Promise<void>): Promi
     if (url.endsWith('/api/session')) {
       return Promise.resolve(Response.json({ id: 'metabase-admin-session' }))
     }
+    // Gitea's Keycloak-source account for the session's subject (`u-<email>`).
+    if (url.includes('/api/v1/admin/users?')) {
+      const sub = new URL(url).searchParams.get('login_name') ?? ''
+      const email = sub.replace(/^u-/, '')
+      return Promise.resolve(Response.json([{ login: email.split('@')[0], email, login_name: sub, source_id: 2 }]))
+    }
     if (url.includes('/admin/emails/search')) {
       const q = new URL(url).searchParams.get('q') ?? ''
       return Promise.resolve(Response.json([{ email: q, username: q.split('@')[0] }]))

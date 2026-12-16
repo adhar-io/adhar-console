@@ -13,9 +13,10 @@ function fakeGitea(opts: { account?: boolean } = {}) {
   const api = (path: string, init?: RequestInit) => {
     const sudo = (init?.headers as Record<string, string> | undefined)?.Sudo
     calls.push({ path, ...(sudo ? { sudo } : {}) })
-    if (path.startsWith('/admin/emails/search')) {
-      return Promise.resolve(Response.json(opts.account === false ? [] : [{ email: 'ann@acme.test', username: 'ann' }]))
+    if (path.startsWith('/admin/users?login_name=sub-ann')) {
+      return Promise.resolve(Response.json(opts.account === false ? [] : [{ login: 'ann', email: 'ann@acme.test', login_name: 'sub-ann', source_id: 2 }]))
     }
+    if (path.startsWith('/admin/emails/search')) return Promise.resolve(Response.json([]))
     if (path.startsWith('/users/')) return Promise.resolve(new Response('no', { status: 404 }))
     if (path.includes('/repos?')) return Promise.resolve(Response.json([{ name: 'shop' }]))
     return Promise.resolve(Response.json([]))
@@ -23,7 +24,7 @@ function fakeGitea(opts: { account?: boolean } = {}) {
   return { api, calls }
 }
 
-const tenant: GitCaller = { staff: false, orgSlug: 'acme', email: 'ann@acme.test' }
+const tenant: GitCaller = { staff: false, orgSlug: 'acme', subject: 'sub-ann', email: 'ann@acme.test' }
 /** The reads that are not the account lookup — the ones made for the model. */
 const reads = (calls: Array<{ path: string; sudo?: string }>) => calls.filter((c) => !c.path.startsWith('/admin/') && !c.path.startsWith('/users/'))
 

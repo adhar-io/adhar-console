@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { ItemAiModal, SparkIcon } from './ai-assist.tsx'
 import { createPortal } from 'react-dom'
 import { Button, DrawerWidenButton, tabClass, tabIconFor, tabRowClass, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue, useDeleteIssue, useIssue, usePlaneLink, useProjects } from '../data/plane.ts'
-import { useProjectIssues, useScopeMeta, type WorkItem } from '../data/work-hooks.ts'
+import { useBulkRunner, useProjectIssues, useScopeMeta, type WorkItem } from '../data/work-hooks.ts'
 import { useMembers } from '../data/plane.ts'
 import { issueKey } from '../data/work-ql.ts'
 import { useWorkRules, useWorkRulesCtx, viewOf, WorkRulesProvider } from '../data/work-rules.ts'
@@ -36,7 +37,7 @@ import {
   WatchButton,
   WorklogPanel,
 } from './issue-panels.tsx'
-import { Avatar, IconClose, IconCopy, IconExternal, IconTrash, InlineLoading, PlaneErrorState } from './work-ui.tsx'
+import { Avatar, IconArchive, IconClose, IconCopy, IconExternal, IconTrash, InlineLoading, PlaneErrorState } from './work-ui.tsx'
 import { confirmAction } from './confirm.tsx'
 
 /**
@@ -88,6 +89,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
   const [tab, setTab] = useState<Tab>('comments')
   const [parentPick, setParentPick] = useState(false)
 
+  const runBulk = useBulkRunner()
   useOverlayDismiss(true, () => {
     if (!editingDesc && !editingTitle) onClose()
   })
@@ -120,6 +122,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
 
   if (typeof document === 'undefined') return null
 
+  const [aiOpen, setAiOpen] = useState(false)
   const ctx: PanelCtx | undefined = item
     ? { item, projectId, itemKey: key, states: meta.states, stateById: data.stateById, memberById: data.memberById, siblings: (list.data ?? []) as WorkItem[], keyOf, onPick: pick, planeUrl }
     : undefined
@@ -146,6 +149,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
             {edit.pending ? <InlineLoading label="saving" /> : null}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            {ctx ? <IconBtn title="Adhar AI: write, summarise or break down" onClick={() => setAiOpen(true)}><SparkIcon /></IconBtn> : null}
             {ctx ? <WatchButton c={ctx} /> : null}
             {planeUrl ? <a href={planeUrl} target="_blank" rel="noreferrer" title="Open in Plane" className="flex h-8 w-8 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content"><IconExternal size={14} /></a> : null}
             {item ? (
@@ -162,6 +166,24 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
                   })}
               >
                 <IconCopy size={14} />
+              </IconBtn>
+            ) : null}
+            {item && ['completed', 'cancelled'].includes(data.stateById.get(item.state)?.group ?? '') ? (
+              <IconBtn
+                title="Archive"
+                onClick={async () => {
+                  if (!(await confirmAction({ title: `Archive ${key}?`, description: <>“{item.name}” leaves the lists and boards. It stays in Plane, where it can be restored.</> }))) return
+                  try {
+                    const res = await runBulk({ patches: [], cycleAdd: [], cycleRemove: [], moduleAdd: [], moduleRemove: [], remove: [], archive: [{ project: projectId, id: item.id }], skipped: [] })
+                    if (res.failed.length) throw res.failed[0].error
+                    toast.success(`Archived ${key}`)
+                    onClose()
+                  } catch (e) {
+                    toast.error(planeError(e, "Couldn't archive the item."))
+                  }
+                }}
+              >
+                <IconArchive size={14} />
               </IconBtn>
             ) : null}
             {item ? (
@@ -297,6 +319,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
           </div>
         )}
       </aside>
+      {aiOpen && ctx && item ? <ItemAiModal c={ctx} onClose={() => setAiOpen(false)} onDescription={(html) => edit.patch(item, { description_html: html || '<p></p>' })} /> : null}
     </div>,
     </WorkRulesProvider>,
     document.body,

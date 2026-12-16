@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Button, EmptyState } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { KIND, type Listed, useCollection } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
@@ -17,8 +17,26 @@ import { IssueStateChip, PrBadge, ReviewBadge } from '../components/integrations
 import { coverageHints, shortPersonaName } from '../data/ux-lib.ts'
 import { IconArrowRight, IconInfo, IconPlus, IconWarning } from '../components/ux-kit.tsx'
 import { Icon } from '../components/ui-bits.tsx'
+import { TransferMenu } from '../components/import-dialogs.tsx'
+import { useCollabIndex } from '../data/collab-store.ts'
+import type { CollabType } from '../data/collab.ts'
+import { BUNDLE_KINDS } from '../data/interchange.ts'
+import type { SpecDocument } from '../data/spec-docs.ts'
 
 type Kind = 'adr' | 'diagram' | 'board' | 'persona' | 'journey' | 'wireframe' | 'spec'
+
+/** Where a Collaborate review lives: its dashboard row kind, section and URL parameter. */
+const REVIEW_PLACE: Record<CollabType, { kind?: Kind; label: string; section: DesignSection; param?: keyof DesignParams }> = {
+  adr: { kind: 'adr', label: 'ADR', section: 'adrs', param: 'adr' },
+  diagram: { kind: 'diagram', label: 'Diagram', section: 'diagrams', param: 'diagram' },
+  board: { kind: 'board', label: 'Whiteboard', section: 'whiteboard', param: 'board' },
+  persona: { kind: 'persona', label: 'Persona', section: 'personas', param: 'persona' },
+  journey: { kind: 'journey', label: 'Journey map', section: 'journeys', param: 'journey' },
+  wireframe: { kind: 'wireframe', label: 'Wireframe', section: 'wireframes', param: 'wireframe' },
+  'api-spec': { kind: 'spec', label: 'API spec', section: 'api-schemas', param: 'spec' },
+  tokens: { label: 'Design tokens', section: 'tokens' },
+  doc: { label: 'Spec document', section: 'specs', param: 'page' },
+}
 
 const KIND_META: Record<Kind, { label: string; section: DesignSection; param: keyof DesignParams; tone: string; dot: string }> = {
   adr: { label: 'ADR', section: 'adrs', param: 'adr', tone: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200', dot: 'bg-brand-500' },
@@ -75,6 +93,8 @@ export function Dashboard() {
   const eff = useEffectiveTokens(scope.project || undefined)
   const catalog = useCatalogApps()
   const go = useGoDesign()
+  const collab = useCollabIndex()
+  const docsQ = useCollection<SpecDocument>(KIND.doc)
 
   const [kindFilter, setKindFilter] = useState<Kind | null>(null)
 
@@ -159,8 +179,26 @@ export function Dashboard() {
 
   const open = (r: Row) => go(KIND_META[r.kind].section, { [KIND_META[r.kind].param]: r.id })
 
+  // Reviews requested from the Collaborate drawer, on any artefact type.
+  const collabReviews = collab.items
+    .filter((e) => e.state === 'in-review')
+    .map((e) => {
+      const place = REVIEW_PLACE[e.type]
+      const title = e.type === 'doc'
+        ? docsQ.items.find((d) => d.id === e.id)?.title
+        : e.type === 'tokens' ? 'Design tokens' : rows.find((r) => r.kind === place.kind && r.id === e.id)?.title
+      return { ...e, title, label: place.label, onOpen: () => go(place.section, place.param ? { [place.param]: e.id } : {}) }
+    })
+    // Its artefact was deleted, or is outside the scope in view.
+    .filter((e): e is typeof e & { title: string } => !!e.title)
+    .sort((a, b) => (b.requestedAt ?? '').localeCompare(a.requestedAt ?? ''))
+  const reviewCount = inReview.length + collabReviews.length
+
   return (
     <div className="space-y-6">
+      <PageActions>
+        <TransferMenu kinds={[...BUNDLE_KINDS]} fileName="design-workspace" scope={scope.tag()} />
+      </PageActions>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Tile label="ADRs" value={adrs.length} hint={adrs.length ? `${adrs.filter((a) => a.status === 'accepted').length} accepted · ${proposed.length} proposed` : 'Record decisions'} dot={KIND_META.adr.dot} onClick={() => go('adrs')} />
         <Tile label="Diagrams" value={diagrams.length} hint={diagrams.length ? `${new Set(diagrams.map((d) => d.type)).size} diagram types` : 'Draw the system'} dot={KIND_META.diagram.dot} onClick={() => go('diagrams')} />
@@ -229,10 +267,10 @@ export function Dashboard() {
 
         <div className="space-y-6">
           <section>
-            <PanelTitle title="Design reviews" count={inReview.length} action={wireframes.length ? { label: 'Wireframes', onClick: () => go('wireframes') } : undefined} />
-            {inReview.length === 0 ? (
+            <PanelTitle title="Design reviews" count={reviewCount} action={wireframes.length ? { label: 'Wireframes', onClick: () => go('wireframes') } : undefined} />
+            {reviewCount === 0 ? (
               <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
-                {wireframes.length ? 'No wireframes waiting for review.' : 'Wireframes sent for review show up here.'}
+                {total ? 'Nothing is waiting for review.' : 'Anything sent for review — from its Collaborate panel — shows up here.'}
               </p>
             ) : (
               <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
@@ -246,6 +284,19 @@ export function Dashboard() {
                         </span>
                       </span>
                       <ReviewBadge review={w.review} />
+                    </button>
+                  </li>
+                ))}
+                {collabReviews.slice(0, 8).map((e) => (
+                  <li key={`${e.type}.${e.id}`}>
+                    <button type="button" onClick={e.onOpen} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-sunken">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm text-content">{e.title}</span>
+                        <span className="block truncate text-[11px] text-content-subtle">
+                          {e.label}{e.requestedBy ? ` · ${e.requestedBy}` : ''}{e.requestedAt ? ` · ${formatRelative(e.requestedAt)}` : ''}{e.open ? ` · ${e.open} open comment${e.open === 1 ? '' : 's'}` : ''}
+                        </span>
+                      </span>
+                      <ReviewBadge review={{ state: 'in-review' }} />
                     </button>
                   </li>
                 ))}

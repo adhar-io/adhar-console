@@ -13,6 +13,7 @@ import { appRepo, scopedApps, useCatalogApps } from '../data/designer-repos.ts'
 import { projectToBlocks, projectWithNodes } from '../data/wireframe-builder.ts'
 import { askAdharAi } from '../data/ai.ts'
 import { useGiteaOrg } from '@adhar/shell-ui'
+import { TransferMenu } from '../components/import-dialogs.tsx'
 import { AskAiButton, ComponentSelect, type PickableApp, PrBadge, ReviewBadge, Spark } from '../components/integrations.tsx'
 import { FrameDetails } from '../components/wireframe-integrations.tsx'
 import { SharedChip } from '../components/scope-picker.tsx'
@@ -121,6 +122,7 @@ export function Wireframes() {
         </div>
       </div>
       <PageActions>
+        <TransferMenu kinds={['wireframe']} importOnly="wireframe" fileName="wireframes" scope={scope.tag()} />
         <AskAiButton size="md" onClick={() => { setAiCreate(true); setCreateOpen(true) }}>Describe a screen</AskAiButton>
         <Button variant="primary" onClick={() => { setAiCreate(false); setCreateOpen(true) }} leading={<IconPlus />}>
           New frame

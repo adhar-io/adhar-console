@@ -11,6 +11,7 @@ import {
   useCreateIssue,
   useCreateLink,
   useCreateRelation,
+  useDeleteComment,
   useDeleteLink,
   useLinks,
   useProjectMembers,
@@ -30,7 +31,7 @@ import {
   type WatchDoc,
   type WorklogDoc,
 } from '../data/work-store.ts'
-import { attributedActor, markdownToHtml, mentionHandle, safeUrl, withAttribution } from '../data/work-text.ts'
+import { attributedActor, isOwnComment, markdownToHtml, mentionHandle, safeUrl, withAttribution } from '../data/work-text.ts'
 import { localDay } from '../data/work-time.ts'
 import { useWorkRulesCtx, viewOf } from '../data/work-rules.ts'
 import { branchHref, commitHref, prHref, useBranchesAndCommitsFor, useDeploymentsFor, usePullRequestsFor } from '../data/work-dev.ts'
@@ -516,6 +517,7 @@ export function DevelopmentPanel({ c }: { c: PanelCtx }) {
 export function CommentsPanel({ c }: { c: PanelCtx }) {
   const q = useComments(c.projectId, c.item.id)
   const create = useCreateComment(c.projectId, c.item.id)
+  const removeComment = useDeleteComment(c.projectId, c.item.id)
   const members = useProjectMembers(c.projectId)
   const user = useOptionalUser()
   const toast = useToast()
@@ -577,6 +579,21 @@ export function CommentsPanel({ c }: { c: PanelCtx }) {
                   <span className="font-semibold text-content">{name}</span>
                   {via ? <span className="text-[10.5px] text-content-subtle">via console</span> : null}
                   <span className="ml-auto text-[11px] text-content-subtle" title={cm.created_at}>{formatRelative(cm.created_at)}</span>
+                  {isOwnComment(cm.comment_html, user)
+                    ? (
+                      <button
+                        type="button"
+                        disabled={removeComment.isPending}
+                        className="text-[11px] text-content-subtle hover:text-rose-700 disabled:opacity-50 dark:hover:text-rose-300"
+                        onClick={async () => {
+                          if (!(await confirmAction({ title: 'Delete this comment?', description: 'It is removed from Plane for everyone.' }))) return
+                          removeComment.mutate(cm.id, { onSuccess: () => toast.success('Comment deleted'), onError: (e) => toast.error(planeError(e, "Couldn't delete the comment.")) })
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )
+                    : null}
                 </div>
                 <RichView html={(cm.comment_html ?? '').replace(/<p data-adhar-actor[^>]*>[\s\S]*?<\/p>/, '')} nameOf={nameOf} className="mt-1" />
               </div>

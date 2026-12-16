@@ -545,3 +545,41 @@ export function toCsv(rows: Array<Record<string, unknown>>): string {
   }
   return [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n')
 }
+
+/* ───── My Work: due buckets ───── */
+
+export type DueBucket = 'overdue' | 'week' | 'later' | 'none'
+
+export const DUE_BUCKETS: ReadonlyArray<{ id: DueBucket; label: string }> = [
+  { id: 'overdue', label: 'Overdue' },
+  { id: 'week', label: 'Due this week' },
+  { id: 'later', label: 'Later' },
+  { id: 'none', label: 'No due date' },
+]
+
+/** Where an open item sits against the end of the current week. */
+export function dueBucket(i: WorkItem, now: number, weekEnd: number): DueBucket {
+  const due = toMs(i.targetDate)
+  if (due === undefined) return 'none'
+  if (endOfDay(due) < now) return 'overdue'
+  return due <= weekEnd ? 'week' : 'later'
+}
+
+/** Items split into the due buckets, in display order; empty buckets are dropped. */
+export function groupByDue(items: WorkItem[], now: number, weekEnd: number): Array<{ id: DueBucket; label: string; items: WorkItem[] }> {
+  return DUE_BUCKETS
+    .map((b) => ({ ...b, items: items.filter((i) => dueBucket(i, now, weekEnd) === b.id) }))
+    .filter((b) => b.items.length)
+}
+
+/** "Overdue by 3 days", "Due today", "Due in 4 days", "Due 12 Nov" — or '' without a date. */
+export function dueText(i: WorkItem, now: number): string {
+  const due = toMs(i.targetDate)
+  if (due === undefined) return ''
+  const days = Math.round((startOfDay(due) - startOfDay(now)) / DAY)
+  if (days < 0) return `Overdue by ${-days} day${days === -1 ? '' : 's'}`
+  if (days === 0) return 'Due today'
+  if (days === 1) return 'Due tomorrow'
+  if (days <= 7) return `Due in ${days} days`
+  return `Due ${new Date(due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`
+}

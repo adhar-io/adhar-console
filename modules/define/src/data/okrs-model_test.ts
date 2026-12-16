@@ -1,5 +1,8 @@
 import { assertEquals } from 'jsr:@std/assert@1'
 import {
+  carriedObjective,
+  carriedParent,
+  carryCandidates,
   alignableParents,
   alignmentTree,
   type KeyResult,
@@ -83,4 +86,40 @@ Deno.test('quarters, pace and legacy upgrade', () => {
   const up = upgradeObjective(obj({ project: '', key_results: [kr({})] }))
   assertEquals(up.level, 'company')
   assertEquals(up.key_results[0].type, 'metric')
+})
+
+Deno.test('carry-over keeps only unfinished work and restarts it', () => {
+  let n = 0
+  const mk = (p: string) => `${p}${++n}`
+  const o: Objective = {
+    id: 'o1', project: 'p1', level: 'team', parentId: 'top', title: 'Faster checkout', ownerId: 'u1', quarter: '2026-Q4', score: 0.4, created_at: '', updated_at: '',
+    key_results: [
+      { id: 'a', title: 'p95 under 2s', type: 'metric', unit: 's', start: 5, target: 2, current: 3, checkIns: [{ id: 'c', at: '2026-11-01', value: 3, progress: 67, confidence: 6 }] },
+      { id: 'b', title: 'Done already', type: 'percentage', unit: '%', start: 0, target: 100, current: 100 },
+      { id: 'c', title: 'Launch steps', type: 'milestone', unit: '', start: 0, target: 0, current: 0, milestones: [{ id: 'm1', title: 'Beta', done: true }, { id: 'm2', title: 'GA', done: false }] },
+    ],
+  }
+  const c = carriedObjective(o, '2027-Q1', mk)
+  assertEquals([c.quarter, c.carriedFrom, c.score, c.parentId, c.title], ['2027-Q1', 'o1', undefined, undefined, 'Faster checkout'])
+  assertEquals(c.key_results.map((k) => [k.title, k.start, k.current, k.target, k.checkIns?.length, k.milestones?.map((m) => m.title)]), [
+    ['p95 under 2s', 3, 3, 2, 0, undefined],
+    ['Launch steps', 0, 0, 0, 0, ['GA']],
+  ])
+  assertEquals(new Set(c.key_results.map((k) => k.id)).has('a'), false)
+})
+
+Deno.test('carry candidates: unfinished only, parents first, earlier carries marked', () => {
+  const base = { project: '', ownerId: 'u', key_results: [], created_at: '', updated_at: '' }
+  const all: Objective[] = [
+    { ...base, id: 'child', title: 'Child', level: 'team', parentId: 'top', quarter: '2026-Q4' },
+    { ...base, id: 'top', title: 'Top', level: 'company', quarter: '2026-Q4' },
+    { ...base, id: 'done', title: 'Done', level: 'company', quarter: '2026-Q4' },
+    { ...base, id: 'top2', title: 'Top', level: 'company', quarter: '2027-Q1', carriedFrom: 'top' },
+  ]
+  const scope = all.filter((o) => o.quarter === '2026-Q4')
+  const rows = carryCandidates(all, scope, '2027-Q1', (o) => (o.id === 'done' ? 100 : 40))
+  assertEquals(rows.map((r) => [r.objective.id, r.carried]), [['top', true], ['child', false]])
+  assertEquals(carriedParent(all[0], all, '2027-Q1', new Map()), 'top2')
+  assertEquals(carriedParent(all[0], all, '2027-Q1', new Map([['top', 'fresh']])), 'fresh')
+  assertEquals(carriedParent(all[0], all, '2027-Q2', new Map()), undefined)
 })

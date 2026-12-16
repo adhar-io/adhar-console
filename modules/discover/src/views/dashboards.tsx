@@ -195,7 +195,7 @@ function Library({
       {!searching && golden.length ? (
         <section className="space-y-2">
           <h3 className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">Golden signals</h3>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {golden.map((h) => <BoardCard key={h.uid} hit={h} onOpen={onOpen} onStar={toggleStar} emphasis />)}
           </div>
         </section>
@@ -223,12 +223,13 @@ function Library({
                   className="flex w-full items-center gap-2 text-left"
                   aria-expanded={!isCollapsed}
                 >
-                  <span className={cn('inline-block text-[9px] text-content-subtle transition-transform', isCollapsed ? '' : 'rotate-90')}>▶</span>
-                  <span className="text-[12px] font-semibold text-content">{g.folder}</span>
-                  <span className="text-[11px] text-content-subtle">{g.items.length}</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={cn('shrink-0 text-content-subtle transition-transform duration-150', isCollapsed ? '' : 'rotate-90')}><path d="m9 6 6 6-6 6" /></svg>
+                  <span className="text-sm font-semibold text-content">{g.folder}</span>
+                  <span className="rounded-full bg-surface-sunken px-1.5 py-px font-mono text-[10px] tabular-nums text-content-muted">{g.items.length}</span>
+                  <span aria-hidden className="h-px flex-1 bg-edge-subtle" />
                 </button>
                 {isCollapsed ? null : (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                  <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                     {g.items.map((h) => <BoardCard key={`${g.folder}-${h.uid}`} hit={h} onOpen={onOpen} onStar={toggleStar} />)}
                   </div>
                 )}
@@ -250,7 +251,7 @@ interface DashSummary {
   variables: string[]
 }
 
-function BoardCard({ hit, onOpen, onStar, emphasis = false }: { hit: SearchHit; onOpen(uid: string): void; onStar(h: SearchHit): void; emphasis?: boolean }) {
+function BoardCard({ hit, onOpen, onStar }: { hit: SearchHit; onOpen(uid: string): void; onStar(h: SearchHit): void; emphasis?: boolean }) {
   const qc = useQueryClient()
   const [summary, setSummary] = useState<DashSummary | null>(null)
   // Panel summary on hover — the dashboard JSON is prefetched into the same
@@ -280,16 +281,15 @@ function BoardCard({ hit, onOpen, onStar, emphasis = false }: { hit: SearchHit; 
       onMouseEnter={prefetch}
       onFocus={prefetch}
       className={cn(
-        'group relative flex flex-col rounded-lg border bg-surface-raised p-3 transition-colors hover:bg-surface-hover/50',
-        emphasis ? 'border-edge-default' : 'border-edge-default',
+        'group relative flex flex-col rounded-xl bg-surface-raised p-4 shadow-sm transition-colors hover:bg-surface-hover/60',
       )}
     >
-      <button type="button" onClick={() => onOpen(hit.uid)} className="absolute inset-0 rounded-lg" aria-label={`Open ${hit.title}`} />
-      <div className="flex items-start gap-2">
-        <span className="mt-0.5 shrink-0 text-content-subtle"><BoardIcon /></span>
+      <button type="button" onClick={() => onOpen(hit.uid)} className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40" aria-label={`Open ${hit.title}`} />
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-600 dark:text-brand-300"><BoardIcon /></span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-content">{hit.title}</div>
-          <div className="truncate text-[11px] text-content-subtle">{hit.folderTitle || 'General'}</div>
+          <div className="truncate text-sm font-semibold text-content" title={hit.title}>{hit.title}</div>
+          <div className="truncate text-xs text-content-muted">{hit.folderTitle || 'General'}</div>
         </div>
         <button
           type="button"
@@ -303,21 +303,19 @@ function BoardCard({ hit, onOpen, onStar, emphasis = false }: { hit: SearchHit; 
         </button>
       </div>
       {hit.tags.length ? (
-        <div className="mt-2 flex flex-wrap gap-1">
+        <div className="mt-3 flex flex-wrap gap-1.5">
           {hit.tags.slice(0, 5).map((t) => (
-            <span key={t} className="rounded-full bg-surface-sunken px-1.5 py-0.5 font-mono text-[9px] text-content-subtle">{t}</span>
+            <span key={t} className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-content-muted">{t}</span>
           ))}
         </div>
       ) : null}
-      <div className="mt-2 min-h-[14px] text-[10px] text-content-subtle">
-        {summary ? (
-          <>
-            {summary.panels} panels{summary.rows ? ` · ${summary.rows} rows` : ''}
-            {summary.types.length ? ` · ${summary.types.map(([t, n]) => `${n} ${t}`).join(', ')}` : ''}
-            {summary.variables.length ? ` · vars: ${summary.variables.join(', ')}` : ''}
-          </>
-        ) : null}
-      </div>
+      {summary ? (
+        <div className="mt-3 border-t border-edge-subtle pt-2.5 text-[11px] leading-snug text-content-subtle">
+          {summary.panels} panels{summary.rows ? ` · ${summary.rows} rows` : ''}
+          {summary.types.length ? ` · ${summary.types.map(([t, n]) => `${n} ${t}`).join(', ')}` : ''}
+          {summary.variables.length ? ` · vars: ${summary.variables.join(', ')}` : ''}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -448,7 +446,7 @@ function SearchIcon() {
 
 function BoardIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
       <rect x="3" y="3" width="8" height="8" rx="1.5" />
       <rect x="13" y="3" width="8" height="5" rx="1.5" />
       <rect x="13" y="10" width="8" height="11" rx="1.5" />

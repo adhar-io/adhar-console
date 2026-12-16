@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Card, PageActions, Sparkline } from '@adhar/shell-ui'
+import { Card, PageActions, Sparkline, RefreshButton } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { lgtm } from '@adhar/api-clients'
 import {
@@ -38,7 +38,7 @@ import {
   type Annotation,
   DLink,
   HealthTag,
-  IconRefresh,
+  
   Loading,
   MiniSelect,
   NoData,
@@ -169,10 +169,10 @@ export function Dashboard() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <VizStyle />
       {/* Filters — one row above every chart. */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-edge-default bg-surface-raised p-2 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-raised p-2 shadow-sm">
         <Segmented value={range} onChange={setRange} ariaLabel="Time range" options={TIME_RANGES.map((r) => ({ id: r.id, label: r.label }))} />
         <MiniSelect
           ariaLabel="Namespace"
@@ -209,9 +209,7 @@ export function Dashboard() {
         </div>
       </div>
       <PageActions>
-        <Button variant="secondary" onClick={refreshAll} leading={<IconRefresh />} aria-label="Refresh now">
-          Refresh
-        </Button>
+        <RefreshButton onClick={refreshAll} title="Refresh now" />
       </PageActions>
 
       <SourceLine names={namesQ} src={src} detected={detected} deploys={deploys.length} argoError={apps.isError} />
@@ -315,18 +313,20 @@ function Kpi({
   return (
     <DLink href={href} className="group block min-w-0">
       <Card className="h-full transition-colors group-hover:bg-surface-hover/50">
-        <div className="space-y-0.5 p-3">
-          <div className="flex items-center justify-between gap-1">
-            <span className="truncate text-[10px] font-semibold uppercase tracking-[0.06em] text-content-subtle">{label}</span>
+        <div className="flex h-full flex-col gap-1 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-content-subtle">{label}</span>
             {health ? <HealthTag health={health} compact /> : null}
           </div>
-          <div className="truncate text-xl font-semibold tabular-nums tracking-tight text-content">{value}</div>
-          {sub ? <div className="truncate text-[11px] text-content-muted">{sub}</div> : null}
-          {trend && trend.length > 1 ? (
-            <div className="pt-0.5">
-              <Sparkline points={trend} color="var(--viz-1)" height={18} strokeWidth={1.25} />
-            </div>
-          ) : null}
+          <div className="flex items-end justify-between gap-3">
+            <div className="truncate text-2xl font-semibold leading-8 tabular-nums tracking-tight text-content">{value}</div>
+            {trend && trend.length > 1 ? (
+              <div className="w-24 shrink-0 pb-1 opacity-90">
+                <Sparkline points={trend} color="var(--viz-1)" height={26} strokeWidth={1.5} />
+              </div>
+            ) : null}
+          </div>
+          {sub ? <div className="line-clamp-2 text-xs leading-snug text-content-muted">{sub}</div> : null}
         </div>
       </Card>
     </DLink>
@@ -354,7 +354,7 @@ function KpiStrip({ ctx, src, deploysState }: { ctx: DashCtx; src: HttpSource | 
   const noSrc = ctx.namesError ? 'Prometheus unreachable' : !ctx.names ? 'detecting source…' : 'no HTTP source'
   const lastDeploy = ctx.deploys[0]
   return (
-    <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8" aria-label="Key signals">
+    <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Key signals">
       <Kpi label="Traffic" value={src ? formatValue(v('rps'), 'rps') : '—'} sub={src ? 'requests / second' : noSrc} href={mh([http?.rps])} trend={trend(r.rps.data)} />
       <Kpi
         label="Errors (5xx)"
@@ -489,7 +489,7 @@ function GoldenSignals({ ctx, src }: { ctx: DashCtx; src: HttpSource | null }) {
   return (
     <section className="space-y-4" aria-label="Golden signals">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-content">Golden signals <span className="font-normal text-content-subtle">· {scopeLabel}</span></h2>
+        <h2 className="text-base font-semibold tracking-tight text-content">Golden signals <span className="font-normal text-content-subtle">· {scopeLabel}</span></h2>
         <span className="text-[11px] text-content-subtle">step {ctx.stepSec}s · rate[{ctx.win}]</span>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -598,9 +598,9 @@ function RedWidget({ ctx, src, className, onPickService }: { ctx: DashCtx; src: 
                 <th className="px-2 py-1.5 text-right font-medium">Rate</th>
                 <th className="px-2 py-1.5 font-medium"><span className="sr-only">Rate trend</span></th>
                 <th className="px-2 py-1.5 text-right font-medium">Errors</th>
-                <th className="px-2 py-1.5 text-right font-medium">p50</th>
-                <th className="px-2 py-1.5 text-right font-medium">p95</th>
-                <th className="px-2 py-1.5 text-right font-medium">p99</th>
+                <th className="px-1.5 py-1.5 text-right font-medium">p50</th>
+                <th className="px-1.5 py-1.5 text-right font-medium">p95</th>
+                <th className="px-1.5 py-1.5 text-right font-medium">p99</th>
                 <th className="px-4 py-1.5 text-right font-medium sm:px-5">Open</th>
               </tr>
             </thead>
@@ -627,9 +627,9 @@ function RedWidget({ ctx, src, className, onPickService }: { ctx: DashCtx; src: 
                     <td className="px-2 py-1.5 text-right font-mono tabular-nums text-content">{formatValue(row.rps, 'rps')}</td>
                     <td className="w-24 px-2 py-1.5">{row.rpsTrend.length > 1 ? <Sparkline points={row.rpsTrend} color="var(--viz-1)" height={16} width={88} strokeWidth={1.25} /> : null}</td>
                     <td className="px-2 py-1.5 text-right font-mono tabular-nums text-content">{formatValue(row.errorPct, 'percent')}</td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-content-muted">{formatValue(row.p50, 'ms')}</td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-content">{formatValue(row.p95, 'ms')}</td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-content-muted">{formatValue(row.p99, 'ms')}</td>
+                    <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-content-muted">{formatValue(row.p50, 'ms')}</td>
+                    <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-content">{formatValue(row.p95, 'ms')}</td>
+                    <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-content-muted">{formatValue(row.p99, 'ms')}</td>
                     <td className="whitespace-nowrap px-4 py-1.5 text-right sm:px-5">
                       <span className="inline-flex gap-2 text-[11px] font-medium text-brand-700 dark:text-brand-300">
                         <DLink className="hover:underline" href={metricsLink(ctx, [h.rps, h.errorPct, h.p95 ?? ''].filter(Boolean))}>Metrics</DLink>
@@ -727,7 +727,7 @@ function AlertsWidget({ ctx }: { ctx: DashCtx }) {
               <DLink
                 key={label}
                 href={discoverHref('alerts', { severity: label === 'pending' ? undefined : label, state: label === 'pending' ? 'pending' : 'firing', namespace: ctx.scope.namespace ?? undefined })}
-                className="rounded-md border border-edge-subtle px-1 py-1.5 hover:bg-surface-sunken"
+                className="rounded-lg bg-surface-canvas px-1 py-2 transition-colors hover:bg-surface-sunken"
               >
                 <div className="font-mono text-base font-semibold tabular-nums text-content">{n}</div>
                 <div className="flex items-center justify-center gap-1 text-[10px] text-content-subtle">
@@ -799,7 +799,7 @@ function SloWidget({ ctx }: { ctx: DashCtx }) {
 
 function Stat({ n, label, health }: { n: number; label: string; health: 'ok' | 'warn' | 'crit' }) {
   return (
-    <div className="rounded-md border border-edge-subtle px-1 py-1.5">
+    <div className="rounded-lg bg-surface-canvas px-1 py-2">
       <div className="font-mono text-base font-semibold tabular-nums text-content">{n}</div>
       <div className="flex items-center justify-center gap-1 text-[10px] text-content-subtle">
         {n > 0 && health !== 'ok' ? <HealthTag health={health} compact /> : null}

@@ -615,6 +615,66 @@ export async function apiServerFetch(
 }
 
 /**
+ * Upstream headers for a call made AS `id` by impersonation, whatever the
+ * gateway's auth mode: the console's ServiceAccount bearer, `Impersonate-User`
+ * with the same name and prefix an OIDC login produces, and one
+ * `Impersonate-Group` line per group (see buildUpstreamHeaders). A caller's
+ * own authorization / impersonation headers never pass. Pure; exported for
+ * tests.
+ */
+export function impersonationHeaderList(
+  id: K8sIdentity,
+  saToken: string,
+  init: Record<string, string> | undefined,
+): Array<[string, string]> {
+  const list: Array<[string, string]> = []
+  let hasAccept = false
+  for (const [k, v] of Object.entries(init ?? {})) {
+    const name = k.toLowerCase()
+    if (name === 'authorization' || name.startsWith('impersonate-')) continue
+    if (name === 'accept') hasAccept = true
+    list.push([k, v])
+  }
+  list.push(['authorization', `Bearer ${saToken}`], ['Impersonate-User', impersonatedUser(id)])
+  for (const g of impersonatedGroups(id)) list.push(['Impersonate-Group', g])
+  if (!hasAccept) list.push(['accept', 'application/json'])
+  return list
+}
+
+/**
+ * The API server AS a person who is not present — an automation rule's owner,
+ * rebuilt from Keycloak when the rule fires (`server/automation`). Always by
+ * impersonation: such an identity has no token, so the `user` mode's bearer
+ * forwarding cannot apply, and the `auto` latch is never touched from here
+ * (flipping it would move every signed-in user onto impersonation).
+ *
+ * Refuses in `service` mode, where the operator chose that the console sends
+ * no impersonation headers — a call there would run with the console's own
+ * rights — and without a ServiceAccount token. The API server evaluates the
+ * impersonated user's RBAC on every call; the console SA needs only the
+ * `impersonate` verb (`console-impersonator`).
+ */
+export async function apiServerFetchImpersonating(
+  id: K8sIdentity,
+  path: string,
+  init: { method?: string; body?: string; headers?: Record<string, string>; search?: string; signal?: AbortSignal } = {},
+): Promise<Response> {
+  if (configuredAuthMode() === 'service') throw new Error('K8S_AUTH_MODE=service: the console does not impersonate, so it cannot act as another person.')
+  const sa = getK8sServiceToken()
+  if (!sa) throw new Error('No ServiceAccount token to impersonate with.')
+  const base = apiServerBaseUrl()
+  const clean = path.startsWith('/') ? path : `/${path}`
+  // async + await: the refusals above reach the caller as rejections, like a failed call.
+  return await fetchWithApiServerClient(`${base}${clean}${init.search ?? ''}`, {
+    method: init.method ?? 'GET',
+    headers: impersonationHeaderList(id, sa, init.headers),
+    body: init.body ?? undefined,
+    redirect: 'manual',
+    signal: init.signal ?? AbortSignal.timeout(DEFAULT_CALL_TIMEOUT_MS),
+  })
+}
+
+/**
  * Copy an apiserver Response back to the browser, dropping hop-by-hop headers.
  * Rate-limit metadata (`Retry-After` on 429, audit IDs, warnings) is NOT
  * hop-by-hop and passes through untouched so clients can back off correctly.

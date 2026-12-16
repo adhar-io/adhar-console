@@ -343,6 +343,41 @@ export function setNamespaceOrgsForTest(map: Map<string, string>): void {
   nsToTenant = map
 }
 
+/** A namespace's labels as of the watcher's last namespace read (refreshed every five minutes). */
+export function namespaceLabelsOf(namespace: string): Record<string, string> | undefined {
+  return nsLabels.get(namespace)
+}
+
+/* ─────────────────────── signal listeners ─────────────────────── */
+
+/**
+ * Something else that acts on the same transitions the notifications are made
+ * from — the automation engine (`automation/runtime.ts`). Called for every
+ * signal this watcher emits (never for the silent priming list), before the
+ * notification is written, and never awaited: a listener cannot slow or break
+ * the watch, and its errors are its own.
+ */
+export type SignalListener = (obj: KubeObject, signal: Signal, sourceId: string) => void
+
+const signalListeners = new Set<SignalListener>()
+
+/** Subscribe; returns the unsubscribe. */
+export function onPlatformSignal(fn: SignalListener): () => void {
+  signalListeners.add(fn)
+  return () => signalListeners.delete(fn)
+}
+
+/** Exported for tests: hand one emitted signal to every listener, isolating each one's failure. */
+export function notifySignalListeners(obj: KubeObject, signal: Signal, sourceId: string): void {
+  for (const fn of signalListeners) {
+    try {
+      fn(obj, signal, sourceId)
+    } catch (e) {
+      console.warn(`[events] ${sourceId}: a signal listener failed:`, e)
+    }
+  }
+}
+
 /* ─────────────────────────── the watcher ─────────────────────────── */
 
 /**
@@ -510,8 +545,10 @@ export function startPlatformEvents(): () => void {
     void runWatch(
       spec,
       token,
-      watchHandlers(group, baseCtx, (obj, signal, source) =>
-        deliver(obj, signal).catch((e) => console.warn(`[events] ${source.id}: emit failed:`, e))),
+      watchHandlers(group, baseCtx, (obj, signal, source) => {
+        notifySignalListeners(obj, signal, source.id)
+        return deliver(obj, signal).catch((e) => console.warn(`[events] ${source.id}: emit failed:`, e))
+      }),
       isStopped,
       (m) => console.log(m.replace('[watch]', '[events]')),
     ).catch((e) => console.warn(`[events] ${spec.id}: watcher exited:`, e))

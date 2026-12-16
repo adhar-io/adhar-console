@@ -26,6 +26,9 @@
   ],
   "tasks": {
     "dev": "deno run -A scripts/dev.ts",
+    "dev:env": "deno run -A scripts/dev-env.ts",
+    "dev:tunnel": "deno run -A scripts/dev-tunnel.ts",
+    "dev:cloud": "deno run -A scripts/dev-env.ts && deno run -A scripts/dev.ts",
     "build": "deno run -A scripts/build.ts",
     "check": "deno check packages/**/src/index.ts modules/*/src/index.ts",
     "test": "deno test --allow-read --allow-env --allow-net --allow-write --allow-run=sh packages/ modules/",

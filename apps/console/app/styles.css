@@ -1141,3 +1141,21 @@ body {
     color: var(--color-content);
   }
 }
+
+/*
+ * A page whose ONLY header action is Refresh: that button is the page's
+ * primary action, so it is drawn as one. With anything else beside it — a
+ * Create button, a menu, a link — it stays secondary and the other action
+ * leads. Decided here rather than by a prop because the other actions come
+ * from different components (a view's PageActions, a tab's own actions) that
+ * the button cannot see. See packages/shell-ui/src/refresh-button.tsx.
+ */
+[data-page-action-bar]:not(:has(:is(button, a, select, [role="button"]):not([data-refresh]))) [data-refresh] {
+  border-color: transparent;
+  background-color: var(--color-brand-600);
+  color: #fff;
+}
+[data-page-action-bar]:not(:has(:is(button, a, select, [role="button"]):not([data-refresh]))) [data-refresh]:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: var(--color-brand-700);
+}

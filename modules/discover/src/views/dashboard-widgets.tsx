@@ -247,7 +247,7 @@ export function PodHealthWidget({ ctx }: { ctx: DashCtx }) {
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {stats.map((s) => (
-              <div key={s.key} title={s.hint} className="rounded-md border border-edge-subtle px-2.5 py-1.5">
+              <div key={s.key} title={s.hint} className="rounded-lg bg-surface-canvas px-3 py-2">
                 <div className="text-[10px] text-content-subtle">{s.label}</div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono text-base font-semibold tabular-nums text-content">{s.value ?? '—'}</span>
@@ -257,7 +257,7 @@ export function PodHealthWidget({ ctx }: { ctx: DashCtx }) {
             ))}
           </div>
           {issues.length ? (
-            <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle">
+            <ul className="divide-y divide-edge-subtle rounded-lg bg-surface-canvas">
               {issues.map((i) => (
                 <li key={`${i.ns}/${i.pod}`} className="flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-[11px]">
                   <HealthTag health={i.reasons.length ? 'crit' : 'warn'} compact />

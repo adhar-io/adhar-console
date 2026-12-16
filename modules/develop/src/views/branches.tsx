@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, EmptyState, Field, Input, Modal, PageActions, PageHeader, Select, useToast } from '@adhar/shell-ui';
+import { Button, Checkbox, EmptyState, Field, Input, Modal, PageActions, PageHeader, Select, useToast, RefreshButton } from '@adhar/shell-ui';
 import { cn, formatRelative } from '@adhar/utils';
 import type { gitea } from '@adhar/api-clients';
 import {
@@ -17,7 +17,7 @@ import {
 import { itemRef, useDevelopParams, useGoDevelop } from '../data/nav.ts';
 import { useScopedRepo } from '../components/repo-scope.tsx';
 import { RepoPicker } from '../components/repo-picker.tsx';
-import { copy, IconPlus, IconRefresh, IconShield } from '../components/repo-bits.tsx';
+import { copy, IconPlus, IconShield } from '../components/repo-bits.tsx';
 import {
   GiteaError,
   IconBranchSmall,
@@ -207,7 +207,7 @@ function BranchBrowser({ repo, onNewBranch, onNewPr }: { repo: string; onNewBran
     <SwapFrame pending={q.isPlaceholderData} className='space-y-4'>
     <div className='space-y-4'>
       <PageActions>
-        <RefreshButton onRefresh={() => Promise.all([q.refetch(), prs.refetch()])} />
+        <BranchesRefresh onRefresh={() => Promise.all([q.refetch(), prs.refetch()])} />
       </PageActions>
       <div className='grid grid-cols-2 gap-2 sm:grid-cols-5'>
         <StatTile label='Branches' value={counts.total} on={filter === 'all'} onClick={() => setFilter('all')} hint={def ? `default ${def}` : undefined} />
@@ -308,21 +308,16 @@ function BranchBrowser({ repo, onNewBranch, onNewPr }: { repo: string; onNewBran
 }
 
 /** Refresh that spins while the refresh the user asked for runs — background refetches stay silent. */
-function RefreshButton({ onRefresh }: { onRefresh(): Promise<unknown> }) {
+function BranchesRefresh({ onRefresh }: { onRefresh(): Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Button
-      variant='secondary'
-      loading={busy}
-      aria-label='Refresh'
-      title='Refresh'
+    <RefreshButton
+      busy={busy}
       onClick={() => {
         setBusy(true);
         void onRefresh().finally(() => setBusy(false));
       }}
-    >
-      {busy ? null : <IconRefresh />}
-    </Button>
+    />
   );
 }
 

@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Button, EmptyState, PageHeader } from '@adhar/shell-ui';
+import { Button, EmptyState, PageHeader, RefreshButton } from '@adhar/shell-ui';
 import { formatRelative } from '@adhar/utils';
 import { type RepoPull, useOrgPullRequests, useOrgPullSearch, useRepos } from '../data/git.ts';
 import { itemRef, parseItemRef, useDevelopParams, useGoDevelop, useSetDevelopParams } from '../data/nav.ts';
-import { IconPlus, IconRefresh } from '../components/repo-bits.tsx';
+import { IconPlus } from '../components/repo-bits.tsx';
 import {
   AvatarStack,
   Avatar,
@@ -197,9 +197,7 @@ export function PullRequestList() {
         title='Pull Requests'
         actions={
           <>
-            <Button size='sm' variant='secondary' onClick={refresh} loading={refreshing} aria-label='Refresh' title='Refresh'>
-              {refreshing ? null : <IconRefresh />}
-            </Button>
+            <RefreshButton onClick={refresh} busy={refreshing} />
             <Button variant='primary' size='sm' onClick={() => setCreating(true)}><IconPlus /> New pull request</Button>
           </>
         }

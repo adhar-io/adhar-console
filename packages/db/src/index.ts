@@ -11,6 +11,7 @@ export {
   getDocument,
   getNotificationState,
   getPreferences,
+  insertDocumentIfAbsent,
   listDocuments,
   listDocumentSummaries,
   listPreferencesByScope,

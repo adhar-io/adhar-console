@@ -15,13 +15,14 @@ import {
   type Column,
   type StatusKind,
   tabClass,
+  tabIconsFor,
   TabPanel,
   tabListClass,
   tabStripClass,
+  RefreshButton,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { CrdMissing } from '../components/crd-missing.tsx'
-import { IconRefresh } from '../components/repo-bits.tsx'
 import { PerfSuite } from './perf-suite.tsx'
 import { usePerfSuite } from '../data/perf-suite.ts'
 import { RunDrawer } from './perf-run-drawer.tsx'
@@ -81,6 +82,8 @@ const PERF_TABS: Array<[PerfTab, string]> = [
   // and game days, as the scorecard grades them.
   ['readiness', 'Readiness'],
 ]
+// One glyph per tab, chosen over the whole row so none repeats.
+const PERF_TAB_ICONS = tabIconsFor(PERF_TABS.map(([id, label]) => ({ id, label })))
 
 /**
  * Namespaces performance tests run in: those of existing runs, of every
@@ -171,6 +174,7 @@ export function Performance() {
             }}
             className={tabClass(tab === id)}
           >
+            {PERF_TAB_ICONS.get(id)}
             {label}
             {id === 'runs' && inFlight ? <span className="ml-1.5 rounded-full bg-brand-600 px-1.5 text-[10px] tabular-nums text-white">{inFlight}</span> : null}
             {id === 'schedules' && insights.schedules.length
@@ -225,9 +229,7 @@ export function Performance() {
         title="Performance Center"
         actions={
           <>
-            <Button variant="secondary" onClick={() => { runs.refetch() }} loading={runs.isRefetching} aria-label="Refresh" title="Refresh">
-              {runs.isRefetching ? null : <IconRefresh />}
-            </Button>
+            <RefreshButton onClick={() => { runs.refetch() }} busy={runs.isRefetching} />
             {/* The Runs tab's own actions: only while that tab is the one shown. */}
             {tab === 'runs' && !crdMissing
               ? (

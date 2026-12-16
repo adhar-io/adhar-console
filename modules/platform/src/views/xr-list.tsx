@@ -22,6 +22,7 @@ import {
   useAccessReview,
   useCan,
   useOverlayDismiss,
+  RefreshButton,
 } from '@adhar/shell-ui'
 import { k8s } from '@adhar/api-clients'
 import { kube } from '@adhar/api-clients/k8s'
@@ -798,9 +799,7 @@ export function XrList({
   // dialog — at the end of the list's own toolbar.
   const listActions = (size?: 'sm') => (
     <>
-      <Button size={size} variant="secondary" onClick={() => q.refetch()} disabled={q.isFetching}>
-        Refresh
-      </Button>
+      <RefreshButton size={size} onClick={() => q.refetch()} busy={q.isFetching} disabled={q.isFetching} />
       {canProvision ? (
         <Button size={size} variant="primary" onClick={() => setProvisioning(true)}>
           Provision {config.singular}

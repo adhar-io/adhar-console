@@ -13,6 +13,7 @@
     "dev": "deno task dev",
     "dev:env": "deno run -A scripts/dev-env.ts",
     "dev:tunnel": "deno run -A scripts/dev-tunnel.ts",
+    "dev:cloud": "deno run -A scripts/dev-env.ts && deno run -A scripts/dev.ts",
     "dev:turbo": "turbo run dev",
     "build": "deno task build",
     "build:turbo": "turbo run build",

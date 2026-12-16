@@ -47,12 +47,23 @@ export function matchWorkloads(all: Workload[], id: string): Workload[] {
   })
 }
 
+/**
+ * A workload that asks for no pods — a DaemonSet whose node selector matches
+ * no node (Harbor's `harbor-gke-registry-mirror` everywhere but GKE), a
+ * Deployment deliberately scaled to zero — says nothing about the component's
+ * health, so it is left out of the grade whenever another workload asks for
+ * pods. Counting it as "not ready" showed Harbor Degraded · 14/14 on every
+ * non-GKE cluster (Civo, 2026-12-16). A component whose workloads ALL ask for
+ * none is still graded on them: nothing of it is running.
+ */
 export function foldHealth(workloads: Workload[]): { health: ServiceHealth; ready: number; desired: number } {
   if (workloads.length === 0) return { health: 'unknown', ready: 0, desired: 0 }
   const ready = workloads.reduce((s, w) => s + Math.min(w.ready, w.desired || w.ready), 0)
   const desired = workloads.reduce((s, w) => s + (w.desired || 0), 0)
-  const allReady = workloads.every((w) => (w.desired ? w.ready >= w.desired : w.ready > 0))
-  const noneReady = workloads.every((w) => w.ready === 0)
+  const asking = workloads.filter((w) => w.desired > 0)
+  const graded = asking.length > 0 ? asking : workloads
+  const allReady = graded.every((w) => (w.desired ? w.ready >= w.desired : w.ready > 0))
+  const noneReady = graded.every((w) => w.ready === 0)
   const health: ServiceHealth = allReady ? 'operational' : noneReady ? 'outage' : 'degraded'
   return { health, ready, desired }
 }

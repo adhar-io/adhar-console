@@ -17,6 +17,7 @@
  */
 
 import { PORT_BASE } from './dev-cluster.ts'
+import { preflight, readEnvFacts } from './dev-preflight.ts'
 
 interface Proc {
   name: string
@@ -77,6 +78,49 @@ function envWantsTunnel(): boolean {
   } catch {
     return false
   }
+}
+
+/** The context and apiserver kubectl is pointing at right now. */
+async function kubeFacts(): Promise<{ context: string | null; apiServer: string | null }> {
+  const run = async (args: string[]) => {
+    try {
+      const { code, stdout } = await new Deno.Command('kubectl', { args, stdout: 'piped', stderr: 'null' }).output()
+      return code === 0 ? new TextDecoder().decode(stdout).trim() || null : null
+    } catch {
+      return null
+    }
+  }
+  return {
+    context: await run(['config', 'current-context']),
+    apiServer: await run(['config', 'view', '--minify', '-o', 'jsonpath={.clusters[0].cluster.server}']),
+  }
+}
+
+/**
+ * Say, before anything starts, whether `.env` still matches the cluster — a
+ * stale one otherwise shows up later as tools that "are not reachable".
+ */
+async function reportBackend() {
+  let text: string | null = null
+  try {
+    text = Deno.readTextFileSync('.env')
+  } catch {
+    // no .env
+  }
+  const env = text === null ? null : readEnvFacts(text)
+  const kube = await kubeFacts()
+  const findings = preflight(env, kube)
+  if (findings.length === 0) {
+    if (env?.apiServer) {
+      console.log(`\x1b[32m✓\x1b[0m backend   ${env.apiServer}${env.context ? `  \x1b[2m(context "${env.context}")\x1b[0m` : ''}`)
+      console.log(`\x1b[2m  Local dev acts on this cluster as the console's ServiceAccount — changes you make are real.\x1b[0m\n`)
+    }
+    return
+  }
+  for (const f of findings) {
+    console.log(`${f.level === 'error' ? '\x1b[31m✗\x1b[0m' : '\x1b[33m!\x1b[0m'} backend   ${f.message}`)
+  }
+  console.log(`  Fix: \x1b[1mnpm run dev:env\x1b[0m (rewrites .env from the current kubectl context), or start with \x1b[1mnpm run dev:cloud\x1b[0m to do both.\n`)
 }
 
 const args = Deno.args.map((a) => a.trim()).filter(Boolean)
@@ -166,6 +210,8 @@ async function shutdown(code = 0) {
 
 Deno.addSignalListener('SIGINT', () => shutdown(0))
 Deno.addSignalListener('SIGTERM', () => shutdown(0))
+
+if (selected.some((p) => p.name.trim() === 'bff')) await reportBackend()
 
 console.log(
   `\x1b[1mAdhar Console dev\x1b[0m · starting ${selected.length} process${

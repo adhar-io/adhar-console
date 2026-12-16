@@ -5,6 +5,8 @@ import { EmptyIcon } from './components/empty-icon.tsx'
 import { ProjectPicker } from './components/project-picker.tsx'
 import { getStoredProjectId, planeError, setStoredProjectId, useProjects } from './data/plane.ts'
 import { Automation } from './views/automation.tsx'
+import { PlatformRules } from './automation/platform-rules.tsx'
+import { RunHistory } from './automation/run-history.tsx'
 
 /**
  * Automation rules as their own federated entry.
@@ -16,8 +18,20 @@ import { Automation } from './views/automation.tsx'
  * row; this renders the body, and the project picker goes into the frame's
  * header. The code stays in Define with the Plane data layer the rules are
  * built on, and a project's own Automation tab (project details) is unchanged.
+ *
+ * The same entry serves the group's other tabs (`section` from the frame):
+ * `automation-platform` — platform rules ("when a deploy, promotion, build,
+ * scorecard drop or alert happens, do …", fired by the console server as the
+ * rule's owner) — and `automation-runs`, their run history. Those need no
+ * Plane, so only the work-item rules wait on it.
  */
-export default function DefineAutomation() {
+export default function DefineAutomation({ section }: { section?: string } = {}) {
+  if (section === 'automation-platform') return <PlatformRules />
+  if (section === 'automation-runs') return <RunHistory />
+  return <WorkItemRules />
+}
+
+function WorkItemRules() {
   const connected = useIntegration('plane')
   const projects = useProjects()
   const [projectId, setProjectIdState] = useState<string | undefined>(undefined)

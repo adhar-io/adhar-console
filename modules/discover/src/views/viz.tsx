@@ -108,7 +108,7 @@ export function Widget({
   bodyClassName?: string
 }) {
   return (
-    <Card className={cn('min-w-0', className)}>
+    <Card className={cn('h-full min-w-0', className)}>
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -130,10 +130,15 @@ export function Widget({
 export function NoData({ title = 'No data in this range', hint, height }: { title?: string; hint?: ReactNode; height?: number }) {
   return (
     <div
-      className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-edge-default px-3 py-4 text-center"
+      className="flex flex-col items-center justify-center gap-1.5 rounded-lg bg-surface-canvas px-4 py-5 text-center"
       style={height ? { minHeight: height } : undefined}
     >
-      <div className="text-xs font-medium text-content-muted">{title}</div>
+      <span aria-hidden className="mb-0.5 flex size-8 items-center justify-center rounded-full bg-surface-raised text-content-subtle shadow-sm">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" />
+        </svg>
+      </span>
+      <div className="text-xs font-semibold text-content">{title}</div>
       {hint ? <div className="max-w-sm text-[11px] leading-relaxed text-content-subtle">{hint}</div> : null}
     </div>
   )

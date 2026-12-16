@@ -8,6 +8,7 @@ import {
   Spinner,
   useElementWidth,
   useToast,
+  RefreshButton,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
@@ -193,11 +194,12 @@ export function GrafanaBoard({
       {/* Board chrome — title left, time controls right; actions are in the page header. */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <button type="button" onClick={onBack} className="text-[11px] font-medium text-content-muted hover:text-content">
-            ← All boards
+          <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded text-xs font-medium text-content-muted hover:text-content">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 6-6 6 6 6" /></svg>
+            All boards
           </button>
-          <div className="mt-0.5 flex items-center gap-2">
-            <h2 className="truncate text-lg font-semibold text-content">{d.title}</h2>
+          <div className="mt-1 flex items-center gap-2">
+            <h2 className="truncate text-xl font-semibold tracking-tight text-content">{d.title}</h2>
             <button
               type="button"
               onClick={toggleStar}
@@ -209,11 +211,11 @@ export function GrafanaBoard({
               {isStarred ? '★' : '☆'}
             </button>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-content-subtle">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-content-muted">
             <span>{dash.data?.meta?.folderTitle || 'General'}</span>
             {dash.data?.meta?.updated ? <span>· updated {formatRelative(dash.data.meta.updated)}</span> : null}
             {(d.tags ?? []).map((t) => (
-              <span key={t} className="rounded-full bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px]">{t}</span>
+              <span key={t} className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-content-muted">{t}</span>
             ))}
           </div>
         </div>
@@ -223,7 +225,7 @@ export function GrafanaBoard({
             aria-label="Auto refresh"
             value={refresh}
             onChange={(e) => setRefresh(e.target.value)}
-            className="h-8 rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content"
+            className="h-9 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-sm text-content"
           >
             {REFRESH_INTERVALS.map((r) => (
               <option key={r} value={r}>{r ? `Every ${r}` : 'Auto-refresh off'}</option>
@@ -232,9 +234,7 @@ export function GrafanaBoard({
         </div>
       </div>
       <PageActions>
-        <Button variant="secondary" onClick={() => setTick((t) => t + 1)} title="Refresh now">
-          ↻ Refresh
-        </Button>
+        <RefreshButton onClick={() => setTick((t) => t + 1)} title="Refresh now" />
         <Button variant="secondary" onClick={copyLink}>Copy link</Button>
         {openUrl ? (
           <a
@@ -607,12 +607,12 @@ function Panel({ panel, ctx, uid, base, from, to }: { panel: GrafanaPanel; ctx: 
     <div
       ref={ref}
       className={cn(
-        'flex h-full min-h-0 flex-col overflow-hidden rounded-lg',
-        (panel as { transparent?: boolean }).transparent ? '' : 'border border-edge-default bg-surface-raised',
+        'group/panel flex h-full min-h-0 flex-col overflow-hidden rounded-xl',
+        (panel as { transparent?: boolean }).transparent ? '' : 'bg-surface-raised shadow-sm',
       )}
     >
-      <div className="flex h-7 shrink-0 items-center gap-1.5 px-2.5">
-        <span className="truncate text-[12px] font-semibold text-content" title={title}>{title}</span>
+      <div className="flex h-9 shrink-0 items-center gap-1.5 px-3.5 pt-1">
+        <span className="truncate text-[13px] font-semibold tracking-tight text-content" title={title}>{title}</span>
         {description ? (
           <button
             type="button"
@@ -628,7 +628,8 @@ function Panel({ panel, ctx, uid, base, from, to }: { panel: GrafanaPanel; ctx: 
         ) : null}
         {timeInfo ? <span className="shrink-0 truncate font-mono text-[10px] text-sky-700 dark:text-sky-300" title="Panel time override">{timeInfo}</span> : null}
         {q.isFetching && !q.isLoading ? <Spinner size={9} /> : null}
-        <span className="ml-auto flex shrink-0 items-center gap-1 opacity-70 hover:opacity-100">
+        {/* Panel tools stay out of the way until the panel is hovered or focused. */}
+        <span className="ml-auto flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/panel:opacity-100 pointer-coarse:opacity-100">
           {links.map((l) => {
             const internal = consoleBoardHref(l.url, typeof location !== 'undefined' ? location.search : '', { from, to })
             return internal ? (
@@ -642,23 +643,23 @@ function Panel({ panel, ctx, uid, base, from, to }: { panel: GrafanaPanel; ctx: 
             )
           })}
           {q.data?.queries?.length ? (
-            <button type="button" onClick={() => setShowQuery((s) => !s)} className="rounded px-1 text-[10px] text-content-subtle hover:bg-surface-sunken hover:text-content" title="Show query" aria-pressed={showQuery}>
-              {'{ }'}
+            <button type="button" onClick={() => setShowQuery((s) => !s)} className="flex size-6 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content aria-pressed:bg-surface-sunken aria-pressed:text-content" title="Show query" aria-label="Show query" aria-pressed={showQuery}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m8 7-5 5 5 5" /><path d="m16 7 5 5-5 5" /></svg>
             </button>
           ) : null}
           {link ? (
-            <a href={link} target="_blank" rel="noopener noreferrer" className="rounded px-1 text-[10px] text-content-subtle hover:bg-surface-sunken hover:text-content" title="Open this panel in Grafana">
-              ↗
+            <a href={link} target="_blank" rel="noopener noreferrer" className="flex size-6 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content" title="Open this panel in Grafana" aria-label="Open this panel in Grafana">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
             </a>
           ) : null}
         </span>
       </div>
       {showQuery && q.data?.queries?.length ? (
-        <pre className="mx-2.5 mb-1 max-h-24 shrink-0 overflow-auto whitespace-pre-wrap rounded bg-surface-sunken p-1.5 font-mono text-[10px] text-content-muted">
+        <pre className="mx-3.5 mb-1 max-h-24 shrink-0 overflow-auto whitespace-pre-wrap rounded bg-surface-sunken p-1.5 font-mono text-[10px] text-content-muted">
           {q.data.queries.join('\n')}
         </pre>
       ) : null}
-      <div className="min-h-0 flex-1 px-2.5 pb-2">{body}</div>
+      <div className="min-h-0 flex-1 px-3.5 pb-3">{body}</div>
       {tip && description ? (
         <HoverTip x={tip.x} y={tip.y}>
           <div className="whitespace-pre-line font-sans text-[11px] leading-snug text-content">{description}</div>

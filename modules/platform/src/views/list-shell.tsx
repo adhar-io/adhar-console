@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@adhar/utils'
-import { Button, EmptyState, PageActions, Spinner } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, RefreshButton } from '@adhar/shell-ui'
 
 /**
  * Headlamp-style toolbar wrapping any resource list. Provides:
@@ -127,15 +127,7 @@ export function ListShell({
         {onRefresh ? (
           // `order-first`: a view above this list may send its own actions to
           // the header too; Refresh stays ahead of them whichever mounts first.
-          <Button
-            variant="secondary"
-            onClick={onRefresh}
-            disabled={loading}
-            leading={isFetching ? <Spinner size={14} /> : <RefreshGlyph />}
-            className="order-first"
-          >
-            Refresh
-          </Button>
+          <RefreshButton onClick={onRefresh} disabled={loading} busy={isFetching} className="order-first" />
         ) : null}
         {actions}
       </PageActions>
@@ -287,14 +279,6 @@ function ClearGlyph() {
   )
 }
 
-function RefreshGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-      <path d="M21 3v5h-5" />
-    </svg>
-  )
-}
 
 /** Helper — case-insensitive substring + label fuzzy match for resource lists. */
 export function matchesSearch(haystack: string | undefined, q: string): boolean {

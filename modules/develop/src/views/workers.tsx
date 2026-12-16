@@ -1,62 +1,36 @@
 import { type ReactNode, useLayoutEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  canResource,
   type Column,
   DataTable,
   EmptyState,
   PAGE_ACTIONS_SLOT_ID,
   PageHeader,
   StatusBadge,
-  useAccessReview,
   useActiveNamespace,
-  useToast,
-  useToolPublicUrl,
-  segmentClass,
-  segmentedTrackClass,
 } from '@adhar/shell-ui'
-import { cn, formatRelative } from '@adhar/utils'
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts'
 import { AppLink } from './function-bits.tsx'
-import { CloseButton, Drawer, StatTile } from '../components/list-kit.tsx'
+import { StatTile } from '../components/list-kit.tsx'
 import { useApplications, useProjects } from '../data/functions.ts'
 import { PLATFORM_ENVIRONMENTS } from '../data/functions-model.ts'
-import { useDecide, useWorkerList, useWorkerRequests } from '../data/workers.ts'
-import {
-  approvalBadge,
-  approvalsOfWorker,
-  type ApprovalView,
-  COMMENT_MAX,
-  decisionStepsFor,
-  DURABLE_APPROVALS_GVR,
-  groupWorkers,
-  HEALTH_BADGE,
-  HEALTH_LABEL,
-  NEW_WORKER_HREF,
-  parseWorkerRef,
-  runBadge,
-  runsOfWorker,
-  type RunView,
-  workerDashboardUrl,
-  type WorkerGroup,
-  type WorkerView,
-} from '../data/workers-model.ts'
+import { useWorkerList } from '../data/workers.ts'
+import { groupWorkers, HEALTH_BADGE, HEALTH_LABEL, NEW_WORKER_HREF, parseWorkerRef, type WorkerGroup } from '../data/workers-model.ts'
+import { WorkerDetail } from './worker-detail.tsx'
 
 /**
  * Develop → Durable workers (design 0029 §6.5, §8.7, §10.4).
  *
  * Every Temporal worker the signed-in user can see: one row per application
  * (`adhar.io/workload: durable-worker`), a column per environment with its
- * DurableWorker's state. A row opens the worker: its identity on the platform's
- * Temporal (namespace, task queue, credential Secret, declared workflow types),
- * its runs (DurableRun objects) and the decisions taken on them
- * (DurableApproval objects), with Approve / Reject on a running run whose type
- * declares a decision step.
+ * DurableWorker's state. A row opens the worker's page (`worker-detail.tsx`,
+ * `?worker=<namespace>/<name>`): its task queue and pollers, versions per
+ * environment, runs with history and replay, schedules, failures and approvals.
  *
- * Nothing here talks to Temporal. A decision is a DurableApproval created AS
+ * Nothing here writes to Temporal. Every action is a request object created AS
  * the user, naming them as the actor; the admission policy refuses any other
- * actor and the namespace's interpreter carries it to the run, so this page
- * can offer a button without being trusted to decide who may press it.
+ * actor and the namespace's interpreter carries it out, so a page can offer a
+ * button without being trusted to decide who may press it.
  */
 
 const BUTTON_PRIMARY =
@@ -100,9 +74,9 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
   const open = parseWorkerRef(params.worker ?? onlyInNs)
   const openGroup = open ? groups.find((g) => g.cells.some((c) => c.worker.namespace === open.namespace && c.worker.name === open.name)) : undefined
   const openCell = openGroup?.cells.find((c) => c.worker.namespace === open?.namespace && c.worker.name === open?.name)
-  const openWorker = (g: WorkerGroup, ns?: string) => {
-    const c = (ns ? g.cells.find((x) => x.worker.namespace === ns) : undefined) ?? g.cells[0]
-    if (c) setParams({ worker: c.worker.key })
+  const openWorker = (g: WorkerGroup) => {
+    const c = g.cells[0]
+    if (c) setParams({ worker: c.worker.key, tab: '', run: '', runTab: '' })
   }
 
   const columns = useMemo((): Column<WorkerGroup>[] => [
@@ -136,7 +110,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
         const c = g.cells.find((x) => x.env === env)
         if (!c) return <span className='text-[12px] text-content-subtle' title={`No DurableWorker in ${env}`}>—</span>
         return (
-          <button type='button' onClick={(e) => (e.stopPropagation(), setParams({ worker: c.worker.key }))} title={c.worker.message ?? c.worker.key}>
+          <button type='button' onClick={(e) => (e.stopPropagation(), setParams({ worker: c.worker.key, tab: '', run: '', runTab: '' }))} title={c.worker.message ?? c.worker.key}>
             <StatusBadge kind={HEALTH_BADGE[c.worker.health]}>{HEALTH_LABEL[c.worker.health]}</StatusBadge>
           </button>
         )
@@ -147,6 +121,30 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
 
   const loading = listQ.isLoading && !list
   const newWorker = <AppLink href={NEW_WORKER_HREF} className={BUTTON_PRIMARY}>New worker</AppLink>
+
+  if (openGroup && openCell) {
+    return (
+      <div className='space-y-4'>
+        <HeaderActions framed={framed}>{newWorker}</HeaderActions>
+        <WorkerDetail
+          key={openCell.worker.key}
+          group={openGroup}
+          worker={openCell.worker}
+          env={openCell.env}
+          {...(params.tab ? { tab: params.tab } : {})}
+          onTab={(tab) => setParams({ tab, run: '', runTab: '' })}
+          onSelectEnv={(ns) => {
+            const c = openGroup.cells.find((x) => x.worker.namespace === ns)
+            if (c) setParams({ worker: c.worker.key, run: '', runTab: '' })
+          }}
+          onBack={() => setParams({ worker: '', ns: '', tab: '', run: '', runTab: '' })}
+          {...(params.run ? { run: params.run } : {})}
+          {...(params.runTab ? { runTab: params.runTab } : {})}
+          onRun={(run, runTab) => setParams({ run, runTab: runTab ?? '' })}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className='space-y-4'>
@@ -197,246 +195,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
             <DataTable columns={columns} rows={inNs} rowKey={(g) => g.key} onRowClick={(g) => openWorker(g)} loading={loading} dense />
           </>
         )}
-      {openGroup && openCell
-        ? (
-          <WorkerDrawer
-            key={openCell.worker.key}
-            group={openGroup}
-            worker={openCell.worker}
-            onSelect={(ns) => openWorker(openGroup, ns)}
-            onClose={() => setParams({ worker: '', ns: '' })}
-          />
-        )
-        : null}
     </div>
-  )
-}
-
-function WorkerDrawer({ group, worker, onSelect, onClose }: { group: WorkerGroup; worker: WorkerView; onSelect(ns: string): void; onClose(): void }) {
-  const grafana = useToolPublicUrl('grafana')
-  const req = useWorkerRequests(worker.namespace)
-  const runs = useMemo(() => runsOfWorker(worker, req.data?.runs.items ?? []), [worker, req.data?.runs.items])
-  const approvals = useMemo(() => approvalsOfWorker(worker, req.data?.approvals.items ?? [], runs), [worker, req.data?.approvals.items, runs])
-  const canDecide = useAccessReview(canResource(DURABLE_APPROVALS_GVR, 'create', { namespace: worker.namespace }))
-  const dashboard = workerDashboardUrl(grafana, { application: worker.application, namespace: worker.namespace })
-  const temporalMissing = req.data && !req.data.runs.installed
-
-  return (
-    <Drawer
-      onClose={onClose}
-      width='max-w-5xl'
-      widthId='develop.worker'
-      header={
-        <div className='space-y-3'>
-          <div className='flex items-start justify-between gap-3'>
-            <div className='min-w-0'>
-              <div className='flex flex-wrap items-center gap-2'>
-                <h2 className='truncate text-lg font-semibold tracking-tight text-content'>{worker.name}</h2>
-                <StatusBadge kind={HEALTH_BADGE[worker.health]}>{HEALTH_LABEL[worker.health]}</StatusBadge>
-                <StatusBadge kind='info'>{worker.mode === 'client' ? 'client' : 'worker'}</StatusBadge>
-              </div>
-              <div className='mt-0.5 truncate text-[12px] text-content-subtle'>
-                {[`app ${worker.application}`, group.project ? `project ${group.project}` : null, worker.namespace].filter(Boolean).join(' · ')}
-              </div>
-            </div>
-            <CloseButton onClick={onClose} />
-          </div>
-          {group.cells.length > 1
-            ? (
-              <div className={cn(segmentedTrackClass, 'flex-wrap')} role='tablist' aria-label='Environment'>
-                {group.cells.map((c) => (
-                  <button
-                    key={c.worker.key}
-                    type='button'
-                    role='tab'
-                    aria-selected={c.worker.key === worker.key}
-                    onClick={() => onSelect(c.worker.namespace)}
-                    className={segmentClass(c.worker.key === worker.key, { size: 'sm', className: 'gap-1.5' })}
-                  >
-                    {c.env}
-                  </button>
-                ))}
-              </div>
-            )
-            : null}
-        </div>
-      }
-    >
-      <div className='space-y-6'>
-        {worker.health !== 'ready' && worker.message
-          ? <p className='rounded-md bg-amber-500/5 px-3 py-2 text-[12px] text-content'>{worker.message}</p>
-          : null}
-        <section>
-          <h3 className='mb-2 text-[13px] font-semibold text-content'>Identity on Temporal</h3>
-          <dl className='grid grid-cols-1 gap-x-6 gap-y-2 text-[12px] sm:grid-cols-2'>
-            <Fact label='Temporal namespace' value={worker.temporalNamespace} mono />
-            <Fact label='Task queue' value={worker.taskQueue} mono />
-            <Fact
-              label='Credential'
-              value={worker.credential.secret}
-              mono
-              hint={worker.credential.derived ? 'the Secret the composition will mint (not published yet)' : 'Keycloak client secret, minted once (rotation: T6)'}
-            />
-            <Fact label='Versioning' value='autoUpgrade' />
-          </dl>
-          <div className='mt-3 flex flex-wrap gap-2'>
-            {dashboard ? <a className={BUTTON_SECONDARY} href={dashboard} target='_blank' rel='noreferrer'>Dashboard (temporal-jvm)</a> : null}
-            <AppLink className={BUTTON_SECONDARY} href='/platform?section=durable-workers'>Platform resource</AppLink>
-          </div>
-        </section>
-
-        <section>
-          <h3 className='mb-2 text-[13px] font-semibold text-content'>Workflow types</h3>
-          {worker.types.length
-            ? (
-              <ul className='space-y-1.5 text-[12px]'>
-                {worker.types.map((t) => (
-                  <li key={t.name} className='rounded-md border border-edge-default px-3 py-2'>
-                    <div className='font-mono text-content'>{t.name}</div>
-                    {t.description ? <div className='text-content-muted'>{t.description}</div> : null}
-                    <div className='text-[11px] text-content-subtle'>
-                      {[
-                        t.signals?.length ? `signals: ${t.signals.map((s) => s.name).join(', ')}` : null,
-                        t.updates?.length ? `updates: ${t.updates.map((u) => u.name).join(', ')}` : null,
-                      ].filter(Boolean).join(' · ') || 'no signals or updates declared'}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )
-            : <p className='text-[12px] text-content-subtle'>None declared: the platform starts only the types a DurableWorker declares.</p>}
-        </section>
-
-        <section>
-          <h3 className='mb-2 text-[13px] font-semibold text-content'>Runs</h3>
-          {temporalMissing
-            ? <p className='text-[12px] text-content-subtle'>The Temporal package is not installed on this cluster: there are no DurableRun objects to read.</p>
-            : req.data?.runs.denied
-            ? <p className='text-[12px] text-content-subtle'>You may not list DurableRuns in {worker.namespace}.</p>
-            : runs.length === 0
-            ? <p className='text-[12px] text-content-subtle'>{req.isLoading ? 'Loading…' : 'No runs started through the platform yet.'}</p>
-            : (
-              <ul className='divide-y divide-edge-default rounded-md border border-edge-default'>
-                {runs.map((r) => <RunRow key={r.name} run={r} worker={worker} canDecide={canDecide.allowed} />)}
-              </ul>
-            )}
-        </section>
-
-        <section>
-          <h3 className='mb-2 text-[13px] font-semibold text-content'>Approvals</h3>
-          {req.data?.approvals.denied
-            ? <p className='text-[12px] text-content-subtle'>You may not list DurableApprovals in {worker.namespace}.</p>
-            : approvals.length === 0
-            ? <p className='text-[12px] text-content-subtle'>No decisions taken on this worker’s runs.</p>
-            : (
-              <ul className='divide-y divide-edge-default rounded-md border border-edge-default'>
-                {approvals.map((a) => <ApprovalRow key={a.name} a={a} />)}
-              </ul>
-            )}
-        </section>
-      </div>
-    </Drawer>
-  )
-}
-
-function Fact({ label, value, mono, hint }: { label: string; value: string; mono?: boolean; hint?: string }) {
-  return (
-    <div className='min-w-0'>
-      <dt className='text-[11px] uppercase tracking-wide text-content-subtle'>{label}</dt>
-      <dd className={cn('truncate text-content', mono && 'font-mono')} title={hint ?? value}>{value}</dd>
-      {hint ? <dd className='text-[11px] text-content-subtle'>{hint}</dd> : null}
-    </div>
-  )
-}
-
-function RunRow({ run, worker, canDecide }: { run: RunView; worker: WorkerView; canDecide: boolean }) {
-  const badge = runBadge(run)
-  const steps = run.active ? decisionStepsFor(worker, run) : []
-  const [deciding, setDeciding] = useState<'approve' | 'reject' | null>(null)
-  return (
-    <li className='px-3 py-2 text-[12px]'>
-      <div className='flex flex-wrap items-center gap-2'>
-        <span className='font-mono text-content'>{run.type}</span>
-        <StatusBadge kind={badge.kind}>{badge.label}</StatusBadge>
-        <span className='text-content-subtle'>
-          {[run.actor ? `by ${run.actor.replace(/^oidc:/, '')}` : null, run.created ? formatRelative(run.created) : null].filter(Boolean).join(' · ')}
-        </span>
-        {steps.length
-          ? (
-            <span className='ml-auto flex gap-1.5'>
-              <button type='button' className={BUTTON_SECONDARY} disabled={!canDecide} title={canDecide ? undefined : `Deciding needs create durableapprovals in ${worker.namespace}`} onClick={() => setDeciding('approve')}>Approve…</button>
-              <button type='button' className={BUTTON_SECONDARY} disabled={!canDecide} title={canDecide ? undefined : `Deciding needs create durableapprovals in ${worker.namespace}`} onClick={() => setDeciding('reject')}>Reject…</button>
-            </span>
-          )
-          : null}
-      </div>
-      {run.workflowId ? <div className='mt-0.5 truncate font-mono text-[11px] text-content-subtle'>{run.workflowId}{run.runId ? ` · ${run.runId}` : ''}</div> : null}
-      {run.message && run.phase !== 'Accepted' ? <div className='mt-0.5 text-[11px] text-content-muted'>{run.message}</div> : null}
-      {deciding ? <DecisionForm run={run} steps={steps} decision={deciding} namespace={worker.namespace} onDone={() => setDeciding(null)} /> : null}
-    </li>
-  )
-}
-
-function DecisionForm({ run, steps, decision, namespace, onDone }: { run: RunView; steps: string[]; decision: 'approve' | 'reject'; namespace: string; onDone(): void }) {
-  const toast = useToast()
-  const mutate = useDecide(namespace)
-  const [step, setStep] = useState(steps[0])
-  const [comment, setComment] = useState('')
-  const submit = () => {
-    if (!run.workflowId) return
-    mutate.mutate({ namespace, run: { workflowId: run.workflowId, runId: run.runId }, node: step, decision, comment }, {
-      onSuccess: () => {
-        toast.success(`${decision === 'approve' ? 'Approval' : 'Rejection'} requested`, { description: 'The interpreter carries it to the run; it shows here as Recorded or Refused.' })
-        onDone()
-      },
-      onError: (e) => toast.error('The decision was not accepted', { description: e instanceof Error ? e.message : String(e) }),
-    })
-  }
-  return (
-    <div className='mt-2 space-y-2 rounded-md border border-edge-default bg-surface-sunken p-3'>
-      {steps.length > 1
-        ? (
-          <label className='block'>
-            <span className='text-[11px] text-content-subtle'>Decision step</span>
-            <select className='mt-0.5 block w-full rounded-md border border-edge-default bg-surface-raised px-2 py-1' value={step} onChange={(e) => setStep(e.target.value)}>
-              {steps.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </label>
-        )
-        : <div className='text-[11px] text-content-subtle'>Step <span className='font-mono text-content'>{step}</span></div>}
-      <label className='block'>
-        <span className='text-[11px] text-content-subtle'>Comment (optional)</span>
-        <textarea className='mt-0.5 block w-full rounded-md border border-edge-default bg-surface-raised px-2 py-1' rows={2} maxLength={COMMENT_MAX} value={comment} onChange={(e) => setComment(e.target.value)} />
-      </label>
-      <div className='flex gap-2'>
-        <button type='button' className={BUTTON_PRIMARY} disabled={mutate.isPending} onClick={submit}>
-          {mutate.isPending ? 'Sending…' : decision === 'approve' ? 'Approve' : 'Reject'}
-        </button>
-        <button type='button' className={BUTTON_SECONDARY} onClick={onDone}>Cancel</button>
-      </div>
-      <p className='text-[11px] text-content-subtle'>
-        Recorded as you. The platform refuses a decision on your own submission when the workflow forbids it, and tells you why.
-      </p>
-    </div>
-  )
-}
-
-function ApprovalRow({ a }: { a: ApprovalView }) {
-  const badge = approvalBadge(a)
-  return (
-    <li className='px-3 py-2 text-[12px]'>
-      <div className='flex flex-wrap items-center gap-2'>
-        <span className={cn('font-medium', a.decision === 'reject' ? 'text-rose-600 dark:text-rose-300' : 'text-content')}>{a.decision === 'reject' ? 'Reject' : 'Approve'}</span>
-        <span className='font-mono text-content'>{a.node}</span>
-        <StatusBadge kind={badge.kind}>{badge.label}</StatusBadge>
-        <span className='text-content-subtle'>
-          {[a.actor ? `by ${a.actor.replace(/^oidc:/, '')}` : null, a.created ? formatRelative(a.created) : null].filter(Boolean).join(' · ')}
-        </span>
-      </div>
-      {a.workflowId ? <div className='mt-0.5 truncate font-mono text-[11px] text-content-subtle'>{a.workflowId}</div> : null}
-      {a.comment ? <div className='mt-0.5 text-content-muted'>“{a.comment}”</div> : null}
-      {a.phase === 'Refused' && a.message ? <div className='mt-0.5 text-[11px] text-rose-700 dark:text-rose-300'>{a.message}</div> : null}
-    </li>
   )
 }
 

@@ -408,3 +408,12 @@ Deno.test('alert list: normalise, filter by state / name / dashboard / labels, s
   assertEquals(filterAlertItems(items, { stateFilter: ['alerting'] }).map((i) => i.name), ['B high latency'])
   assertEquals(parseLabelFilter('{a="b", c=~"d.*"}'), [{ name: 'a', op: '=', value: 'b' }, { name: 'c', op: '=~', value: 'd.*' }])
 })
+
+Deno.test('samples one step apart stay one line despite float noise in their timestamps', () => {
+  // 1797430215.123 s → ms, 15 s apart: the differences are not exactly 15000.
+  const pts: Array<[number, number | null]> = [0, 1, 2, 3, 4].map((i) => [(1797430215.123 + i * 15) * 1000, i])
+  assertEquals(splitRuns(pts, false, 15_000).length, 1)
+  // A genuinely missing sample still breaks it.
+  const holed = pts.filter((_, i) => i !== 2)
+  assertEquals(splitRuns(holed, false, 15_000).length, 2)
+})

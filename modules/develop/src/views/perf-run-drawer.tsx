@@ -26,6 +26,7 @@ import {
   segmentClass,
   segmentedTrackClass,
   tabClass,
+  tabIconsFor,
   tabRowClass,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
@@ -111,6 +112,8 @@ const TABS: Array<[RunTab, string]> = [
   ['report', 'Report'],
   ['spec', 'Spec'],
 ]
+// One glyph per tab, chosen over the whole row so none repeats.
+const TAB_ICONS = tabIconsFor(TABS.map(([id, label]) => ({ id, label })))
 
 /* ─────────────────────────── small hooks ─────────────────────────── */
 
@@ -488,6 +491,7 @@ function TabBar({ tab, onTab, running, errors, only }: { tab: RunTab; onTab(t: R
           onClick={() => onTab(id)}
           className={tabClass(tab === id, { className: 'text-[12px]' })}
         >
+          {TAB_ICONS.get(id)}
           {label}
           {id === 'overview' && running ? <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500" /> : null}
           {id === 'logs' && errors ? <span className="rounded-full bg-amber-500/15 px-1.5 text-[10px] tabular-nums text-amber-700 dark:text-amber-300">{fmtCount(errors)}</span> : null}

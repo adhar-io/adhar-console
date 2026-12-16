@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DrawerWidenButton, useDrawerWidth, useOverlayDismiss, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
+import { DrawerWidenButton, tabIconsFor, useDrawerWidth, useOverlayDismiss, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 
 /**
@@ -16,13 +16,17 @@ export function Segmented<T extends string>({
   onChange,
   size = 'sm',
   ariaLabel,
+  icons,
 }: {
   value: T
   options: Array<{ id: NoInfer<T>; label: ReactNode; count?: number }>
   onChange(v: NoInfer<T>): void
   size?: 'xs' | 'sm'
   ariaLabel?: string
+  /** The row switches views (tabs), so each option gets a glyph. Leave off for filters and ranges. */
+  icons?: boolean
 }) {
+  const glyphs = icons ? tabIconsFor(options) : undefined
   return (
     <div role="tablist" aria-label={ariaLabel} className={cn(segmentedTrackClass, 'flex-wrap')}>
       {options.map((o) => (
@@ -32,8 +36,9 @@ export function Segmented<T extends string>({
           role="tab"
           aria-selected={value === o.id}
           onClick={() => onChange(o.id)}
-          className={segmentClass(value === o.id, { size })}
+          className={segmentClass(value === o.id, { size, className: glyphs ? 'gap-1.5' : undefined })}
         >
+          {glyphs?.get(o.id)}
           {o.label}
           {o.count !== undefined ? <span className="font-mono text-[10px] tabular-nums text-content-subtle">{o.count}</span> : null}
         </button>

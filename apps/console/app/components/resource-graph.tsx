@@ -1,6 +1,6 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { DrawerWidenButton, type StatusKind, tabClass, tabListClass, useDrawerWidth, useToast } from '@adhar/shell-ui'
+import { DrawerWidenButton, type StatusKind, tabClass, tabIconsFor, tabListClass, useDrawerWidth, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { IconBtn } from './code-viewer.tsx'
 import {
@@ -1154,6 +1154,7 @@ export function NodeSidePanel<T extends string>({ node, tabs, tab, onTab, onClos
   wide?: boolean
 }) {
   const toast = useToast()
+  const tabIcons = tabIconsFor(tabs.map((t) => ({ id: t.value, label: t.label })))
   const width = useDrawerWidth('graph.node', { base: wide ? 'sm:max-w-205' : 'sm:max-w-150' })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1212,6 +1213,7 @@ export function NodeSidePanel<T extends string>({ node, tabs, tab, onTab, onClos
                 onClick={() => onTab(t.value)}
                 className={tabClass(tab === t.value, { className: 'text-xs' })}
               >
+                {tabIcons.get(t.value)}
                 {t.label}
               </button>
             ))}

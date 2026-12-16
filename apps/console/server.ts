@@ -44,6 +44,7 @@ import { handleResilienceRuns } from './app/server/resilience-runs.ts'
 import { handleResilienceReports, startResilienceReports } from './app/server/resilience-reports.ts'
 import { handleWorkflows } from './app/server/workflows/handler.ts'
 import { startWorkflowRecorder } from './app/server/workflows/recorder.ts'
+import { handleAutomationApi, startAutomation } from './app/server/automation/runtime.ts'
 import { handleGameDays } from './app/server/gamedays/handler.ts'
 import { startGameDayRecorder } from './app/server/gamedays/recorder.ts'
 import { handleScanSecurity } from './app/server/scan-waivers.ts'
@@ -479,6 +480,12 @@ async function route(req: Request): Promise<Response> {
   // Game days (design 0026 §8): runs, checkpoints, abort, the safety lever, reports.
   const gamedays = path.match(/^\/api\/gamedays(\/.*)?$/)
   if (gamedays) return handleGameDays(req, gamedays[1] ?? '')
+  // Platform automation rules (automation/): "when a deploy, promotion, build,
+  // scorecard or alert happens, start a template / open a work item / notify /
+  // roll back" — the rules, their run history and dry runs. The engine that
+  // fires them runs in this process (startAutomation below).
+  const automation = path.match(/^\/api\/automation(\/.*)?$/)
+  if (automation) return handleAutomationApi(req, automation[1] ?? '')
 
   // Alertmanager's receiver: platform alerts land in the Notification Center
   // for everyone. Bearer-token auth (Alertmanager is not a user) — see the
@@ -631,6 +638,10 @@ const stopResilienceReports = startResilienceReports()
 const stopWorkflowRecorder = startWorkflowRecorder()
 // Game days: finished runs → frozen reports, transitions → notifications (gamedays/recorder.ts).
 const stopGameDayRecorder = startGameDayRecorder()
+// Platform automation rules: platform events (the watcher above, Alertmanager,
+// scorecard runs) → each organisation's rules, fired once per event as the
+// rule's owner and recorded (automation/engine.ts).
+const stopAutomation = startAutomation()
 
 console.log(`adhar-console listening on http://${HOSTNAME}:${PORT}  (dist: ${DIST})`)
 console.log(`  auth: ${isServerAuthConfigured() ? 'keycloak' : 'stub (KEYCLOAK_URL/AUTH_* not set)'}`)
@@ -659,6 +670,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
       stopResilienceReports()
       stopWorkflowRecorder()
       stopGameDayRecorder()
+      stopAutomation()
       setTimeout(() => {
         console.warn('[server] drain deadline reached — closing remaining connections')
         Deno.exit(0)

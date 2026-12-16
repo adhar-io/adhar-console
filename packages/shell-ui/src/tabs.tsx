@@ -544,7 +544,7 @@ function TabsFromList<T extends string>({
   const icons = tabIconsFor(visibleTabs)
 
   if (orientation === 'vertical') {
-    return <VerticalTabs tabs={visibleTabs} active={active} setActive={setActive} ariaLabel={ariaLabel} className={className}>{children}</VerticalTabs>
+    return <VerticalTabs tabs={visibleTabs} icons={icons} active={active} setActive={setActive} ariaLabel={ariaLabel} className={className}>{children}</VerticalTabs>
   }
 
   return (
@@ -642,6 +642,7 @@ function ActivePanel({ active, children }: { active: string; children: ReactNode
 
 function VerticalTabs<T extends string>({
   tabs,
+  icons,
   active,
   setActive,
   ariaLabel,
@@ -649,6 +650,7 @@ function VerticalTabs<T extends string>({
   children,
 }: {
   tabs: ReadonlyArray<TabDef<T>>
+  icons: ReadonlyMap<string, ReactNode>
   active: T
   setActive(next: string): void
   ariaLabel?: string
@@ -700,7 +702,7 @@ function VerticalTabs<T extends string>({
               )}
             >
               <div className="flex items-center gap-1.5">
-                {t.icon}
+                {icons.get(t.id)}
                 {t.label}
               </div>
               {t.description ? (

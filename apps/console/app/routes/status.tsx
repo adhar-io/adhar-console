@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AppShell, Button, EmptyState, PageHeader, Skeleton, StatusBadge, type StatusKind } from '@adhar/shell-ui'
+import { AppShell, Button, EmptyState, PageHeader, Skeleton, StatusBadge, type StatusKind, RefreshButton } from '@adhar/shell-ui'
 import type { ServiceHealth } from '@adhar/platform-info'
 import { cn } from '@adhar/utils'
 import { PENDING_USER, useOptionalSession } from '@adhar/auth'
@@ -152,9 +152,7 @@ function StatusPage() {
                 Connection lost · showing last snapshot
               </span>
             ) : null}
-            <Button variant="secondary" onClick={() => q.refetch()} loading={q.isFetching}>
-              Refresh
-            </Button>
+            <RefreshButton onClick={() => q.refetch()} busy={q.isFetching} />
           </div>
         }
       />

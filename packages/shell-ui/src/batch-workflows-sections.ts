@@ -50,10 +50,15 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   { id: 'batch-queues', label: 'Queues', owner: 'batch', description: 'Volcano queues: capacity, what is running and what is waiting.' },
   // Durable workflows (Temporal, design 0029): the teams' workers, their runs and approvals.
   // The Develop module's view (its worker data layer stays there), like Batch.
-  { id: 'temporal-workers', label: 'Workers', owner: 'durable', description: 'Temporal workers across environments: their identity on the platform’s Temporal, runs, and the approvals taken on them.' },
+  { id: 'temporal-workers', label: 'Workers', owner: 'durable', description: 'Temporal workers across environments: queue health and versions, runs with history and replay, schedules, failures and approvals.' },
   // Automation rules (moved here from Define, 2026-12-15): "when work moves or a pull
   // request merges, update it" — the Define module's view, like Batch is Develop's.
-  { id: 'automation', label: 'Rules', owner: 'automation', description: 'Console-side rules: when work moves or a pull request merges, update it.' },
+  { id: 'automation', label: 'Work item rules', owner: 'automation', description: 'Console-side rules: when work moves or a pull request merges, update it.' },
+  // Platform automation (2026-12-16): "when a deploy, promotion, build, scorecard or alert
+  // happens, start a template / open a work item / notify / roll back", fired by the
+  // console server as the rule's owner — and every firing's history.
+  { id: 'automation-platform', label: 'Platform rules', owner: 'automation', description: 'When a deploy, promotion, build, scorecard drop or alert happens: start a workflow, open a work item, notify, or roll back.' },
+  { id: 'automation-runs', label: 'Run history', owner: 'automation', description: 'Every time a platform rule fired: what triggered it, what each action did, and why it failed.' },
 ]
 
 /**

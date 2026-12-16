@@ -44,7 +44,7 @@ interface AlertmanagerPayload {
   alerts?: AmAlert[]
 }
 
-interface AmAlert {
+export interface AmAlert {
   status?: 'firing' | 'resolved'
   labels?: Record<string, string>
   annotations?: Record<string, string>
@@ -55,6 +55,23 @@ interface AmAlert {
 }
 
 const MAX_ALERTS_PER_POST = 200
+
+/**
+ * Something else that acts on each alert as it arrives — the automation
+ * engine's "an alert fires" trigger (`automation/runtime.ts`). Given the alert
+ * and the organisation it belongs to (`alertOrganisation`, null = the
+ * platform's own); called synchronously and never awaited, its failures its
+ * own, so the receiver answers Alertmanager exactly as before.
+ */
+export type AlertListener = (a: AmAlert, organisation: string | null) => void
+
+const alertListeners = new Set<AlertListener>()
+
+/** Subscribe; returns the unsubscribe. */
+export function onAlert(fn: AlertListener): () => void {
+  alertListeners.add(fn)
+  return () => alertListeners.delete(fn)
+}
 
 function bearer(req: Request): string {
   const h = req.headers.get('authorization') ?? ''
@@ -240,6 +257,13 @@ export async function handleAlertmanagerWebhook(req: Request, deps: Alertmanager
   for (const a of alerts) {
     // Watchdog is Alertmanager's own "I am alive" heartbeat; it is not news.
     if (a.labels?.alertname === 'Watchdog') continue
+    for (const fn of alertListeners) {
+      try {
+        fn(a, alertOrganisation(a, (ns) => nsOrgs.get(ns)))
+      } catch (e) {
+        console.warn('[alerts] an alert listener failed:', e)
+      }
+    }
     const tenant = await alertTenant(a, (ns) => nsOrgs.get(ns), deps.tenantOfOrg, platformTenant)
     if (!stores.has(tenant)) stores.set(tenant, await deps.openStore(tenant))
     const store = stores.get(tenant)

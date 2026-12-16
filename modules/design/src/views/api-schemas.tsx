@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, interactiveCardClass, Markdown, Modal, PageActions, StatusBadge, TabPanel, tabClass, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, interactiveCardClass, Markdown, Modal, PageActions, StatusBadge, TabPanel, tabClass, tabIconFor, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useUpdate } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
@@ -304,6 +304,7 @@ export function ApiSchemas() {
           onClick={() => setParams({ tab: id === 'specs' ? undefined : id })}
           className={tabClass(listTab === id)}
         >
+          {tabIconFor(id === 'specs' ? 'Specs' : 'Catalog')}
           {label}
           {id === 'specs' || !catalog.isLoading ? <span className="ml-1.5 rounded-full bg-surface-sunken px-1.5 font-mono text-[10px] text-content-subtle">{n}</span> : null}
         </button>

@@ -13,6 +13,7 @@ import {
   Tabs,
   useToast,
   useToolPublicUrl,
+  RefreshButton,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { airbyte } from '@adhar/api-clients'
@@ -33,7 +34,7 @@ import {
   useUpdateSchedule,
 } from '../data/airbyte.ts'
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts'
-import { IconExternal, IconRefresh } from '../components/repo-bits.tsx'
+import { IconExternal } from '../components/repo-bits.tsx'
 import {
   CloseButton,
   Drawer,
@@ -149,9 +150,7 @@ export function Pipelines() {
         title="Pipelines"
         actions={
           <>
-            <Button size="sm" variant="secondary" onClick={() => { conns.refetch(); jobs.refetch(); sources.refetch(); dests.refetch() }} aria-label="Refresh" title="Refresh">
-              <IconRefresh />
-            </Button>
+            <RefreshButton onClick={() => { conns.refetch(); jobs.refetch(); sources.refetch(); dests.refetch() }} />
             {airbyteUrl ? (
               <a href={airbyteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md bg-brand-600 px-2.5 text-sm font-medium text-white hover:bg-brand-700">
                 New connection in Airbyte <IconExternal />

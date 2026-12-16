@@ -53,7 +53,7 @@ export function PageHeader({
           here with `PageActions`. Collapses while it has nothing in it. A long
           set of actions wraps onto a second line, right-aligned, rather than
           squeezing the title. */}
-      <div className="flex max-w-full flex-wrap items-center gap-2 sm:max-w-[75%] sm:shrink-0 sm:justify-end has-[>[data-slot=page-actions]:only-child:empty]:hidden">
+      <div data-page-action-bar="" className="flex max-w-full flex-wrap items-center gap-2 sm:max-w-[75%] sm:shrink-0 sm:justify-end has-[>[data-slot=page-actions]:only-child:empty]:hidden">
         <div data-slot="page-actions" className="contents" />
         {actions}
       </div>

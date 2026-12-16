@@ -27,6 +27,7 @@ import {
   useOverlayDismiss,
   segmentClass,
   segmentedTrackClass,
+  RefreshButton,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { coder } from '@adhar/api-clients'
@@ -51,7 +52,7 @@ import {
   useWorkspaces,
   ideSessionUrl,
 } from '../data/coder.ts'
-import { IconClose, IconExternal, IconGrid, IconList, IconMore, IconPlus, IconRefresh, IconSearch } from '../components/repo-bits.tsx'
+import { IconClose, IconExternal, IconGrid, IconList, IconMore, IconPlus, IconSearch } from '../components/repo-bits.tsx'
 
 /**
  * Cloud Dev Environments — Coder workspaces for the whole org.
@@ -275,7 +276,7 @@ export function Environments() {
           {dashboard ? (
             <a href={dashboard} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:bg-surface-hover/50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/30 dark:hover:text-brand-300">Coder <IconExternal /></a>
           ) : null}
-          <Button size="sm" variant="secondary" onClick={() => { q.refetch(); tpls.refetch() }} title="Refresh" aria-label="Refresh"><IconRefresh /></Button>
+          <RefreshButton onClick={() => { q.refetch(); tpls.refetch() }} />
           {emptyWithCta ? null : (
             <Button size="sm" variant="primary" onClick={() => setCreateOpen({})} disabled={!tpls.data?.length} title={tpls.data?.length ? undefined : 'Publish a template in Coder first'}>
               <IconPlus /> New environment

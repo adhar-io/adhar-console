@@ -76,6 +76,8 @@ export interface DurableWorkerXR {
       taskQueue?: string
       workflowTypes?: WorkflowTypeDecl[]
       versioning?: string
+      /** Named JSON Schemas the types' `$ref: '#/schemas/<Name>'` point at. */
+      schemas?: Record<string, unknown>
     }
   }
   status?: {
@@ -159,6 +161,8 @@ export interface WorkerView {
   /** Why it is not ready (the Ready condition's message), when it says. */
   message?: string
   types: WorkflowTypeDecl[]
+  /** `spec.parameters.schemas`, what a signal's `$ref` resolves against. */
+  schemas?: Record<string, unknown>
   created?: string
 }
 
@@ -190,6 +194,7 @@ export function workerView(w: DurableWorkerXR): WorkerView {
     health,
     message: message || undefined,
     types: w.status?.catalog?.workflowTypes?.length ? w.status.catalog.workflowTypes : p.workflowTypes ?? [],
+    ...(p.schemas && typeof p.schemas === 'object' ? { schemas: p.schemas } : {}),
     created: w.metadata.creationTimestamp,
   }
 }

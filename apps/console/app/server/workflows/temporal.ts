@@ -188,11 +188,20 @@ export interface RunFilters {
   since?: string
   /** Only runs waiting on an approval (AdharAwaiting IS NOT NULL; canvas scope only). */
   awaiting?: boolean
+  /** TaskQueue — the queue a code-first run was started on (a DurableWorker's queue). */
+  taskQueue?: string
+  /** `failed`: the runs that ended badly — Failed, TimedOut or Terminated (a worker's failure analysis). */
+  outcome?: 'failed'
 }
+
+/** The closed statuses `outcome=failed` selects. Canceled is a person's choice, not a failure. */
+export const FAILED_STATUSES: readonly ExecutionStatus[] = ['Failed', 'TimedOut', 'Terminated']
 
 const TYPE_RE = /^[A-Za-z0-9_.:-]{1,200}$/
 const NAME_RE = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/
 const USER_RE = /^[A-Za-z0-9_.@:+-]{1,256}$/
+/** Task queue names: the same closed alphabet the route's path segment allows. */
+const QUEUE_RE = /^[A-Za-z0-9_.:@+-]{1,255}$/
 const RFC3339_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; detail: string }
@@ -245,6 +254,17 @@ export function parseRunFilters(q: URLSearchParams, scope: Scope, now: number = 
     if (scope !== 'canvas') return { ok: false, detail: 'awaiting filters canvas runs only.' }
     out.awaiting = true
   }
+  const taskQueue = q.get('taskQueue')
+  if (taskQueue) {
+    if (!QUEUE_RE.test(taskQueue)) return { ok: false, detail: 'taskQueue is not a task queue name.' }
+    out.taskQueue = taskQueue
+  }
+  const outcome = q.get('outcome')
+  if (outcome) {
+    if (outcome !== 'failed') return { ok: false, detail: 'outcome must be failed.' }
+    if (out.status) return { ok: false, detail: 'outcome and status cannot be combined.' }
+    out.outcome = 'failed'
+  }
   return { ok: true, value: out }
 }
 
@@ -260,6 +280,8 @@ export function buildVisibilityQuery(f: RunFilters): string {
   if (f.submitter) clauses.push(`AdharSubmitter = ${lit(f.submitter)}`)
   if (f.since) clauses.push(`StartTime >= ${lit(f.since)}`)
   if (f.awaiting) clauses.push('AdharAwaiting IS NOT NULL')
+  if (f.taskQueue) clauses.push(`TaskQueue = ${lit(f.taskQueue)}`)
+  if (f.outcome === 'failed') clauses.push(`(${FAILED_STATUSES.map((st) => `ExecutionStatus = ${lit(st)}`).join(' OR ')})`)
   return clauses.join(' AND ')
 }
 
@@ -267,7 +289,11 @@ export function buildVisibilityQuery(f: RunFilters): string {
 
 export const MAX_PAGE_SIZE = 100
 
-export type HistoryWait = { pageToken?: string; wait?: boolean; skipArchival?: boolean }
+/**
+ * `closeOnly` asks for the closing event alone (HISTORY_EVENT_FILTER_TYPE_CLOSE_EVENT):
+ * one small read per run for the failure analysis, never the whole history.
+ */
+export type HistoryWait = { pageToken?: string; wait?: boolean; skipArchival?: boolean; closeOnly?: boolean }
 
 /** Task queue kinds DescribeTaskQueue (DEFAULT mode) answers for. */
 export type TaskQueueType = 'workflow' | 'activity'
@@ -371,6 +397,7 @@ export function createTemporalReader(deps: ReaderDeps): TemporalReader {
       if (o.pageToken) q.set('nextPageToken', o.pageToken)
       if (o.wait) q.set('waitNewEvent', 'true')
       if (o.skipArchival) q.set('skipArchival', 'true')
+      if (o.closeOnly) q.set('historyEventFilterType', 'HISTORY_EVENT_FILTER_TYPE_CLOSE_EVENT')
       return call(id, 'GET', `${ns(tns)}/workflows/${enc(wid)}/history`, `the history of ${wid}`, { query: q, signal })
     },
     queryWorkflow: (id, tns, wid, rid, name) =>
@@ -563,4 +590,122 @@ export function scheduleSummary(raw: unknown): Record<string, unknown> {
 export function countOf(raw: unknown): { count: number } {
   const n = Number((raw as { count?: unknown } | null)?.count ?? 0)
   return { count: Number.isFinite(n) ? n : 0 }
+}
+
+/* ─────────────────────────── failure analysis ─────────────────────────── */
+
+/** One link of a Temporal Failure's cause chain, without its stack trace or payloads. */
+export interface FailureLink {
+  /** `application` | `timeout` | `activity` | `child` | `canceled` | `terminated` | `server` | `reset` | `nexus` | `unknown`. */
+  kind: string
+  message: string
+  /** ApplicationFailure type (the exception class, or the type the code chose). */
+  type?: string
+  nonRetryable?: boolean
+  /** `StartToClose`, `ScheduleToClose`, `Heartbeat`, `ScheduleToStart`. */
+  timeoutType?: string
+  /** The activity type an activity failure wraps. */
+  activity?: string
+  /** The child workflow type a child failure wraps. */
+  childWorkflow?: string
+}
+
+/** How a closed run ended, read from its close event alone. */
+export interface CloseFailure {
+  /** `WorkflowExecutionFailed` | `WorkflowExecutionTimedOut` | `WorkflowExecutionTerminated` | … */
+  eventType: string
+  time?: string
+  /** Outermost first, at most `MAX_CAUSE_DEPTH` links. */
+  chain: FailureLink[]
+  retryState?: string
+  /** Terminate: the identity that asked (the interpreter, naming the person in it) and the reason. */
+  terminatedBy?: string
+  reason?: string
+}
+
+export const MAX_CAUSE_DEPTH = 6
+const MAX_MESSAGE = 500
+
+const pascalOf = (raw: unknown, prefix: RegExp): string | undefined => {
+  if (typeof raw !== 'string' || !raw) return undefined
+  const s = raw.replace(prefix, '')
+  if (!s.includes('_') && s !== s.toUpperCase()) return s.charAt(0).toUpperCase() + s.slice(1)
+  return s.toLowerCase().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('')
+}
+
+type RawFailure = {
+  message?: string
+  cause?: RawFailure
+  applicationFailureInfo?: { type?: string; nonRetryable?: boolean }
+  timeoutFailureInfo?: { timeoutType?: string }
+  activityFailureInfo?: { activityType?: { name?: string } }
+  childWorkflowExecutionFailureInfo?: { workflowType?: { name?: string } }
+  canceledFailureInfo?: unknown
+  terminatedFailureInfo?: unknown
+  serverFailureInfo?: { nonRetryable?: boolean }
+  resetWorkflowFailureInfo?: unknown
+  nexusOperationExecutionFailureInfo?: unknown
+}
+
+/** A Failure's cause chain, outermost first. Stack traces and encoded details are never copied. */
+export function failureChain(raw: unknown): FailureLink[] {
+  const out: FailureLink[] = []
+  let f = raw && typeof raw === 'object' ? raw as RawFailure : undefined
+  while (f && out.length < MAX_CAUSE_DEPTH) {
+    const message = typeof f.message === 'string' ? f.message.slice(0, MAX_MESSAGE) : ''
+    const link: FailureLink = f.applicationFailureInfo
+      ? { kind: 'application', message, ...(f.applicationFailureInfo.type ? { type: String(f.applicationFailureInfo.type).slice(0, 200) } : {}), ...(f.applicationFailureInfo.nonRetryable ? { nonRetryable: true } : {}) }
+      : f.timeoutFailureInfo
+      ? { kind: 'timeout', message, ...(pascalOf(f.timeoutFailureInfo.timeoutType, /^TIMEOUT_TYPE_/) ? { timeoutType: pascalOf(f.timeoutFailureInfo.timeoutType, /^TIMEOUT_TYPE_/) } : {}) }
+      : f.activityFailureInfo
+      ? { kind: 'activity', message, ...(f.activityFailureInfo.activityType?.name ? { activity: f.activityFailureInfo.activityType.name } : {}) }
+      : f.childWorkflowExecutionFailureInfo
+      ? { kind: 'child', message, ...(f.childWorkflowExecutionFailureInfo.workflowType?.name ? { childWorkflow: f.childWorkflowExecutionFailureInfo.workflowType.name } : {}) }
+      : f.canceledFailureInfo
+      ? { kind: 'canceled', message }
+      : f.terminatedFailureInfo
+      ? { kind: 'terminated', message }
+      : f.serverFailureInfo
+      ? { kind: 'server', message, ...(f.serverFailureInfo.nonRetryable ? { nonRetryable: true } : {}) }
+      : f.resetWorkflowFailureInfo
+      ? { kind: 'reset', message }
+      : f.nexusOperationExecutionFailureInfo
+      ? { kind: 'nexus', message }
+      : { kind: 'unknown', message }
+    out.push(link)
+    f = f.cause && typeof f.cause === 'object' ? f.cause : undefined
+  }
+  return out
+}
+
+/** The close event (`historyEventFilterType=CLOSE_EVENT`, one event) → how the run ended. */
+export function closeFailureOf(rawEvent: unknown): CloseFailure | null {
+  if (!rawEvent || typeof rawEvent !== 'object') return null
+  const e = rawEvent as Record<string, unknown>
+  const eventType = pascalOf(e.eventType, /^EVENT_TYPE_/)
+  if (!eventType) return null
+  const time = typeof e.eventTime === 'string' ? e.eventTime : undefined
+  const attrs = (key: string) => (e[key] && typeof e[key] === 'object' ? e[key] : {}) as Record<string, unknown>
+  const retryState = (a: Record<string, unknown>) => pascalOf(a.retryState, /^RETRY_STATE_/)
+  const base = { eventType, ...(time ? { time } : {}) }
+  switch (eventType) {
+    case 'WorkflowExecutionFailed': {
+      const a = attrs('workflowExecutionFailedEventAttributes')
+      const rs = retryState(a)
+      return { ...base, chain: failureChain(a.failure), ...(rs ? { retryState: rs } : {}) }
+    }
+    case 'WorkflowExecutionTimedOut': {
+      const a = attrs('workflowExecutionTimedOutEventAttributes')
+      const rs = retryState(a)
+      return { ...base, chain: [{ kind: 'timeout', message: 'The run exceeded its execution or run timeout', timeoutType: 'Workflow' }], ...(rs ? { retryState: rs } : {}) }
+    }
+    case 'WorkflowExecutionTerminated': {
+      const a = attrs('workflowExecutionTerminatedEventAttributes')
+      const reason = typeof a.reason === 'string' ? a.reason.slice(0, MAX_MESSAGE) : undefined
+      const by = typeof a.identity === 'string' ? a.identity.slice(0, 300) : undefined
+      return { ...base, chain: [{ kind: 'terminated', message: reason || 'Terminated' }], ...(by ? { terminatedBy: by } : {}), ...(reason ? { reason } : {}) }
+    }
+    default:
+      return { ...base, chain: [] }
+  }
 }

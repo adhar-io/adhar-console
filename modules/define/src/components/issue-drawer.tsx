@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, DrawerWidenButton, tabClass, tabRowClass, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
+import { Button, DrawerWidenButton, tabClass, tabIconFor, tabRowClass, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue, useDeleteIssue, useIssue, usePlaneLink, useProjects } from '../data/plane.ts'
@@ -246,6 +246,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
                     <div role="tablist" className={tabRowClass}>
                       {(['comments', 'history', 'worklog'] as Tab[]).map((t) => (
                         <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={tabClass(tab === t, { className: 'text-[12.5px]' })}>
+                          {tabIconFor(t === 'comments' ? 'Comments' : t === 'history' ? 'History' : 'Work log')}
                           {t === 'comments' ? 'Comments' : t === 'history' ? 'History' : 'Work log'}
                         </button>
                       ))}

@@ -6,11 +6,12 @@ import {
   EmptyState,
   PageActions,
   POLL_FLOOR_MS,
-  Spinner,
+  
   StatusBadge,
   useMediaQuery,
   useToast,
   type Column,
+  RefreshButton,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { kube } from '@adhar/api-clients/k8s'
@@ -467,7 +468,7 @@ function KindView({
           <Button variant="secondary" onClick={copyList} leading={<TerminalGlyph />} aria-label="Copy kubectl command" title="Copy the equivalent kubectl get">
             <span className="hidden sm:inline">kubectl</span>
           </Button>
-          <RefreshButton onClick={refetch} busy={table.isFetching && !loading} />
+          <RefreshButton onClick={refetch} busy={table.isFetching && !loading} title="Relist and rewatch" />
         </PageActions>
       </div>
 
@@ -868,14 +869,6 @@ function NamespaceSelect({ value, onChange }: { value?: string; onChange(ns?: st
   )
 }
 
-function RefreshButton({ onClick, busy }: { onClick(): void; busy?: boolean }) {
-  return (
-    <Button variant="secondary" onClick={onClick} aria-label="Refresh" title="Relist and rewatch" className="w-9 px-0 text-content-muted">
-      {busy ? <Spinner size={14} /> : <RefreshGlyph />}
-    </Button>
-  )
-}
-
 function SearchGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -894,14 +887,6 @@ function ClearGlyph() {
   )
 }
 
-function RefreshGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-      <path d="M21 3v5h-5" />
-    </svg>
-  )
-}
 
 function ChevronDown() {
   return (

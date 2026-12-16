@@ -31,6 +31,8 @@ export type TemporalRoute =
   | { op: 't.schedules.list'; namespace: string }
   | { op: 't.schedule.get'; namespace: string; scheduleId: string }
   | { op: 't.taskqueue.get'; namespace: string; scope: Scope; taskQueue: string }
+  | { op: 't.failures'; namespace: string; scope: Scope }
+  | { op: 't.worker.metrics'; namespace: string; worker: string }
   | { op: 't.lint' }
   | { op: 't.engine' }
 
@@ -93,12 +95,18 @@ export function matchTemporalRoute(method: string, subpath: string): TemporalRou
     if (parts.length === 3 && noSlash(2) && isIdent(c)) return want('GET', { op: 't.schedule.get', namespace: a, scheduleId: c })
     return parts.length === 3 ? invalid('The schedule id') : { error: 'not_found', detail: 'Unknown schedules endpoint.' }
   }
+  // A DurableWorker's own telemetry (fixed PromQL): `/:ns/workers/:name/metrics`.
+  if (b === 'workers') {
+    if (parts.length === 4 && d === 'metrics' && noSlash(2) && isNamespace(c)) return want('GET', { op: 't.worker.metrics', namespace: a, worker: c })
+    return parts.length === 4 ? invalid('The worker name') : { error: 'not_found', detail: 'Unknown workers endpoint.' }
+  }
   if (!noSlash(1) || !isScope(b)) return parts.length < 2 ? { error: 'not_found', detail: 'Name a scope: canvas or code.' } : invalid('The scope (canvas or code)')
   const scope = b
   if (c === 'task-queues') {
     if (parts.length === 4 && noSlash(3) && isIdent(d)) return want('GET', { op: 't.taskqueue.get', namespace: a, scope, taskQueue: d })
     return invalid('The task queue name')
   }
+  if (c === 'failures' && parts.length === 3) return want('GET', { op: 't.failures', namespace: a, scope })
   if (c !== 'runs') return { error: 'not_found', detail: 'Unknown Temporal endpoint.' }
   if (parts.length === 3) return want('GET', { op: 't.runs.list', namespace: a, scope })
   if (parts.length === 4 && d === 'count') return want('GET', { op: 't.runs.count', namespace: a, scope })
@@ -131,11 +139,13 @@ export function temporalCheckFor(route: TemporalRoute): AccessCheck | null {
       return null
     case 't.runs.list':
     case 't.runs.count':
+    case 't.failures':
       return durable('list', route.namespace)
     case 't.run.get':
     case 't.run.history':
     case 't.run.query':
     case 't.taskqueue.get':
+    case 't.worker.metrics':
       return durable('get', route.namespace)
     case 't.schedules.list':
     case 't.schedule.get':

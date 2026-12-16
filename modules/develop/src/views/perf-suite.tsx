@@ -56,6 +56,8 @@ import {
   useSavePerfTest,
 } from '../data/perf-suite.ts'
 import { materialiseArtefact, usePerfInsights } from '../data/perf-automation.ts'
+import { useApplications } from '../data/functions.ts'
+import { type Coverage, defaultNewTestApp, perfCoverage, workloadsByRepo } from '../data/perf-coverage.ts'
 import { runPerfTestChecks, saveScheduleChecks } from '../data/access.ts'
 import { CiPanel, GatePanel, TrendsPanel } from './perf-test-insights.tsx'
 
@@ -104,6 +106,15 @@ export function PerfSuite({
 
   const locations = useMemo(() => suite?.tests ?? [], [suite])
   const tests = useMemo(() => locations.map((t) => t.name), [locations])
+  // Every application repository, not only those with a test: the ones that
+  // should have one, and the ones that cannot (a batch job, a Temporal worker
+  // serve no requests). Listing only tests hid three of six apps (2026-12-16).
+  const applications = useApplications()
+  const coverage = useMemo(
+    () => perfCoverage(suite?.apps ?? [], locations, workloadsByRepo(applications.data ?? [])),
+    [suite, locations, applications.data],
+  )
+  const [createFor, setCreateFor] = useState<string | undefined>()
 
   // The newest run per test, by the label the console stamps on every run it
   // creates. The list used to be bare names: which of a dozen tests last
@@ -157,7 +168,15 @@ export function PerfSuite({
         tests={locations}
         selected={selected}
         onSelect={setSelected}
-        onNew={() => setCreating(true)}
+        onNew={() => {
+          setCreateFor(undefined)
+          setCreating(true)
+        }}
+        onNewFor={(app) => {
+          setCreateFor(app)
+          setCreating(true)
+        }}
+        coverage={coverage}
         canEdit={canEdit}
         lastRun={lastRun}
         onOpenRun={onOpenRun}
@@ -185,7 +204,18 @@ export function PerfSuite({
           </Card>
         )}
       {creating
-        ? <NewTestDialog suite={suite} onClose={() => setCreating(false)} onCreated={setSelected} />
+        ? (
+          <NewTestDialog
+            suite={suite}
+            coverage={coverage}
+            initialApp={createFor}
+            onClose={() => {
+              setCreating(false)
+              setCreateFor(undefined)
+            }}
+            onCreated={setSelected}
+          />
+        )
         : null}
     </div>
   )
@@ -199,6 +229,8 @@ function TestList({
   selected,
   onSelect,
   onNew,
+  onNewFor,
+  coverage,
   canEdit,
   lastRun,
   onOpenRun,
@@ -208,6 +240,10 @@ function TestList({
   selected: string | null
   onSelect(name: string): void
   onNew(): void
+  /** Open the new-test dialog on one application. */
+  onNewFor(app: string): void
+  /** Every application repository's state (perf-coverage.ts). */
+  coverage: Coverage[]
   canEdit: boolean
   /** Newest run per test, so the list can say what happened last. */
   lastRun: Map<string, TestRun>
@@ -217,6 +253,8 @@ function TestList({
   const needle = q.trim().toLowerCase()
   const shown = needle ? tests.filter((t) => `${t.name} ${t.repo}`.toLowerCase().includes(needle)) : tests
   const repos = new Set(tests.map((t) => t.repo)).size
+  const exempt = coverage.filter((c) => c.state === 'not-load-testable').length
+  const testable = coverage.length - exempt
   return (
     <Card className="flex max-h-[720px] flex-col overflow-hidden">
       <CardHeader>
@@ -224,7 +262,8 @@ function TestList({
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-content">Tests</div>
             <div className="truncate text-[11px] text-content-subtle">
-              {PERF_DIR}/ in {repos} of {suite.apps.length} application repo{suite.apps.length === 1 ? '' : 's'}
+              {PERF_DIR}/ in {repos} of {testable} load-testable repo{testable === 1 ? '' : 's'}
+              {exempt ? ` · ${exempt} serve${exempt === 1 ? 's' : ''} no requests` : ''}
             </div>
           </div>
           {canEdit ? <Button size="xs" onClick={onNew}>New</Button> : null}
@@ -319,8 +358,64 @@ function TestList({
               })}
             </ul>
           )}
+        <CoverageList coverage={coverage} canEdit={canEdit} onNewFor={onNewFor} />
       </CardBody>
     </Card>
+  )
+}
+
+/**
+ * The application repositories with no test: those that should have one
+ * (with a way to add it), and those that cannot — a batch job or a Temporal
+ * worker serves no requests — with the reason, so their absence from the list
+ * above is a stated fact rather than a gap nobody notices.
+ */
+function CoverageList({ coverage, canEdit, onNewFor }: { coverage: Coverage[]; canEdit: boolean; onNewFor(app: string): void }) {
+  const untested = coverage.filter((c) => c.state === 'untested')
+  const exempt = coverage.filter((c) => c.state === 'not-load-testable')
+  if (!untested.length && !exempt.length) return null
+  const heading = 'px-3 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wide text-content-subtle'
+  return (
+    <div className="border-t border-edge-subtle">
+      {untested.length
+        ? (
+          <section aria-label="Applications without a performance test">
+            <div className={heading}>Without a test · {untested.length}</div>
+            <ul>
+              {untested.map((c) => (
+                <li key={c.app} className="flex items-center gap-2 px-3 py-1.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-[12px] text-content">{c.app}</span>
+                    <span className="block truncate text-[10px] text-amber-700 dark:text-amber-300">
+                      no {PERF_DIR}/ — nothing proves its latency{c.workload ? ` · ${c.workload}` : ''}
+                    </span>
+                  </span>
+                  {canEdit ? <Button size="xs" variant="secondary" onClick={() => onNewFor(c.app)}>Add test</Button> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+        : null}
+      {exempt.length
+        ? (
+          <section aria-label="Applications that serve no requests">
+            <div className={heading}>Not load-testable · {exempt.length}</div>
+            <ul>
+              {exempt.map((c) => (
+                <li key={c.app} className="px-3 py-1.5" title={c.reason}>
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate font-mono text-[12px] text-content-muted">{c.app}</span>
+                    {c.workload ? <Badge>{c.workload}</Badge> : null}
+                  </span>
+                  <span className="block text-[10px] leading-snug text-content-subtle">{c.reason}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+        : null}
+    </div>
   )
 }
 
@@ -827,19 +922,25 @@ function History({ suite, name }: { suite: Suite; name: string }) {
 
 function NewTestDialog({
   suite,
+  coverage,
+  initialApp,
   onClose,
   onCreated,
 }: {
   suite: Suite
+  coverage: Coverage[]
+  /** The application chosen from the list ("Add test"), else the default. */
+  initialApp?: string
   onClose(): void
   onCreated(name: string): void
 }) {
   const create = useCreatePerfTest(suite)
   const toast = useToast()
-  // Default to the first app without a test, so the common case — giving an
-  // app its first test — is one click.
-  const firstWithout = suite.apps.find((a) => !suite.tests.some((t) => t.repo === a.name))
-  const [app, setApp] = useState((firstWithout ?? suite.apps[0])?.name ?? '')
+  // Default to the first app that should have a test and has none, so the
+  // common case — giving an app its first test — is one click. Never a batch
+  // job or a worker: they serve no requests.
+  const [app, setApp] = useState(initialApp ?? defaultNewTestApp(coverage, suite.apps))
+  const exemptReason = coverage.find((c) => c.app === app && c.state === 'not-load-testable')?.reason
   const [raw, setRaw] = useState('')
   const [starterId, setStarterId] = useState(STARTERS[0].id)
   const [namespace, setNamespace] = useState('default')
@@ -876,9 +977,20 @@ function NewTestDialog({
             <Select
               value={app}
               onChange={(e) => setApp(e.target.value)}
-              options={suite.apps.map((a) => ({ value: a.name, label: a.name }))}
+              options={suite.apps.map((a) => {
+                const c = coverage.find((x) => x.app === a.name)
+                const note = c?.state === 'not-load-testable' ? ` — serves no requests (${c.workload})` : c?.state === 'untested' ? ' — no test yet' : ''
+                return { value: a.name, label: a.name + note }
+              })}
             />
           </Field>
+          {exemptReason
+            ? (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                {exemptReason} A load test needs an endpoint it serves; commit one only if it exposes one.
+              </p>
+            )
+            : null}
           <Field
             label="Test"
             hint={`Blank for the app's default test in ${PERF_DIR}/; a name puts it in ${PERF_DIR}/<name>/.`}

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, EmptyState, PageHeader, Select, useToast } from '@adhar/shell-ui';
+import { Button, EmptyState, PageHeader, Select, useToast, RefreshButton } from '@adhar/shell-ui';
 import { cn, formatRelative } from '@adhar/utils';
 import type { gitea } from '@adhar/api-clients';
 import { useBranches, useCommitHistory, useRepos } from '../data/git.ts';
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts';
 import { useScopedRepo } from '../components/repo-scope.tsx';
 import { RepoPicker } from '../components/repo-picker.tsx';
-import { copy, IconCopy, IconRefresh } from '../components/repo-bits.tsx';
+import { copy, IconCopy } from '../components/repo-bits.tsx';
 import { Avatar, ChipGroup, DiffStat, GiteaError, IconCommit, LoadingBlock, SearchField, StatTile, SwapFrame } from '../components/list-kit.tsx';
 import { useSlashFocus } from '../components/repo-filter.tsx';
 import { CommitDrawer } from '../components/commit-drawer.tsx';
@@ -105,7 +105,7 @@ function CommitBrowser({ repo, picker }: { repo: string; picker: React.ReactNode
       <PageHeader
         title='Commits'
         badge={picker}
-        actions={<Button size='sm' variant='secondary' onClick={() => q.refetch()} loading={q.isRefetching && !q.isPlaceholderData && !q.isFetchingNextPage} aria-label='Refresh' title='Refresh'>{q.isRefetching && !q.isPlaceholderData && !q.isFetchingNextPage ? null : <IconRefresh />}</Button>}
+        actions={<RefreshButton onClick={() => q.refetch()} busy={q.isRefetching && !q.isPlaceholderData && !q.isFetchingNextPage} />}
       />
 
       <div className='grid grid-cols-2 gap-2 sm:grid-cols-4'>

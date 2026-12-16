@@ -1,6 +1,8 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
 import * as req from '../../../../../modules/platform/src/workflows/data/requests.ts'
 import * as ui from '../../../../../modules/platform/src/workflows/data/temporal.ts'
+import * as worker from '../../../../../modules/develop/src/data/worker-detail-api.ts'
+import { buildCodeRun, buildRunAction } from '../../../../../modules/develop/src/data/worker-detail-model.ts'
 import { matchTemporalRoute, type TemporalRoute } from './temporal-authz.ts'
 import { parseRunFilters } from './temporal.ts'
 
@@ -45,6 +47,14 @@ const CALLS: Array<[string, () => Promise<unknown>, TemporalRoute['op']]> = [
   ['query', () => ui.queryTemporalRun(REF, 'adhar.state'), 't.run.query'],
   ['task queue', () => ui.describeTaskQueue('shop-dev', 'code', 'orders', 'activity'), 't.taskqueue.get'],
   ['schedules', () => ui.listTemporalSchedules('shop-dev'), 't.schedules.list'],
+  // Develop → Durable workers: a worker's page (modules/develop/src/data/worker-detail-api.ts).
+  ['worker task queue', () => worker.getTaskQueue('shop-dev', 'orders', 'workflow'), 't.taskqueue.get'],
+  ['worker runs', () => worker.listWorkerRuns('shop-dev', { taskQueue: 'orders', status: 'Failed', since: '7d' }), 't.runs.list'],
+  ['worker failures', () => worker.listFailedRuns('shop-dev', { taskQueue: 'orders', since: '7d' }), 't.failures'],
+  ['worker metrics', () => worker.getWorkerMetrics('shop-dev', 'orders'), 't.worker.metrics'],
+  ['worker run', () => worker.describeRun('shop-dev', REF.workflowId, REF.runId), 't.run.get'],
+  ['worker run history', () => worker.getRunHistory('shop-dev', REF.workflowId, REF.runId), 't.run.history'],
+  ['worker schedules', () => worker.listServerSchedules('shop-dev'), 't.schedules.list'],
 ]
 
 /** Routes the T2 UI does not call yet, and what will. */
@@ -64,7 +74,7 @@ for (const [what, fn, op] of CALLS) {
     const m = matchTemporalRoute(s.method, s.path.slice('/api/workflows/temporal'.length))
     assert('route' in m, `${s.method} ${s.path}: ${'error' in m ? m.detail : ''}`)
     assertEquals(m.route.op, op)
-    if ('scope' in m.route && (op === 't.runs.list' || op === 't.runs.count')) {
+    if ('scope' in m.route && (op === 't.runs.list' || op === 't.runs.count' || op === 't.failures')) {
       const f = parseRunFilters(s.query, m.route.scope)
       assert(f.ok, `the BFF refuses the UI's query ${s.query}: ${JSON.stringify(f)}`)
     }
@@ -72,10 +82,12 @@ for (const [what, fn, op] of CALLS) {
 }
 
 Deno.test('the live history stream URL is the history route', () => {
-  const u = new URL(ui.historyStreamUrl({ ...REF, runId: REF.runId }), 'http://console.local')
-  assertEquals(u.searchParams.get('follow'), '1')
-  const m = matchTemporalRoute('GET', u.pathname.slice('/api/workflows/temporal'.length))
-  assert('route' in m && m.route.op === 't.run.history', JSON.stringify(m))
+  for (const url of [ui.historyStreamUrl({ ...REF, runId: REF.runId }), worker.historyStreamUrl('shop-dev', REF.workflowId, REF.runId)]) {
+    const u = new URL(url, 'http://console.local')
+    assertEquals(u.searchParams.get('follow'), '1')
+    const m = matchTemporalRoute('GET', u.pathname.slice('/api/workflows/temporal'.length))
+    assert('route' in m && m.route.op === 't.run.history', JSON.stringify(m))
+  }
 })
 
 Deno.test('every Temporal BFF route is called by the UI, or names what will call it', async () => {
@@ -101,6 +113,10 @@ Deno.test('every action is a Kubernetes request object through the gateway, neve
     () => req.actOnRun('shop-dev', { scope: 'code', workflowId: 'w' }, { action: 'signal', name: 'go' }, undefined),
     () => req.decideDurable('shop-dev', { scope: 'canvas', workflowId: 'w' }, 'gate', 'approve', 'ok'),
     () => req.startDurableRun('shop-dev', { kind: 'code', type: 'OrderSaga' }),
+    // The worker page's actions (Develop): the same rule.
+    () => worker.submitRequest((actor) => buildRunAction({ namespace: 'shop-dev', actor, run: { workflowId: 'w' }, act: { action: 'terminate' }, reason: 'incident' }), { followMs: 0 }),
+    () => worker.submitRequest((actor) => buildRunAction({ namespace: 'shop-dev', actor, run: { workflowId: 'w' }, act: { action: 'reset', to: 'last-completed' }, reason: 'bad build' }), { followMs: 0 }),
+    () => worker.submitRequest((actor) => buildCodeRun({ namespace: 'shop-dev', actor, type: 'OrderSaga', taskQueue: 'orders' }), { followMs: 0 }),
   ]
   for (const run of runs) {
     const sent = await capture(run, reply)

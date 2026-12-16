@@ -292,6 +292,29 @@ export async function putDocument(
   return toStored(rows[0])
 }
 
+/**
+ * Insert a document only if (tenant, kind, id) is free. True when this call
+ * wrote it, false when one already existed (and was left untouched) — an
+ * atomic claim: of any number of concurrent callers with the same id, across
+ * processes, exactly one gets true. The automation engine claims each
+ * (rule, event) firing this way so it acts once.
+ */
+export async function insertDocumentIfAbsent(
+  db: Db,
+  tenant: string,
+  kind: string,
+  id: string,
+  data: Record<string, unknown>,
+  userId: string,
+): Promise<boolean> {
+  const rows = await db
+    .insert(documents)
+    .values({ tenant, kind, id, data, createdBy: userId, updatedBy: userId })
+    .onConflictDoNothing({ target: [documents.tenant, documents.kind, documents.id] })
+    .returning({ id: documents.id })
+  return rows.length > 0
+}
+
 export interface DocumentSummary {
   id: string
   createdAt: string

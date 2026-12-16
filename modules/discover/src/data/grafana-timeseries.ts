@@ -80,7 +80,11 @@ export function splitRuns(points: Pt[], spanNulls: boolean | number, threshold: 
   for (const [t, v] of points) {
     const gap = prevT == null ? 0 : t - prevT
     const missing = v == null || !Number.isFinite(v)
-    const nullGap = prevT != null && threshold && gap > threshold
+    // Half a step of slack. Timestamps arrive as fractional seconds and are
+    // multiplied to ms, so two samples exactly one step apart can measure
+    // 15000.0000002 — a strict `>` then broke the line at EVERY sample and a
+    // continuous series drew as a row of dots.
+    const nullGap = prevT != null && threshold && gap > threshold * 1.5
     if (missing) continue
     if (nullGap && cur.length) {
       const connect = spanNulls === true || (typeof spanNulls === 'number' && spanNulls > 0 && gap <= spanNulls)

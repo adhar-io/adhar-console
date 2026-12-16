@@ -4,7 +4,19 @@ import type { K8sIdentity } from '../k8s/gateway.ts'
 import { type BearerResult, bearerOf } from './bearer.ts'
 import { isNamespace, lintCheck, matchTemporalRoute, TEMPORAL_NS_LABEL, temporalCheckFor, temporalNamespaceOf, type TemporalRoute } from './temporal-authz.ts'
 import { type HistoryHub, readHistoryPage, sseViewer } from './temporal-history.ts'
-import { buildVisibilityQuery, countOf, parseRunFilters, type RunSummary, runSummary, scheduleSummary, TemporalError, type TemporalReader } from './temporal.ts'
+import {
+  buildVisibilityQuery,
+  type CloseFailure,
+  closeFailureOf,
+  countOf,
+  parseRunFilters,
+  type RunFilters,
+  type RunSummary,
+  runSummary,
+  scheduleSummary,
+  TemporalError,
+  type TemporalReader,
+} from './temporal.ts'
 
 /**
  * `/api/workflows/temporal/*` — Temporal reads for the console and the CLI
@@ -19,6 +31,8 @@ import { buildVisibilityQuery, countOf, parseRunFilters, type RunSummary, runSum
  *   GET  /:ns/:scope/runs/:wid/:rid/query/:name           get durableruns (allow-listed names)
  *   GET  /:ns/schedules[/:id]                             list durableworkflows
  *   GET  /:ns/:scope/task-queues/:name?type=workflow|activity   get durableruns
+ *   GET  /:ns/:scope/failures?type&taskQueue&since        list durableruns (Failed/TimedOut/Terminated runs + each close event)
+ *   GET  /:ns/workers/:name/metrics                       get durableruns (fixed PromQL on the worker's own PodMonitor job)
  *   POST /lint                                            create durableworkflows in the body's namespace
  *   GET  /engine                                          workflowsAdmin
  *
@@ -145,6 +159,13 @@ async function handle(req: Request, subpath: string, deps: TemporalDeps): Promis
     return json(r)
   }
   if (route.op === 't.engine') return json(await engine(deps, req))
+  if (route.op === 't.worker.metrics') {
+    // Prometheus only, but still only where Temporal is enabled (and after the SSAR, like every route).
+    const labelled = await deps.temporalNamespaces()
+    if (!labelled) return fail(503, 'temporal_namespaces_unknown', 'The console could not read which namespaces have Temporal enabled.')
+    if (!labelled.has(route.namespace)) return fail(404, 'not_found', `Temporal is not enabled for namespace ${route.namespace}.`)
+    return json(await workerMetrics(deps, req, route.namespace, route.worker))
+  }
 
   const reader = deps.reader()
   if (!reader) return fail(503, 'temporal_not_configured', 'This console is not configured for Temporal (TEMPORAL_HTTP_URL).')
@@ -169,6 +190,12 @@ async function handle(req: Request, subpath: string, deps: TemporalDeps): Promis
       // Temporal's page as the browser reads it, plus `runs`: the summary the CLI lists.
       const page = (await reader.listWorkflows(id, tns, { query, pageSize, pageToken })) as { executions?: unknown[]; nextPageToken?: string } | null
       return json({ ...page, runs: (page?.executions ?? []).map(runSummary).filter((r): r is RunSummary => r !== null) })
+    }
+    case 't.failures': {
+      const f = parseRunFilters(url.searchParams, route.scope)
+      if (!f.ok) return fail(400, 'invalid', f.detail)
+      if (f.value.status) return fail(400, 'invalid', 'failures selects Failed, TimedOut and Terminated runs itself; it takes no status.')
+      return json(await failures(deps, reader, id, temporalNamespaceOf(route.namespace, route.scope), f.value))
     }
     case 't.run.get':
       return json(await reader.describeWorkflow(id, temporalNamespaceOf(route.namespace, route.scope), route.workflowId, route.runId))
@@ -302,6 +329,82 @@ export function historyStreamDeps(reader: () => TemporalReader | null) {
         }, { once: true })
       }),
   })
+}
+
+/* ─────────────────────────── failures ─────────────────────────── */
+
+/** At most this many failed runs are read per request (one close-event read each). */
+export const MAX_FAILURE_RUNS = 50
+const FAILURE_WINDOW_MS = 7 * 86_400_000
+const FAILURE_READS_AT_ONCE = 8
+
+export interface FailedRun extends RunSummary {
+  /** How it ended, from its close event; null when that read failed (then `error` says why). */
+  close: CloseFailure | null
+  error?: string
+}
+
+/**
+ * The runs that ended badly (Failed, TimedOut, Terminated) in a window — seven
+ * days unless `since` says otherwise — each with its close event alone
+ * (`historyEventFilterType=CLOSE_EVENT`), read as the user. Grouping by cause
+ * is the browser's (`worker-detail-model.ts`): this only reads.
+ */
+async function failures(deps: TemporalDeps, reader: TemporalReader, id: K8sIdentity, tns: string, f: RunFilters) {
+  const since = f.since ?? new Date(deps.now() - FAILURE_WINDOW_MS).toISOString()
+  const query = buildVisibilityQuery({ ...f, since, outcome: 'failed' })
+  const page = (await reader.listWorkflows(id, tns, { query, pageSize: MAX_FAILURE_RUNS })) as { executions?: unknown[]; nextPageToken?: string } | null
+  const runs = (page?.executions ?? []).map(runSummary).filter((r): r is RunSummary => r !== null).slice(0, MAX_FAILURE_RUNS)
+  const out: FailedRun[] = new Array(runs.length)
+  let next = 0
+  const work = async () => {
+    while (next < runs.length) {
+      const i = next++
+      const r = runs[i]
+      try {
+        const h = readHistoryPage(await reader.history(id, tns, r.workflowId, r.runId, { closeOnly: true }))
+        out[i] = { ...r, close: closeFailureOf(h.events.at(-1)) }
+      } catch (e) {
+        if (e instanceof TemporalError && e.status === 403) throw e
+        out[i] = { ...r, close: null, error: e instanceof Error ? e.message.slice(0, 300) : 'unreadable' }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(FAILURE_READS_AT_ONCE, runs.length) }, work))
+  return { since, runs: out, ...(page?.nextPageToken ? { truncated: true } : {}) }
+}
+
+/* ─────────────────────────── a worker's metrics ─────────────────────────── */
+
+/**
+ * Fixed PromQL for one DurableWorker (INV-T12): its pods are scraped by the
+ * PodMonitor the DurableWorker composition makes, whose job is
+ * `<ns>/<worker>-temporal` (the scorecard's `durable_worker_metrics` reads the
+ * same job). `namespace` and `worker` are DNS-1123 labels, checked by the
+ * router, so nothing a caller sends can change the expression's shape.
+ */
+export function workerMetricQueries(namespace: string, worker: string): Record<string, string> {
+  if (!isNamespace(namespace) || !isNamespace(worker)) throw new Error('not a DNS-1123 label')
+  const sel = `namespace="${namespace}", job="${namespace}/${worker}-temporal"`
+  return {
+    targets: `count(up{${sel}})`,
+    targetsUp: `sum(up{${sel}})`,
+    workflowScheduleToStartP95: `histogram_quantile(0.95, sum by (le) (rate(temporal_workflow_task_schedule_to_start_latency_seconds_bucket{${sel}}[10m])))`,
+    activityScheduleToStartP95: `histogram_quantile(0.95, sum by (le) (rate(temporal_activity_schedule_to_start_latency_seconds_bucket{${sel}}[10m])))`,
+  }
+}
+
+async function workerMetrics(deps: TemporalDeps, req: Request, namespace: string, worker: string): Promise<Record<string, number | null>> {
+  const out: Record<string, number | null> = {}
+  await Promise.all(Object.entries(workerMetricQueries(namespace, worker)).map(async ([k, expr]) => {
+    try {
+      const v = Number((await deps.prom(expr, req))[0]?.value?.[1])
+      out[k] = Number.isFinite(v) ? v : null
+    } catch {
+      out[k] = null
+    }
+  }))
+  return out
 }
 
 /* ─────────────────────────── engine ─────────────────────────── */

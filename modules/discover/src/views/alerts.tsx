@@ -126,6 +126,7 @@ export function Alerts() {
           value={tab}
           onChange={setTab}
           ariaLabel="Alerting view"
+          icons
           options={[
             { id: 'alerts', label: 'Alerts', count: counts.firing + counts.pending },
             { id: 'timeline', label: 'Timeline' },

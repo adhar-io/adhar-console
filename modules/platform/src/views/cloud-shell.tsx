@@ -375,7 +375,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
 
       {/* ═══════════ body ═══════════ */}
       <div
-        className={cn('grid min-h-0 gap-3', prefs.sidebar && 'lg:grid-cols-[300px_minmax(0,1fr)]', fullscreen ? 'flex-1' : 'lg:h-[calc(100vh-11rem)] lg:min-h-[560px]')}
+        className={cn('grid min-h-0 gap-3', prefs.sidebar && 'lg:grid-cols-[300px_minmax(0,1fr)]', fullscreen ? 'flex-1' : 'lg:h-[calc(100vh-12.5rem)] lg:min-h-[520px]')}
       >
         {prefs.sidebar ? (
           <Sidebar
@@ -399,7 +399,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
         {/* Below lg the sidebar stacks above the workbench and the page scrolls,
             so the workbench takes a fixed, usable height instead of sharing a
             viewport-tall grid with the sidebar (which clipped both on a phone). */}
-        <section className={cn('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm', !fullscreen && 'max-lg:h-[min(36rem,80vh)]')}>
+        <section className={cn('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl bg-surface-raised shadow-sm', !fullscreen && 'max-lg:h-[min(36rem,80vh)]')}>
           {/* tab strip — also carries launch and the workbench controls, so the
               workbench costs exactly one row of chrome above the terminal */}
           <div className="flex items-center gap-1 border-b border-edge-default bg-surface-sunken px-1.5 py-1">
@@ -478,7 +478,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
           <div
             className={cn(
               'relative grid min-h-0 flex-1 gap-1.5',
-              sessions.length ? 'dark bg-[#070b16] p-1.5' : 'bg-surface-app',
+              sessions.length ? 'dark bg-[#070b16] p-1.5' : 'bg-surface-raised',
               split ? 'grid-cols-2' : 'grid-cols-1',
             )}
           >
@@ -524,7 +524,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
           </div>
 
           {/* status bar */}
-          <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-edge-default bg-surface-sunken px-3 py-1 font-mono text-[10px] text-content-subtle', sessions.length && 'dark')}>
+          <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-edge-subtle bg-surface-sunken px-3 py-1.5 font-mono text-[10px] text-content-subtle', sessions.length && 'dark')}>
             {active ? (
               <>
                 <span className="inline-flex items-center gap-1.5"><span className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[active.status])} />{active.status}</span>
@@ -537,8 +537,8 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
               <span>no active session</span>
             )}
             <span className="hidden items-center gap-1 md:inline-flex">
-              <span className={cn('h-1.5 w-1.5 rounded-full', toolPods.isLoading ? 'animate-pulse bg-amber-400' : toolsPod ? 'bg-emerald-500' : 'bg-rose-500')} />
-              tools {toolPods.isLoading ? 'checking' : toolsPod ? 'ready' : 'missing'}
+              <span className={cn('h-1.5 w-1.5 rounded-full', toolPods.isLoading ? 'animate-pulse bg-amber-400' : toolsPod ? 'bg-emerald-500' : 'bg-content-subtle')} />
+              tools {toolPods.isLoading ? 'checking' : toolsPod ? 'ready' : 'not installed'}
             </span>
             <span className="hidden md:inline">cluster {clusterName ?? 'local'}</span>
             <span className="ml-auto hidden items-center gap-1 sm:inline-flex">
@@ -585,8 +585,8 @@ function Sidebar({
   onClearRecents(): void
 }) {
   return (
-    <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
-      <div className="flex items-center gap-0.5 border-b border-edge-default bg-surface-sunken p-1">
+    <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-raised shadow-sm">
+      <div className="flex items-center gap-0.5 border-b border-edge-subtle bg-surface-sunken p-1">
         {(
           [
             ['launch', 'Launch', <IconPlus key="l" />],
@@ -598,7 +598,7 @@ function Sidebar({
             key={id}
             type="button"
             onClick={() => onTab(id)}
-            className={segmentClass(tab === id, { size: 'sm', className: 'flex-1 gap-1.5 text-[11px]' })}
+            className={segmentClass(tab === id, { size: 'sm', className: 'flex-1 gap-1.5 text-xs' })}
           >
             {icon}
             {label}
@@ -760,18 +760,18 @@ function Launcher({
               value={podFilter}
               onChange={(e) => setPodFilter(e.target.value)}
               placeholder="Filter pods…"
-              className="mb-1 h-8 w-full rounded-md border border-edge-default bg-surface-app px-2 text-[12px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
+              className="mb-1.5 h-9 w-full rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[13px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
             />
-            <div className="max-h-56 overflow-y-auto rounded-md border border-edge-default">
+            <div className="max-h-56 overflow-y-auto rounded-lg bg-surface-canvas">
               {pods.isLoading ? (
-                <p className="px-2 py-3 text-[11px] text-content-subtle">Loading pods…</p>
+                <p className="px-3 py-4 text-center text-xs text-content-subtle">Loading pods…</p>
               ) : pods.isError && running.length === 0 ? (
                 <p role="alert" className="px-2 py-3 text-[11px] text-rose-700 dark:text-rose-300">
                   Couldn’t list pods{pods.error?.message ? ` — ${pods.error.message}` : ''}.{' '}
                   <button type="button" onClick={() => pods.refetch()} className="font-medium underline underline-offset-2">Try again</button>
                 </p>
               ) : running.length === 0 ? (
-                <p className="px-2 py-3 text-[11px] text-content-subtle">No running pods{podFilter ? ' match' : ''}{namespace ? ` in ${namespace}` : ''}.</p>
+                <p className="px-3 py-4 text-center text-xs text-content-muted">No running pods{podFilter ? ' match' : ''}{namespace ? ` in ${namespace}` : ''}.</p>
               ) : (
                 <ul className="divide-y divide-edge-subtle">
                   {running.map((p) => {
@@ -827,7 +827,7 @@ function Launcher({
             ) : null}
           </Field>
           {!selectedPod ? (
-            <p className="pt-1 text-[11px] text-content-subtle">Pick a running pod to open a shell in it.</p>
+            <p className="pt-1 text-xs text-content-subtle">Pick a running pod to open a shell in it.</p>
           ) : podExec.allowed ? (
             <div className="flex gap-1.5 pt-1">
               <Button size="sm" variant="primary" className="flex-1" disabled={!effectiveContainer} onClick={() => openPod(false)}>Open shell</Button>
@@ -1241,40 +1241,46 @@ function WorkbenchEmpty({
     // scrollable from the top when it does not, never drawn over the tab strip.
     <div className="flex min-h-0 overflow-y-auto p-6">
       <div className="m-auto w-full max-w-lg text-center">
-        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-emerald-300 shadow-sm ring-1 ring-black/10 dark:bg-slate-800">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-900 text-emerald-300 shadow-sm ring-1 ring-black/10 dark:bg-slate-800">
           <IconPrompt />
         </span>
-        <h3 className="mt-3 text-sm font-semibold text-content">A terminal into the cluster, as you</h3>
-        <p className="mx-auto mt-1 max-w-md text-[12px] leading-relaxed text-content-muted">
+        <h3 className="mt-4 text-base font-semibold tracking-tight text-content">A terminal into the cluster, as you</h3>
+        <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-content-muted">
           Opening a session is an exec checked against your own Kubernetes RBAC — you can only open
           shells in pods you could exec into with kubectl, and every session is audited.
         </p>
-        <div className={cn('mt-4 grid gap-2', onCluster && 'sm:grid-cols-2')}>
+        <div className={cn('mx-auto mt-5 grid gap-3', onCluster ? 'sm:grid-cols-2' : 'max-w-xs')}>
           {onCluster ? (
             <button
               type="button"
               onClick={onCluster}
               disabled={!toolsReady}
-              className="rounded-xl border border-edge-default bg-surface-app p-3 text-left transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:cursor-not-allowed disabled:opacity-50"
+              className="group flex items-start gap-3 rounded-xl bg-surface-canvas p-3.5 text-left transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <div className="text-[12px] font-medium text-content">Cluster shell</div>
-              <div className="mt-0.5 text-[11px] leading-relaxed text-content-subtle">
-                {toolsReady ? 'kubectl, k9s and helm already on PATH.' : 'The tools pod is not running in this cluster.'}
-              </div>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-brand-600 shadow-sm dark:text-brand-300"><IconPrompt /></span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold text-content">Cluster shell</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-content-muted">
+                  {toolsReady ? 'kubectl, k9s and helm already on PATH.' : 'The tools pod is not running in this cluster.'}
+                </span>
+              </span>
             </button>
           ) : null}
           <button
             type="button"
             onClick={onLaunch}
-            className="rounded-xl border border-edge-default bg-surface-app p-3 text-left transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+            className="group flex items-start gap-3 rounded-xl bg-surface-canvas p-3.5 text-left transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
           >
-            <div className="text-[12px] font-medium text-content">Pod shell</div>
-            <div className="mt-0.5 text-[11px] leading-relaxed text-content-subtle">
-              Exec into any running container to debug it in place.
-            </div>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-brand-600 shadow-sm dark:text-brand-300"><IconPlus /></span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-content">Pod shell</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-content-muted">
+                Exec into any running container to debug it in place.
+              </span>
+            </span>
           </button>
         </div>
-        <p className="mt-3 text-[11px] text-content-subtle">
+        <p className="mt-5 text-[11px] text-content-subtle">
           {sidebarHidden ? 'The launcher lives in the sidebar — ' : ''}
           <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">Alt</kbd>+
           <kbd className="rounded border border-edge-default bg-surface-sunken px-1 font-mono">T</kbd> new ·{' '}
@@ -1305,7 +1311,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function SelectBox({ value, onChange, options }: { value: string; onChange(v: string): void; options: Array<[string, string]> }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="h-8 w-full rounded-md border border-edge-default bg-surface-raised px-2 text-[12px] text-content focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20">
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[13px] text-content focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20">
       {options.map(([v, l]) => (
         <option key={v} value={v}>{l}</option>
       ))}
@@ -1339,8 +1345,8 @@ function IconBtn({ label, onClick, active = false, disabled = false, children }:
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        active ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
+        'flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:cursor-not-allowed disabled:opacity-40',
+        active ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-muted hover:bg-surface-raised hover:text-content',
       )}
     >
       {children}

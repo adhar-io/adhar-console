@@ -295,9 +295,9 @@ export function BarGaugeViz({ panel, frames }: { panel: GrafanaPanel; frames: Fr
   const vertical = o.orientation === 'vertical' || (o.orientation !== 'horizontal' && box.h > box.w)
   if (vertical) return <VerticalBars panel={panel} list={list} range={g} />
   const nameLeft = o.namePlacement === 'left' || (o.namePlacement !== 'top' && box.w > 360)
-  const rowH = Math.max(o.minVizHeight ?? 16, Math.min(o.maxVizHeight ?? 300, box.h > 0 ? box.h / list.length - (nameLeft ? 4 : 18) : 16))
+  const rowH = Math.max(o.minVizHeight ?? 16, Math.min(o.maxVizHeight ?? 300, box.h > 0 ? box.h / list.length - (nameLeft ? 6 : 24) : 16))
   return (
-    <div ref={ref} className="flex h-full min-h-0 flex-col justify-center gap-1 overflow-auto pr-1">
+    <div ref={ref} className="flex h-full min-h-0 flex-col gap-1.5 overflow-auto pr-1 [&>*:first-child]:mt-auto [&>*:last-child]:mb-auto">
       {list.map((it) => {
         const cfg = it.field.config
         const min = cfg.min ?? g.min
@@ -325,7 +325,7 @@ export function BarGaugeViz({ panel, frames }: { panel: GrafanaPanel; frames: Fr
             <div className={cn('truncate text-[11px] text-content-muted', nameLeft ? 'w-[30%] shrink-0 text-right' : '')} title={it.name}>{it.name}</div>
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <div
-                className={cn('relative min-w-0 flex-1 overflow-hidden rounded-sm', o.showUnfilled === false ? '' : 'bg-surface-sunken')}
+                className={cn('relative min-w-0 flex-1 overflow-hidden rounded-md', o.showUnfilled === false ? '' : 'bg-surface-sunken')}
                 style={{ height: Math.max(6, Math.min(rowH, 40)) }}
                 role="meter"
                 aria-valuenow={it.value ?? undefined}

@@ -269,3 +269,29 @@ export function planeApiFromEnv(env: (k: string) => string | undefined, publicUr
   })
   return shared
 }
+
+const byWorkspace = new Map<string, PlaneApi>()
+
+/**
+ * The console's Plane client for ONE workspace — an organisation's own (the
+ * same workspace `tool-scope.ts` admits that organisation's members to) —
+ * sharing the support tickets' limiter, so automation and tickets together
+ * stay inside the console key's budget. Null when Plane is not wired.
+ */
+export function planeApiForWorkspace(workspace: string, publicUrl: string, env: (k: string) => string | undefined): PlaneApi | null {
+  const tool = getTool('plane')
+  if (!tool?.baseUrl || !tool.serviceToken) return null
+  const hit = byWorkspace.get(workspace)
+  if (hit) return hit
+  const api = createPlaneApi({
+    baseUrl: tool.baseUrl,
+    headers: { 'x-api-key': tool.serviceToken },
+    workspace,
+    publicUrl,
+    storageUrl: env('PLANE_STORAGE_URL'),
+    limiter: sharedLimiter,
+  })
+  if (byWorkspace.size > 200) byWorkspace.clear()
+  byWorkspace.set(workspace, api)
+  return api
+}

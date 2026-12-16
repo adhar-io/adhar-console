@@ -169,6 +169,7 @@ export function Traces() {
           value={tab}
           onChange={setTab}
           ariaLabel="Traces view"
+          icons
           options={[
             { id: 'search', label: 'Search' },
             { id: 'services', label: 'Services · RED' },
@@ -769,6 +770,7 @@ function TraceDrawer({
               size="xs"
               value={view}
               onChange={setView}
+              icons
               options={[{ id: 'waterfall', label: 'Waterfall' }, { id: 'services', label: 'Service breakdown' }]}
             />
             {view === 'waterfall' ? (
@@ -1012,6 +1014,7 @@ function SpanPanel({
         size="xs"
         value={tab}
         onChange={setTab}
+        icons
         options={[
           { id: 'attributes', label: 'Attributes', count: Object.keys(span.attributes).length },
           { id: 'resource', label: 'Resource', count: Object.keys(span.resource).length },

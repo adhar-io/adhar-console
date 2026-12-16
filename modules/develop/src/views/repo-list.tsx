@@ -12,6 +12,7 @@ import {
   useMediaQuery,
   useToast,
   segmentedTrackClass,
+  RefreshButton,
 } from '@adhar/shell-ui';
 import { cn, formatRelative } from '@adhar/utils';
 import type { gitea } from '@adhar/api-clients';
@@ -29,7 +30,7 @@ import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts';
 import { Chip, ChipGroup, FilterSection, GiteaError, IconFilter, IconRows, IconSort, LayoutBtn, MenuItem, Popover, Segmented, StatTile, ToolbarBtn } from '../components/list-kit.tsx';
 import { RepoDrawer } from '../components/repo-drawer.tsx';
 import { CloudEnvLaunch } from '../components/cloud-env-launch.tsx';
-import { copy, fmtKb, IconGrid, IconList, IconMore, IconPlus, IconRefresh, IconSearch, langColor, RepoBadges } from '../components/repo-bits.tsx';
+import { copy, fmtKb, IconGrid, IconList, IconMore, IconPlus, IconSearch, langColor, RepoBadges } from '../components/repo-bits.tsx';
 
 /**
  * Repository management — the full Gitea surface for the active org.
@@ -312,9 +313,7 @@ export function RepoList() {
         title='Repositories'
         actions={
           <>
-            <Button size='sm' variant='secondary' onClick={refresh} loading={refreshing} title='Refresh' aria-label='Refresh'>
-              {refreshing ? null : <IconRefresh />}
-            </Button>
+            <RefreshButton onClick={refresh} busy={refreshing} />
             {/* One primary per view: an empty org's CTA is the empty state's. */}
             {all.length ? newRepoButton : null}
           </>

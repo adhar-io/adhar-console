@@ -117,3 +117,10 @@ Deno.test('states, labels and stickies use their collection routes', async () =>
     'PATCH /api/v1/workspaces/acme/stickies/k1/',
   ])
 })
+
+Deno.test('a comment is edited with PATCH on the comment', async () => {
+  const { client, calls } = recorder()
+  await client.updateComment('acme', 'p1', 'i1', 'c1', { comment_html: '<p>edited</p>' })
+  assertEquals(calls.map((c) => c.route), [`PATCH ${P}/issues/i1/comments/c1/`])
+  assertEquals(calls[0].body, { comment_html: '<p>edited</p>' })
+})

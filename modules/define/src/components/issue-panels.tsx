@@ -16,8 +16,10 @@ import {
   useLinks,
   useProjectMembers,
   useRelations,
+  useUpdateComment,
 } from '../data/plane.ts'
-import { useAttachments, usePatchWork, usePlaneMe, type WorkItem } from '../data/work-hooks.ts'
+import { useAttachmentActions, useAttachments, usePatchWork, usePlaneMe, type WorkItem } from '../data/work-hooks.ts'
+import { type ReactionDoc, reactionsOf, REACTIONS, type RelationHideDoc, relationKey, toggleReaction } from '../data/item-extras.ts'
 import {
   type ChecklistDoc,
   checklistProgress,
@@ -36,8 +38,9 @@ import { localDay } from '../data/work-time.ts'
 import { useWorkRulesCtx, viewOf } from '../data/work-rules.ts'
 import { branchHref, commitHref, prHref, useBranchesAndCommitsFor, useDeploymentsFor, usePullRequestsFor } from '../data/work-dev.ts'
 import { isPlainLeftClick, navigateTo } from '../data/work-nav.ts'
+import { DevBuilds } from './dev-builds.tsx'
 import { IssueSearch } from './issue-search.tsx'
-import { RichView } from './rich-editor.tsx'
+import { RichEditor, RichView } from './rich-editor.tsx'
 import {
   Avatar,
   ConsoleSide,
@@ -49,6 +52,7 @@ import {
   IconPr,
   IconRocket,
   InlineLoading,
+  Popover,
   ProgressBar,
   StateDot,
 } from './work-ui.tsx'
@@ -275,9 +279,17 @@ export function RelationsPanel({ c }: { c: PanelCtx }) {
   const toast = useToast()
   const [adding, setAdding] = useState<plane.RelationType | null>(null)
   const byId = useMemo(() => new Map(c.siblings.map((i) => [i.id, i])), [c.siblings])
-  const groups = RELATION_GROUPS.map((g) => ({ ...g, items: rel.data?.[g.key] ?? [] })).filter((g) => g.items.length)
+  const hide = useDocById<RelationHideDoc>(KINDS.relationHide, c.item.id)
+  const putHide = usePutDoc<RelationHideDoc>(KINDS.relationHide)
+  const [showHidden, setShowHidden] = useState(false)
+  const hidden = new Set(hide.doc?.data.hidden ?? [])
+  const setHidden = (key: string, on: boolean) =>
+    putHide.mutate({ id: c.item.id, update: (prev) => ({ projectId: c.projectId, hidden: on ? [...new Set([...(prev?.hidden ?? []), key])] : (prev?.hidden ?? []).filter((k) => k !== key) }) }, { onError: (e) => toast.error(storeError(e)) })
+  const all = RELATION_GROUPS.map((g) => ({ ...g, items: rel.data?.[g.key] ?? [] }))
+  const hiddenCount = all.reduce((n, g) => n + g.items.filter((r) => hidden.has(relationKey(g.key, r.issue_id))).length, 0)
+  const groups = all.map((g) => ({ ...g, items: showHidden ? g.items : g.items.filter((r) => !hidden.has(relationKey(g.key, r.issue_id))) })).filter((g) => g.items.length)
   const total = groups.reduce((n, g) => n + g.items.length, 0)
-  const openBlocker = (rel.data?.blocked_by ?? []).some((r) => {
+  const openBlocker = (rel.data?.blocked_by ?? []).filter((r) => !hidden.has(relationKey('blocked_by', r.issue_id))).some((r) => {
     const st = c.stateById.get(byId.get(r.issue_id)?.state ?? '')
     return !st || (st.group !== 'completed' && st.group !== 'cancelled')
   })
@@ -317,25 +329,31 @@ export function RelationsPanel({ c }: { c: PanelCtx }) {
                   const it = byId.get(r.issue_id)
                   const st = it ? c.stateById.get(it.state) : undefined
                   return (
-                    <li key={`${g.key}-${r.issue_id}`}>
-                      <button type="button" onClick={() => c.onPick(r.project_id, r.issue_id)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px] hover:bg-surface-sunken/60">
+                    <li key={`${g.key}-${r.issue_id}`} className={cn('group flex items-center', hidden.has(relationKey(g.key, r.issue_id)) && 'opacity-60')}>
+                      <button type="button" onClick={() => c.onPick(r.project_id, r.issue_id)} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left text-[13px] hover:bg-surface-sunken/60">
                         {st ? <StateDot state={st} /> : null}
                         <span className="font-mono text-[11px] text-content-subtle">{it ? c.keyOf(it) : 'other project'}</span>
                         <span className="min-w-0 flex-1 truncate text-content">{it?.name ?? 'Open to see the item'}</span>
                         {st ? <span className="text-[11px] text-content-subtle">{st.name}</span> : null}
                       </button>
+                      {hidden.has(relationKey(g.key, r.issue_id))
+                        ? <button type="button" className={cn(linkBtn, 'mr-1')} onClick={() => setHidden(relationKey(g.key, r.issue_id), false)}>Show</button>
+                        : <button type="button" title="Hide in the console. Plane keeps the dependency." aria-label={`Hide dependency ${it ? c.keyOf(it) : ''}`} className={cn(linkBtn, 'mr-1 opacity-0 focus:opacity-100 group-hover:opacity-100')} onClick={() => setHidden(relationKey(g.key, r.issue_id), true)}>Hide</button>}
                     </li>
                   )
                 })}
               </ul>
             </div>
           ))}
-          <p className="text-[11px] text-content-subtle">
-            Plane's public API can add dependencies but not remove them.{' '}
-            {c.planeUrl ? <a href={c.planeUrl} target="_blank" rel="noreferrer" className="underline">Remove one in Plane</a> : 'Remove one in Plane.'}
-          </p>
         </div>
       ) : adding ? null : <p className="text-[12px] text-content-subtle">No dependencies.</p>}
+      {total || hiddenCount ? (
+        <p className="text-[11px] text-content-subtle">
+          Plane's public API cannot remove a dependency, so Hide only takes it off the console.{' '}
+          {c.planeUrl ? <a href={c.planeUrl} target="_blank" rel="noreferrer" className="underline">Remove it in Plane</a> : 'Remove it in Plane.'}
+          {hiddenCount ? <>{' · '}<button type="button" className="underline" onClick={() => setShowHidden((v) => !v)}>{showHidden ? 'Hide hidden' : `${hiddenCount} hidden`}</button></> : null}
+        </p>
+      ) : null}
     </Section>
   )
 }
@@ -402,27 +420,114 @@ export function LinksPanel({ c }: { c: PanelCtx }) {
 
 export function AttachmentsPanel({ c }: { c: PanelCtx }) {
   const q = useAttachments(c.projectId, c.item.id)
+  const { upload, remove } = useAttachmentActions(c.projectId, c.item.id)
+  const toast = useToast()
+  const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
   const list = q.data ?? []
   const size = (n?: number) => (!n ? '' : n > 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+  // One at a time: Plane gives the console a single rate-limited key.
+  const send = async (files: File[]) => {
+    let ok = 0
+    for (const f of files) {
+      setBusy(f.name)
+      try {
+        await upload.mutateAsync(f)
+        ok++
+      } catch (e) {
+        toast.error(planeError(e, `Couldn't upload ${f.name}.`))
+        break
+      }
+    }
+    setBusy(null)
+    if (ok) toast.success(ok === 1 ? 'File attached' : `${ok} files attached`)
+  }
   return (
     <Section
       title="Attachments"
       count={list.length || undefined}
-      action={c.planeUrl ? <a href={c.planeUrl} target="_blank" rel="noreferrer" className={linkBtn}>Upload in Plane ↗</a> : null}
+      action={
+        <>
+          <input ref={input} type="file" multiple hidden aria-label="Attach files" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) send(fs) }} />
+          <button type="button" className={linkBtn} disabled={!!busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : '+ File'}</button>
+        </>
+      }
     >
-      {q.isLoading ? <InlineLoading /> : q.isError ? <p className="text-[12px] text-content-subtle">{planeError(q.error)}</p> : list.length ? (
-        <ul className="divide-y divide-edge-subtle rounded-lg border border-edge-default">
-          {list.map((a) => (
-            <li key={a.id} className="flex items-center gap-2 px-2.5 py-1.5 text-[13px]">
-              <span className="text-content-subtle"><IconClip /></span>
-              <span className="min-w-0 flex-1 truncate text-content">{a.attributes?.name ?? 'file'}</span>
-              <span className="text-[11px] text-content-subtle">{size(a.attributes?.size ?? a.size)}</span>
-              {a.created_at ? <span className="hidden text-[11px] text-content-subtle sm:inline">{formatRelative(a.created_at)}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : <p className="text-[12px] text-content-subtle">No files. Plane uploads go straight to its object storage through a signed URL the console can't proxy, so add and download files in Plane.</p>}
+      <div
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); const fs = [...e.dataTransfer.files]; if (fs.length && !busy) send(fs) }}
+        className={cn('rounded-lg', over && 'bg-surface-sunken outline-dashed outline-1 outline-edge-strong')}
+      >
+        {q.isLoading ? <InlineLoading /> : q.isError ? <p className="text-[12px] text-content-subtle">{planeError(q.error)}</p> : list.length ? (
+          <ul className="divide-y divide-edge-subtle rounded-lg border border-edge-default">
+            {list.map((a) => (
+              <li key={a.id} className="group flex items-center gap-2 px-2.5 py-1.5 text-[13px]">
+                <span className="text-content-subtle"><IconClip /></span>
+                <span className="min-w-0 flex-1 truncate text-content">{a.attributes?.name ?? 'file'}</span>
+                <span className="text-[11px] text-content-subtle">{size(a.attributes?.size ?? a.size)}</span>
+                {a.created_at ? <span className="hidden text-[11px] text-content-subtle sm:inline">{formatRelative(a.created_at)}</span> : null}
+                <button
+                  type="button"
+                  aria-label={`Delete ${a.attributes?.name ?? 'file'}`}
+                  className="text-content-subtle opacity-0 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100"
+                  onClick={async () => {
+                    if (!(await confirmAction({ title: `Delete ${a.attributes?.name ?? 'this file'}?`, description: 'The file is removed from Plane for everyone.' }))) return
+                    remove.mutate(a.id, { onSuccess: () => toast.success('File deleted'), onError: (e) => toast.error(planeError(e, "Couldn't delete the file.")) })
+                  }}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="px-0.5 py-1 text-[12px] text-content-subtle">{busy ? `Uploading ${busy}…` : 'No files. Drop files here or use + File (25 MB each).'}</p>}
+      </div>
+      {list.length && c.planeUrl ? <p className="text-[11px] text-content-subtle">Files open from Plane. <a href={c.planeUrl} target="_blank" rel="noreferrer" className="underline">Open this item in Plane</a></p> : null}
     </Section>
+  )
+}
+
+/* ───── reactions (console-side) ───── */
+
+/** Emoji reactions on the item (`target="item"`) or one comment. Plane's public API has none, so the console keeps them. */
+export function Reactions({ c, target, className }: { c: PanelCtx; target: string; className?: string }) {
+  const user = useOptionalUser()
+  const toast = useToast()
+  const { doc } = useDocById<ReactionDoc>(KINDS.reaction, c.item.id)
+  const put = usePutDoc<ReactionDoc>(KINDS.reaction)
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const list = reactionsOf(doc?.data, target, user?.email)
+  const toggle = (emoji: string) => {
+    if (!user?.email) return
+    put.mutate({ id: c.item.id, update: (prev) => toggleReaction(prev, { projectId: c.projectId, issueId: c.item.id }, target, emoji, user.email) }, { onError: (e) => toast.error(storeError(e)) })
+  }
+  if (!user?.email && !list.length) return null
+  return (
+    <div className={cn('flex flex-wrap items-center gap-1', className)}>
+      {list.map((r) => (
+        <button key={r.emoji} type="button" disabled={!user?.email} aria-pressed={r.mine} title={r.who.join(', ')} onClick={() => toggle(r.emoji)} className={cn('inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px]', r.mine ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'bg-surface-sunken text-content-muted hover:text-content')}>
+          <span aria-hidden>{r.emoji}</span>
+          {r.count}
+        </button>
+      ))}
+      {user?.email ? (
+        <>
+          <button ref={anchor} type="button" aria-label="Add reaction" title="Add reaction (kept by the console, not shown in Plane)" onClick={() => setOpen((o) => !o)} className="inline-flex h-6 items-center rounded-full px-1.5 text-[12px] text-content-subtle hover:bg-surface-sunken hover:text-content">
+            ☺+
+          </button>
+          <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} width={236}>
+            <div className="flex gap-0.5 p-1.5">
+              {REACTIONS.map((e) => (
+                <button key={e} type="button" aria-label={`React ${e}`} onClick={() => { toggle(e); setOpen(false) }} className="flex h-7 w-7 items-center justify-center rounded-md text-[15px] hover:bg-surface-sunken">{e}</button>
+              ))}
+            </div>
+          </Popover>
+        </>
+      ) : null}
+    </div>
   )
 }
 
@@ -463,6 +568,7 @@ export function DevelopmentPanel({ c }: { c: PanelCtx }) {
           ))}
         </ul>
       ) : <p className="text-[12px] text-content-subtle">No pull requests mention {c.itemKey}.</p>}
+      <DevBuilds prs={prs.data} />
 
       {scan ? (
         bc.isLoading ? <InlineLoading label="Scanning recent repositories…" /> : bc.isError ? <p className="text-[12px] text-content-subtle">{(bc.error as Error).message}</p> : (
@@ -518,6 +624,8 @@ export function CommentsPanel({ c }: { c: PanelCtx }) {
   const q = useComments(c.projectId, c.item.id)
   const create = useCreateComment(c.projectId, c.item.id)
   const removeComment = useDeleteComment(c.projectId, c.item.id)
+  const updateComment = useUpdateComment(c.projectId, c.item.id)
+  const [editing, setEditing] = useState<string | null>(null)
   const members = useProjectMembers(c.projectId)
   const user = useOptionalUser()
   const toast = useToast()
@@ -579,6 +687,9 @@ export function CommentsPanel({ c }: { c: PanelCtx }) {
                   <span className="font-semibold text-content">{name}</span>
                   {via ? <span className="text-[10.5px] text-content-subtle">via console</span> : null}
                   <span className="ml-auto text-[11px] text-content-subtle" title={cm.created_at}>{formatRelative(cm.created_at)}</span>
+                  {isOwnComment(cm.comment_html, user) && editing !== cm.id
+                    ? <button type="button" className="text-[11px] text-content-subtle hover:text-content" onClick={() => setEditing(cm.id)}>Edit</button>
+                    : null}
                   {isOwnComment(cm.comment_html, user)
                     ? (
                       <button
@@ -595,7 +706,22 @@ export function CommentsPanel({ c }: { c: PanelCtx }) {
                     )
                     : null}
                 </div>
-                <RichView html={(cm.comment_html ?? '').replace(/<p data-adhar-actor[^>]*>[\s\S]*?<\/p>/, '')} nameOf={nameOf} className="mt-1" />
+                {editing === cm.id ? (
+                  <div className="mt-1.5">
+                    <RichEditor
+                      initial={(cm.comment_html ?? '').replace(/<p data-adhar-actor[^>]*>[\s\S]*?<\/p>/, '')}
+                      placeholder="Edit the comment…"
+                      saving={updateComment.isPending}
+                      onCancel={() => setEditing(null)}
+                      onSave={(next) => {
+                        if (!next.replace(/<[^>]+>/g, '').trim()) return toast.error('A comment cannot be empty.')
+                        // The attribution footer is what marks the comment as this person's; keep it.
+                        updateComment.mutate({ id: cm.id, comment_html: withAttribution(next, user) }, { onSuccess: () => { setEditing(null); toast.success('Comment updated') }, onError: (e) => toast.error(planeError(e, "Couldn't update the comment.")) })
+                      }}
+                    />
+                  </div>
+                ) : <RichView html={(cm.comment_html ?? '').replace(/<p data-adhar-actor[^>]*>[\s\S]*?<\/p>/, '')} nameOf={nameOf} className="mt-1" />}
+                <Reactions c={c} target={cm.id} className="mt-1.5" />
               </div>
             </li>
           )

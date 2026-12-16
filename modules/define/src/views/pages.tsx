@@ -261,11 +261,28 @@ function TreeItem({ node, activeId, onOpen, onAddChild, onDropOn }: {
 
 /* ───── home ───── */
 
+import { FavStar, useFavourites } from '../components/favourites.tsx'
+
 function PagesHome({ pages, onOpen, onNew, projectName, loading }: { pages: PageMeta[]; onOpen(id: string): void; onNew(): void; projectName?: string; loading: boolean }) {
+  const fav = useFavourites('page')
   if (loading) return <Loading label="Loading pages…" />
+  const starred = pages.filter((p) => fav.has(p.id))
   const recent = [...pages].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8)
   return (
     <div className="space-y-5">
+      {starred.length ? (
+        <section>
+          <h2 className="mb-2 text-[13px] font-semibold text-content">Favourites</h2>
+          <ul className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised">
+            {starred.map((p) => (
+              <li key={p.id} className="flex items-center">
+                <FavStar on onToggle={() => fav.toggle(p.id)} label={p.title} className="ml-2" />
+                <button type="button" onClick={() => onOpen(p.id)} className="min-w-0 flex-1 truncate px-2 py-2.5 text-left text-[13px] font-medium text-content hover:underline">{p.icon ? `${p.icon} ` : ''}{p.title}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {recent.length
         ? (
           <section>
@@ -397,6 +414,7 @@ function PageView({ page, pages, project, mode, onMode, onOpen, onWiki, onAddChi
   onAddChild(): void
 }) {
   const body = usePageBody(page.id)
+  const pageFav = useFavourites('page')
   const m = usePageMutations()
   const toast = useToast()
   const open = useOpenDefine()
@@ -507,6 +525,7 @@ function PageView({ page, pages, project, mode, onMode, onOpen, onWiki, onAddChi
             ? <Button size="sm" onClick={() => onMode(undefined)}>Close history</Button>
             : (
               <>
+                {pageFav.enabled ? <FavStar on={pageFav.has(page.id)} onToggle={() => pageFav.toggle(page.id)} label={page.title} /> : null}
                 <Button size="sm" onClick={() => onMode('history')}>History</Button>
                 <PageMenu
                   page={page}

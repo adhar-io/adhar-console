@@ -5,9 +5,8 @@ import {
   type Column,
   DataTable,
   EmptyState,
+  FilterBar,
   PageActions,
-  SearchInput,
-  Select,
   StatusBadge,
   useOptionalUser,
   useToast,
@@ -26,7 +25,7 @@ import { hashHue, ProjectMark } from '../components/project-picker.tsx'
 import { coverImageUrl } from '../data/project-cover.ts'
 import { CreateProjectModal } from '../components/create-forms.tsx'
 import { ProjectDetail } from '../components/project-detail.tsx'
-import { Avatar, HealthBadge, Loading, Meter, type Person, ProblemState, Segmented, usePeople } from '../components/planning-ui.tsx'
+import { Avatar, HealthBadge, Loading, Meter, type Person, ProblemState, usePeople } from '../components/planning-ui.tsx'
 
 /**
  * Projects — the portfolio. Every Plane project with derived health (overdue
@@ -104,51 +103,34 @@ export function Projects({ activeId, onPick }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1 basis-56">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search projects…" block />
-        </div>
-        <Select
-          aria-label="Health"
-          value={healthFilter}
-          onChange={(e) => setParams({ health: e.target.value === 'all' ? undefined : e.target.value })}
-          options={[
-            { value: 'all', label: 'All health' },
-            { value: 'on-track', label: 'On track' },
-            { value: 'at-risk', label: 'At risk' },
-            { value: 'off-track', label: 'Off track' },
-          ]}
-        />
-        <Segmented
-          label="Layout"
-          value={layout}
-          onChange={(v) => setParams({ layout: v === 'cards' ? undefined : v })}
-          options={[{ value: 'cards', label: 'Cards' }, { value: 'table', label: 'Table' }]}
-        />
-      </div>
+      <FilterBar
+        search={{ value: search, onChange: setSearch, placeholder: 'Search projects…', label: 'Search projects' }}
+        facets={[{
+          id: 'health',
+          label: 'Health',
+          kind: 'single',
+          options: [
+            { value: 'on-track', label: 'On track', count: counts['on-track'] },
+            { value: 'at-risk', label: 'At risk', count: counts['at-risk'] },
+            { value: 'off-track', label: 'Off track', count: counts['off-track'] },
+          ],
+        }]}
+        values={healthFilter === 'all' ? {} : { health: [healthFilter] }}
+        onValuesChange={(next) => setParams({ health: next.health?.[0] })}
+        view={{
+          value: layout,
+          onChange: (v) => setParams({ layout: v === 'cards' ? undefined : v }),
+          options: [
+            { value: 'cards', label: 'Cards', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg> },
+            { value: 'table', label: 'Table', icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg> },
+          ],
+        }}
+        loading={portfolio.loading && !rows.some((r) => r.loaded)}
+        summary={rows.length ? <span aria-live="polite">{shown.length === rows.length ? `${rows.length} project${rows.length === 1 ? '' : 's'}` : `${shown.length} of ${rows.length} projects`}</span> : undefined}
+      />
       <PageActions>
         <Button variant="primary" onClick={() => setCreateOpen(true)}>New project</Button>
       </PageActions>
-
-      {rows.length
-        ? (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-content-muted">
-            <span><b className="font-semibold tabular-nums text-content">{rows.length}</b> projects</span>
-            {(['on-track', 'at-risk', 'off-track'] as const).map((h) => (
-              <button
-                key={h}
-                type="button"
-                onClick={() => setParams({ health: healthFilter === h ? undefined : h })}
-                className={cn('inline-flex items-center gap-1.5 rounded-md px-1 hover:text-content', healthFilter === h && 'text-content underline underline-offset-4')}
-              >
-                <span className={cn('h-2 w-2 rounded-full', h === 'on-track' ? 'bg-emerald-500' : h === 'at-risk' ? 'bg-amber-500' : 'bg-rose-500')} />
-                <b className="font-semibold tabular-nums text-content">{counts[h]}</b> {h.replace('-', ' ')}
-              </button>
-            ))}
-            <span><b className="font-semibold tabular-nums text-content">{rows.filter((r) => r.activeSprint).length}</b> with an active sprint</span>
-          </div>
-        )
-        : null}
 
       {portfolio.error && !portfolio.loading ? <ProblemState compact error={portfolio.error} /> : null}
 
@@ -159,7 +141,7 @@ export function Projects({ activeId, onPick }: Props) {
         : layout === 'table'
         ? <PortfolioTable rows={shown} people={people} activeId={activeId} onOpen={open} planeBase={planeBase} />
         : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {shown.map((r) => <ProjectCard key={r.project.id} row={r} cover={coverImageUrl(r.project, planeBase)} lead={people.get(r.project.project_lead ?? '')} active={r.project.id === activeId} onOpen={() => open(r.project.id)} onPick={() => onPick(r.project.id)} starred={starred.has(r.project.id)} onStar={me ? (on) => toggleStar(r.project.id, on) : undefined} />)}
           </div>
         )}
@@ -240,18 +222,18 @@ function ProjectCard({ row, cover, lead, active, onOpen, onPick, starred, onStar
   return (
     <article
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-xl border bg-surface-raised shadow-sm transition-colors duration-150 motion-reduce:transition-none',
-        active ? 'border-brand-400/70 ring-1 ring-brand-400/30' : 'border-edge-default hover:border-edge-strong',
+        'group relative flex flex-col overflow-hidden rounded-xl border bg-surface-raised transition-colors duration-150 motion-reduce:transition-none',
+        active ? 'border-edge-strong' : 'border-edge-default hover:border-edge-strong',
       )}
     >
       <button type="button" onClick={onOpen} className="absolute inset-0 z-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/50" aria-label={`Open ${p.name}`} />
       <ProjectCover project={p} src={cover} />
-      <div className="pointer-events-none relative z-10 -mt-6 flex flex-1 flex-col gap-3 px-4 pb-4">
-        <div className="flex items-end justify-between gap-2">
-          <span className="rounded-lg bg-surface-raised p-0.5 shadow-sm ring-1 ring-edge-subtle">
+      <div className="pointer-events-none relative z-10 flex flex-1 flex-col gap-3 px-4 pb-4">
+        <div className="flex min-h-7 items-center justify-between gap-2 pt-2.5">
+          <span className="-mt-9 rounded-lg bg-surface-raised p-0.5 ring-1 ring-edge-subtle">
             <ProjectMark project={p} />
           </span>
-          <span className="flex items-center gap-1.5 pb-0.5">
+          <span className="flex flex-wrap items-center justify-end gap-1.5">
             {active ? <StatusBadge kind="info">Active</StatusBadge> : null}
             {row.loaded ? <HealthBadge health={row.health} overridden={row.overridden} title={row.reasons.join(' · ')} /> : null}
           </span>
@@ -267,7 +249,7 @@ function ProjectCard({ row, cover, lead, active, onOpen, onPick, starred, onStar
                   aria-label={starred ? `Remove ${p.name} from favourites` : `Add ${p.name} to favourites`}
                   title={starred ? 'Favourite — click to remove' : 'Add to favourites'}
                   onClick={() => onStar(!starred)}
-                  className={cn('pointer-events-auto -mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-surface-sunken', starred ? 'text-amber-500' : 'text-content-subtle opacity-0 focus-visible:opacity-100 group-hover:opacity-100')}
+                  className={cn('pointer-events-auto -mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-surface-sunken', starred ? 'text-amber-500' : 'text-content-subtle hover:text-content')}
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill={starred ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z" /></svg>
                 </button>
@@ -276,7 +258,7 @@ function ProjectCard({ row, cover, lead, active, onOpen, onPick, starred, onStar
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-content-subtle">
             <span className="font-mono font-semibold">{p.identifier}</span>
-            <span>· {p.total_members ?? '—'} members</span>
+            {typeof p.total_members === 'number' ? <span>· {p.total_members} member{p.total_members === 1 ? '' : 's'}</span> : null}
             {row.lastActivity ? <span>· active {formatRelative(row.lastActivity)}</span> : null}
           </div>
           {description ? <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-content-muted">{description}</p> : null}
@@ -288,7 +270,7 @@ function ProjectCard({ row, cover, lead, active, onOpen, onPick, starred, onStar
           </div>
           <Meter value={pct} label="Progress" />
         </div>
-        <div className="grid grid-cols-3 gap-2 text-[11px]">
+        <div className="grid grid-cols-3 divide-x divide-edge-subtle border-t border-edge-subtle pt-3 text-[11px]">
           <Mini label="Open" value={row.loaded ? row.open : '—'} />
           <Mini label="Overdue" value={row.loaded ? row.overdue : '—'} warn={row.overdue > 0} />
           <Mini label="Open bugs" value={row.loaded ? row.bugs : '—'} warn={row.bugs > 0} />
@@ -331,7 +313,7 @@ function ProjectCover({ project, src }: { project: plane.Project; src?: string }
   const hue = hashHue(project.identifier ?? project.id)
   const show = !!src && !failed
   return (
-    <div className="relative aspect-[16/6] w-full overflow-hidden bg-surface-sunken">
+    <div className="pointer-events-none relative aspect-[16/6] w-full overflow-hidden bg-surface-sunken">
       <div
         aria-hidden
         className="absolute inset-0"
@@ -373,9 +355,9 @@ function ProjectCover({ project, src }: { project: plane.Project; src?: string }
 
 function Mini({ label, value, warn }: { label: string; value: number | string; warn?: boolean }) {
   return (
-    <div className="rounded-md border border-edge-subtle px-2 py-1">
-      <div className={cn('text-sm font-semibold tabular-nums', warn ? 'text-amber-700 dark:text-amber-300' : 'text-content')}>{value}</div>
-      <div className="text-[10px] uppercase tracking-wide text-content-subtle">{label}</div>
+    <div className="px-3 first:pl-0 last:pr-0">
+      <div className={cn('text-[15px] font-semibold leading-tight tabular-nums', warn ? 'text-amber-700 dark:text-amber-300' : 'text-content')}>{value}</div>
+      <div className="mt-0.5 text-[10px] uppercase tracking-wide text-content-subtle">{label}</div>
     </div>
   )
 }
@@ -391,9 +373,9 @@ function PortfolioTable({ rows, people, activeId, onOpen, planeBase }: { rows: P
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2">
           <CoverThumb project={r.project} src={coverImageUrl(r.project, planeBase)} />
-          <span className="truncate font-medium text-content">{r.project.name}</span>
+          <span className="truncate font-medium text-content" title={r.project.name}>{r.project.name}</span>
           <span className="font-mono text-[10px] text-content-subtle">{r.project.identifier}</span>
-          {r.project.id === activeId ? <StatusBadge kind="info">active</StatusBadge> : null}
+          {r.project.id === activeId ? <StatusBadge kind="info">Active</StatusBadge> : null}
         </span>
       ),
     },
@@ -419,7 +401,7 @@ function PortfolioTable({ rows, people, activeId, onOpen, planeBase }: { rows: P
         </span>
       ),
     },
-    { key: 'sprint', header: 'Active sprint', value: (r) => r.activeSprint?.name ?? '', cell: (r) => (r.activeSprint ? `${r.activeSprint.name} · ${r.activeSprint.progress ?? 0}%` : <span className="text-content-subtle">—</span>) },
+    { key: 'sprint', header: 'Active sprint', value: (r) => r.activeSprint?.name ?? '', cell: (r) => (r.activeSprint ? <span className="whitespace-nowrap">{r.activeSprint.name} <span className="text-[11px] tabular-nums text-content-muted">· {r.activeSprint.progress ?? 0}%</span></span> : <span className="text-content-subtle">—</span>) },
     { key: 'open', header: 'Open', numeric: true, value: (r) => r.open, cell: (r) => r.open },
     { key: 'overdue', header: 'Overdue', numeric: true, value: (r) => r.overdue, cell: (r) => r.overdue },
     { key: 'bugs', header: 'Open bugs', numeric: true, value: (r) => r.bugs, cell: (r) => r.bugs },

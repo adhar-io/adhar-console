@@ -62,6 +62,16 @@ export interface PlaneWorkClient {
   addIssuesToModule(slug: string, project: string, module: string, issues: string[]): Promise<void>
   removeIssueFromModule(slug: string, project: string, module: string, issue: string): Promise<void>
   listAttachments(slug: string, project: string, issue: string): Promise<Attachment[]>
+  /**
+   * Step 1 of Plane's three-step upload: register the file and get a signed
+   * form for Plane's object storage. The browser then posts the file there
+   * itself (step 2) and `completeAttachment` marks it uploaded (step 3).
+   */
+  createAttachment(slug: string, project: string, issue: string, file: { name: string; type?: string; size: number }): Promise<unknown>
+  completeAttachment(slug: string, project: string, issue: string, attachment: string): Promise<void>
+  deleteAttachment(slug: string, project: string, issue: string, attachment: string): Promise<void>
+  /** Clears `archived_at`. Plane's public API has no archive routes for work items; this is the mirror of `archiveIssue`. */
+  unarchiveIssue(slug: string, project: string, id: string): Promise<void>
   /** The Plane user behind the console's API key. */
   me(): Promise<PlaneUser>
 }
@@ -156,6 +166,16 @@ function buildWork(http: HttpClient): PlaneWorkClient {
       await http.delete<void>(`${proj(slug, p)}/modules/${module}/module-issues/${issue}/`)
     },
     listAttachments: async (slug, p, issue) => unwrapList<Attachment>(await http.get<unknown>(`${proj(slug, p)}/issues/${issue}/issue-attachments/`)),
+    createAttachment: (slug, p, issue, file) => http.post<unknown>(`${proj(slug, p)}/issues/${issue}/issue-attachments/`, file),
+    completeAttachment: async (slug, p, issue, a) => {
+      await http.patch<unknown>(`${proj(slug, p)}/issues/${issue}/issue-attachments/${a}/`, { is_uploaded: true })
+    },
+    deleteAttachment: async (slug, p, issue, a) => {
+      await http.delete<void>(`${proj(slug, p)}/issues/${issue}/issue-attachments/${a}/`)
+    },
+    unarchiveIssue: async (slug, p, id) => {
+      await http.patch<unknown>(`${proj(slug, p)}/issues/${id}/`, { archived_at: null })
+    },
     me: () => http.get<PlaneUser>(`/api/v1/users/me/`),
   }
 }
@@ -171,5 +191,9 @@ export const PlaneWorkClient = defineClient<PlaneWorkClient>(buildWork, () => ({
   addIssuesToModule: () => Promise.resolve(),
   removeIssueFromModule: () => Promise.resolve(),
   listAttachments: () => Promise.resolve([]),
+  createAttachment: () => Promise.reject(new Error('Plane is not connected.')),
+  completeAttachment: () => Promise.resolve(),
+  deleteAttachment: () => Promise.resolve(),
+  unarchiveIssue: () => Promise.resolve(),
   me: () => Promise.resolve({ id: 'stub' }),
 }))

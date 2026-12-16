@@ -27,6 +27,12 @@ export const KINDS = {
   template: 'define.template',
   sprint: 'define.sprint',
   watch: 'define.watch',
+  reaction: 'define.reaction',
+  archived: 'define.archived',
+  draft: 'define.draft',
+  relationHide: 'define.relhide',
+  favourite: 'define.favourite',
+  epicLink: 'define.epiclink',
 } as const
 export type Kind = (typeof KINDS)[keyof typeof KINDS]
 

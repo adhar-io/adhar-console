@@ -7,12 +7,14 @@ import { planeError, useCreateIssue, useMembers, useProjects } from '../data/pla
 import { useScopeMeta } from '../data/work-hooks.ts'
 import { useEstimatePoints } from '../data/planning-plane.ts'
 import { useWorkRules, viewOf } from '../data/work-rules.ts'
-import { BUILTIN_TEMPLATES, KINDS, type RequiredField, storeError, type TemplateDoc, useCreateDoc, useDocs } from '../data/work-store.ts'
+import { BUILTIN_TEMPLATES, KINDS, type RequiredField, storeError, type TemplateDoc, useCreateDoc, useDocs, usePutDoc, useRemoveDoc } from '../data/work-store.ts'
+import { type DraftDoc, myDrafts } from '../data/item-extras.ts'
+import { formatRelative } from '@adhar/utils'
 import { markdownToHtml, withAttribution } from '../data/work-text.ts'
 import { IssueSearch } from './issue-search.tsx'
 import { RichView } from './rich-editor.tsx'
 import { memberItems } from './issue-fields.tsx'
-import { ConsoleSide, IconClose, LabelChip, PickButton, PRIORITIES, PRIORITY_LABEL, PriorityIcon, StateDot } from './work-ui.tsx'
+import { ConsoleSide, IconClose, LabelChip, PickButton, Popover, PRIORITIES, PRIORITY_LABEL, PriorityIcon, StateDot } from './work-ui.tsx'
 
 /**
  * Create a work item: templates (Bug / Story / Task / Spike + saved ones),
@@ -75,6 +77,41 @@ export function NewIssueModal({
   const [another, setAnother] = useState(false)
   const [touched, setTouched] = useState(false)
   const titleRef = useRef<HTMLInputElement>(null)
+
+  // Drafts: Plane's public API has none, so an unfinished item is kept console-side, per person.
+  const draftDocs = useDocs<DraftDoc>(KINDS.draft, !!user?.email)
+  const createDraft = useCreateDoc<DraftDoc>(KINDS.draft)
+  const putDraft = usePutDoc<DraftDoc>(KINDS.draft)
+  const removeDraft = useRemoveDoc(KINDS.draft)
+  const drafts = myDrafts(draftDocs.data ?? [], user?.email)
+  const [draftId, setDraftId] = useState<string | null>(null)
+  const [draftsOpen, setDraftsOpen] = useState(false)
+  const draftsBtn = useRef<HTMLButtonElement>(null)
+  const saveDraft = () => {
+    if (!user?.email || !name.trim()) return
+    const data: DraftDoc = { projectId: project, owner: user.email.toLowerCase(), name: name.trim(), description_md: desc, priority, state, assignees, labels, estimate, start_date: start, target_date: due, cycle, module, templateId, updatedAt: new Date().toISOString() }
+    const done = { onSuccess: () => { toast.success('Draft saved'); onClose() }, onError: (e: unknown) => toast.error(storeError(e)) }
+    if (draftId) putDraft.mutate({ id: draftId, data }, done)
+    else createDraft.mutate(data, done)
+  }
+  const loadDraft = (id: string, d: DraftDoc) => {
+    setDraftId(id)
+    setProject(d.projectId)
+    if (d.templateId) setTemplateId(d.templateId)
+    setName(d.name)
+    setDesc(d.description_md ?? '')
+    setPriority((d.priority as plane.Priority) ?? 'none')
+    setState(d.state ?? '')
+    setAssignees(d.assignees ?? [])
+    setLabels(d.labels ?? [])
+    setEstimate(d.estimate ?? '')
+    setStart(d.start_date ?? '')
+    setDue(d.target_date ?? '')
+    setCycle(d.cycle ?? '')
+    setModule(d.module ?? '')
+    setParent(null)
+    setDraftsOpen(false)
+  }
 
   useOverlayDismiss(true, onClose)
 
@@ -148,6 +185,10 @@ export function NewIssueModal({
         rules.automate('created', undefined, viewOf({ ...issue, project }))
         const p = projects.data?.find((x) => x.id === project)
         toast.success(`Created ${p ? `${p.identifier}-${issue.sequence_id}` : issue.name}`)
+        if (draftId) {
+          removeDraft.mutate(draftId)
+          setDraftId(null)
+        }
         onCreated?.(issue)
         if (another) reset()
         else onClose()
@@ -187,7 +228,27 @@ export function NewIssueModal({
               </button>
             ))}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="ml-auto flex h-8 w-8 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content"><IconClose /></button>
+          {drafts.length ? (
+            <>
+              <button ref={draftsBtn} type="button" aria-haspopup="menu" aria-expanded={draftsOpen} onClick={() => setDraftsOpen((o) => !o)} className="ml-auto h-8 rounded-md px-2 text-[12px] font-medium text-content-muted hover:bg-surface-sunken hover:text-content">
+                Drafts · {drafts.length}
+              </button>
+              <Popover anchor={draftsBtn} open={draftsOpen} onClose={() => setDraftsOpen(false)} width={320} align="end">
+                <ul className="max-h-72 overflow-y-auto py-1">
+                  {drafts.map((d) => (
+                    <li key={d.id} className="group flex items-center gap-1 px-1">
+                      <button type="button" onClick={() => loadDraft(d.id, d.data)} className={cn('min-w-0 flex-1 rounded-md px-2 py-1.5 text-left hover:bg-surface-sunken', draftId === d.id && 'bg-surface-sunken')}>
+                        <span className="block truncate text-[13px] text-content">{d.data.name}</span>
+                        <span className="block truncate text-[11px] text-content-subtle">{(projects.data ?? []).find((p) => p.id === d.data.projectId)?.identifier ?? 'Project'} · saved {formatRelative(d.data.updatedAt)}</span>
+                      </button>
+                      <button type="button" aria-label={`Discard draft ${d.data.name}`} onClick={() => removeDraft.mutate(d.id, { onSuccess: () => { if (draftId === d.id) setDraftId(null) }, onError: (e) => toast.error(storeError(e)) })} className="flex h-7 w-7 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-rose-600">×</button>
+                    </li>
+                  ))}
+                </ul>
+              </Popover>
+            </>
+          ) : null}
+          <button type="button" onClick={onClose} aria-label="Close" className={cn(drafts.length ? '' : 'ml-auto', 'flex h-8 w-8 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content')}><IconClose /></button>
         </header>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -292,6 +353,7 @@ export function NewIssueModal({
           </button>
           <div className="ml-auto flex items-center gap-2">
             <Button size="sm" variant="ghost" type="button" onClick={onClose}>Cancel</Button>
+            {user?.email ? <Button size="sm" type="button" onClick={saveDraft} disabled={!name.trim()} loading={createDraft.isPending || putDraft.isPending} title="Keep this for later. Drafts are yours and stay in the console until you create the item.">{draftId ? 'Update draft' : 'Save draft'}</Button> : null}
             <Button size="sm" variant="primary" type="submit" loading={create.isPending} disabled={!name.trim() || !state}>Create <span className="ml-1 hidden text-[10px] opacity-75 sm:inline">⌘↵</span></Button>
           </div>
         </footer>

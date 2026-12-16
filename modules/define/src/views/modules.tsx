@@ -23,6 +23,9 @@ import { confirmAction } from '../components/confirm.tsx'
  * epics from their own documents.
  */
 
+import { EpicLinks, EpicMembers } from '../components/epic-extras.tsx'
+import { FavStar, useFavourites } from '../components/favourites.tsx'
+
 export const EPIC_STATUS: Record<plane.Module['status'], { label: string; kind: StatusKind }> = {
   backlog: { label: 'Backlog', kind: 'unknown' },
   planned: { label: 'Planned', kind: 'info' },
@@ -51,6 +54,7 @@ export function Modules({ projectId }: { projectId?: string }) {
   const [showArchived, setShowArchived] = useState(false)
   const archived = useArchivedModules(projectId, showArchived)
   const life = useModuleLifecycle(projectId)
+  const fav = useFavourites('module')
 
   const metaBy = useMemo(() => new Map((metas.data ?? []).map((d) => [d.id, d.data])), [metas.data])
   const rel = useMemo(() => toReleases(releases.data, projectId), [releases.data, projectId])
@@ -62,11 +66,12 @@ export function Modules({ projectId }: { projectId?: string }) {
 
   const f = search.trim().toLowerCase()
   const rows = (q.data ?? []).filter((m) =>
-    (status === 'all' || (status === 'active' ? m.status !== 'completed' && m.status !== 'cancelled' : m.status === status)) &&
+    (status === 'all' || (status === 'favourites' ? fav.has(m.id) : status === 'active' ? m.status !== 'completed' && m.status !== 'cancelled' : m.status === status)) &&
     (!f || m.name.toLowerCase().includes(f) || (m.description ?? '').toLowerCase().includes(f))
   )
   const now = Date.now()
   const columns: Column<plane.Module>[] = [
+    ...(fav.enabled ? [{ key: 'fav', header: '★', value: (m: plane.Module) => (fav.has(m.id) ? 0 : 1), cell: (m: plane.Module) => <FavStar on={fav.has(m.id)} onToggle={() => fav.toggle(m.id)} label={m.name} /> } as Column<plane.Module>] : []),
     {
       key: 'name',
       header: 'Epic',
@@ -125,7 +130,7 @@ export function Modules({ projectId }: { projectId?: string }) {
           aria-label="Status"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          options={[{ value: 'active', label: 'Open epics' }, { value: 'all', label: 'All statuses' }, ...Object.entries(EPIC_STATUS).map(([value, m]) => ({ value, label: m.label }))]}
+          options={[{ value: 'active', label: 'Open epics' }, ...(fav.enabled ? [{ value: 'favourites', label: 'My favourites' }] : []), { value: 'all', label: 'All statuses' }, ...Object.entries(EPIC_STATUS).map(([value, m]) => ({ value, label: m.label }))]}
         />
       </div>
       <PageActions>
@@ -355,7 +360,11 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
                     <Field label="Target">
                       <Input type="date" value={target ?? ''} onChange={(e) => setTarget(e.target.value)} onBlur={() => target !== (epic.target_date ?? '') && save({ target_date: target || null }, 'Target date saved')} />
                     </Field>
+                    <Field label="Members" className="sm:col-span-2 lg:col-span-4">
+                      <EpicMembers epic={epic} members={members.data ?? []} onSave={(ids) => save({ members: ids }, 'Members updated')} />
+                    </Field>
                   </div>
+                  <EpicLinks projectId={projectId} epicId={epic.id} />
                   <section>
                     <SectionTitle>Burnup</SectionTitle>
                     {ids.loading || issues.isLoading ? <Loading label="Loading…" /> : burn

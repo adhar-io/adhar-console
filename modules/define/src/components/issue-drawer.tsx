@@ -31,6 +31,7 @@ import {
   HistoryPanel,
   LinksPanel,
   type PanelCtx,
+  Reactions,
   RelationsPanel,
   Section,
   SubtasksPanel,
@@ -39,6 +40,7 @@ import {
 } from './issue-panels.tsx'
 import { Avatar, IconArchive, IconClose, IconCopy, IconExternal, IconTrash, InlineLoading, PlaneErrorState } from './work-ui.tsx'
 import { confirmAction } from './confirm.tsx'
+import { MoveItemModal } from './item-moves.tsx'
 
 /**
  * The work-item drawer (or full page, with Expand): Plane's fields plus the
@@ -123,6 +125,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
   if (typeof document === 'undefined') return null
 
   const [aiOpen, setAiOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
   const ctx: PanelCtx | undefined = item
     ? { item, projectId, itemKey: key, states: meta.states, stateById: data.stateById, memberById: data.memberById, siblings: (list.data ?? []) as WorkItem[], keyOf, onPick: pick, planeUrl }
     : undefined
@@ -168,11 +171,16 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
                 <IconCopy size={14} />
               </IconBtn>
             ) : null}
+            {item && (projects.data ?? []).length > 1 ? (
+              <IconBtn title="Move to another project" onClick={() => setMoveOpen(true)}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 7h13" /><path d="m12 3 4 4-4 4" /><path d="M21 17H8" /><path d="m12 13-4 4 4 4" /></svg>
+              </IconBtn>
+            ) : null}
             {item && ['completed', 'cancelled'].includes(data.stateById.get(item.state)?.group ?? '') ? (
               <IconBtn
                 title="Archive"
                 onClick={async () => {
-                  if (!(await confirmAction({ title: `Archive ${key}?`, description: <>“{item.name}” leaves the lists and boards. It stays in Plane, where it can be restored.</> }))) return
+                  if (!(await confirmAction({ title: `Archive ${key}?`, description: <>“{item.name}” leaves the lists and boards. Restore it from Issues → Archived, or in Plane.</> }))) return
                   try {
                     const res = await runBulk({ patches: [], cycleAdd: [], cycleRemove: [], moduleAdd: [], moduleRemove: [], remove: [], archive: [{ project: projectId, id: item.id }], skipped: [] })
                     if (res.failed.length) throw res.failed[0].error
@@ -254,6 +262,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
                 ) : (
                   <button type="button" onClick={() => setEditingDesc(true)} className="block w-full rounded-lg border border-dashed border-edge-default px-3 py-4 text-left text-[13px] text-content-subtle hover:bg-surface-sunken">Add a description…</button>
                 )}
+                {ctx ? <Reactions c={ctx} target="item" /> : null}
               </Section>
 
               {ctx ? (
@@ -319,6 +328,7 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
           </div>
         )}
       </aside>
+      {moveOpen && item ? <MoveItemModal item={item} itemKey={key} onClose={() => setMoveOpen(false)} onMoved={(p, id) => { setMoveOpen(false); pick(p, id) }} /> : null}
       {aiOpen && ctx && item ? <ItemAiModal c={ctx} onClose={() => setAiOpen(false)} onDescription={(html) => edit.patch(item, { description_html: html || '<p></p>' })} /> : null}
     </div>,
     </WorkRulesProvider>,

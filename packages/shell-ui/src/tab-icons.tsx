@@ -162,7 +162,7 @@ const RULES: ReadonlyArray<readonly [RegExp, Glyph]> = [
   [/\b(members?|people|teams?|users?|participants|assignee|owner|invitations)\b/, 'users'],
   [/\b(metrics|usage|analytics|insights|trends?|latency|rate|charts?|reports?|velocity|burn(up|down)|observability|signals?)\b/, 'chart'],
   [/\b(quotas?|limits?|limit ranges|capacity|budgets?)\b/, 'gauge'],
-  [/\b(settings|configuration|preferences|parameters|properties|environment|inputs?|arguments|options|config)\b/, 'sliders'],
+  [/\b(settings|configuration|preferences|parameters|properties|environment|inputs?|arguments|options|config|custom)\b/, 'sliders'],
   [/\b(services?|routes?|traffic|connectivity|routing|network(ing)?)\b/, 'network'],
   [/\b(nodes?|infrastructure|compute|workers|engines?|platform|system|operations|runtime)\b/, 'server'],
   [/\b(cpu|memory|resources?)\b/, 'cpu'],

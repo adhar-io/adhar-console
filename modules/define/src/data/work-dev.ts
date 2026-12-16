@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { argocd, gitea } from '@adhar/api-clients'
+import { argocd, gitea, k8s } from '@adhar/api-clients'
 import { useGiteaOrg } from '@adhar/shell-ui'
-import { mentionsKey, repoFromUrl } from './work-dev-match.ts'
+import { buildsForPr, type DevBuild, mentionsKey, type RawPipelineRun, repoFromUrl, toDevBuild } from './work-dev-match.ts'
 
 /**
  * Jira-style "Development" panel for a work item: Gitea pull requests,
@@ -21,6 +21,8 @@ import { mentionsKey, repoFromUrl } from './work-dev-match.ts'
 
 const giteaClient = gitea.GiteaClient.auto({ tool: 'gitea' })
 const argoClient = argocd.ArgoCDClient.auto({ tool: 'argocd' })
+const k8sClient = k8s.K8sClient.auto()
+const PIPELINE_RUNS = { group: 'tekton.dev', version: 'v1', resource: 'pipelineruns', namespaced: true } as const satisfies k8s.GVR
 
 export { mentionsKey, repoFromUrl } from './work-dev-match.ts'
 
@@ -205,3 +207,46 @@ export const prHref = (repo: string, n: number) => `/develop?section=prs&pr=${en
 export const commitHref = (repo: string, sha: string) => `/develop?section=commits&repo=${encodeURIComponent(repo)}&sha=${encodeURIComponent(sha)}`
 /** Console link to a branch's history in Develop. */
 export const branchHref = (repo: string, branch: string) => `/develop?section=commits&repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`
+
+/** Console link to a build (Tekton PipelineRun) in Develop → Builds. */
+export const buildHref = (namespace: string, name: string) => `/develop?section=builds&run=${encodeURIComponent(`${namespace}/${name}`)}`
+
+export interface PrBuilds {
+  repo: string
+  number: number
+  builds: DevBuild[]
+}
+
+/**
+ * CI builds for the linked pull requests: Tekton PipelineRuns whose revision
+ * is a PR's head or merge commit (or its branch). Read-only, and only when
+ * there are PRs: one Gitea read per PR for its commits (the eight most
+ * recently updated), then ONE PipelineRun list through the console's
+ * Kubernetes gateway as the signed-in user.
+ */
+export function useBuildsFor(prs: DevPr[] | undefined) {
+  const org = useGiteaOrg()
+  const list = [...(prs ?? [])].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')).slice(0, 8)
+  return useQuery({
+    queryKey: ['define-dev', 'builds', org, list.map((p) => `${p.repo}#${p.number}`).join(',')],
+    enabled: list.length > 0 && !!org,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async (): Promise<PrBuilds[]> => {
+      let runs: DevBuild[]
+      try {
+        runs = (await k8sClient.listGeneric(undefined, PIPELINE_RUNS)).map((r) => toDevBuild(r as unknown as RawPipelineRun))
+      } catch (e) {
+        const status = (e as { status?: number } | null)?.status
+        throw new Error(status === 404 ? 'Tekton is not installed on this cluster, so there are no builds to show.' : status === 403 ? 'Your account cannot list Tekton PipelineRuns, so builds are not shown.' : "Builds couldn't be read from Tekton.")
+      }
+      if (!runs.length) return list.map((p) => ({ repo: p.repo, number: p.number, builds: [] }))
+      const out: PrBuilds[] = []
+      for (const p of list) {
+        const d = await giteaGet<{ merge_commit_sha?: string | null; head?: { sha?: string; ref?: string } }>(`/api/v1/repos/${encodeURIComponent(org)}/${encodeURIComponent(p.repo)}/pulls/${p.number}`).catch(() => undefined)
+        out.push({ repo: p.repo, number: p.number, builds: d ? buildsForPr(runs, { repo: p.repo, number: p.number, headSha: d.head?.sha, headRef: d.head?.ref, mergeSha: p.merged ? d.merge_commit_sha : null }).slice(0, 3) : [] })
+      }
+      return out
+    },
+  })
+}

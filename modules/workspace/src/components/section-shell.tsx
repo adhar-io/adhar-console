@@ -288,7 +288,7 @@ export function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {children}
     </button>
@@ -314,7 +314,7 @@ export function SecondaryButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-lg border bg-surface-raised px-3 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border bg-surface-raised px-4 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50',
         tone === 'rose'
           ? 'border-edge-default text-rose-700 hover:bg-rose-50 focus-visible:ring-rose-400/40 dark:text-rose-300 dark:hover:bg-rose-500/10'
           : 'border-edge-default text-content hover:border-edge-strong hover:bg-surface-sunken focus-visible:ring-brand-400/40',

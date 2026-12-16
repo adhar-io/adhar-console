@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@adhar/utils'
 import { type Compiled, FIELD_DOCS, type QlContext, type Suggestion, suggest } from '../data/work-ql.ts'
 import { IconSearch, Kbd, Popover } from './work-ui.tsx'
@@ -38,6 +38,7 @@ export function IssueQueryBar({
   count,
   total,
   busy,
+  trailing,
 }: {
   value: string
   onRun(jql: string): void
@@ -49,6 +50,8 @@ export function IssueQueryBar({
   count: number
   total: number
   busy?: boolean
+  /** Page controls shown beside the query field (the board's Display menu). */
+  trailing?: ReactNode
 }) {
   const [draft, setDraft] = useState(value)
   const [cursor, setCursor] = useState(value.length)
@@ -93,9 +96,10 @@ export function IssueQueryBar({
   const showList = open && sugg.items.length > 0
 
   return (
-    <div className="space-y-1.5">
-      <div ref={wrap} className="relative">
-        <div className={cn('flex h-9 items-center gap-2 rounded-lg border bg-surface-raised pl-2.5 pr-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-brand-400/20', compiled.errors.length ? 'border-rose-400' : 'border-edge-default focus-within:border-brand-400')}>
+    <div className="rounded-xl border border-edge-default bg-surface-raised">
+      <div className="flex flex-wrap items-center gap-2 p-2">
+      <div ref={wrap} className="relative min-w-0 flex-1 basis-72">
+        <div className={cn('flex h-9 items-center gap-2 rounded-lg border bg-surface-app pl-2.5 pr-1 transition-colors focus-within:bg-surface-raised focus-within:ring-2 focus-within:ring-brand-400/20', compiled.errors.length ? 'border-rose-400' : 'border-edge-default focus-within:border-brand-400')}>
           <span className="text-content-subtle"><IconSearch /></span>
           <input
             ref={input}
@@ -178,16 +182,18 @@ export function IssueQueryBar({
           </ul>
         ) : null}
       </div>
+      {trailing}
+      </div>
 
       {compiled.errors.length || compiled.warnings.length ? (
-        <div className="space-y-0.5 text-[11.5px]">
+        <div className="space-y-0.5 px-3 pb-2 text-[11.5px]">
           {compiled.errors.map((e, i) => <p key={`e${i}`} className="text-rose-700 dark:text-rose-300">⚠ {e.message}</p>)}
           {compiled.warnings.map((w, i) => <p key={`w${i}`} className="text-amber-700 dark:text-amber-300">{w}</p>)}
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-0.5 text-[11px] text-content-subtle">Quick filters</span>
+      <div className="flex flex-wrap items-center gap-1.5 rounded-b-xl border-t border-edge-subtle bg-surface-sunken/40 px-3 py-2">
+        <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-content-subtle">Quick filters</span>
         {QUICK_FILTERS.map((f) => {
           const on = quick.includes(f.id)
           return (
@@ -197,14 +203,14 @@ export function IssueQueryBar({
               aria-pressed={on}
               title={f.jql}
               onClick={() => onQuick(on ? quick.filter((x) => x !== f.id) : [...quick, f.id])}
-              className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors', on ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content')}
+              className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[11.5px] font-medium transition-colors', on ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-surface-raised text-content-muted ring-1 ring-inset ring-edge-default hover:text-content hover:ring-edge-strong')}
             >
               {f.label}
             </button>
           )
         })}
         {quick.length ? <button type="button" onClick={() => onQuick([])} className="px-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300">Clear</button> : null}
-        <span className="ml-auto text-[11px] tabular-nums text-content-subtle" aria-busy={busy}>{count} of {total}</span>
+        <span className="ml-auto text-[11.5px] tabular-nums text-content-muted" aria-busy={busy} aria-live="polite">{count === total ? `${total} item${total === 1 ? '' : 's'}` : `${count} of ${total} items`}</span>
       </div>
 
       <Popover anchor={helpRef} open={helpOpen} onClose={() => setHelpOpen(false)} width={460} align="end">

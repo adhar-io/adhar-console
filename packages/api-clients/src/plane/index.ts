@@ -411,6 +411,8 @@ export interface PlaneClient {
   /* Comments + activity for an issue */
   listComments(slug: string, project: string, issue: string): Promise<Comment[]>
   createComment(slug: string, project: string, issue: string, body: { comment_html: string }): Promise<Comment>
+  /** Plane's public API edits a comment with PATCH on the comment (verified against Plane's url table). */
+  updateComment(slug: string, project: string, issue: string, comment: string, body: { comment_html: string }): Promise<Comment>
   deleteComment(slug: string, project: string, issue: string, comment: string): Promise<void>
   listActivities(slug: string, project: string, issue: string): Promise<Activity[]>
 
@@ -701,6 +703,7 @@ function build(http: HttpClient): PlaneClient {
 
     listComments: (slug, p, id) => list<Comment>(`${proj(slug, p)}/issues/${id}/comments/`),
     createComment: (slug, p, id, body) => http.post<Comment>(`${proj(slug, p)}/issues/${id}/comments/`, body),
+    updateComment: (slug, p, id, c, body) => http.patch<Comment>(`${proj(slug, p)}/issues/${id}/comments/${c}/`, body),
     deleteComment: async (slug, p, id, c) => {
       await http.delete<void>(`${proj(slug, p)}/issues/${id}/comments/${c}/`)
     },
@@ -1447,6 +1450,7 @@ export const PlaneClient = defineClient<PlaneClient>(build, () => ({
     workspace: STUB_WS.id,
     created_at: new Date().toISOString(),
   }),
+  updateComment: async (_slug, _p, _id, c, body) => ({ ...(STUB_COMMENTS.find((x) => x.id === c) ?? STUB_COMMENTS[0]), comment_html: body.comment_html, comment_stripped: body.comment_html.replace(/<[^>]+>/g, '') }),
   deleteComment: async () => undefined,
   listActivities: async () => STUB_ACTIVITY,
   listCycles: async (_slug, p) =>

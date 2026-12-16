@@ -160,18 +160,23 @@ function ActiveSprint({ projectId, cycle, goal, onOpen }: { projectId: string; c
   )
 }
 
+import { FavStar, useFavourites } from '../components/favourites.tsx'
+import { favouritesFirst } from '../data/item-extras.ts'
+
 function SprintRows({ title, cycles, goals, onOpen }: { title: string; cycles: plane.Cycle[]; goals: Map<string, string | undefined>; onOpen(c: plane.Cycle): void }) {
+  const fav = useFavourites('cycle')
   if (!cycles.length) return null
   return (
     <section>
       <SectionTitle>{title} · {cycles.length}</SectionTitle>
       <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
-        {cycles.map((c) => {
+        {favouritesFirst(cycles, fav.ids).map((c) => {
           const s = sprintStatus(c)
           const total = (c.total_issues ?? 0) - (c.cancelled_issues ?? 0)
           return (
-            <li key={c.id}>
-              <button type="button" onClick={() => onOpen(c)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-surface-sunken/60 sm:grid-cols-[minmax(0,1.6fr)_8rem_minmax(0,1fr)_6rem]">
+            <li key={c.id} className="flex items-center">
+              {fav.enabled ? <FavStar on={fav.has(c.id)} onToggle={() => fav.toggle(c.id)} label={c.name} className="ml-2" /> : null}
+              <button type="button" onClick={() => onOpen(c)} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-surface-sunken/60 sm:grid-cols-[minmax(0,1.6fr)_8rem_minmax(0,1fr)_6rem]">
                 <span className="min-w-0">
                   <span className="block truncate text-[13px] font-medium text-content">{c.name}</span>
                   <span className="block truncate text-[11px] text-content-subtle">{goals.get(c.id) ? `Goal: ${goals.get(c.id)}` : fmtRange(c.start_date, c.end_date)}</span>

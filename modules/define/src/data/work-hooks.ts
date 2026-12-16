@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { keepPreviousData, type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { plane } from '@adhar/api-clients'
-import { useOptionalUser, usePlaneWorkspace } from '@adhar/shell-ui'
+import { docStore, useOptionalUser, usePlaneWorkspace } from '@adhar/shell-ui'
+import { type ArchivedDoc, attachmentProblem, uploadTarget } from './item-extras.ts'
 import { memberDisplayName, planeClient, useMembers, useProjects } from './plane.ts'
 import { type BulkExecutors, type BulkPlan, type BulkResult, runBulk } from './work-bulk.ts'
 import type { QlContext } from './work-ql.ts'
@@ -272,6 +273,8 @@ export function useSetEstimate() {
 export function useBulkRunner() {
   const slug = usePlaneWorkspace()
   const qc = useQueryClient()
+  const user = useOptionalUser()
+  const projectList = useProjects()
   return useCallback(
     async (plan: BulkPlan, onProgress?: (done: number, total: number) => void): Promise<BulkResult> => {
       const exec: BulkExecutors = {
@@ -283,7 +286,14 @@ export function useBulkRunner() {
         cycleRemove: (p, c, id) => workClient.removeIssueFromCycle(slug, p, c, id),
         moduleAdd: (p, m, ids) => workClient.addIssuesToModule(slug, p, m, ids),
         moduleRemove: (p, m, id) => workClient.removeIssueFromModule(slug, p, m, id),
-        archive: (p, id) => workClient.archiveIssue(slug, p, id),
+        archive: async (p, id) => {
+          // Plane's API cannot list archived items, so the console keeps a ledger of what it archived.
+          const it = qc.getQueryData<WorkItem[]>(['plane', 'issues', slug, p, undefined])?.find((x) => x.id === id)
+          await workClient.archiveIssue(slug, p, id)
+          const ident = projectList.data?.find((x) => x.id === p)?.identifier
+          const doc: ArchivedDoc = { projectId: p, issueId: id, key: it && ident ? `${ident}-${it.sequence_id}` : '', name: it?.name ?? 'Work item', at: new Date().toISOString(), by: user?.name || user?.email }
+          await docStore.put<ArchivedDoc>('define.archived', id, doc).then(() => qc.invalidateQueries({ queryKey: ['define-store', 'define.archived'] }), () => {})
+        },
         remove: (p, id) => planeClient.deleteIssue(slug, p, id),
       }
       const res = await runBulk(plan, exec, { concurrency: 2, onProgress })
@@ -304,7 +314,7 @@ export function useBulkRunner() {
       }
       return res
     },
-    [slug, qc],
+    [slug, qc, user, projectList.data],
   )
 }
 
@@ -319,6 +329,49 @@ export function useAttachments(projectId?: string, issueId?: string) {
     staleTime: STALE,
     retry: false,
   })
+}
+
+/**
+ * Upload and delete attachments. Plane's upload is three steps: register the
+ * file (Plane answers with a signed form for its object storage), post the
+ * bytes to that storage from the browser, then mark the attachment uploaded.
+ * If the storage refuses the browser (it must allow this origin), the
+ * half-made attachment is removed again so no empty row is left behind.
+ */
+export function useAttachmentActions(projectId?: string, issueId?: string) {
+  const slug = usePlaneWorkspace()
+  const qc = useQueryClient()
+  const refresh = () => qc.invalidateQueries({ queryKey: ['plane', 'attachments', slug, projectId, issueId] })
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const problem = attachmentProblem(file)
+      if (problem) throw new Error(problem)
+      const target = uploadTarget(await workClient.createAttachment(slug, projectId!, issueId!, { name: file.name, type: file.type || 'application/octet-stream', size: file.size }))
+      if ('error' in target) throw new Error(target.error)
+      try {
+        const form = new FormData()
+        for (const [k, v] of Object.entries(target.fields)) form.append(k, v)
+        form.append('file', file)
+        let res: Response
+        try {
+          res = await fetch(target.url, { method: 'POST', body: form })
+        } catch {
+          throw new Error("Plane's file storage refused the upload from this address. It has to allow the console's origin (CORS) — until then, upload in Plane.")
+        }
+        if (!res.ok) throw new Error(`Plane's file storage answered ${res.status} for ${file.name}.`)
+        await workClient.completeAttachment(slug, projectId!, issueId!, target.id)
+      } catch (e) {
+        await workClient.deleteAttachment(slug, projectId!, issueId!, target.id).catch(() => {})
+        throw e
+      }
+    },
+    onSettled: refresh,
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => workClient.deleteAttachment(slug, projectId!, issueId!, id),
+    onSettled: refresh,
+  })
+  return { upload, remove }
 }
 
 /** The Plane user the console's API key acts as. */

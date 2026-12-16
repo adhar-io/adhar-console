@@ -19,6 +19,7 @@ import {
 } from '../data/insights-data.ts'
 import { useDrill } from '../data/insights-drill.ts'
 import { estimateVariance, worklogReport } from '../data/worklog-report.ts'
+import { analyse, analysisRows, type Choice, type Dim, DIM_LABEL, DIMS, formatChoice, monthKey, MULTI, OTHER, parseChoice } from '../data/custom-analytics.ts'
 import { KINDS, useDocs, type WorklogDoc } from '../data/work-store.ts'
 import { formatMinutes } from '../data/work-time.ts'
 import {
@@ -48,7 +49,7 @@ import {
 import { cfd, timelineFromDays } from '../data/insights-snapshot.ts'
 import { defineLink, OPEN_CATEGORIES, useDefineParams, useSetDefineParams } from '../data/insights-nav.ts'
 import { ItemRow, Loading, MiniSelect, Provenance, SourceNote, Stat, StateChip, useGroupColor } from '../components/insights-ui.tsx'
-import { fmtDay, GroupedBars, LineChart, Meter, RankBars, Scatter, StackedArea, useSeriesColor } from '../components/insights-viz.tsx'
+import { fmtDay, GroupedBars, LineChart, Meter, MUTED, RankBars, Scatter, StackedArea, useSeriesColor } from '../components/insights-viz.tsx'
 
 /**
  * Agile reports for the active project — Jira's report set on live Plane
@@ -64,7 +65,7 @@ import { fmtDay, GroupedBars, LineChart, Meter, RankBars, Scatter, StackedArea, 
  *     exact time in status and cycle time.
  */
 
-type ReportId = 'burndown' | 'burnup' | 'velocity' | 'cfd' | 'control' | 'created' | 'age' | 'status' | 'workload' | 'sprint' | 'epic' | 'worklog'
+type ReportId = 'burndown' | 'burnup' | 'velocity' | 'cfd' | 'control' | 'created' | 'age' | 'status' | 'workload' | 'sprint' | 'epic' | 'worklog' | 'custom'
 
 const REPORTS: Array<{ id: ReportId; label: string; description: string }> = [
   { id: 'burndown', label: 'Burndown', description: 'Remaining sprint work vs the ideal line' },
@@ -79,6 +80,7 @@ const REPORTS: Array<{ id: ReportId; label: string; description: string }> = [
   { id: 'sprint', label: 'Sprint report', description: 'What a sprint finished' },
   { id: 'epic', label: 'Epic report', description: 'Progress and forecast of an epic' },
   { id: 'worklog', label: 'Time logged', description: 'Hours logged per person, item and day' },
+  { id: 'custom', label: 'Custom', description: 'Any field against any other, by count or points' },
 ]
 
 const RANGES = [
@@ -123,6 +125,7 @@ export function Reports({ projectId }: { projectId?: string }) {
     items,
     allItems: data.items,
     states: data.states,
+    labels: data.labels,
     cycles: cycles?.data ?? [],
     modules: modules?.data ?? [],
     cyclesLoading: !!cycles?.isLoading,
@@ -159,6 +162,7 @@ export function Reports({ projectId }: { projectId?: string }) {
               {id === 'sprint' ? <SprintReportView ctx={ctx} /> : null}
               {id === 'epic' ? <EpicReport ctx={ctx} /> : null}
               {id === 'worklog' ? <WorklogReportView ctx={ctx} /> : null}
+              {id === 'custom' ? <CustomReportView ctx={ctx} /> : null}
             </div>
           )}
       </Tabs>
@@ -172,6 +176,7 @@ interface Ctx {
   items: WorkItem[]
   allItems: WorkItem[]
   states: plane.State[]
+  labels: plane.Label[]
   cycles: plane.Cycle[]
   modules: plane.Module[]
   cyclesLoading: boolean
@@ -872,6 +877,152 @@ function WorklogReportView({ ctx }: { ctx: Ctx }) {
         </Card>
       </div>
       <Provenance>Time is logged in the console (Plane's API has no time tracking). Estimates are each item's original estimate.{ctx.filtered ? ' Filters apply.' : ''}</Provenance>
+    </>
+  )
+}
+
+/* ───── custom analytics ───── */
+
+const GROUP_ORDER: Group[] = ['backlog', 'unstarted', 'started', 'completed', 'cancelled']
+const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low']
+
+/**
+ * Any dimension against any other. The choice lives in `?mode=<measure>.<x>.<segment>`
+ * so a link reopens the same chart. Sprint and epic membership is read only
+ * when one of them is chosen — it costs one Plane request per sprint or epic.
+ */
+function CustomReportView({ ctx }: { ctx: Ctx }) {
+  const params = useDefineParams()
+  const setParams = useSetDefineParams()
+  const c = useSeriesColor()
+  const name = useMemberNames()
+  const choice = parseChoice(params.mode)
+  const set = (patch: Partial<Choice>) => {
+    const next = { ...choice, ...patch }
+    if (next.segment === next.x) next.segment = null
+    setParams({ mode: formatChoice(next) })
+  }
+  const uses = (d: Dim) => choice.x === d || choice.segment === d
+  const cycleIds = useMemo(() => ctx.cycles.map((x) => x.id), [ctx.cycles])
+  const moduleIds = useMemo(() => ctx.modules.map((x) => x.id), [ctx.modules])
+  const inCycles = useContainersIds(ctx.projectId, 'cycle', uses('sprint') ? cycleIds : [])
+  const inModules = useContainersIds(ctx.projectId, 'module', uses('epic') ? moduleIds : [])
+  const membership = (ids: string[], qs: Array<{ data?: string[] }>) => {
+    const m = new Map<string, string[]>()
+    qs.forEach((q, i) => (q.data ?? []).forEach((item) => m.set(item, [...(m.get(item) ?? []), ids[i]])))
+    return m
+  }
+  const sprintOf = useMemo(() => membership(cycleIds, inCycles), [cycleIds, inCycles.map((q) => q.dataUpdatedAt).join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  const epicOf = useMemo(() => membership(moduleIds, inModules), [moduleIds, inModules.map((q) => q.dataUpdatedAt).join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  const loading = [...inCycles, ...inModules].some((q) => q.isLoading)
+  const failed = [...inCycles, ...inModules].find((q) => q.error)
+
+  const a = useMemo(() => {
+    const stateName = new Map(ctx.states.map((s) => [s.id, s.name]))
+    const labelName = new Map(ctx.labels.map((l) => [l.id, l.name]))
+    const cycleName = new Map(ctx.cycles.map((x) => [x.id, x.name]))
+    const moduleName = new Map(ctx.modules.map((x) => [x.id, x.name]))
+    const stateOrder = [...ctx.states].sort((x, y) => GROUP_ORDER.indexOf(x.group as Group) - GROUP_ORDER.indexOf(y.group as Group) || (x.sequence ?? 0) - (y.sequence ?? 0)).map((s) => s.id)
+    const cycleOrder = [...ctx.cycles].sort((x, y) => (x.start_date ?? '9999').localeCompare(y.start_date ?? '9999')).map((x) => x.id)
+    return analyse(ctx.items, {
+      ...choice,
+      pointsOf: (i) => i.points,
+      keysOf: (i, d) =>
+        d === 'status' ? [i.state]
+          : d === 'group' ? [i.group]
+          : d === 'priority' ? (i.priority && i.priority !== 'none' ? [i.priority] : [])
+          : d === 'assignee' ? i.assignees
+          : d === 'label' ? i.labels
+          : d === 'sprint' ? sprintOf.get(i.id) ?? []
+          : d === 'epic' ? epicOf.get(i.id) ?? []
+          : d === 'created' ? [monthKey(i.createdAt)]
+          : d === 'due' ? [monthKey(i.targetDate)]
+          : [monthKey(i.completedAt)],
+      labelOf: (d, k) =>
+        d === 'status' ? stateName.get(k) ?? 'Removed status'
+          : d === 'group' ? GROUP_LABEL[k as Group] ?? k
+          : d === 'priority' ? k[0].toUpperCase() + k.slice(1)
+          : d === 'assignee' ? name(k)
+          : d === 'label' ? labelName.get(k) ?? 'Removed label'
+          : d === 'sprint' ? cycleName.get(k) ?? 'Removed sprint'
+          : d === 'epic' ? moduleName.get(k) ?? 'Removed epic'
+          : k,
+      order: (d) => (d === 'status' ? stateOrder : d === 'group' ? GROUP_ORDER : d === 'priority' ? PRIORITY_ORDER : d === 'sprint' ? cycleOrder : undefined),
+    })
+  }, [ctx.items, ctx.states, ctx.labels, ctx.cycles, ctx.modules, choice.measure, choice.x, choice.segment, sprintOf, epicOf, name])
+
+  const measureLabel = choice.measure === 'points' ? 'Estimate points' : 'Work items'
+  const fmt = (v: number) => String(Math.round(v * 10) / 10)
+  const split = !!choice.segment
+  // Colour follows the segment's place in its own order; the folded tail is always the neutral.
+  const series = a.segments.map((s, i) => ({ name: split ? s.label : measureLabel, color: s.key === OTHER ? MUTED : c(i), values: a.cells[i] }))
+  const multi = [choice.x, choice.segment].filter((d): d is Dim => !!d && MULTI.has(d))
+  const dimOptions = DIMS.map((d) => ({ value: d, label: DIM_LABEL[d] }))
+  const rows = analysisRows(a, DIM_LABEL[choice.x], measureLabel)
+  const cols = rows[0] ? Object.keys(rows[0]) : []
+
+  const head = (
+    <ReportHead
+      title="Custom"
+      subtitle={`${measureLabel} by ${DIM_LABEL[choice.x].toLowerCase()}${choice.segment ? `, split by ${DIM_LABEL[choice.segment].toLowerCase()}` : ''} · ${a.items} ${a.items === 1 ? 'item' : 'items'}${choice.measure === 'points' ? ` · ${fmt(a.total)} points` : ''}`}
+      controls={
+        <>
+          <MiniSelect label="Measure" value={choice.measure} onChange={(v) => set({ measure: v })} options={[{ value: 'count', label: 'Work items' }, { value: 'points', label: 'Estimate points' }]} />
+          <MiniSelect label="X-axis" value={choice.x} onChange={(v) => set({ x: v })} options={dimOptions} />
+          <MiniSelect<Dim | 'none'> label="Segment by" value={choice.segment ?? 'none'} onChange={(v) => set({ segment: v === 'none' ? null : v })} options={[{ value: 'none', label: 'None' }, ...dimOptions.filter((d) => d.value !== choice.x)]} />
+        </>
+      }
+      csvName="custom-analytics"
+      csv={() => rows}
+    />
+  )
+  if (loading) return <>{head}<Loading label={`Loading ${uses('sprint') && uses('epic') ? 'sprint and epic' : uses('sprint') ? 'sprint' : 'epic'} membership…`} /></>
+  if (!a.items) {
+    return (
+      <>
+        {head}
+        <EmptyState
+          icon={<EmptyIcon name="chart" />}
+          title={choice.measure === 'points' && a.unestimated ? 'No estimated work items' : 'No work items to chart'}
+          description={choice.measure === 'points' && a.unestimated ? 'None of these work items has an estimate. Add estimates in the backlog, or measure by work items.' : ctx.filtered ? 'No work items match the filters above.' : 'Create work items in this project and they show up here.'}
+          action={choice.measure === 'points' && a.unestimated ? <Button size="sm" onClick={() => set({ measure: 'count' })}>Measure by work items</Button> : undefined}
+        />
+      </>
+    )
+  }
+  return (
+    <>
+      {head}
+      {failed ? <SourceNote kind="other" title="Some sprint or epic membership could not be read" message={(failed.error as Error).message} /> : null}
+      <Card>
+        <GroupedBars height={260} categories={a.categories.map((x) => x.label)} series={series} formatY={fmt} />
+        {multi.length || (choice.measure === 'points' && a.unestimated)
+          ? (
+            <Provenance>
+              {multi.length ? `A work item with several ${multi.map((d) => DIM_LABEL[d].toLowerCase() + 's').join(' or ')} is counted once under each. ` : ''}
+              {choice.measure === 'points' && a.unestimated ? `${a.unestimated} ${a.unestimated === 1 ? 'item has' : 'items have'} no estimate and ${a.unestimated === 1 ? 'is' : 'are'} left out.` : ''}
+            </Provenance>
+          )
+          : null}
+      </Card>
+      <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised">
+        <table className="w-full text-left text-[12.5px]">
+          <thead>
+            <tr className="border-b border-edge-default text-[11px] uppercase tracking-wider text-content-subtle">
+              {cols.map((k, i) => <th key={k} scope="col" className={cn('px-4 py-2 font-semibold', i ? 'text-right' : '')}>{k}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-edge-subtle">
+            {rows.map((r, ri) => (
+              <tr key={a.categories[ri].key}>
+                {cols.map((k, i) => (i
+                  ? <td key={k} className="px-4 py-1.5 text-right tabular-nums text-content-muted last:font-medium last:text-content">{fmt(Number(r[k]))}</td>
+                  : <th key={k} scope="row" className="px-4 py-1.5 font-medium text-content">{r[k]}</th>))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }

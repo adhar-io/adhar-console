@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -411,11 +412,26 @@ function FilterPopover({
   onClose(): void
 }) {
   const titleId = useId()
+  const panel = useRef<HTMLDivElement>(null)
+  // Opens under the button's left edge, unless that would run past the
+  // viewport (the button sits at the right of a wide search) — then it
+  // hangs from the button's right edge instead of widening the page.
+  const [alignEnd, setAlignEnd] = useState(false)
+  useLayoutEffect(() => {
+    const el = panel.current
+    const anchor = el?.parentElement
+    if (!el || !anchor) return
+    setAlignEnd(anchor.getBoundingClientRect().left + el.offsetWidth > document.documentElement.clientWidth - 16)
+  }, [])
   return (
     <div
+      ref={panel}
       role="dialog"
       aria-labelledby={titleId}
-      className="pop-in absolute right-0 top-full z-30 mt-2 w-88 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg sm:left-0 sm:right-auto"
+      className={cn(
+        'pop-in absolute right-0 top-full z-30 mt-2 w-88 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-lg',
+        !alignEnd && 'sm:left-0 sm:right-auto',
+      )}
     >
       <header className="flex items-center justify-between border-b border-edge-subtle bg-surface-sunken/40 px-4 py-2.5">
         <div className="flex items-center gap-2 text-[12px]">

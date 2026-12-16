@@ -118,3 +118,40 @@ Deno.test('card facts: sub-task progress, cover, overdue, estimate totals', () =
   assertEquals(isOverdue('2026-10-20', 'completed', now), false)
   assertEquals(estimateTotal([{ estimate_point: 3 }, { estimate_point: null }, { estimate_point: 5 }]), { points: 8, estimated: 2, total: 3 })
 })
+
+import { columnsOf, dropChange, fieldColumns, groupReadOnly, withoutSubItems } from './work-board.ts'
+
+const gi = (o: Partial<{ id: string; priority: string; assignees: string[]; labels: string[]; module: string | null; cycle: string | null }>) => ({ id: 'i', priority: 'none', assignees: [], labels: [], ...o })
+
+Deno.test('an item sits in one column per assignee or label, or the none column', () => {
+  assertEquals(columnsOf(gi({ assignees: ['u1', 'u2'] }), 'assignee'), ['u1', 'u2'])
+  assertEquals(columnsOf(gi({}), 'label'), ['_none'])
+  assertEquals([columnsOf(gi({ module: 'm1' }), 'epic'), columnsOf(gi({}), 'sprint'), columnsOf(gi({ priority: 'weird' }), 'priority')], [['m1'], ['_none'], ['none']])
+})
+
+Deno.test('field columns keep the known order, add strays, put none last and can drop empties', () => {
+  const issues = [gi({ labels: ['l2'] }), gi({ labels: ['lx'] }), gi({})]
+  const known = [{ id: 'l1', label: 'bug' }, { id: 'l2', label: 'ui' }]
+  assertEquals(fieldColumns('label', issues, known, true).map((c) => c.id), ['l1', 'l2', 'lx', '_none'])
+  assertEquals(fieldColumns('label', issues, known, false).map((c) => c.id), ['l2', 'lx', '_none'])
+  assertEquals(fieldColumns('priority', [gi({ priority: 'high' })], [], true).map((c) => c.id), ['urgent', 'high', 'medium', 'low', 'none'])
+  assertEquals(fieldColumns('priority', [gi({ priority: 'high' })], [], false).map((c) => c.label), ['High'])
+})
+
+Deno.test('a drop swaps the dragged-from value, clears on none, and moves epics and sprints', () => {
+  const it = gi({ assignees: ['u1', 'u2'], labels: ['l1'], module: 'm1' })
+  assertEquals(dropChange(it, 'assignee', 'u1', 'u3'), { patch: { assignees: ['u3', 'u2'] } })
+  assertEquals(dropChange(it, 'assignee', 'u1', '_none'), { patch: { assignees: [] } })
+  assertEquals(dropChange(it, 'assignee', 'u1', 'u2'), null)
+  assertEquals(dropChange(gi({}), 'label', '_none', 'l9'), { patch: { labels: ['l9'] } })
+  assertEquals(dropChange(it, 'priority', 'none', 'urgent'), { patch: { priority: 'urgent' } })
+  assertEquals(dropChange(it, 'epic', 'm1', '_none'), { move: { module: null } })
+  assertEquals(dropChange(it, 'sprint', '_none', 'c1'), { move: { cycle: 'c1' } })
+  assertEquals(dropChange(it, 'epic', 'm1', 'm1'), null)
+})
+
+Deno.test('project-owned groupings are read-only across projects; sub-items can be hidden', () => {
+  assertEquals([groupReadOnly('label', false), groupReadOnly('priority', true), groupReadOnly('assignee', true), groupReadOnly('status', true)], [null, null, null, null])
+  assertEquals([typeof groupReadOnly('label', true), typeof groupReadOnly('epic', true), typeof groupReadOnly('sprint', true)], ['string', 'string', 'string'])
+  assertEquals(withoutSubItems([{ id: 'a' }, { id: 'b', parent: 'a' }, { id: 'c', parent: null }]).map((i) => i.id), ['a', 'c'])
+})

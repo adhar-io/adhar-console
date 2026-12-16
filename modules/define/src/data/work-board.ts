@@ -238,3 +238,114 @@ export function estimateTotal(issues: Array<{ estimate_point?: number | null }>)
   }
   return { points, estimated, total: issues.length }
 }
+
+/* ───── grouping the board by something other than status ───── */
+
+export const BOARD_GROUPS = ['status', 'priority', 'assignee', 'label', 'epic', 'sprint'] as const
+export type BoardGroupBy = (typeof BOARD_GROUPS)[number]
+export const isBoardGroup = (v: unknown): v is BoardGroupBy => BOARD_GROUPS.includes(v as BoardGroupBy)
+
+export const BOARD_GROUP_LABEL: Record<BoardGroupBy, string> = { status: 'Status', priority: 'Priority', assignee: 'Assignee', label: 'Label', epic: 'Epic', sprint: 'Sprint' }
+
+/** The column for "has none of these" (unassigned, no label, no epic, no sprint). */
+export const NO_VALUE = '_none'
+
+export interface GroupIssue {
+  id: string
+  priority: string
+  assignees: string[]
+  labels: string[]
+  module?: string | null
+  cycle?: string | null
+}
+
+export interface FieldColumn {
+  id: string
+  label: string
+  color?: string
+}
+
+/** Every column of a non-status grouping an item sits in. Items with several assignees or labels appear once per value. */
+export function columnsOf(issue: GroupIssue, by: Exclude<BoardGroupBy, 'status'>): string[] {
+  switch (by) {
+    case 'priority':
+      return [PRIORITIES.includes(issue.priority) ? issue.priority : 'none']
+    case 'assignee':
+      return issue.assignees.length ? issue.assignees : [NO_VALUE]
+    case 'label':
+      return issue.labels.length ? issue.labels : [NO_VALUE]
+    case 'epic':
+      return [issue.module ?? NO_VALUE]
+    case 'sprint':
+      return [issue.cycle ?? NO_VALUE]
+  }
+}
+
+const NONE_LABEL: Record<Exclude<BoardGroupBy, 'status' | 'priority'>, string> = { assignee: 'Unassigned', label: 'No label', epic: 'No epic', sprint: 'No sprint' }
+
+/**
+ * Columns for a non-status grouping. `known` are the project's values in the
+ * order to show them (members, labels, epics, sprints); values that only
+ * appear on cards (another project's label, say) are added after them. The
+ * "none" column comes last. Without `showEmpty`, columns with no card are dropped.
+ */
+export function fieldColumns(
+  by: Exclude<BoardGroupBy, 'status'>,
+  issues: GroupIssue[],
+  known: Array<{ id: string; label: string; color?: string }>,
+  showEmpty: boolean,
+): FieldColumn[] {
+  const used = new Set(issues.flatMap((i) => columnsOf(i, by)))
+  let cols: FieldColumn[]
+  if (by === 'priority') {
+    cols = PRIORITIES.map((p) => ({ id: p, label: p === 'none' ? 'No priority' : p[0].toUpperCase() + p.slice(1) }))
+  } else {
+    const seen = new Set(known.map((k) => k.id))
+    const extra = [...used].filter((id) => id !== NO_VALUE && !seen.has(id)).map((id) => ({ id, label: id.slice(0, 8) }))
+    cols = [...known, ...extra, { id: NO_VALUE, label: NONE_LABEL[by] }]
+  }
+  return showEmpty ? cols : cols.filter((c) => used.has(c.id))
+}
+
+/** Why cards cannot be dragged between the columns of a grouping, or null when they can. */
+export function groupReadOnly(by: BoardGroupBy, crossProject: boolean): string | null {
+  if (!crossProject || by === 'status' || by === 'priority' || by === 'assignee') return null
+  return `${BOARD_GROUP_LABEL[by]}s belong to one project, and this board shows several — change the ${BOARD_GROUP_LABEL[by].toLowerCase()} from the item instead.`
+}
+
+const swap = (list: string[], from: string, to: string): string[] => {
+  if (to === NO_VALUE) return []
+  const at = list.indexOf(from)
+  const next = at >= 0 ? list.map((x) => (x === from ? to : x)) : [...list, to]
+  return [...new Set(next)]
+}
+
+/**
+ * What dropping a card from column `from` on column `to` writes: a field
+ * patch (priority, assignees, labels) or a membership move (epic, sprint).
+ * Assignees and labels swap the dragged-from value for the dropped-on one and
+ * keep the others; the "none" column clears them. Null when nothing changes.
+ */
+export function dropChange(
+  issue: GroupIssue,
+  by: Exclude<BoardGroupBy, 'status'>,
+  from: string,
+  to: string,
+): { patch: Record<string, unknown> } | { move: { module?: string | null; cycle?: string | null } } | null {
+  if (from === to || columnsOf(issue, by).includes(to)) return null
+  switch (by) {
+    case 'priority':
+      return { patch: { priority: to } }
+    case 'assignee':
+      return { patch: { assignees: swap(issue.assignees, from, to) } }
+    case 'label':
+      return { patch: { labels: swap(issue.labels, from, to) } }
+    case 'epic':
+      return { move: { module: to === NO_VALUE ? null : to } }
+    case 'sprint':
+      return { move: { cycle: to === NO_VALUE ? null : to } }
+  }
+}
+
+/** With sub-items hidden, only top-level items stay on the board. */
+export const withoutSubItems = <T extends { parent?: string | null }>(issues: T[]): T[] => issues.filter((i) => !i.parent)

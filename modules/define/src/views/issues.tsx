@@ -19,6 +19,7 @@ import { NewIssueModal } from '../components/new-issue-modal.tsx'
 import { IssueQueryBar, QUICK_FILTERS } from '../components/issue-query-bar.tsx'
 import { IssueBulkBar } from '../components/issue-bulk-bar.tsx'
 import { ImportIssuesModal } from '../components/import-issues-modal.tsx'
+import { ArchivedItemsModal } from '../components/item-moves.tsx'
 import { ALL_COLUMNS, COLUMNS, type ColumnId, DEFAULT_COLUMNS, GROUP_OPTIONS, type GroupBy, IssueTable, releaseNames } from '../components/issue-table.tsx'
 import { useItemEditor } from '../components/issue-fields.tsx'
 import { ViewSaveModal } from '../components/view-save-modal.tsx'
@@ -68,6 +69,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
   const [activeView, setActiveView] = useState<string | undefined>(params.view)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [importOpen, setImportOpen] = useState(false)
+  const [archivedOpen, setArchivedOpen] = useState(false)
   const [focusedId, setFocusedId] = useState<string>()
   const [signal, setSignal] = useState<{ id: string; col: 'state' | 'assignees' | 'priority'; n: number } | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -252,6 +254,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
         </div>
       </div>
       <PageActions>
+        <Button variant="secondary" onClick={() => setArchivedOpen(true)} title="Restore work items archived from the console">Archived</Button>
         <Button variant="secondary" onClick={() => setImportOpen(true)} disabled={!(scope.primary ?? projectId)} title="Create work items from a CSV file">Import</Button>
         <Button variant="secondary" leading={<IconDownload />} onClick={() => exportCsv(items)} disabled={!items.length}>CSV</Button>
         <Button variant="secondary" onClick={() => setSaveOpen('new')}>Save view</Button>
@@ -332,6 +335,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
         />
       </Popover>
 
+      {archivedOpen ? <ArchivedItemsModal projectIds={scope.projectIds} onClose={() => setArchivedOpen(false)} onOpen={(p, id) => { setArchivedOpen(false); setParams({ issue: issueParam(p, id) }, { push: true }) }} /> : null}
       {importOpen && (scope.primary ?? projectId) ? <ImportIssuesModal projectId={(scope.primary ?? projectId)!} scope={scope} onClose={() => setImportOpen(false)} /> : null}
       {createOpen ? (
         <NewIssueModal projectId={scope.primary ?? projectId} onClose={() => setCreateOpen(false)} onCreated={(i) => setFocusedId(i.id)} />

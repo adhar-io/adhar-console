@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.209] - 2026-12-17
+
+### Changed
+
+- Smtp settings
+
 ## [0.1.208] - 2026-12-16
 
 ### Improved

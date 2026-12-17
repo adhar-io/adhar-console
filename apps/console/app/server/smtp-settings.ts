@@ -48,6 +48,63 @@ export interface SmtpSettingsDeps {
   consoleUrl(): string
   /** The realm's mail state as Keycloak holds it now; null when it cannot be asked. */
   realm(): Promise<RealmMailState | null>
+  /** Does host:port accept a TCP connection from this pod? Asked only after a failed test send. */
+  reachable(host: string, port: number): Promise<boolean>
+  /** The MX hosts of a mail domain (lower case, no trailing dot); [] when unknown. */
+  mxHosts(domain: string): Promise<string[]>
+}
+
+async function tcpReachable(host: string, port: number, ms = 6000): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const conn = await Promise.race([
+      Deno.connect({ hostname: host, port }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), ms)
+      }),
+    ])
+    conn.close()
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function lookupMx(domain: string): Promise<string[]> {
+  try {
+    const recs = await Deno.resolveDns(domain, 'MX')
+    return recs.map((r) => r.exchange.toLowerCase().replace(/\.$/, ''))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Why a test send failed, in words an admin can act on (2026-12-16). Two causes
+ * look identical from the SMTP library — a timeout — and both happened on the
+ * same platform: the host was the domain's INCOMING server (its MX record,
+ * smtp.secureserver.net for GoDaddy, which never accepts submissions), and the
+ * cloud dropped outbound 25/465/587 (Civo), where a relay on 2525/2587 works.
+ */
+export function explainSendFailure(detail: string, s: SmtpSettings, facts: { reachable: boolean; mx: string[] }): string {
+  const host = s.host.toLowerCase().replace(/\.$/, '')
+  const domain = s.from.split('@')[1]?.toLowerCase() ?? ''
+  const hints: string[] = []
+  if (domain && facts.mx.includes(host)) {
+    hints.push(
+      `${s.host} is where mail TO ${domain} is delivered (its MX record), not a server that sends mail for you. ` +
+        `Use your provider's outgoing (submission) server instead — for GoDaddy that is smtpout.secureserver.net.`,
+    )
+  }
+  if (!facts.reachable) {
+    hints.push(
+      `The platform could not connect to ${s.host}:${s.port} at all. Many clouds (Civo among them) block outbound mail ports 25, 465 and 587; ` +
+        `use a provider with an alternate port — SendGrid, Brevo, Mailgun and Postmark listen on 2525 (starttls), Amazon SES and Resend on 2587 (starttls) and 2465 (ssl).`,
+    )
+  }
+  return hints.length ? `${hints.join(' ')} (${detail})` : detail
 }
 
 const DEFAULT_DEPS: SmtpSettingsDeps = {
@@ -56,6 +113,8 @@ const DEFAULT_DEPS: SmtpSettingsDeps = {
   read: () => readSmtpSecret(),
   write: writeSmtpSecret,
   send: (msg, s) => sendMail(msg, { transport: smtpTransport(s) }),
+  reachable: tcpReachable,
+  mxHosts: lookupMx,
   originOk,
   consoleUrl: () => (env('AUTH_PUBLIC_URL') ?? env('ADHAR_CONSOLE_URL') ?? '').replace(/\/$/, ''),
   realm: async () => {
@@ -269,7 +328,13 @@ export async function handleSmtpSettings(req: Request, subpath: string, override
     const res = await deps.send(msg, draft)
     if (res.sent) return json({ sent: true, to })
     // The SMTP server's own words help the admin fix it; they never contain the password.
-    return json({ sent: false, error: 'send_failed', detail: res.detail ?? res.reason ?? 'The email could not be sent.' }, 502)
+    const raw = res.detail ?? res.reason ?? 'The email could not be sent.'
+    const domain = draft.from.split('@')[1] ?? ''
+    const [reachable, mx] = await Promise.all([
+      deps.reachable(draft.host, draft.port).catch(() => true),
+      domain ? deps.mxHosts(domain).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+    ])
+    return json({ sent: false, error: 'send_failed', detail: explainSendFailure(raw, draft, { reachable, mx }) }, 502)
   }
 
   return json({ error: 'not_found' }, 404)

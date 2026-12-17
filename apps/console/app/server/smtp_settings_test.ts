@@ -46,7 +46,7 @@ Deno.test('the Secret contract: adhar-system/adhar-smtp with exactly these keys'
 })
 
 /** `live`: the caller's groups as Keycloak holds them now (default: the session's); null = Keycloak cannot say. */
-function setup(opts: { admin?: boolean; stored?: SmtpSettings | null; live?: string[] | null } = {}) {
+function setup(opts: { admin?: boolean; stored?: SmtpSettings | null; live?: string[] | null; deps?: Partial<SmtpSettingsDeps> } = {}) {
   const writes: SmtpSettings[] = []
   const sent: Array<{ msg: MailMessage; s: SmtpSettings }> = []
   let current: SmtpRead = opts.stored === null || opts.stored === undefined ? { found: false } : { found: true, settings: opts.stored }
@@ -74,6 +74,9 @@ function setup(opts: { admin?: boolean; stored?: SmtpSettings | null; live?: str
     originOk: () => true,
     consoleUrl: () => 'https://console.example.test',
     realm: () => Promise.resolve({ smtpHost: 'smtp.example.test', verifyEmail: true, resetPasswordAllowed: true }),
+    reachable: () => Promise.resolve(true),
+    mxHosts: () => Promise.resolve([]),
+    ...(opts.deps ?? {}),
   }
   const call = async (method: string, sub = '', body?: unknown) => {
     const res = await handleSmtpSettings(
@@ -177,4 +180,33 @@ Deno.test('an enabled but incomplete server is refused before saving: Keycloak w
   assertEquals([r.status, r.body.error], [400, 'incomplete'])
   assert(String(r.body.detail).includes('from address') && String(r.body.detail).includes('Keycloak'))
   assertEquals(h.writes.length, 0)
+})
+
+Deno.test('a failed test send says why: the domain\'s incoming (MX) server, or a port the cloud blocks', async () => {
+  const fail = (detail: string) => () => Promise.resolve({ sent: false, reason: 'error' as const, detail })
+  const godaddy = { ...SAVED, host: 'smtp.secureserver.net', port: 587, security: 'starttls' as const, from: 'admin@adhar.example' }
+  const probed: string[] = []
+  const h = setup({
+    stored: godaddy,
+    deps: {
+      send: fail('Connection timed out'),
+      reachable: (host, port) => {
+        probed.push(`${host}:${port}`)
+        return Promise.resolve(false)
+      },
+      mxHosts: (d) => Promise.resolve(d === 'adhar.example' ? ['smtp.secureserver.net', 'mailstore1.secureserver.net'] : []),
+    },
+  })
+  const got = await h.call('POST', 'test', { to: 'pat@platform.test' })
+  assertEquals(got.status, 502)
+  assertEquals(probed, ['smtp.secureserver.net:587'])
+  const d: string = got.body.detail
+  assert(d.includes('MX record') && d.includes('smtpout.secureserver.net'), d)
+  assert(d.includes('could not connect to smtp.secureserver.net:587') && d.includes('2525'), d)
+  assert(d.includes('Connection timed out'), 'the server\'s own words are kept')
+  assertFalse(d.includes(SAVED.password))
+
+  // A reachable submission server that rejects the login: only its own words.
+  const h2 = setup({ stored: { ...godaddy, host: 'smtpout.secureserver.net' }, deps: { send: fail('535 Authentication failed'), mxHosts: () => Promise.resolve(['smtp.secureserver.net']) } })
+  assertEquals((await h2.call('POST', 'test', { to: 'pat@platform.test' })).body.detail, '535 Authentication failed')
 })

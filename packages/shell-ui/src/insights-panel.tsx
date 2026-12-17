@@ -268,12 +268,18 @@ export function InsightsPanel() {
               >
                 {a.label}
                 <span className="tabular-nums opacity-70">{areaCount(a.id)}</span>
+                {/* Models & agents counts what it lists; the ones in trouble are signals, so say how many apart from that. */}
+                {a.id === 'models' && counts.get('models')?.length ? (
+                  <span className={cn('rounded-full px-1.5 tabular-nums', area === a.id ? 'bg-white/20' : 'bg-rose-500/10 text-rose-700 dark:text-rose-300')}>
+                    {counts.get('models')!.length} failing
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {shownAreas.map((a) => a.id === 'models' ? (
-              <ModelsAndAgents key={a.id} hint={a.hint} signals={counts.get(a.id) ?? []} inventory={inventory} onAsk={ask} onChat={(agentId, title) => ai.ask({ agentId, title })} />
+              <ModelsAndAgents key={a.id} hint={a.hint} signals={counts.get(a.id) ?? []} inventory={inventory} onAsk={ask} onChat={q.data.ai.configured ? (agentId, title) => ai.ask({ agentId, title }) : undefined} />
             ) : (
               <div key={a.id} className="overflow-hidden rounded-xl bg-surface-raised shadow-sm">
                 <div className="flex items-baseline gap-2 px-4 pt-3.5">
@@ -317,7 +323,8 @@ function ModelsAndAgents({ hint, signals, inventory, onAsk, onChat }: {
   signals: InsightSignal[]
   inventory: AiInventory
   onAsk: (prompt: string | undefined, title: string) => unknown
-  onChat: (agentId: string, title: string) => void
+  /** Absent when AI is not configured: a run would only answer 503, so no Chat button is offered. */
+  onChat?: (agentId: string, title: string) => void
 }) {
   return (
     <div className="overflow-hidden rounded-xl bg-surface-raised shadow-sm lg:col-span-2">
@@ -352,7 +359,7 @@ function ModelsAndAgents({ hint, signals, inventory, onAsk, onChat }: {
               tags={[a.via === 'console' ? (a.delegated ? 'Adhar AI runtime' : 'Console agent') : 'Agent workload']}
               line={a.via === 'workload' ? [a.description, a.models && `models ${a.models}`, a.ref].filter(Boolean).join(' · ') : a.description}
               detail={a.state && a.state !== 'ready' ? a.detail : undefined}
-              action={a.via === 'console' && a.agentId
+              action={a.via === 'console' && a.agentId && onChat
                 ? <Button size="xs" variant="ghost" leading={<Spark size={11} />} onClick={() => onChat(a.agentId!, a.name)}>Chat</Button>
                 : <OpenLink href={a.href} />}
             />

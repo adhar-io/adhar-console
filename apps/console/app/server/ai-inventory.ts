@@ -109,13 +109,28 @@ function stateOf(kind: string, o: XrObject): { state: InventoryState; detail: st
   return { state: r.state === 'missing' ? 'waiting' : r.state, detail: r.detail }
 }
 
-/** A failed XR, or one still not ready STUCK_AFTER_MS after it was created. */
-function problem(state: InventoryState, created: string | undefined, now: number): 'high' | 'medium' | null {
+/**
+ * When the XR stopped being ready: its Ready condition's last transition, else
+ * its creation. Measuring from creation alone would turn a months-old Model
+ * whose pod is restarting right now into an instant "stuck" signal.
+ */
+function notReadySince(o: XrObject): string | undefined {
+  const raw = o.status?.conditions
+  const conditions: unknown[] = Array.isArray(raw) ? raw : []
+  const ready = conditions.find((c): c is { type: string; lastTransitionTime?: unknown } => !!c && typeof c === 'object' && (c as { type?: unknown }).type === 'Ready')
+  return str(ready?.lastTransitionTime) ?? o.metadata?.creationTimestamp
+}
+
+/** A failed XR, or one still not ready STUCK_AFTER_MS after it stopped being ready (or was created). */
+function problem(state: InventoryState, since: string | undefined, now: number): 'high' | 'medium' | null {
   if (state === 'failed') return 'high'
   if (state !== 'waiting') return null
-  const t = created ? Date.parse(created) : NaN
+  const t = since ? Date.parse(since) : NaN
   return Number.isFinite(t) && now - t > STUCK_AFTER_MS ? 'medium' : null
 }
+
+/** Only a Model in adhar-system is registered on the platform AI gateway (model.xrd.yaml); a team's is reached at its own Service. */
+const GATEWAY_MODEL_NAMESPACE = 'adhar-system'
 
 /** Pure: the sources → the inventory, and a signal for each model or agent in trouble. */
 export function buildAiInventory(input: InventoryInput, now: number): { inventory: AiInventory; signals: InventorySignal[] } {
@@ -128,7 +143,7 @@ export function buildAiInventory(input: InventoryInput, now: number): { inventor
     const names = strList(o.status?.servedNames).length ? strList(o.status?.servedNames) : strList(p.servedNames)
     const ref = refOf(o)
     const { state, detail } = stateOf('Model', o)
-    for (const n of names) if (!servedByName.has(n)) servedByName.set(n, ref)
+    if (o.metadata?.namespace === GATEWAY_MODEL_NAMESPACE) for (const n of names) if (!servedByName.has(n)) servedByName.set(n, ref)
     const name = names[0] ?? o.metadata?.name ?? '?'
     served.push({
       name,
@@ -140,7 +155,7 @@ export function buildAiInventory(input: InventoryInput, now: number): { inventor
       detail,
       href: MODELS_HREF,
     })
-    const sev = problem(state, o.metadata?.creationTimestamp, now)
+    const sev = problem(state, notReadySince(o), now)
     if (sev) {
       signals.push({
         area: 'models',
@@ -189,7 +204,7 @@ export function buildAiInventory(input: InventoryInput, now: number): { inventor
       detail,
       href: WORKLOADS_HREF,
     })
-    const sev = problem(state, o.metadata?.creationTimestamp, now)
+    const sev = problem(state, notReadySince(o), now)
     if (sev) {
       signals.push({
         area: 'models',
@@ -205,16 +220,29 @@ export function buildAiInventory(input: InventoryInput, now: number): { inventor
   return { inventory: { models: [...gateway, ...served], agents }, signals }
 }
 
+/** Pages followed per list: 200 × 10. Past that the list is cut, not silently the first page only. */
+const MAX_PAGES = 10
+
 async function listXrs(token: Identity, plural: string): Promise<XrObject[] | null> {
+  const items: XrObject[] = []
+  let cont = ''
   try {
-    const res = await apiServerFetch(token, `/apis/platform.adhar.io/v1alpha1/${plural}`, { search: '?limit=200' })
-    if (!res.ok) {
-      await res.body?.cancel()
-      return null
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const search = `?limit=200${cont ? `&continue=${encodeURIComponent(cont)}` : ''}`
+      const res = await apiServerFetch(token, `/apis/platform.adhar.io/v1alpha1/${plural}`, { search })
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {})
+        // The first page decides whether the source is readable; a later failure keeps what was read.
+        return page === 0 ? null : items
+      }
+      const body = (await res.json()) as { items?: XrObject[]; metadata?: { continue?: string } }
+      items.push(...(body.items ?? []))
+      cont = body.metadata?.continue ?? ''
+      if (!cont) break
     }
-    return (((await res.json()) as { items?: XrObject[] }).items ?? [])
+    return items
   } catch {
-    return null
+    return items.length ? items : null
   }
 }
 

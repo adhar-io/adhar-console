@@ -30,8 +30,12 @@ export function publicAgent(a: (typeof AGENTS)[number]) {
  *   • delegated agents ("Adhar AI") need `ADHAR_AI_URL`;
  *   • Review and Design read source, so they need Gitea — without it every
  *     one of their tools returns "not configured" and the agent can only
- *     apologise. The rest read the cluster through the gateway this handler
- *     has already checked, so they need no gate.
+ *     apologise. The rest read the cluster with the caller's identity, so they
+ *     need no gate here.
+ *
+ * Whether AI itself is configured (the model gateway) is NOT checked here: a
+ * caller that offers a way to start a run must check `aiNotConfiguredReason()`
+ * itself (the Insights page hides its Chat buttons when it is set).
  */
 export function availableAgents() {
   const adharAi = isAdharAiConfigured()

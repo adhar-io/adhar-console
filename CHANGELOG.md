@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.210] - 2026-12-17
+
+### Fixed
+
+- Grafana boards ux fix
+
 ## [0.1.209] - 2026-12-17
 
 ### Changed

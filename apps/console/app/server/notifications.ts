@@ -9,6 +9,7 @@ import { type Brief, briefMessages, type InsightArea, parseBrief, type Signal, t
 import { aiNotConfiguredReason, getAiConfig, streamChatWithFailover } from './ai/provider.ts'
 import { secondaryModel } from './ai/models.ts'
 import { adharAiFindings, isAdharAiConfigured } from './ai/adhar-ai.ts'
+import { type AiInventory, collectAiInventory } from './ai-inventory.ts'
 
 type Identity = NonNullable<Awaited<ReturnType<typeof resolveIdentity>>>
 
@@ -452,11 +453,12 @@ export async function collectInsights(token: Identity, now: number): Promise<{ i
 const SIGNALS_TTL_MS = 60_000
 const BRIEF_COOLDOWN_MS = 20_000
 const BRIEF_TIMEOUT_MS = 60_000
-const signalCache = new Map<string, { at: number; signals: Signal[]; sources: Record<string, unknown> }>()
+type SignalRead = { at: number; signals: Signal[]; sources: Record<string, unknown>; inventory: AiInventory }
+const signalCache = new Map<string, SignalRead>()
 const lastBrief = new Map<string, number>()
 
 /** The caller's current signals: the cluster read with their identity, plus what Adhar AI's operators recorded. */
-async function readSignals(req: Request, auth: Auth, fresh: boolean): Promise<{ at: number; signals: Signal[]; sources: Record<string, unknown> } | null> {
+async function readSignals(req: Request, auth: Auth, fresh: boolean): Promise<SignalRead | null> {
   const now = Date.now()
   const key = `${auth.activeTenant}:${auth.user.id}`
   const hit = signalCache.get(key)
@@ -464,8 +466,10 @@ async function readSignals(req: Request, auth: Auth, fresh: boolean): Promise<{ 
   if (hit && now - hit.at < (fresh ? FORCED_SCAN_COOLDOWN_MS : SIGNALS_TTL_MS)) return hit
   const id = await resolveIdentity(req)
   if (!id) return null
-  const { insights: found, results } = await collectInsights(id, now)
+  const [{ insights: found, results }, ai] = await Promise.all([collectInsights(id, now), collectAiInventory(id, now)])
   const raw: Array<Omit<Signal, 'id' | 'severity'> & { severity?: string }> = found.map((i) => ({ area: i.area, severity: i.severity, title: i.title, description: i.description, href: i.href, prompt: i.prompt }))
+  // Models and agents that failed or are stuck are signals like any other, so the briefing can rank them.
+  raw.push(...ai.signals)
   if (isAdharAiConfigured()) {
     const res = await adharAiFindings({ bearer: id.token, limit: 10 })
     if (res.ok) {
@@ -486,7 +490,7 @@ async function readSignals(req: Request, auth: Auth, fresh: boolean): Promise<{ 
     }
   }
   if (signalCache.size > 2_000) for (const [k, v] of signalCache) if (now - v.at > SIGNALS_TTL_MS) signalCache.delete(k)
-  const entry = { at: now, signals: toSignals(raw), sources: results }
+  const entry: SignalRead = { at: now, signals: toSignals(raw), sources: results, inventory: ai.inventory }
   signalCache.set(key, entry)
   return entry
 }
@@ -496,7 +500,7 @@ async function insights(req: Request, auth: Auth): Promise<Response> {
   const read = await readSignals(req, auth, fresh)
   if (!read) return Response.json({ error: 'unauthenticated' }, { status: 401 })
   const reason = aiNotConfiguredReason()
-  return Response.json({ at: new Date(read.at).toISOString(), signals: read.signals, sources: read.sources, ai: { configured: reason === null, reason } })
+  return Response.json({ at: new Date(read.at).toISOString(), signals: read.signals, sources: read.sources, inventory: read.inventory, ai: { configured: reason === null, reason } })
 }
 
 async function brief(req: Request, auth: Auth): Promise<Response> {

@@ -8,8 +8,8 @@ import { sharedLiveGroups } from '../tenancy/entitlement.ts'
 import { openStore } from '../workspace/store.ts'
 import { emitNotification } from '../notify.ts'
 import { runAgent } from './agui/run.ts'
-import { AGENTS, DEFAULT_AGENT } from './agui/agents.ts'
-import { giteaConn } from '../gitea-auth.ts'
+import { DEFAULT_AGENT } from './agui/agents.ts'
+import { availableAgents, publicAgent } from './roster.ts'
 import { handleThreads } from './threads.ts'
 import { availableModels, secondaryModel } from './models.ts'
 import { handleRuntimeTask } from './runtime-tasks.ts'
@@ -323,40 +323,4 @@ function runAuditMeta(
     requestedAgent: typeof props.agent === 'string' ? props.agent.slice(0, 64) : undefined,
     ...(model ? { model: String(model).slice(0, 128) } : {}),
   }
-}
-
-function publicAgent(a: (typeof AGENTS)[number]) {
-  return {
-    id: a.id,
-    name: a.name,
-    description: a.description,
-    accent: a.accent,
-    icon: a.icon,
-    starters: a.starters,
-    tools: a.tools.length,
-    /** True for agents handled by an external runtime rather than this loop. */
-    delegated: Boolean(a.delegateTo),
-  }
-}
-
-/**
- * The roster the UI may offer.
- *
- * An agent is listed only when the thing it reads actually exists, because a
- * choice in the switcher whose every message fails is worse than no choice:
- *
- *   • delegated agents ("Adhar AI") need `ADHAR_AI_URL`;
- *   • Review and Design read source, so they need Gitea — without it every
- *     one of their tools returns "not configured" and the agent can only
- *     apologise. The rest read the cluster through the gateway this handler
- *     has already checked, so they need no gate.
- */
-function availableAgents() {
-  const adharAi = isAdharAiConfigured()
-  const source = giteaConn() !== null
-  return AGENTS.filter((a) => {
-    if (a.delegateTo === 'adhar-ai') return adharAi
-    if (a.id === 'review' || a.id === 'design') return source
-    return true
-  })
 }

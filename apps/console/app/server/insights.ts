@@ -11,7 +11,7 @@ import type { ChatMessage } from './ai/provider.ts'
  * and links come from the signals, never from the model.
  */
 
-export type InsightArea = 'reliability' | 'delivery' | 'policy' | 'security' | 'capacity' | 'ai'
+export type InsightArea = 'reliability' | 'delivery' | 'policy' | 'security' | 'capacity' | 'models' | 'ai'
 
 export const AREA_LABEL: Record<InsightArea, string> = {
   reliability: 'Reliability',
@@ -19,6 +19,7 @@ export const AREA_LABEL: Record<InsightArea, string> = {
   policy: 'Policy',
   security: 'Security',
   capacity: 'Capacity',
+  models: 'Models & agents',
   ai: 'Adhar AI operators',
 }
 

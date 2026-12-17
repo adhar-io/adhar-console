@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { type LiveWatchRef, useWatchSignal } from './live.ts'
 
@@ -69,6 +69,16 @@ export const APP_CONFIG_DEFAULTS: AppConfig = {
 /** Whether the console is connected to `tool` (undefined until the config loads). */
 export function useIntegration(tool: 'plane' | 'strapi'): boolean | undefined {
   const cfg = useAppConfig()
+  const off = cfg.data ? cfg.data.integrations?.[tool] === false : false
+  // On a fresh install the tool's setup job publishes its key minutes after
+  // the console is up, and the server applies it without a restart — so a
+  // page that says "not connected" keeps asking, and connects on its own.
+  const refetch = cfg.refetch
+  useEffect(() => {
+    if (!off) return
+    const t = setInterval(() => void refetch(), 20_000)
+    return () => clearInterval(t)
+  }, [off, refetch])
   if (!cfg.data) return undefined
   return cfg.data.integrations?.[tool] ?? true
 }

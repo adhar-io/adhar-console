@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { argoProblem } from '~/data/argo-apps.ts'
 import {
   RouteLink,
   AreaChart,
@@ -618,7 +619,7 @@ export function DeployHeatmapPanel() {
         {q.isLoading ? (
           <PanelLoading />
         ) : q.isError ? (
-          <PanelError message="Argo CD unreachable — deploy history unavailable" onRetry={() => void q.refetch()} />
+          <PanelError message={`${argoProblem(q.error)} — deploy history unavailable`} onRetry={() => void q.refetch()} />
         ) : (
           <PanelEmpty message="No deploy history in the last 12 weeks" />
         )}

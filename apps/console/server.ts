@@ -45,6 +45,7 @@ import { handleResilienceReports, startResilienceReports } from './app/server/re
 import { handleWorkflows } from './app/server/workflows/handler.ts'
 import { startWorkflowRecorder } from './app/server/workflows/recorder.ts'
 import { handleAutomationApi, startAutomation } from './app/server/automation/runtime.ts'
+import { startLateConfig } from './app/server/late-config.ts'
 import { handleGameDays } from './app/server/gamedays/handler.ts'
 import { startGameDayRecorder } from './app/server/gamedays/recorder.ts'
 import { handleScanSecurity } from './app/server/scan-waivers.ts'
@@ -642,6 +643,9 @@ const stopGameDayRecorder = startGameDayRecorder()
 // scorecard runs) → each organisation's rules, fired once per event as the
 // rule's owner and recorded (automation/engine.ts).
 const stopAutomation = startAutomation()
+// Plane / AI / Strapi settings that setup jobs publish after this pod started:
+// applied as they appear, so nothing waits for a restart (late-config.ts).
+const stopLateConfig = startLateConfig()
 
 console.log(`adhar-console listening on http://${HOSTNAME}:${PORT}  (dist: ${DIST})`)
 console.log(`  auth: ${isServerAuthConfigured() ? 'keycloak' : 'stub (KEYCLOAK_URL/AUTH_* not set)'}`)
@@ -671,6 +675,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
       stopWorkflowRecorder()
       stopGameDayRecorder()
       stopAutomation()
+      stopLateConfig()
       setTimeout(() => {
         console.warn('[server] drain deadline reached — closing remaining connections')
         Deno.exit(0)

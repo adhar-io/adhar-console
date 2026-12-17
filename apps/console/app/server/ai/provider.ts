@@ -25,9 +25,9 @@ export interface AiConfig {
 export function aiNotConfiguredReason(): string | null {
   if (!env('AI_BASE_URL')?.trim()) return 'AI_BASE_URL is not set: the console has no AI endpoint.'
   if (defaultModel() === null) {
-    return 'No AI model is set (AI_MODEL is empty). On an Adhar platform it is the PRIMARY_MODEL key of ' +
-      'Secret adhar-system/adhar-ai-llm, which appears once AI is keyed (`adhar ai key set`) or the ' +
-      "platform's own models are on; the console picks it up when that Secret is published."
+    return 'No AI model has been published yet (AI_MODEL is empty). On a new install the platform publishes it a few minutes ' +
+      'after it comes up (Secret adhar-system/adhar-ai-llm, key PRIMARY_MODEL), and the console connects on ' +
+      "its own when it does, without a restart. If this stays, AI has no key: run `adhar ai key set` or turn on the platform's own models."
   }
   return null
 }

@@ -374,6 +374,11 @@ async function resolveToken(
         const scheme = def.login?.scheme ?? 'Bearer '
         return { authHeader: `${scheme}${token}`, authHeaderName: def.login?.header }
       } catch (e) {
+        // The stored password no longer signs in (rotated, or left over from
+        // another cluster) but a token is configured: use it rather than
+        // failing every Argo CD read. A token that is also stale then answers
+        // 401 itself, which the caller reports as what it is.
+        if (def.serviceToken) return { authHeader: `Bearer ${def.serviceToken}` }
         return {
           error: json(502, {
             error: 'login_session_failed',

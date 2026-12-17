@@ -200,54 +200,73 @@ export function GrafanaBoard({
   return (
     <div className="space-y-4">
       <VizStyle />
-      {/* Board chrome — title left, time controls right; actions are in the page header. */}
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded text-xs font-medium text-content-muted hover:text-content">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 6-6 6 6 6" /></svg>
-            All boards
-          </button>
-          <div className="mt-1 flex items-center gap-2">
-            <h2 className="truncate text-xl font-semibold tracking-tight text-content">{d.title}</h2>
-            <button
-              type="button"
-              onClick={toggleStar}
-              title={isStarred ? 'Unstar (stars belong to the console’s Grafana account)' : 'Star (stars belong to the console’s Grafana account)'}
-              aria-pressed={isStarred}
-              aria-label={isStarred ? 'Unstar this board' : 'Star this board'}
-              className={cn('text-base leading-none', isStarred ? 'text-amber-500' : 'text-content-subtle hover:text-content')}
-            >
-              {isStarred ? '★' : '☆'}
-            </button>
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-content-muted">
-            <span>{dash.data?.meta?.folderTitle || 'General'}</span>
-            {dash.data?.meta?.updated ? <span>· updated {formatRelative(dash.data.meta.updated)}</span> : null}
-            {(d.tags ?? []).map((t) => (
-              <span key={t} className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-content-muted">{t}</span>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {rowCount > 0 ? (
-            <div className="flex items-center gap-1">
-              <Button size="sm" variant="secondary" onClick={() => setFold((f) => ({ collapsed: false, n: (f?.n ?? 0) + 1 }))}>Expand all</Button>
-              <Button size="sm" variant="secondary" onClick={() => setFold((f) => ({ collapsed: true, n: (f?.n ?? 0) + 1 }))}>Collapse all</Button>
+      {/* Board chrome: one panel — title and time controls, then what the board is, then its variables. */}
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded text-xs font-medium text-content-muted hover:text-content">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 6-6 6 6 6" /></svg>
+        All boards
+      </button>
+      <section className="rounded-xl border border-edge-default bg-surface-raised">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <div className="flex items-center gap-1.5">
+              <h2 className="truncate text-lg font-semibold leading-7 tracking-tight text-content">{d.title}</h2>
+              <button
+                type="button"
+                onClick={toggleStar}
+                title={isStarred ? 'Unstar (stars belong to the console’s Grafana account)' : 'Star (stars belong to the console’s Grafana account)'}
+                aria-pressed={isStarred}
+                aria-label={isStarred ? 'Unstar this board' : 'Star this board'}
+                className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-base leading-none hover:bg-surface-sunken', isStarred ? 'text-amber-500' : 'text-content-subtle hover:text-content')}
+              >
+                {isStarred ? '★' : '☆'}
+              </button>
             </div>
-          ) : null}
-          <TimePicker from={effFrom} to={effTo} onChange={(f, t) => { setFrom(f); setTo(t) }} />
-          <select
-            aria-label="Auto refresh"
-            value={refresh}
-            onChange={(e) => setRefresh(e.target.value)}
-            className="h-9 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-sm text-content"
-          >
-            {REFRESH_INTERVALS.map((r) => (
-              <option key={r} value={r}>{r ? `Every ${r}` : 'Auto-refresh off'}</option>
-            ))}
-          </select>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-content-muted">
+              <span className="inline-flex items-center gap-1">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>
+                {dash.data?.meta?.folderTitle || 'General'}
+              </span>
+              {dash.data?.meta?.updated ? <span>· updated {formatRelative(dash.data.meta.updated)}</span> : null}
+              {(d.tags ?? []).length ? <span aria-hidden className="h-3 w-px bg-edge-default" /> : null}
+              {(d.tags ?? []).map((t) => (
+                <span key={t} className="inline-flex h-5 items-center rounded-full bg-surface-sunken px-2 text-[11px] font-medium text-content-muted">{t}</span>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <TimePicker from={effFrom} to={effTo} onChange={(f, t) => { setFrom(f); setTo(t) }} />
+            <select
+              aria-label="Auto refresh"
+              value={refresh}
+              onChange={(e) => setRefresh(e.target.value)}
+              className="h-8 rounded-md border border-edge-default bg-surface-raised px-2.5 text-xs font-medium text-content"
+            >
+              {REFRESH_INTERVALS.map((r) => (
+                <option key={r} value={r}>{r ? `Every ${r}` : 'Auto-refresh off'}</option>
+              ))}
+            </select>
+            {rowCount > 0 ? (
+              <div className="inline-flex h-8 items-center rounded-md border border-edge-default">
+                <button type="button" title="Expand all rows" aria-label="Expand all rows" onClick={() => setFold((f) => ({ collapsed: false, n: (f?.n ?? 0) + 1 }))} className="flex h-full w-8 items-center justify-center rounded-l-md text-content-muted hover:bg-surface-sunken hover:text-content">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m7 15 5 5 5-5M7 9l5-5 5 5" /></svg>
+                </button>
+                <span aria-hidden className="h-4 w-px bg-edge-default" />
+                <button type="button" title="Collapse all rows" aria-label="Collapse all rows" onClick={() => setFold((f) => ({ collapsed: true, n: (f?.n ?? 0) + 1 }))} className="flex h-full w-8 items-center justify-center rounded-r-md text-content-muted hover:bg-surface-sunken hover:text-content">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m7 20 5-5 5 5M7 4l5 5 5-5" /></svg>
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
-      </div>
+        {variables.some((v) => (v.def.hide ?? 0) < 2) ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-b-xl border-t border-edge-subtle bg-surface-sunken/40 px-4 py-2.5">
+            <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-content-subtle">Variables</span>
+            {variables.filter((v) => (v.def.hide ?? 0) < 2).map((v) => (
+              <VariablePicker key={v.def.name} v={v} selected={selected[v.def.name] ?? []} onChange={(vals) => setValue(v.def.name, vals)} />
+            ))}
+          </div>
+        ) : null}
+      </section>
       <PageActions>
         <RefreshButton onClick={() => setTick((t) => t + 1)} title="Refresh now" />
         <Button variant="secondary" onClick={copyLink}>Copy link</Button>
@@ -262,14 +281,6 @@ export function GrafanaBoard({
           </a>
         ) : null}
       </PageActions>
-
-      {variables.some((v) => (v.def.hide ?? 0) < 2) ? (
-        <div className="flex flex-wrap items-end gap-3">
-          {variables.filter((v) => (v.def.hide ?? 0) < 2).map((v) => (
-            <VariablePicker key={v.def.name} v={v} selected={selected[v.def.name] ?? []} onChange={(vals) => setValue(v.def.name, vals)} />
-          ))}
-        </div>
-      ) : null}
 
       {!dsQ.isSuccess && !dsQ.isLoading ? (
         <p className="text-[11px] text-content-muted">
@@ -368,38 +379,55 @@ function VariablePicker({ v, selected, onChange }: { v: BoardVariable; selected:
   const label = v.def.label || v.def.name
   const showLabel = (v.def.hide ?? 0) === 0
   const opts = [...(v.def.includeAll ? [{ text: 'All', value: ALL_VALUE }] : []), ...v.options]
+  const flag = (
+    <>
+      {v.loading ? <Spinner size={10} /> : null}
+      {v.error ? <span className="text-rose-600 dark:text-rose-400" title={(v.error as Error).message}>⚠</span> : null}
+    </>
+  )
   if (v.def.type === 'textbox') {
     return (
-      <label className="flex flex-col text-[11px] text-content-muted">
-        {showLabel ? label : null}
+      <VarShell label={showLabel ? label : ''} flag={flag}>
         <input
+          aria-label={label}
           defaultValue={selected[0] ?? ''}
           onBlur={(e) => onChange([e.target.value])}
           onKeyDown={(e) => e.key === 'Enter' && onChange([(e.target as HTMLInputElement).value])}
-          className="mt-0.5 h-8 w-40 rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content"
+          className="h-full w-36 bg-transparent px-2 text-xs text-content focus:outline-none"
         />
-      </label>
+      </VarShell>
     )
   }
   if (v.def.multi) return <MultiPicker label={showLabel ? label : ''} opts={opts} selected={selected} onChange={onChange} loading={v.loading} error={!!v.error} />
   return (
-    <label className="flex flex-col text-[11px] text-content-muted">
-      <span className="flex items-center gap-1">
-        {showLabel ? label : null}
-        {v.loading ? <Spinner size={10} /> : null}
-        {v.error ? <span className="text-rose-600 dark:text-rose-400" title={(v.error as Error).message}>⚠ query failed</span> : null}
-      </span>
+    <VarShell label={showLabel ? label : ''} flag={flag}>
       <select
+        aria-label={label}
         value={selected[0] ?? ''}
         onChange={(e) => onChange([e.target.value])}
-        className="mt-0.5 h-8 max-w-[16rem] rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content"
+        className="h-full max-w-[14rem] border-0 bg-transparent pl-2 text-xs font-medium text-content focus:outline-none"
       >
         {opts.length === 0 ? <option value={selected[0] ?? ''}>{selected[0] || 'No options'}</option> : null}
         {opts.map((o) => (
           <option key={o.value} value={o.value}>{o.text}</option>
         ))}
       </select>
-    </label>
+    </VarShell>
+  )
+}
+
+/** A board variable as one joined pill: its name on a tinted tab, the control beside it. Every variable is the same height. */
+function VarShell({ label, flag, children }: { label: string; flag?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-edge-default bg-surface-raised focus-within:border-brand-400">
+      {label || flag ? (
+        <span className="flex items-center gap-1 border-r border-edge-subtle bg-surface-sunken px-2 text-[11px] font-medium text-content-muted">
+          {label}
+          {flag}
+        </span>
+      ) : null}
+      {children}
+    </div>
   )
 }
 
@@ -438,19 +466,18 @@ function MultiPicker({
   }
   const shown = opts.filter((o) => !q || o.text.toLowerCase().includes(q.toLowerCase()))
   return (
-    <div className="relative flex flex-col text-[11px] text-content-muted" ref={ref}>
-      <span className="flex items-center gap-1">
-        {label}
-        {loading ? <Spinner size={10} /> : null}
-        {error ? <span className="text-rose-600 dark:text-rose-400">⚠ query failed</span> : null}
-      </span>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="mt-0.5 h-8 max-w-[16rem] truncate rounded-md border border-edge-default bg-surface-raised px-2 text-left text-xs text-content"
-      >
-        {summary}
-      </button>
+    <div className="relative" ref={ref}>
+      <VarShell label={label} flag={<>{loading ? <Spinner size={10} /> : null}{error ? <span className="text-rose-600 dark:text-rose-400" title="The variable's query failed">⚠</span> : null}</>}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="inline-flex h-full max-w-[14rem] items-center gap-1.5 px-2 text-left text-xs font-medium text-content hover:bg-surface-sunken"
+        >
+          <span className="truncate">{summary}</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-content-subtle"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      </VarShell>
       {open ? (
         <div className="absolute left-0 top-full z-30 mt-1 w-64 rounded-lg border border-edge-default bg-surface-raised p-2 shadow-lg">
           <input

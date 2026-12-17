@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn, formatRelative } from '@adhar/utils'
@@ -18,9 +18,14 @@ import { Spinner } from './primitives.tsx'
  * Adhar AI's operators recorded. `POST …/insights/brief` asks Adhar AI to rank
  * and explain them. The briefing only ever cites those signals; when AI is not
  * keyed the signals are still shown, grouped by area.
+ *
+ * Beside the signals, "Models & agents" lists every model and agent the user
+ * can use (`inventory`: the gateway's models, models served in the platform,
+ * the console's agents and teams' AgentWorkloads) with their health. A model
+ * or agent in trouble is ALSO a signal in that area.
  */
 
-export type InsightArea = 'reliability' | 'delivery' | 'policy' | 'security' | 'capacity' | 'ai'
+export type InsightArea = 'reliability' | 'delivery' | 'policy' | 'security' | 'capacity' | 'models' | 'ai'
 type Severity = 'high' | 'medium' | 'low'
 
 export interface InsightSignal {
@@ -44,10 +49,45 @@ interface BriefItem {
   prompt?: string
 }
 
+type InventoryState = 'ready' | 'waiting' | 'failed'
+
+export interface InventoryModel {
+  name: string
+  via: 'gateway' | 'served'
+  role?: 'default' | 'fallback'
+  displayName?: string
+  ref?: string
+  engine?: string
+  servedBy?: string
+  state?: InventoryState
+  detail?: string
+  href?: string
+}
+
+export interface InventoryAgent {
+  name: string
+  via: 'console' | 'workload'
+  agentId?: string
+  description?: string
+  delegated?: boolean
+  ref?: string
+  models?: string
+  state?: InventoryState
+  detail?: string
+  href?: string
+}
+
+export interface AiInventory {
+  models: InventoryModel[]
+  agents: InventoryAgent[]
+}
+
 interface InsightsResponse {
   at: string
   signals: InsightSignal[]
   sources: Record<string, unknown>
+  /** Absent from a server older than the Models & agents area. */
+  inventory?: AiInventory
   ai: { configured: boolean; reason: string | null }
 }
 
@@ -63,6 +103,7 @@ const AREAS: Array<{ id: InsightArea; label: string; hint: string }> = [
   { id: 'policy', label: 'Policy', hint: 'Kyverno policy reports' },
   { id: 'security', label: 'Security', hint: 'Certificates' },
   { id: 'capacity', label: 'Capacity', hint: 'Nodes' },
+  { id: 'models', label: 'Models & agents', hint: 'Every model and agent you can use' },
   { id: 'ai', label: 'Adhar AI operators', hint: 'Findings they recorded' },
 ]
 
@@ -132,7 +173,12 @@ export function InsightsPanel() {
   const failed = Object.entries(q.data.sources).filter(([, v]) => typeof v === 'string' && v.startsWith('error')).map(([k]) => SOURCE_NAME[k] ?? k)
   const counts = new Map<InsightArea, InsightSignal[]>()
   for (const s of signals) counts.set(s.area, [...(counts.get(s.area) ?? []), s])
-  const shownAreas = AREAS.filter((a) => (!area || a.id === area) && counts.has(a.id))
+  const inventory = q.data.inventory ?? { models: [], agents: [] }
+  const inventoryCount = inventory.models.length + inventory.agents.length
+  // Models & agents is an inventory, not only problems: it is shown whenever there is anything to list.
+  const hasArea = (id: InsightArea) => counts.has(id) || (id === 'models' && inventoryCount > 0)
+  const areaCount = (id: InsightArea) => (id === 'models' ? inventoryCount : counts.get(id)?.length ?? 0)
+  const shownAreas = AREAS.filter((a) => (!area || a.id === area) && hasArea(a.id))
   const ask = (prompt: string | undefined, title: string) => prompt && ai.ask({ prompt, title })
 
   return (
@@ -205,11 +251,11 @@ export function InsightsPanel() {
         </p>
       ) : null}
 
-      {signals.length ? (
+      {signals.length || inventoryCount ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-2 text-base font-semibold tracking-tight text-content">Signals by area</h2>
-            {AREAS.filter((a) => counts.has(a.id)).map((a) => (
+            {AREAS.filter((a) => hasArea(a.id)).map((a) => (
               <button
                 key={a.id}
                 type="button"
@@ -221,31 +267,21 @@ export function InsightsPanel() {
                 )}
               >
                 {a.label}
-                <span className="tabular-nums opacity-70">{counts.get(a.id)!.length}</span>
+                <span className="tabular-nums opacity-70">{areaCount(a.id)}</span>
               </button>
             ))}
           </div>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            {shownAreas.map((a) => (
+            {shownAreas.map((a) => a.id === 'models' ? (
+              <ModelsAndAgents key={a.id} hint={a.hint} signals={counts.get(a.id) ?? []} inventory={inventory} onAsk={ask} onChat={(agentId, title) => ai.ask({ agentId, title })} />
+            ) : (
               <div key={a.id} className="overflow-hidden rounded-xl bg-surface-raised shadow-sm">
                 <div className="flex items-baseline gap-2 px-4 pt-3.5">
                   <h3 className="text-sm font-semibold text-content">{a.label}</h3>
                   <span className="text-xs text-content-subtle">{a.hint}</span>
                 </div>
                 <ul className="mt-2 divide-y divide-edge-subtle">
-                  {counts.get(a.id)!.map((s) => (
-                    <li key={s.id} className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="min-w-0 text-sm font-medium text-content [overflow-wrap:anywhere]">{s.title}</span>
-                        <SeverityMark severity={s.severity} />
-                      </div>
-                      {s.description ? <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-content-muted [overflow-wrap:anywhere]">{s.description}</p> : null}
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <OpenLink href={s.href} />
-                        {s.prompt ? <Button size="xs" variant="ghost" leading={<Spark size={11} />} onClick={() => ask(s.prompt, s.title)}>Ask Adhar AI</Button> : null}
-                      </div>
-                    </li>
-                  ))}
+                  {counts.get(a.id)!.map((s) => <SignalRow key={s.id} signal={s} onAsk={ask} />)}
                 </ul>
               </div>
             ))}
@@ -253,6 +289,121 @@ export function InsightsPanel() {
         </section>
       ) : null}
     </div>
+  )
+}
+
+function SignalRow({ signal: s, onAsk }: { signal: InsightSignal; onAsk: (prompt: string | undefined, title: string) => unknown }) {
+  return (
+    <li className="px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 text-sm font-medium text-content [overflow-wrap:anywhere]">{s.title}</span>
+        <SeverityMark severity={s.severity} />
+      </div>
+      {s.description ? <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-content-muted [overflow-wrap:anywhere]">{s.description}</p> : null}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <OpenLink href={s.href} />
+        {s.prompt ? <Button size="xs" variant="ghost" leading={<Spark size={11} />} onClick={() => onAsk(s.prompt, s.title)}>Ask Adhar AI</Button> : null}
+      </div>
+    </li>
+  )
+}
+
+/**
+ * Models & agents: what is in trouble (its signals) first, then every model
+ * and every agent with its health. Full width — it is two lists, not one.
+ */
+function ModelsAndAgents({ hint, signals, inventory, onAsk, onChat }: {
+  hint: string
+  signals: InsightSignal[]
+  inventory: AiInventory
+  onAsk: (prompt: string | undefined, title: string) => unknown
+  onChat: (agentId: string, title: string) => void
+}) {
+  return (
+    <div className="overflow-hidden rounded-xl bg-surface-raised shadow-sm lg:col-span-2">
+      <div className="flex items-baseline gap-2 px-4 pt-3.5">
+        <h3 className="text-sm font-semibold text-content">Models &amp; agents</h3>
+        <span className="text-xs text-content-subtle">{hint}</span>
+      </div>
+      {signals.length ? <ul className="mt-2 divide-y divide-edge-subtle border-b border-edge-subtle">{signals.map((s) => <SignalRow key={s.id} signal={s} onAsk={onAsk} />)}</ul> : null}
+      <div className="grid grid-cols-1 gap-x-6 px-4 pb-3 pt-2 md:grid-cols-2">
+        <InventoryList title="Models" empty="No models are configured: the AI gateway has no model and no Model is served in the platform.">
+          {inventory.models.map((m) => (
+            <InventoryRow
+              key={`${m.via}:${m.ref ?? m.name}`}
+              name={m.name}
+              state={m.state}
+              tags={[
+                m.role === 'default' ? 'Default' : m.role === 'fallback' ? 'Fallback' : '',
+                m.via === 'served' ? `Served in platform${m.engine ? ` · ${m.engine}` : ''}` : 'AI gateway',
+              ]}
+              line={m.via === 'served' ? [m.displayName, m.ref].filter(Boolean).join(' · ') : m.servedBy ? `Served by ${m.servedBy}` : undefined}
+              detail={m.state && m.state !== 'ready' ? m.detail : undefined}
+              action={<OpenLink href={m.href} />}
+            />
+          ))}
+        </InventoryList>
+        <InventoryList title="Agents" empty="No agents are available to you.">
+          {inventory.agents.map((a) => (
+            <InventoryRow
+              key={`${a.via}:${a.ref ?? a.agentId ?? a.name}`}
+              name={a.name}
+              state={a.state}
+              tags={[a.via === 'console' ? (a.delegated ? 'Adhar AI runtime' : 'Console agent') : 'Agent workload']}
+              line={a.via === 'workload' ? [a.description, a.models && `models ${a.models}`, a.ref].filter(Boolean).join(' · ') : a.description}
+              detail={a.state && a.state !== 'ready' ? a.detail : undefined}
+              action={a.via === 'console' && a.agentId
+                ? <Button size="xs" variant="ghost" leading={<Spark size={11} />} onClick={() => onChat(a.agentId!, a.name)}>Chat</Button>
+                : <OpenLink href={a.href} />}
+            />
+          ))}
+        </InventoryList>
+      </div>
+    </div>
+  )
+}
+
+function InventoryList({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
+  return (
+    <div className="min-w-0">
+      <h4 className="pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-content-subtle">{title} <span className="tabular-nums">{children.length}</span></h4>
+      {children.length ? <ul className="divide-y divide-edge-subtle">{children}</ul> : <p className="py-2 text-xs text-content-muted">{empty}</p>}
+    </div>
+  )
+}
+
+const STATE: Record<InventoryState, { label: string; dot: string }> = {
+  ready: { label: 'Ready', dot: 'bg-emerald-500' },
+  waiting: { label: 'Not ready', dot: 'bg-amber-400' },
+  failed: { label: 'Failing', dot: 'bg-rose-500' },
+}
+
+function InventoryRow({ name, state, tags, line, detail, action }: {
+  name: string
+  state?: InventoryState
+  tags: string[]
+  line?: string
+  detail?: string
+  action?: ReactNode
+}) {
+  return (
+    <li className="flex items-start gap-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 font-mono text-[13px] font-medium text-content [overflow-wrap:anywhere]">{name}</span>
+          {state ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-content-muted">
+              <span className={cn('size-1.5 rounded-full', STATE[state].dot)} aria-hidden />
+              {STATE[state].label}
+            </span>
+          ) : null}
+          {tags.filter(Boolean).map((t) => <span key={t} className="rounded bg-surface-canvas px-1.5 py-0.5 text-[10px] font-medium text-content-muted">{t}</span>)}
+        </div>
+        {line ? <p className="mt-0.5 line-clamp-2 text-xs text-content-muted [overflow-wrap:anywhere]">{line}</p> : null}
+        {detail ? <p className="mt-0.5 line-clamp-2 text-xs text-amber-700 [overflow-wrap:anywhere] dark:text-amber-300">{detail}</p> : null}
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </li>
   )
 }
 

@@ -61,8 +61,8 @@ function WorkItemRules() {
     return (
       <EmptyState
         icon={<EmptyIcon name="plug" />}
-        title="Plane isn't connected to this console"
-        description="Automation rules act on Plane work items, and the console has no Plane API key. Plane's setup job writes one into the plane-api-token Secret and restarts the console."
+        title="Plane is still being set up"
+        description="Automation rules act on Plane work items. Plane's setup has not published the console's API key yet. On a new install that takes a few minutes after the platform comes up, and this page connects on its own when it does. If it is still like this after 15 minutes, re-sync the Plane application in Argo CD, or ask an operator to check the plane-instance-setup job's logs."
       />
     )
   }

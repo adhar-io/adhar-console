@@ -40,3 +40,17 @@ export function useArgoApplications(enabled = true) {
     gcTime: 24 * 60 * 60_000,
   })
 }
+
+/**
+ * What went wrong reading Argo CD, said as what it is. "Unreachable" was the
+ * answer for everything, including Argo CD answering perfectly well and
+ * refusing the console's stored credentials — which sends people to look for
+ * a network fault that is not there.
+ */
+export function argoProblem(e: unknown): string {
+  const err = e as { status?: number; body?: { error?: unknown } } | undefined
+  const code = typeof err?.body?.error === 'string' ? err.body.error : ''
+  if (code === 'login_session_failed' || code === 'login_credentials_missing' || err?.status === 401 || err?.status === 403) return "Argo CD rejected the console's credentials"
+  if (code === 'tool_not_configured') return 'Argo CD is not configured for this install'
+  return 'Argo CD unreachable'
+}

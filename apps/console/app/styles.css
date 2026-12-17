@@ -200,6 +200,8 @@
   /* One light resting level for the whole app: xs and sm are the same
      shadow, so a card, a tile and a button all sit at the same height. */
   --shadow-xs: 0 1px 2px oklch(0.25 0.05 265 / 0.04), 0 1px 4px -1px oklch(0.25 0.05 265 / 0.04);
+  /* A clickable card under the pointer: the shadow deepens, the fill stays. */
+  --shadow-card-hover: 0 2px 4px oklch(0.25 0.05 265 / 0.06), 0 10px 24px -8px oklch(0.25 0.05 265 / 0.18);
   --shadow-sm: 0 1px 2px oklch(0.25 0.05 265 / 0.04), 0 1px 4px -1px oklch(0.25 0.05 265 / 0.04);
   --shadow-md: 0 1px 2px oklch(0.25 0.05 265 / 0.04), 0 1px 4px -1px oklch(0.25 0.05 265 / 0.04);
   --shadow-lg: 0 4px 12px -4px oklch(0.25 0.05 265 / 0.10);
@@ -680,10 +682,24 @@ body {
  *     not a card, and is left out of every rule above;
  *   - an element that draws a ring (focus or selection) is given no resting
  *     shadow, since a ring IS a box-shadow and the two cannot both apply;
- *   - a card written with a hover border answers the pointer with its fill.
+ *   - a clickable card answers the pointer with a deeper shadow and nothing
+ *     else: its fill does not change, whatever hover fill it was written with.
+ *     Rows, menu items and buttons are not cards and keep their hover fill.
  */
-:where(.rounded-lg, .rounded-xl, .rounded-2xl):where(.border):where([class*='hover:border-']):where([class*='bg-surface-']):not([class*='hover:bg-'], input, select, textarea):hover {
-  background-color: color-mix(in oklch, var(--color-surface-hover) 45%, var(--color-surface-raised));
+:where(.rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.bg-surface-raised):where([class*='hover:border-'], [class*='hover:bg-'], [class*='hover:shadow']):not(input, select, textarea, [class*='ring-']):hover,
+:where(div, li, section, article, aside, a):where(.rounded-lg):where(.border):where(.bg-surface-raised):where([class*='hover:border-'], [class*='hover:bg-'], [class*='hover:shadow']):not([role='combobox'], [role='textbox'], [contenteditable], [class*='ring-']):hover {
+  background-color: var(--color-surface-raised);
+  box-shadow: var(--shadow-card-hover);
+}
+.card-hover {
+  transition: box-shadow 150ms ease;
+}
+.card-hover:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+.dark {
+  /* A shadow does not read on a dark page, so the hovered card also gains a hairline. */
+  --shadow-card-hover: 0 0 0 1px var(--color-edge-strong), 0 10px 24px -8px rgb(0 0 0 / 0.6);
 }
 .dark :where(.rounded-xl, .rounded-2xl, .rounded-3xl):where(.border):where(.border-edge-default, .border-edge-subtle):where([class*='shadow-lg'], [class*='shadow-xl'], [class*='shadow-2xl']):not(.border-dashed) {
   border-color: var(--color-edge-default);

@@ -69,7 +69,7 @@ export function segmentClass(active: boolean, opts: { size?: keyof typeof SEGMEN
 }
 
 /**
- * Hover for a clickable card or tile: the surface answers — nothing lifts, no
- * shadow grows and the border does not change colour.
+ * Hover for a clickable card or tile: the shadow deepens (`--shadow-card-hover`
+ * in styles.css) and nothing else changes — no fill, no border colour, no lift.
  */
-export const interactiveCardClass = 'transition-colors duration-150 ease-smooth hover:bg-surface-hover/50'
+export const interactiveCardClass = 'card-hover'

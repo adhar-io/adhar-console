@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { argoProblem } from '~/data/argo-apps.ts'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { createPortal } from 'react-dom'
 import {
@@ -1760,7 +1761,7 @@ function DoraPanel() {
       muted: loading
         ? undefined
         : q.isError
-        ? 'Argo CD unreachable'
+        ? argoProblem(q.error)
         : stats.hasHistory
         ? undefined
         : 'no Argo CD deploy history',
@@ -1781,7 +1782,7 @@ function DoraPanel() {
       muted: loading || ops.isLoading
         ? undefined
         : q.isError
-        ? 'Argo CD unreachable'
+        ? argoProblem(q.error)
         : !ops.available
         ? 'Prometheus unreachable'
         : cfr.rate == null
@@ -1802,7 +1803,7 @@ function DoraPanel() {
       muted: loading || flow.isLoading
         ? undefined
         : q.isError
-        ? 'Argo CD unreachable'
+        ? argoProblem(q.error)
         : flow.isError
         ? 'Gitea unreachable'
         : flow.medianHours == null

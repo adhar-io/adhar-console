@@ -516,8 +516,12 @@ function ScorecardsDashboard() {
         ) : undefined}
       />
 
+      {/* One frame: the filter controls are the grid's own header. The frame is
+          not clipped (the filter popover hangs out of it), so each half rounds
+          its own outer corners. */}
+      <div className="rounded-xl border border-edge-default bg-surface-raised">
       <FilterBar<never, SortKey>
-        className="mb-3"
+        className="rounded-b-none! border-0! border-b! border-edge-subtle! shadow-none!"
         search={{
           value: query,
           onChange: setQuery,
@@ -544,6 +548,7 @@ function ScorecardsDashboard() {
         onRowClick={(s) => setSelectedRef(s.entityRef)}
         loading={isLoading}
         dense
+        className="rounded-t-none! border-0! shadow-none!"
         empty={
           <EmptyState
             title={filtering ? 'No matching services' : 'Nothing to score yet'}
@@ -557,6 +562,7 @@ function ScorecardsDashboard() {
           />
         }
       />
+      </div>
 
       {selected
         ? (
@@ -1094,7 +1100,6 @@ function PlatformStrip({
   const pending = platform.isLoading && !platform.configured
   if (!fleet && pending) return null
 
-  const when = formatWhen(platform.lastRun)
   const trend = averageTrend(history)
   const weightTotal = platform.weights
     ? PLATFORM_CATEGORIES.reduce((sum, c) => sum + (platform.weights?.[c] ?? 0), 0)
@@ -1110,9 +1115,6 @@ function PlatformStrip({
         {platform.configured ? (
           <div className="flex flex-wrap items-center gap-3">
             <TrendChip trend={trend} runs={history.length} label="platform average" />
-            <span className="text-[11px] text-content-subtle" title={when?.title}>
-              {when ? `scorer ran ${when.label}` : 'last run unknown'}
-            </span>
           </div>
         ) : null}
       </div>

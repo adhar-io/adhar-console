@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { promFailureBody, promFailureMessage } from '@adhar/utils'
 
 /**
  * Instant PromQL for Overview panels.
@@ -66,7 +67,7 @@ async function flush() {
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ items: chunk.map((p) => p.item) }),
       })
-      if (!res.ok) throw new Error(`Prometheus returned HTTP ${res.status}.`)
+      if (!res.ok) throw new Error(promFailureMessage(res.status, await promFailureBody(res)))
       const { results } = (await res.json()) as { results: Array<{ status: number; body: unknown }> }
       chunk.forEach((p, j) => p.resolve(results[j] ?? { status: 502, body: null }))
     } catch (e) {
@@ -82,13 +83,13 @@ function enqueue(item: BatchItem): Promise<{ status: number; body: unknown }> {
   })
 }
 
-function promError(status: number): Error {
-  return new Error(status === 503 ? 'Prometheus is not configured for this install.' : `Prometheus returned HTTP ${status}.`)
+function promError(status: number, body?: unknown): Error {
+  return new Error(promFailureMessage(status, body))
 }
 
 export async function promInstant(query: string): Promise<PromSample[]> {
   const { status, body: raw } = await enqueue({ kind: 'instant', query })
-  if (status !== 200) throw promError(status)
+  if (status !== 200) throw promError(status, raw)
   const body = (raw ?? {}) as PromVector
   if (body.status && body.status !== 'success') throw new Error(body.error ?? 'Prometheus query failed.')
   return (body.data?.result ?? [])
@@ -144,7 +145,7 @@ export async function promRange(query: string, windowMs: number, stepS: number):
   const end = Math.floor(Date.now() / 1000 / step) * step
   const start = end - Math.floor(windowMs / 1000)
   const { status, body: raw } = await enqueue({ kind: 'range', query, start, end, step })
-  if (status !== 200) throw promError(status)
+  if (status !== 200) throw promError(status, raw)
   const body = (raw ?? {}) as { status?: string; error?: string; data?: { result?: PromSeries[] } }
   if (body.status && body.status !== 'success') throw new Error(body.error ?? 'Prometheus query failed.')
   return (body.data?.result ?? []).map((r) => ({ metric: r.metric ?? {}, values: r.values ?? [] }))

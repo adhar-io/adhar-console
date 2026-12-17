@@ -4,6 +4,7 @@ import { kube } from '@adhar/api-clients/k8s'
 import type { gitea } from '@adhar/api-clients'
 import { giteaClient } from './git.ts'
 import { artefactConfigMap, artefactName, consoleRunManifest } from './perf-runner.ts'
+import { perfTargetProblem } from './perf-target.ts'
 import {
   DEFAULT_CONFIG,
   parseConfig,
@@ -385,6 +386,17 @@ export function usePerfTestHistory(suite: PerfSuite | undefined, name: string | 
 /* ─────────────────────────── launching ─────────────────────────── */
 
 const CONFIG_MAPS = { group: '', version: 'v1', resource: 'configmaps', namespaced: true }
+const SERVICES = { group: '', version: 'v1', resource: 'services', namespaced: true }
+
+/** Whether a Service exists: true / false, or undefined when the console cannot tell. */
+async function serviceExists(namespace: string, name: string): Promise<boolean | undefined> {
+  try {
+    await kube.get(SERVICES, namespace, name)
+    return true
+  } catch (e) {
+    return (e as { status?: number })?.status === 404 ? false : undefined
+  }
+}
 const TEST_RUNS = { group: 'k6.io', version: 'v1alpha1', resource: 'testruns', namespaced: true }
 
 /** `checkout-load` → `k6-checkout-load`, the generated ConfigMap. */
@@ -425,6 +437,10 @@ export function useRunPerfTest() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: { test: PerfTest; commit?: string; runName?: string }) => {
+      // Refuse a run whose target is not deployed (perf-target.ts): it can
+      // only fail every request, and the result reads like a broken app.
+      const problem = await perfTargetProblem(input.test.config.env.BASE_URL, serviceExists)
+      if (problem) throw new Error(problem)
       const { artefact, run } = consoleRunObjects(input.test, {
         commit: input.commit,
         runName: input.runName ?? `${input.test.name}-${stamp()}`,

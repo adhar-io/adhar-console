@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@^1'
-import { panelsFor } from './perf-metrics.ts'
+import { panelsFor, prometheusReachability } from './perf-metrics.ts'
 
 /**
  * These queries are the report. A subtly wrong one does not fail — it draws a
@@ -102,4 +102,20 @@ Deno.test('every panel declares a unit and an explanation', () => {
 Deno.test('panel ids are unique — they key the query cache', () => {
   const panels = panelsFor({ ...RUNNERS, target: { namespace: 'n', selector: 'app=x' } })
   assertEquals(new Set(panels.map((p) => p.id)).size, panels.length)
+})
+
+Deno.test('the reachability probe re-checks a gateway 503 but not the console’s own “not configured”', async () => {
+  const restarting = await prometheusReachability(new Response('no healthy upstream', { status: 503 }))
+  assertEquals(restarting.ok, false)
+  assertEquals(restarting.transient, true)
+  assertEquals(restarting.reason?.includes('not configured'), false)
+
+  const unconfigured = await prometheusReachability(
+    Response.json({ error: 'tool_not_configured', tool: 'prometheus' }, { status: 503 }),
+  )
+  assertEquals(unconfigured.ok, false)
+  assertEquals(unconfigured.transient, false)
+  assertEquals(unconfigured.reason, 'Prometheus is not configured for this install.')
+
+  assertEquals((await prometheusReachability(Response.json({ status: 'success' }))).ok, true)
 })

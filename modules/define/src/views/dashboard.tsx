@@ -144,7 +144,7 @@ export function Dashboard({
           : (
             <>
               {pickerEl}
-              <Button size="sm" leading={<LayoutGlyph />} onClick={() => setEditing(true)}>Customize</Button>
+              <Button size="sm" variant="primary" leading={<LayoutGlyph />} onClick={() => setEditing(true)}>Customize</Button>
             </>
           )}
       />

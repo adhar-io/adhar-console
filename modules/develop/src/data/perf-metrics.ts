@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import type { PerfTestConfig } from './perf-format.ts'
+import { isPromNotConfigured, promFailureBody, promFailureMessage } from '@adhar/utils'
 
 /**
  * What the system was doing WHILE the test ran.
@@ -74,11 +75,7 @@ export async function queryRange(query: string, startMs: number, endMs: number, 
     // 503 is the console's own "this tool is not configured"; anything else
     // came from Prometheus. Both are worth saying out loud rather than
     // rendering an empty chart that looks like a quiet system.
-    throw new Error(
-      res.status === 503
-        ? 'Prometheus is not configured for this install.'
-        : `Prometheus returned HTTP ${res.status}.`,
-    )
+    throw new Error(promFailureMessage(res.status, await promFailureBody(res)))
   }
   const body = (await res.json()) as PromMatrix
   if (body.status === 'error') throw new Error(body.error ?? 'Prometheus rejected the query.')
@@ -353,23 +350,31 @@ export function usePerfPanels(panels: PanelSpec[], window: Window | null) {
   })
 }
 
+/** Statuses that say "not now" rather than "never": the console or Prometheus restarting. */
+const TRANSIENT = new Set([502, 503, 504])
+
+/** What the reachability probe concluded from one answer. Exported for tests. */
+export async function prometheusReachability(
+  res: Response,
+): Promise<{ ok: true; reason: undefined; transient: false } | { ok: false; reason: string; transient: boolean }> {
+  if (res.ok) return { ok: true, reason: undefined, transient: false }
+  const body = await promFailureBody(res)
+  const reason = promFailureMessage(res.status, body)
+  // Only the console's own "tool_not_configured" is permanent; a gateway 503
+  // while the console restarts is not, and the probe looks again.
+  return { ok: false, reason, transient: TRANSIENT.has(res.status) && !isPromNotConfigured(res.status, body) }
+}
+
 /** Whether Prometheus can be reached at all, so the page can say so once. */
 export function usePrometheusReachable() {
   return useQuery({
     queryKey: ['perf', 'prometheus-reachable'],
-    queryFn: async () => {
-      const res = await fetch(`${PROM_BASE}/api/v1/query?query=up`, { credentials: 'include' })
-      if (!res.ok) {
-        return {
-          ok: false,
-          reason: res.status === 503
-            ? 'Prometheus is not configured for this install.'
-            : `Prometheus returned HTTP ${res.status}.`,
-        }
-      }
-      return { ok: true as const, reason: undefined }
-    },
+    queryFn: async () =>
+      prometheusReachability(await fetch(`${PROM_BASE}/api/v1/query?query=up`, { credentials: 'include' })),
     staleTime: 60_000,
     retry: false,
+    // A transient failure re-checks every 5 s, so the tab recovers by itself
+    // once the console is back instead of holding the error for a minute.
+    refetchInterval: (q) => (q.state.data && !q.state.data.ok && q.state.data.transient ? 5_000 : false),
   })
 }

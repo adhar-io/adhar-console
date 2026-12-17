@@ -87,3 +87,4 @@ export {
   type RunMetrics,
   type RunnerTimeline,
 } from './run-metrics.ts'
+export { isPromNotConfigured, promFailureBody, promFailureMessage } from './prom-failure.ts'

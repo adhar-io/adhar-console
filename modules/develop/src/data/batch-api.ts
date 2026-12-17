@@ -24,6 +24,7 @@ import {
   VOLCANO_JOBS_GVR,
 } from './batch-model.ts'
 import { runName } from './batch-naming.ts'
+import { promFailureBody, promFailureMessage } from '@adhar/utils'
 
 /**
  * Platform → Batch & Workflows, the requests. No React here, so each one is tested against a
@@ -220,12 +221,13 @@ async function promBatch(items: unknown[]): Promise<Array<{ status: number; body
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ items }),
   })
-  if (!res.ok) throw new Error(res.status === 503 ? 'Prometheus is not configured for this install.' : `Prometheus returned HTTP ${res.status}.`)
+  if (!res.ok) throw new Error(promFailureMessage(res.status, await promFailureBody(res)))
   return ((await res.json()) as { results?: Array<{ status: number; body: unknown }> }).results ?? []
 }
 
 function vectorOf(r: { status: number; body: unknown } | undefined): PromVector {
-  if (!r || r.status !== 200) throw new Error(r?.status === 503 ? 'Prometheus is not configured for this install.' : `Prometheus returned HTTP ${r?.status ?? '?'}.`)
+  if (!r) throw new Error('Prometheus returned no answer for this query.')
+  if (r.status !== 200) throw new Error(promFailureMessage(r.status, r.body))
   const body = r.body as PromVector
   if (body.status === 'error') throw new Error(body.error ?? 'Prometheus rejected the query.')
   return body

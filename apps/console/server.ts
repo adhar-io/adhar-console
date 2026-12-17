@@ -27,6 +27,7 @@ import {
   isServerAuthConfigured,
 } from '@adhar/auth/server'
 import { proxyToolRequest } from './app/server/proxy.ts'
+import { installProcessGuards } from './app/server/process-guards.ts'
 import { publicConfigResponse } from './app/server/public-config.ts'
 import { handleDocuments, handlePreferences } from './app/server/api-handlers.ts'
 import { handleNotificationsApi } from './app/server/notifications.ts'
@@ -613,6 +614,8 @@ async function handler(req: Request): Promise<Response> {
 
 /* ─────────────── boot + graceful shutdown ─────────────── */
 
+// A closed browser tab must not restart the console (process-guards.ts).
+installProcessGuards()
 const server = Deno.serve({ port: PORT, hostname: HOSTNAME }, handler)
 
 // Watch the platform and turn its state transitions into notifications. Needs

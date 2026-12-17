@@ -329,6 +329,7 @@ Deno.test('prometheus: through /api/prom/batch; an empty vector is an answer, a 
       const item = (req.body as { items: Array<{ kind: string; query: string }> }).items[0]
       if (item.query === 'broken') return { status: 200, body: { results: [{ status: 200, body: { status: 'error', error: 'bad query' } }] } }
       if (item.query === 'down') return { status: 200, body: { results: [{ status: 503, body: 'nope' }] } }
+      if (item.query === 'unconfigured') return { status: 200, body: { results: [{ status: 503, body: { error: 'tool_not_configured', tool: 'prometheus' } }] } }
       if (item.kind === 'range') return { status: 200, body: { results: [{ status: 200, body: { data: { result: [{ values: [[10, '1.5'], [20, 'NaN']] }] } } }] } }
       if (item.query === 'empty') return { status: 200, body: { results: [{ status: 200, body: { data: { result: [] } } }] } }
       return { status: 200, body: { results: [{ status: 200, body: { data: { result: [{ metric: { a: 'b' }, value: [1, '2'] }] } } }] } }
@@ -338,7 +339,10 @@ Deno.test('prometheus: through /api/prom/batch; an empty vector is an answer, a 
     assertEquals(await promInstant('q'), [{ labels: { a: 'b' }, value: 2 }])
     assertEquals(await promInstant('empty'), [])
     await assertRejects(() => promInstant('broken'), Error, 'bad query')
-    await assertRejects(() => promInstant('down'), Error, 'not configured')
+    // Only the console's own tool_not_configured means "not configured"; any
+    // other 503 (the gateway while the console restarts) is transient.
+    await assertRejects(() => promInstant('down'), Error, 'may be restarting')
+    await assertRejects(() => promInstant('unconfigured'), Error, 'not configured')
     assertEquals(await promRange('r', 0, 100_000), [[10_000, 1.5]])
   } finally {
     g.restore()

@@ -58,6 +58,7 @@ import { handleListTeams } from './app/server/teams.ts'
 import { handleWorkspace } from './app/server/workspace/handlers.ts'
 import { startPlatformEvents } from './app/server/events/platform-events.ts'
 import { startGraph } from './app/server/graph/builder.ts'
+import { startDeclaredTenancy } from './app/server/tenancy/adopt-declared.ts'
 import { startMembershipMigration } from './app/server/tenancy/migrate-membership.ts'
 import { handleGraph } from './app/server/graph/handlers.ts'
 import { handleBilling } from './app/server/billing/handlers.ts'
@@ -633,6 +634,11 @@ const stopGraph = startGraph()
 // (retried every five minutes until every tenant is done; never removes).
 const stopMembershipMigration = startMembershipMigration()
 
+// Organisations, teams and projects declared on the cluster by something other
+// than this console (kubectl, GitOps, the CLI) are taken into its directory,
+// so the switcher shows them (tenancy/adopt-declared.ts).
+const stopDeclaredTenancy = startDeclaredTenancy()
+
 // Chaos Engineering run reports — the resilience runner keeps only each app's
 // latest result, so the console freezes every run as it lands, commit and all.
 const stopResilienceReports = startResilienceReports()
@@ -674,6 +680,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
       stopPlatformEvents()
       stopGraph()
       stopMembershipMigration()
+      stopDeclaredTenancy()
       stopResilienceReports()
       stopWorkflowRecorder()
       stopGameDayRecorder()

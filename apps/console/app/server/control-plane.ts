@@ -553,6 +553,65 @@ export async function listTeamXrs(token: string | undefined = getK8sServiceToken
   }
 }
 
+/** An XR of the tenancy hierarchy as it stands on the cluster, whoever declared it. */
+export interface DeclaredXr {
+  name: string
+  uid: string
+  createdAt: string
+  /** Declared by this console (`adhar.io/managed-by`). */
+  byConsole: boolean
+  deleting: boolean
+  /** `Synced=True`: the composition accepted it. */
+  synced: boolean
+  parameters: Record<string, unknown>
+}
+
+/**
+ * Every Organisation, Team or Project XR; null when the cluster cannot be
+ * asked — never "there are none". What tenancy/adopt-declared.ts reads.
+ */
+export async function listDeclaredXrs(
+  kind: 'Organisation' | 'Team' | 'Project',
+  token: string | undefined = getK8sServiceToken(),
+): Promise<DeclaredXr[] | null> {
+  if (!token) return null
+  try {
+    const res = await apiServerFetch(
+      token,
+      xrCollectionPath({ apiVersion: PLATFORM_API_VERSION, kind, metadata: { name: '', namespace: TENANCY_NAMESPACE, labels: {} } }),
+      { signal: AbortSignal.timeout(10_000) },
+    )
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {})
+      return null
+    }
+    const body = (await res.json()) as { items?: unknown[] }
+    return (body.items ?? []).map(declaredXr).filter((x): x is DeclaredXr => x !== null)
+  } catch {
+    return null
+  }
+}
+
+/** One list item as a `DeclaredXr`; null when it has no identity to go by. */
+export function declaredXr(raw: unknown): DeclaredXr | null {
+  const o = raw as {
+    metadata?: { name?: string; uid?: string; creationTimestamp?: string; deletionTimestamp?: string; labels?: Record<string, string> }
+    spec?: { parameters?: Record<string, unknown> }
+    status?: { conditions?: Array<{ type?: string; status?: string }> }
+  }
+  const { name, uid, creationTimestamp } = o?.metadata ?? {}
+  if (!name || !uid || !creationTimestamp) return null
+  return {
+    name,
+    uid,
+    createdAt: creationTimestamp,
+    byConsole: o.metadata?.labels?.[MANAGED_BY_LABEL] === FIELD_MANAGER,
+    deleting: Boolean(o.metadata?.deletionTimestamp),
+    synced: (o.status?.conditions ?? []).some((c) => c.type === 'Synced' && c.status === 'True'),
+    parameters: o.spec?.parameters ?? {},
+  }
+}
+
 /* ── readiness: what the control plane says, not what the console asked for ── */
 
 export interface XrCondition {

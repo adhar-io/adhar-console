@@ -17,7 +17,9 @@ import { isStoredSlug, PLATFORM_ORG_SLUG, PLATFORM_TENANT_ID, RESERVED_ORG_SLUGS
  * (`workspace.org-directory`, id = slug, never reachable as a session tenant):
  *
  *   - built from every per-user registry (what creators already recorded) plus
- *     the entries written on create / rename / delete and by the migration;
+ *     the entries written on create / rename / delete and by the migration,
+ *     and those adopted from Organisation XRs declared on the cluster by
+ *     anything but the console (adopt-declared.ts);
  *   - the platform's own organisation is always present as `adhar → default` —
  *     the tenant every console has kept its default workspace in — and wins
  *     any conflict over that slug or tenant;
@@ -304,6 +306,18 @@ export class OrgDirectory {
     if (this.#cache && this.#now() - this.#cache.at < MISS_REFRESH_GAP_MS) return null
     this.invalidate()
     return find(await this.entries())
+  }
+
+  /**
+   * What is stored for `slug` right now, a tombstone included — past the cache
+   * and without the merge rules, for the sweep that adopts organisations
+   * declared on the cluster (adopt-declared.ts): "not in the directory" does
+   * not say whether an organisation is new or was deleted.
+   */
+  async stored(slug: string): Promise<(DirectoryEntry & { deletedAt?: string }) | null> {
+    if (!this.#source) return null
+    const doc = (await this.#source.listStored()).find((d) => (str(d.data.slug) ?? d.id) === slug)
+    return doc ? entryOf({ ...doc.data, slug }) : null
   }
 
   /** Record (or rename) an organisation. */

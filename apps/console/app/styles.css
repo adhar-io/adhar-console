@@ -697,13 +697,13 @@ body {
   box-shadow: var(--shadow-card-hover);
 }
 /*
- * The pressed stat tile. It stays on the raised surface like its neighbours and
- * is marked by a brand bar along its bottom edge, the way a selected tab is.
- * A tinted fill was tried twice: the page background is itself a pale brand
- * tint, so a tinted tile read as a hole in the row rather than as selected.
+ * The pressed stat tile looks like its neighbours: same raised surface, same
+ * border, no bar and no tint. Only its label turns brand-coloured (set in the
+ * tile components). A tinted fill read as a hole against the pale page
+ * background, and a bottom bar was rejected as too heavy (2026-12-18).
  */
 .stat-tile-on {
-  box-shadow: inset 0 -3px 0 var(--color-brand-500);
+  box-shadow: none;
 }
 .card-hover {
   transition: box-shadow 150ms ease;

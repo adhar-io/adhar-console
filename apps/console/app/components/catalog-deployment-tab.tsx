@@ -183,7 +183,7 @@ export function CatalogDeploymentTab({ entity, deployment, repoUrl, routes, moni
     return m
   }, [repo.data])
   const images = useMemo(() => [...new Set(deployment.apps.flatMap((a) => a.status.images))], [deployment.apps])
-  const harborRef = harborRepoOf(images, repoRef?.repo ?? appName) ?? (xr ? { project: 'library', repo: repoRef?.repo ?? appName } : undefined)
+  const harborRef = harborRepoOf(images, repoRef?.repo ?? appName) ?? (xr ? { project: !repoRef || repoRef.org === 'adhar' ? 'library' : repoRef.org, repo: repoRef?.repo ?? appName } : undefined)
   const artifacts = useImageArtifacts(harborRef)
 
   const freightAlias = useMemo(() => new Map((freight.data ?? []).filter((f) => f.alias).map((f) => [f.id, f.alias!])), [freight.data])

@@ -269,7 +269,9 @@ export function TabsList({ className, inset, children, ...aria }: TabsListProps)
     const left = el.scrollLeft + delta
     if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: first || prefersReducedMotion() ? 'auto' : 'smooth' })
     else el.scrollLeft = left
-  }, [value])
+    // The tab's own width too: a count that arrives after the tab is chosen
+    // widens it, and the end of it would sit under the scroll arrow.
+  }, [value, box?.w])
 
   // Roving focus: ← → move between tabs (wrapping), Home/End jump to the
   // ends, and the moved-to tab is selected — the WAI-ARIA tabs pattern.
@@ -491,6 +493,11 @@ interface ListProps<T extends string> {
   orientation?: 'horizontal' | 'vertical'
   ariaLabel?: string
   className?: string
+  /**
+   * Extra classes for the panel. A drawer whose tab row stays put passes
+   * `h-full` on the root and a `min-h-0 flex-1 overflow-y-auto` panel here.
+   */
+  panelClassName?: string
   /** Right-side actions, only shown in horizontal mode. */
   actions?: ReactNode
   /**
@@ -522,6 +529,7 @@ function TabsFromList<T extends string>({
   orientation = 'horizontal',
   ariaLabel,
   className,
+  panelClassName,
   actions,
   variant,
   children,
@@ -564,7 +572,7 @@ function TabsFromList<T extends string>({
         {actions ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div> : null}
       </div>
       {/* No render function, no panel: the page draws the content itself. */}
-      {children ? <ActivePanel active={active}>{children(active)}</ActivePanel> : null}
+      {children ? <ActivePanel active={active} className={panelClassName}>{children(active)}</ActivePanel> : null}
     </TabsRoot>
   )
 }
@@ -617,12 +625,17 @@ function useDrawerFlush(rowRef: { current: HTMLDivElement | null }, enabled: boo
 }
 
 /** The shorthand's single panel: its content swaps, and eases in when it does. */
-function ActivePanel({ active, children }: { active: string; children: ReactNode }) {
+function ActivePanel({ active, className, children }: { active: string; className?: string; children: ReactNode }) {
   const ctx = useTabs('Tabs')
   const ref = useRef<HTMLDivElement>(null)
   const prev = useRef(active)
   useEffect(() => {
-    if (prev.current !== active) easeIn(ref.current)
+    if (prev.current !== active) {
+      // One element serves every tab: a panel that scrolls must not open the
+      // next tab halfway down.
+      if (ref.current) ref.current.scrollTop = 0
+      easeIn(ref.current)
+    }
     prev.current = active
   }, [active])
   return (
@@ -634,6 +647,7 @@ function ActivePanel({ active, children }: { active: string; children: ReactNode
       data-slot="tabs-content"
       data-variant={ctx.variant}
       data-state="active"
+      className={className}
     >
       {children}
     </div>

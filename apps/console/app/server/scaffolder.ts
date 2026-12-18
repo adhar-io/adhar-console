@@ -12,6 +12,7 @@ import { inferFamily, isDurableWorkerTemplate, templateFamilyOf, templatesLocati
 import { computeValues, renderContent, renderPath, skeletonDir } from './template-render.ts'
 import { platformDomain, toolPublicUrl, toPublicToolUrl } from './domain.ts'
 import { platformRouteHost, routeHostnames, SCAFFOLD_ENVIRONMENT } from './scaffold-hosts.ts'
+import { tenantImage, tenantRegistry } from './scaffold-image.ts'
 import { apiSpecRegistrations, decodeScaffoldedFile, registerApiSpecs } from './design-api-specs.ts'
 import { openStore } from './workspace/store.ts'
 import {
@@ -483,7 +484,7 @@ async function scaffold(
           const isBinary = BINARY_EXT.has(extOf(rel))
           const content = isBinary
             ? bytesToBase64(buf)
-            : toBase64(renderContent(new TextDecoder().decode(buf), values))
+            : toBase64(tenantImage(renderContent(new TextDecoder().decode(buf), values), org, name, env('GITEA_ORG') ?? 'adhar'))
           rendered.push({ path: outPath, base64: content })
         } catch (e) {
           failed++
@@ -596,7 +597,7 @@ async function scaffold(
       // `restrict-image-registries-enforce` + `disallow-latest-tag-enforce` — so
       // the scaffold produced a repo, a build and an Argo CD Application, and
       // then no workload.
-      image: defaultImage(name, env('KPACK_REGISTRY'), env('SCAFFOLD_IMAGE_TAG') ?? '0.1.0'),
+      image: defaultImage(name, tenantRegistry(org, env('GITEA_ORG') ?? 'adhar') ?? env('KPACK_REGISTRY'), env('SCAFFOLD_IMAGE_TAG') ?? '0.1.0'),
     })
     const batch = files
       .filter((file) => !(committedPaths.has(file.path) || file.path === catalogInfoPath || file.path === 'catalog-info.yaml'))

@@ -139,6 +139,12 @@ export interface CodeEditorProps {
   badge?: string
   /** Fixed pixel height. Defaults to 320. Ignored while fullscreen. */
   height?: number
+  /**
+   * Take the parent's height instead of a fixed one, and drop the editor's own
+   * frame: for a pane that already has edges. The parent must have a definite
+   * height.
+   */
+  fill?: boolean
   minimap?: boolean
   wordWrap?: boolean
   /** Hide the toolbar entirely (rare — embedded contexts). */
@@ -157,6 +163,7 @@ export function CodeEditor({
   title,
   actions,
   height = 320,
+  fill = false,
   minimap: minimapInit = false,
   wordWrap: wordWrapInit = false,
   hideToolbar = false,
@@ -293,16 +300,20 @@ export function CodeEditor({
   // page rather than blocking it, and the toolbar's exit button remains.
   useOverlayDismiss(fullscreen, () => setFullscreen(false), { lockScroll: false })
 
+  // The shell has a definite height to share out, so the editor flexes into it.
+  const flex = fullscreen || fill
+
   const shell = (
     <div
       className={cn(
-        'flex flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised',
+        'flex flex-col overflow-hidden bg-surface-raised',
+        fill && !fullscreen ? 'h-full min-h-0' : 'rounded-xl border border-edge-default',
         fullscreen && 'fixed inset-3 z-[60] shadow-2xl',
         className,
       )}
     >
       {!hideToolbar ? (
-        <div className="flex items-center justify-between gap-2 border-b border-edge-default bg-surface-sunken/50 px-2.5 py-1.5">
+        <div className={cn('flex shrink-0 items-center justify-between gap-2 border-b border-edge-default bg-surface-sunken/50 py-1.5', fill ? 'h-11 px-4' : 'px-2.5')}>
           <div className="flex min-w-0 items-center gap-2">
             {title ? (
               <span className="truncate text-[12px] font-semibold text-content">{title}</span>
@@ -341,7 +352,7 @@ export function CodeEditor({
       ) : null}
 
       {failed ? (
-        <div className="flex flex-col" style={{ height: fullscreen ? undefined : height }}>
+        <div className={cn('flex flex-col', flex && 'min-h-0 flex-1')} style={{ height: flex ? undefined : height }}>
           <div className="border-b border-edge-default px-3 py-1.5 text-[11px] text-content-muted">
             Editor failed to load ({failed}) — showing plain text.
           </div>
@@ -360,30 +371,34 @@ export function CodeEditor({
            there is no free space for `flex-grow` to distribute: the basis of 0
            stands, Monaco gets a zero-height host, and the toolbar appears above
            nothing. Inline, the fixed height must therefore be the only rule;
-           only in fullscreen — where the shell *is* given a definite height —
-           does flex sizing make sense. */
+           flex sizing makes sense only where the shell *is* given a definite
+           height: in fullscreen, and in `fill` mode. */
         <div
           ref={hostRef}
-          className={fullscreen ? 'min-h-0 flex-1' : undefined}
-          style={fullscreen ? undefined : { height }}
+          className={flex ? 'min-h-0 flex-1' : undefined}
+          style={flex ? undefined : { height }}
         />
       )}
     </div>
   )
 
-  // When fullscreen, render a dimmed backdrop behind the floating editor.
-  if (fullscreen) {
-    return (
-      <>
-        <div
-          className="fixed inset-0 z-[59] bg-scrim/40 backdrop-blur-[2px]"
-          onClick={() => setFullscreen(false)}
-        />
-        {shell}
-      </>
-    )
-  }
-  return shell
+  // Fullscreen adds a dimmed backdrop behind the floating editor. The shell keeps
+  // its place in the tree either way: returning it alone in one case and inside
+  // a fragment in the other remounts it, and Monaco stays attached to the old
+  // element — the editor went blank on entering fullscreen and stayed blank.
+  return (
+    <>
+      {fullscreen
+        ? (
+          <div
+            className="fixed inset-0 z-[59] bg-scrim/40 backdrop-blur-[2px]"
+            onClick={() => setFullscreen(false)}
+          />
+        )
+        : null}
+      {shell}
+    </>
+  )
 }
 
 function ToolBtn({
@@ -406,7 +421,7 @@ function ToolBtn({
       className={cn(
         'inline-flex h-7 w-7 items-center justify-center rounded-md transition',
         active
-          ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
           : 'text-content-subtle hover:bg-surface-sunken hover:text-content',
       )}
     >

@@ -9,7 +9,8 @@ interface ModalProps {
   title: ReactNode
   description?: ReactNode
   /** Body content. */
-  children: ReactNode
+  /** Leave out for a plain confirmation: the title and description say it all. */
+  children?: ReactNode
   /** Footer slot — typically Cancel / primary action buttons. */
   footer?: ReactNode
   /** Width preset. Defaults to `md` (max-w-lg). */
@@ -125,7 +126,7 @@ export function Modal({
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:max-h-[70vh] sm:px-6 sm:py-5">{children}</div>
+        {children ? <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:max-h-[70vh] sm:px-6 sm:py-5">{children}</div> : null}
 
         {footer ? (
           <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-edge-subtle bg-surface-sunken/60 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-3">

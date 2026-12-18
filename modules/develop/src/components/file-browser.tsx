@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Button, EmptyState, Markdown, useGiteaOrg } from '@adhar/shell-ui';
+import { Button, EmptyState, Markdown, Select, useGiteaOrg } from '@adhar/shell-ui';
+import { cn } from '@adhar/utils';
 import { dirOf, resolveReadmeImage } from '../data/readme-assets.ts';
+import { readmeHtmlToMarkdown } from '../data/readme-html.ts';
 import type { gitea } from '@adhar/api-clients';
 import { useBranches, useFile, useTree } from '../data/git.ts';
 import { CodeEditor } from './code-editor.tsx';
+import { Segmented } from './list-kit.tsx';
 import {
   displayTypeFor,
   isBinaryPath,
@@ -22,6 +25,10 @@ import {
  * viewer has real grammar-aware highlighting, folding, bracket matching,
  * minimap and ⌘F search rather than being monospace text in a table.
  * README.md at the repo root is shown by default.
+ *
+ * It fills its parent, edge to edge: the tree and the file each scroll on
+ * their own, so the parent must have a definite height. On a phone the tree
+ * sits above the file.
  */
 export function FileBrowser({ repo }: { repo: gitea.Repo }) {
   const branches = useBranches(repo.name);
@@ -39,37 +46,35 @@ export function FileBrowser({ repo }: { repo: gitea.Repo }) {
   };
 
   return (
-    <div className='grid grid-cols-1 gap-3 lg:grid-cols-[260px_1fr]'>
-      <div className='rounded-lg border border-edge-default bg-surface-raised'>
-        <div className='flex items-center gap-2 border-b border-edge-subtle px-3 py-2'>
+    <div className='flex h-full min-h-0 flex-col bg-surface-raised md:flex-row'>
+      <div className='flex max-h-[38%] min-h-0 shrink-0 flex-col border-b border-edge-default md:max-h-none md:w-64 md:border-b-0 md:border-r'>
+        <div className='flex h-11 shrink-0 items-center gap-2 border-b border-edge-default bg-surface-sunken/50 px-3'>
           <IconBranch />
-          <select
+          <Select
+            controlSize='sm'
+            aria-label='Branch'
             value={branch}
             onChange={(e) => onBranchChange(e.target.value)}
-            className='h-7 min-w-0 flex-1 rounded-md border border-edge-default bg-surface-raised px-1.5 font-mono text-[11px] text-content focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20'
-          >
-            {(branches.data?.length ? branches.data.map((b) => b.name) : [repo.default_branch]).map(
-              (name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ),
-            )}
-          </select>
+            wrapperClassName='min-w-0 flex-1'
+            className='font-mono text-xs'
+            options={(branches.data?.length ? branches.data.map((b) => b.name) : [repo.default_branch]).map((name) => ({ value: name, label: name }))}
+          />
         </div>
-        <div className='max-h-[60vh] overflow-y-auto p-1.5'>
+        <div className='min-h-0 flex-1 overflow-y-auto p-2'>
           <Subtree
             repo={repo.name}
             branch={branch}
             path=''
             depth={0}
-            selected={selected}
+            selected={viewPath}
             onSelect={setSelected}
           />
         </div>
       </div>
 
-      <FileView repo={repo.name} branch={branch} path={viewPath} />
+      <div className='min-h-0 min-w-0 flex-1'>
+        <FileView repo={repo.name} branch={branch} path={viewPath} rootLoading={root.isLoading} empty={root.data?.length === 0} />
+      </div>
     </div>
   );
 }
@@ -112,7 +117,7 @@ function Subtree({
     );
   }
   if (!t.data?.length) {
-    return <div className='px-2 py-1.5 text-[11px] text-content-subtle'>Empty</div>;
+    return <div className='px-2 py-1.5 text-xs text-content-subtle' style={{ paddingLeft: 8 + depth * 12 }}>{path ? 'Empty folder' : 'No files'}</div>;
   }
 
   const entries = [...t.data].sort((a, b) => {
@@ -136,6 +141,8 @@ function Subtree({
     </ul>
   );
 }
+
+const TREE_ROW = 'flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40';
 
 function TreeNode({
   repo,
@@ -163,7 +170,8 @@ function TreeNode({
           type='button'
           onClick={() => setOpen((v) => !v)}
           style={pad}
-          className='flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-[13px] text-content hover:bg-surface-sunken'
+          aria-expanded={open}
+          className={cn(TREE_ROW, 'text-content hover:bg-surface-hover/60')}
         >
           <IconChevron open={open} />
           <IconFolder open={open} />
@@ -192,11 +200,11 @@ function TreeNode({
         type='button'
         onClick={() => onSelect(entry.path)}
         style={pad}
-        className={`flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-[13px] hover:bg-surface-sunken ${
-          isActive ? 'bg-brand-50 font-medium text-brand-700 dark:text-brand-300 dark:bg-brand-500/10' : 'text-content'
-        }`}
+        aria-current={isActive ? 'true' : undefined}
+        className={cn(TREE_ROW, isActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content hover:bg-surface-hover/60')}
       >
-        <span className='w-3.5 shrink-0' />
+        {/* The chevron's width, so a file's icon lines up with a folder's. */}
+        <span className='w-3 shrink-0' />
         <IconFile />
         <span className='truncate'>{name}</span>
       </button>
@@ -208,31 +216,38 @@ function FileView({
   repo,
   branch,
   path,
+  rootLoading,
+  empty,
 }: {
   repo: string;
   branch: string;
   path: string | null;
+  /** The root listing is still on its way, so whether there is a README to open is not known yet. */
+  rootLoading: boolean;
+  /** The branch holds no files at all. */
+  empty: boolean;
 }) {
   const f = useFile(repo, branch, path ?? undefined);
 
-  if (!path) {
+  if (!path && !rootLoading) {
     return (
-      <div className='rounded-lg border border-edge-default bg-surface-raised'>
+      <Centered>
         <EmptyState
+          bare
           compact
-          title='Select a file'
-          description='Pick a file from the tree to view its contents.'
+          title={empty ? 'No files yet' : 'Select a file'}
+          description={empty ? `Nothing has been pushed to ${branch}. Clone the repository and push a first commit.` : 'Pick a file from the tree to view its contents.'}
         />
-      </div>
+      </Centered>
     );
   }
-  if (f.isLoading) {
+  if (!path || f.isLoading) {
     return (
-      <div role='status' aria-busy='true' aria-label={`Loading ${path}`} className='overflow-hidden rounded-lg border border-edge-default bg-surface-raised'>
-        <div className='flex items-center gap-2 border-b border-edge-subtle px-3 py-2'>
-          <span className='truncate font-mono text-[11px] text-content-muted'>{path}</span>
+      <div role='status' aria-busy='true' aria-label={`Loading ${path ?? 'files'}`} className='flex h-full flex-col overflow-hidden'>
+        <div className={PANE_HEADER}>
+          <FilePath path={path ?? ''} />
         </div>
-        <div className='space-y-2 p-4'>
+        <div className='space-y-2.5 p-5'>
           {[58, 82, 74, 40, 66, 90, 52, 30].map((w, i) => (
             <span key={i} className='skeleton-shimmer block h-2.5 rounded' style={{ width: `${w}%`, animationDelay: `${i * 45}ms` }} />
           ))}
@@ -242,18 +257,48 @@ function FileView({
   }
   if (f.isError || !f.data) {
     return (
-      <div className='rounded-lg border border-edge-default bg-surface-raised'>
-        <EmptyState tone="error"
+      <Centered>
+        <EmptyState
+          tone='error'
+          bare
           compact
           title="Couldn't load the file from Gitea"
           description={f.error instanceof Error ? `${path} — ${f.error.message}` : path}
-          action={<Button size='xs' variant='secondary' loading={f.isFetching} onClick={() => f.refetch()}>Retry</Button>}
+          action={<Button size='sm' variant='secondary' loading={f.isFetching} onClick={() => f.refetch()}>Retry</Button>}
         />
-      </div>
+      </Centered>
     );
   }
 
-  return <FileContents data={f.data} path={path} repo={repo} branch={branch} />;
+  // Keyed by path: "Source" chosen for one file does not carry over to the next.
+  return <FileContents key={path} data={f.data} path={path} repo={repo} branch={branch} />;
+}
+
+const PANE_HEADER = 'flex h-11 shrink-0 items-center justify-between gap-2 border-b border-edge-default bg-surface-sunken/50 px-4';
+
+/** The message states of the file pane, in the middle of it. */
+function Centered({ children }: { children: React.ReactNode }) {
+  return <div className='flex h-full items-center justify-center p-6'>{children}</div>;
+}
+
+/** A path with its folders quiet and the file name readable; the folders give way first. */
+function FilePath({ path }: { path: string }) {
+  const at = path.lastIndexOf('/') + 1;
+  return (
+    <span className='flex min-w-0 font-mono text-xs' title={path}>
+      {at ? <span className='truncate text-content-subtle'>{path.slice(0, at)}</span> : null}
+      <span className='max-w-full shrink-0 truncate font-medium text-content'>{path.slice(at)}</span>
+    </span>
+  );
+}
+
+/** Rendered or source, for a Markdown file. */
+function MarkdownMode({ raw, onChange }: { raw: boolean; onChange(raw: boolean): void }) {
+  return (
+    <div className='mr-1 w-36 shrink-0'>
+      <Segmented value={raw ? 'source' : 'preview'} onChange={(v) => onChange(v === 'source')} options={[['preview', 'Preview'], ['source', 'Source']]} />
+    </div>
+  );
 }
 
 /**
@@ -294,11 +339,11 @@ function FileContents(
   if (isImagePath(path) && data.encoding === 'base64') {
     return (
       <Shell path={path} meta='image'>
-        <div className='flex items-center justify-center bg-surface-sunken/40 p-6'>
+        <div className='flex h-full items-center justify-center bg-surface-sunken/40 p-6'>
           <img
             src={`data:${mimeForPath(path)};base64,${data.content}`}
             alt={name}
-            className='max-h-[60vh] max-w-full rounded-md object-contain shadow-sm'
+            className='max-h-full max-w-full rounded-md object-contain'
           />
         </div>
       </Shell>
@@ -308,33 +353,24 @@ function FileContents(
   if (isBinaryPath(path) || looksBinary(decoded)) {
     return (
       <Shell path={path} meta='binary'>
-        <EmptyState
-          compact
-          title='Binary file'
-          description={`${name} is not text, so there is nothing to show here. Open it in Gitea to download it.`}
-        />
+        <Centered>
+          <EmptyState
+            bare
+            compact
+            title='Binary file'
+            description={`${name} is not text, so there is nothing to show here. Open it in Gitea to download it.`}
+          />
+        </Centered>
       </Shell>
     );
   }
 
   if (isMarkdown && !raw) {
     return (
-      <Shell
-        path={path}
-        meta='rendered'
-        action={
-          <button
-            type='button'
-            onClick={() => setRaw(true)}
-            className='rounded-md border border-edge-default bg-surface-raised px-2 py-0.5 text-[10px] font-medium text-content-muted transition-colors hover:border-edge-strong hover:text-content'
-          >
-            View source
-          </button>
-        }
-      >
-        <div className='max-h-[62vh] overflow-auto px-5 py-4'>
+      <Shell path={path} action={<MarkdownMode raw={false} onChange={setRaw} />}>
+        <div className='px-6 py-5'>
           <Markdown
-            text={decoded}
+            text={readmeHtmlToMarkdown(decoded)}
             className='text-[13px] leading-relaxed'
             images='show'
             resolveSrc={(src) => resolveReadmeImage(src, imageCtx)}
@@ -351,7 +387,7 @@ function FileContents(
   if (decoded.length > MAX_EDITOR_BYTES) {
     return (
       <Shell path={path} meta={`${lines.length} lines · shown as plain text`}>
-        <pre className='max-h-[60vh] overflow-auto whitespace-pre px-3 py-2 font-mono text-[12px] leading-[1.55] text-content'>
+        <pre className='w-max min-w-full whitespace-pre px-4 py-3 font-mono text-[12px] leading-[1.55] text-content'>
           {decoded}
         </pre>
       </Shell>
@@ -366,47 +402,35 @@ function FileContents(
       value={decoded}
       language={language}
       filename={name}
-      title={<code className='truncate font-mono text-[11px] text-content'>{path}</code>}
+      title={<FilePath path={path} />}
       badge={displayTypeFor(path)}
-      actions={isMarkdown
-        ? (
-          <button
-            type='button'
-            onClick={() => setRaw(false)}
-            className='rounded-md border border-edge-default bg-surface-raised px-2 py-0.5 text-[10px] font-medium text-content-muted transition-colors hover:border-edge-strong hover:text-content'
-          >
-            Rendered
-          </button>
-        )
-        : undefined}
+      actions={isMarkdown ? <MarkdownMode raw onChange={setRaw} /> : undefined}
       readOnly
       minimap
-      // The drawer is nearly the height of the window; 520px left most of it
-      // empty under a file that had more to show.
-      height={680}
+      fill
     />
   );
 }
 
-/** The bordered frame the non-editor cases share with the editor's own. */
+/** The header and scrolling body the non-editor cases share with the editor's own. */
 function Shell(
   { path, meta, action, children }: {
     path: string;
-    meta: string;
+    meta?: string;
     action?: React.ReactNode;
     children: React.ReactNode;
   },
 ) {
   return (
-    <div className='flex min-w-0 flex-col overflow-hidden rounded-lg border border-edge-default bg-surface-raised'>
-      <div className='flex items-center justify-between gap-2 border-b border-edge-subtle bg-surface-sunken/40 px-3 py-2'>
-        <code className='truncate font-mono text-[11px] text-content'>{path}</code>
+    <div className='flex h-full min-w-0 flex-col overflow-hidden'>
+      <div className={PANE_HEADER}>
+        <FilePath path={path} />
         <div className='flex shrink-0 items-center gap-2'>
-          <span className='text-[10px] text-content-subtle'>{meta}</span>
+          {meta ? <span className='text-[11px] text-content-subtle'>{meta}</span> : null}
           {action}
         </div>
       </div>
-      {children}
+      <div className='min-h-0 flex-1 overflow-auto'>{children}</div>
     </div>
   );
 }

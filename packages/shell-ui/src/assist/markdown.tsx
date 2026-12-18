@@ -183,7 +183,10 @@ function imageNode(
       ? <span key={key} className="rounded bg-surface-sunken px-1.5 py-0.5 text-[11px] text-content-muted">{alt}</span>
       : null
   }
-  const resolved = opts.resolveSrc ? opts.resolveSrc(src) : src
+  // A width a README declared in HTML travels as `#w=300` on the source.
+  const sized = /^(.*)#w=(\d{1,4})$/.exec(src)
+  const url = sized ? sized[1] : src
+  const resolved = opts.resolveSrc ? opts.resolveSrc(url) : url
   // A relative path nothing can resolve would render as a broken image icon,
   // which is worse than the alt text it replaced.
   if (!resolved) {
@@ -197,7 +200,8 @@ function imageNode(
       src={resolved}
       alt={alt}
       loading="lazy"
-      className="inline-block max-w-full align-middle"
+      width={sized ? Number(sized[2]) : undefined}
+      className="inline-block h-auto max-w-full align-middle"
     />
   )
 }

@@ -25,6 +25,7 @@ import {
   segmentedTrackClass,
 } from '@adhar/shell-ui';
 import { dirOf, resolveReadmeImage } from '../data/readme-assets.ts';
+import { readmeHtmlToMarkdown } from '../data/readme-html.ts';
 import { cn, formatRelative } from '@adhar/utils';
 import type { gitea } from '@adhar/api-clients';
 import {
@@ -65,8 +66,8 @@ import { FileBrowser } from './file-browser.tsx';
 import { CloudEnvLaunch } from './cloud-env-launch.tsx'
 import { NewIssueModal, NewPullModal } from './tracker-modals.tsx';
 import { itemRef, useGoDevelop } from '../data/nav.ts';
-import { GiteaError, ListSkeleton, SwapFrame } from './list-kit.tsx';
-import { copy, fmtKb, IconBranch, IconClose, IconCopy, IconExternal, IconPlus, IconShield, IconTag, IconTrash, IconUsers, IconWebhook, langColor, RepoBadges } from './repo-bits.tsx';
+import { Avatar, DiffStat, GiteaError, IconArrowRight, IconCommit, IssueStateIcon, LabelPill, ListSkeleton, MenuItem, MoreMenu, prState, PrStateIcon, SwapFrame } from './list-kit.tsx';
+import { copy, fmtKb, IconBranch, IconClose, IconCopy, IconExternal, IconPlus, IconShield, IconTag, IconTrash, IconWebhook, langColor, RepoBadges } from './repo-bits.tsx';
 import { safeExternalUrl } from '../data/safe-url.ts';
 
 export type TabId = 'overview' | 'files' | 'branches' | 'commits' | 'pulls' | 'issues' | 'releases' | 'people' | 'hooks' | 'settings';
@@ -117,7 +118,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
     <div className='fixed inset-0 z-[60] flex justify-end' role='dialog' aria-modal='true'>
       <button type='button' aria-label='Close' className='absolute inset-0 bg-scrim/40 backdrop-blur-[2px]' onClick={onClose} />
       <aside className={cn('relative flex h-full w-full flex-col overflow-hidden border-l border-edge-default bg-surface-canvas shadow-xl', width.className)}>
-        <header className='flex items-start justify-between gap-4 border-b border-edge-default bg-surface-raised px-6 py-4'>
+        <header className='flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-edge-default bg-surface-raised px-4 py-4 sm:px-6'>
           <div className='flex min-w-0 items-start gap-3'>
             <RepoMark name={r.name} />
             <div className='min-w-0'>
@@ -125,7 +126,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
                 <h2 className='truncate text-lg font-semibold tracking-tight text-content'>{r.full_name}</h2>
                 <RepoBadges repo={r} />
               </div>
-              <div className='mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-content-muted'>
+              <div className='mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-content-muted'>
                 <span className='font-mono'>{r.default_branch}</span>
                 {r.language ? <span className='flex items-center gap-1'><i className='h-2 w-2 rounded-full' style={{ background: langColor(r.language) }} />{r.language}</span> : null}
                 <span title={r.updated_at}>updated {formatRelative(r.updated_at)}</span>
@@ -134,7 +135,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
               </div>
             </div>
           </div>
-          <div className='flex shrink-0 items-center gap-1.5'>
+          <div className='flex w-full shrink-0 items-center gap-1.5 sm:w-auto'>
             <CloudEnvLaunch repo={r.name} cloneUrl={cloneUrl} />
             <Button size='sm' variant='secondary' onClick={() => copy(cloneUrl, toast)} title={cloneUrl}>
               <IconCopy /> Clone
@@ -143,20 +144,25 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
               href={r.html_url}
               target='_blank'
               rel='noopener noreferrer'
-              className='inline-flex h-8 items-center gap-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content hover:bg-surface-hover/50 hover:text-brand-700 dark:hover:text-brand-300'
+              className='inline-flex h-8 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-2.5 text-sm font-medium text-content shadow-xs transition-colors hover:border-edge-strong hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50'
             >
               Gitea <IconExternal />
             </a>
             <DrawerWidenButton wide={width.wide} onToggle={width.toggle} />
-            <button type='button' onClick={onClose} aria-label='Close' className='flex h-8 w-8 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content'>
+            <button type='button' onClick={onClose} aria-label='Close' className='ml-auto flex h-8 w-8 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content'>
               <IconClose />
             </button>
           </div>
         </header>
 
-        <div className='flex-1 overflow-y-auto px-6 py-4'>
+        {/* The tab row stays put and the panel under it scrolls. Files is the
+            exception: it runs edge to edge and its two panes scroll on their
+            own, so the tree and the file use all the height there is. */}
+        <div className='min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-6'>
           <Tabs<TabId>
             ariaLabel='Repository'
+            className='flex h-full flex-col space-y-0'
+            panelClassName={cn('-mx-4 min-h-0 flex-1 sm:-mx-6', tab === 'files' ? 'overflow-hidden' : 'overflow-y-auto px-4 py-4 sm:px-6')}
             value={tab}
             onChange={setTab}
             tabs={[
@@ -173,7 +179,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
             ]}
           >
             {(active) => (
-              <div className='pt-4'>
+              <>
                 {active === 'overview' && <OverviewTab repo={r} prs={prCount} onGo={setTab} />}
                 {active === 'files' && <FileBrowser repo={r} />}
                 {active === 'branches' && <BranchesTab repo={r} />}
@@ -184,7 +190,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
                 {active === 'people' && <PeopleTab repo={r} />}
                 {active === 'hooks' && <HooksTab repo={r} />}
                 {active === 'settings' && <SettingsTab repo={r} onDeleted={onDeleted} />}
-              </div>
+              </>
             )}
           </Tabs>
         </div>
@@ -210,31 +216,50 @@ function useAct() {
 }
 
 function FullView({ onClick, label = 'Open full view' }: { onClick(): void; label?: string }) {
+  return <Button size='sm' variant='ghost' onClick={onClick}>{label} <IconArrowRight /></Button>;
+}
+
+/** A row in a drawer list: full width of its card, the same rhythm in every tab. */
+const ROW = 'flex items-center gap-3 px-5 py-3 text-sm';
+/** The row's main line when it opens something. */
+const ROW_LINK = 'block max-w-full truncate text-left font-medium text-content hover:text-brand-700 hover:underline focus-visible:outline-none focus-visible:underline dark:hover:text-brand-300';
+/** The quiet second line of a row. */
+const ROW_META = 'mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-content-muted';
+const CODE = 'rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] text-content-muted';
+
+/** The icon at the start of a row, in a fixed box so every row's text starts at the same place. */
+function RowIcon({ children }: { children: React.ReactNode }) {
+  return <span aria-hidden className='flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-content-muted [&_svg]:h-4 [&_svg]:w-4'>{children}</span>;
+}
+
+/** A quiet bin button; it turns red only under the pointer. */
+function DeleteButton({ label, onClick }: { label: string; onClick(): void }) {
   return (
-    <button type='button' onClick={onClick} className='inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10'>
-      {label} →
-    </button>
+    <Button size='sm' variant='ghost' className='w-8 px-0 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10 dark:hover:text-rose-300' aria-label={label} title={label} onClick={onClick}>
+      <IconTrash />
+    </Button>
   );
 }
 
-/** A drawer card. While `loading`, the count is a skeleton chip (the body shows row skeletons). */
-function Section({ title, count, loading, actions, children }: { title: string; count?: number; loading?: boolean; actions?: React.ReactNode; children: React.ReactNode }) {
+/**
+ * A drawer card. While `loading`, the count is a skeleton chip (the body shows
+ * row skeletons). `flush` is for lists: the rows run the card's full width.
+ */
+function Section({ title, count, loading, actions, flush = false, children }: { title: React.ReactNode; count?: number; loading?: boolean; actions?: React.ReactNode; flush?: boolean; children: React.ReactNode }) {
   return (
     <Card>
-      <CardHeader>
-        <div className='flex flex-wrap items-center justify-between gap-2'>
-          <div className='flex items-center gap-2 text-sm font-semibold text-content'>
-            {title}
-            {loading
-              ? <span aria-hidden className='skeleton-shimmer inline-block h-4 w-6 rounded-md' />
-              : count !== undefined
-              ? <span className='rounded-md bg-surface-sunken px-1.5 py-0.5 text-[10px] font-medium text-content-muted'>{count}</span>
-              : null}
-          </div>
-          {actions}
+      <CardHeader className='flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2'>
+        <div className='flex items-center gap-2 text-sm font-semibold text-content'>
+          {title}
+          {loading
+            ? <span aria-hidden className='skeleton-shimmer inline-block h-5 w-6 rounded-md' />
+            : count !== undefined
+            ? <span className='rounded-md bg-surface-sunken px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-content-muted'>{count}</span>
+            : null}
         </div>
+        {actions ? <div className='flex flex-wrap items-center gap-2'>{actions}</div> : null}
       </CardHeader>
-      <CardBody>{children}</CardBody>
+      {flush ? children : <CardBody>{children}</CardBody>}
     </Card>
   );
 }
@@ -242,9 +267,13 @@ function Section({ title, count, loading, actions, children }: { title: string; 
 function Tile({ label, value, onClick }: { label: string; value: string | number; onClick?(): void }) {
   const Tag = onClick ? 'button' : 'div';
   return (
-    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className={cn('rounded-lg border border-edge-subtle bg-surface-sunken/40 p-3 text-left', onClick && 'hover:bg-surface-hover/50')}>
-      <div className='truncate text-base font-semibold tabular-nums text-content'>{value}</div>
-      <div className='text-[10px] font-semibold uppercase tracking-wider text-content-subtle'>{label}</div>
+    <Tag
+      type={onClick ? 'button' : undefined}
+      onClick={onClick}
+      className={cn('min-w-0 rounded-xl border border-edge-default bg-surface-raised px-4 py-3 text-left', onClick && 'card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40')}
+    >
+      <div className='truncate text-xs font-medium text-content-muted'>{label}</div>
+      <div className='mt-1 truncate text-xl font-semibold leading-tight tracking-tight tabular-nums text-content'>{value}</div>
     </Tag>
   );
 }
@@ -263,11 +292,11 @@ function ListBody({ q, what, rows = 4, children }: {
   if (q.isLoading) {
     return (
       <div role='status' aria-busy='true' aria-label={`Loading ${what}`}>
-        <ListSkeleton rows={rows} dense />
+        <ListSkeleton rows={rows} />
       </div>
     );
   }
-  if (q.isError && !q.data) return <GiteaError compact what={what} error={q.error} onRetry={() => q.refetch()} retrying={q.isFetching} />;
+  if (q.isError && !q.data) return <div className='p-4'><GiteaError compact what={what} error={q.error} onRetry={() => q.refetch()} retrying={q.isFetching} /></div>;
   return <SwapFrame pending={!!q.isPlaceholderData}>{children}</SwapFrame>;
 }
 
@@ -292,10 +321,10 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
         <Tile label='Open issues' value={r.open_issues_count} onClick={() => onGo('issues')} />
         <Tile label='Open PRs' value={prs} onClick={() => onGo('pulls')} />
         <Tile label='Releases' value={r.release_counter ?? '—'} onClick={() => onGo('releases')} />
-        <Tile label='Stars · forks · watch' value={`${r.stars_count} · ${r.forks_count} · ${r.watchers_count ?? 0}`} />
+        <Tile label='Stars / forks / watchers' value={`${r.stars_count} / ${r.forks_count} / ${r.watchers_count ?? 0}`} />
       </div>
 
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]'>
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start'>
         <Section title={readme.data ? readme.data.path : 'README'}>
           {readme.isLoading
             ? (
@@ -311,8 +340,8 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
             : readme.data
             ? (
               <Markdown
-                text={readme.data.text}
-                className='text-[12px] leading-relaxed'
+                text={readmeHtmlToMarkdown(readme.data.text)}
+                className='text-[13px] leading-relaxed'
                 images='show'
                 resolveSrc={(src) =>
                   resolveReadmeImage(src, {
@@ -325,6 +354,7 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
             )
             : (
               <EmptyState
+                bare
                 compact
                 title='No README'
                 description={r.empty ? 'The repository is empty — push a first commit to get started.' : 'Add a README.md at the repo root to show it here.'}
@@ -336,16 +366,17 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
         <div className='space-y-4'>
           <Section
             title='Topics'
-            actions={<Button size='xs' variant='ghost' onClick={() => setEditingTopics((topics.data ?? []).join(', '))}>Edit</Button>}
+            actions={editingTopics === null ? <Button size='sm' variant='ghost' onClick={() => setEditingTopics((topics.data ?? []).join(', '))}>Edit</Button> : null}
           >
             {editingTopics !== null
               ? (
                 <div className='space-y-2'>
                   <Textarea rows={3} value={editingTopics} onChange={(e) => setEditingTopics(e.target.value)} placeholder='comma, separated, topics' />
-                  <div className='flex justify-end gap-1.5'>
-                    <Button size='xs' variant='secondary' onClick={() => setEditingTopics(null)}>Cancel</Button>
+                  <p className='text-xs text-content-subtle'>Lowercase, up to 25 topics, 35 characters each.</p>
+                  <div className='flex justify-end gap-2'>
+                    <Button size='sm' variant='secondary' onClick={() => setEditingTopics(null)}>Cancel</Button>
                     <Button
-                      size='xs'
+                      size='sm'
                       variant='primary'
                       loading={setTopics.isPending}
                       onClick={() => {
@@ -356,7 +387,7 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
                       Save
                     </Button>
                   </div>
-                  <p className='text-[10px] text-content-subtle'>Lowercase, up to 25 topics, 35 chars each.</p>
+                  
                 </div>
               )
               : topics.isLoading
@@ -367,11 +398,11 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
               )
               : (topics.data?.length
                 ? (
-                  <div className='flex flex-wrap gap-1'>
-                    {topics.data.map((t) => <span key={t} className='rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'>{t}</span>)}
+                  <div className='flex flex-wrap gap-1.5'>
+                    {topics.data.map((t) => <span key={t} className='max-w-full truncate rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'>{t}</span>)}
                   </div>
                 )
-                : <p className='text-xs text-content-subtle'>No topics yet.</p>)}
+                : <p className='text-sm text-content-muted'>No topics yet.</p>)}
           </Section>
 
           <Section title='Languages'>
@@ -384,30 +415,30 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
               )
               : langRows.length
               ? (
-                <div className='space-y-2'>
-                  <div className='flex h-2 overflow-hidden rounded-full bg-surface-sunken'>
+                <div className='space-y-3'>
+                  <div className='flex h-2 gap-0.5 overflow-hidden rounded-full bg-surface-sunken'>
                     {langRows.map(([l, n]) => <div key={l} style={{ width: `${(n / langTotal) * 100}%`, background: langColor(l) }} title={l} />)}
                   </div>
-                  <ul className='space-y-1'>
+                  <ul className='space-y-1.5'>
                     {langRows.map(([l, n]) => (
-                      <li key={l} className='flex items-center gap-2 text-[11px]'>
+                      <li key={l} className='flex items-center gap-2 text-xs'>
                         <i className='h-2 w-2 rounded-full' style={{ background: langColor(l) }} />
                         <span className='text-content'>{l}</span>
-                        <span className='ml-auto tabular-nums text-content-subtle'>{((n / langTotal) * 100).toFixed(1)}%</span>
+                        <span className='ml-auto tabular-nums text-content-muted'>{((n / langTotal) * 100).toFixed(1)}%</span>
                       </li>
                     ))}
                   </ul>
                 </div>
               )
-              : <p className='text-xs text-content-subtle'>No language data.</p>}
+              : <p className='text-sm text-content-muted'>No language data.</p>}
           </Section>
 
           <Section title='Clone'>
-            <div className='space-y-1.5'>
+            <div className='space-y-3'>
               <CloneRow label='HTTPS' value={r.clone_url ?? `${r.html_url}.git`} onCopy={(v) => copy(v, toast)} />
               {r.ssh_url ? <CloneRow label='SSH' value={r.ssh_url} onCopy={(v) => copy(v, toast)} /> : null}
             </div>
-            {safeExternalUrl(r.website) ? <a href={safeExternalUrl(r.website)} target='_blank' rel='noopener noreferrer' className='mt-2 block truncate text-[11px] text-brand-700 hover:underline dark:text-brand-300'>{r.website}</a> : null}
+            {safeExternalUrl(r.website) ? <a href={safeExternalUrl(r.website)} target='_blank' rel='noopener noreferrer' className='mt-3 block truncate text-xs text-brand-700 hover:underline dark:text-brand-300'>{r.website}</a> : null}
           </Section>
         </div>
       </div>
@@ -417,12 +448,14 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
 
 function CloneRow({ label, value, onCopy }: { label: string; value: string; onCopy(v: string): void }) {
   return (
-    <div className='flex items-center gap-1.5'>
-      <span className='w-10 text-[10px] font-semibold uppercase tracking-wider text-content-subtle'>{label}</span>
-      <code className='min-w-0 flex-1 truncate rounded-md bg-surface-sunken px-2 py-1 font-mono text-[10px] text-content' title={value}>{value}</code>
-      <button type='button' onClick={() => onCopy(value)} aria-label={`Copy ${label} URL`} className='flex h-6 w-6 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content'>
-        <IconCopy />
-      </button>
+    <div>
+      <div className='mb-1 text-xs font-medium text-content-muted'>{label}</div>
+      <div className='flex h-8 items-center rounded-md bg-surface-sunken pl-2.5 pr-0.5'>
+        <code className='min-w-0 flex-1 truncate font-mono text-[11px] text-content' title={value}>{value}</code>
+        <button type='button' onClick={() => onCopy(value)} aria-label={`Copy ${label} URL`} title='Copy' className='flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-content-subtle transition-colors hover:bg-surface-raised hover:text-content'>
+          <IconCopy />
+        </button>
+      </div>
     </div>
   );
 }
@@ -453,15 +486,14 @@ function BranchesTab({ repo: r }: { repo: gitea.Repo }) {
   return (
     <div className='space-y-4'>
       <Section title='Create branch'>
-        <div className='flex flex-wrap items-end gap-2'>
+        <div className='flex flex-wrap items-end gap-3'>
           <Field label='Name' className='min-w-48 flex-1'>
             <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder='feat/my-change' />
           </Field>
-          <Field label='From'>
+          <Field label='From' className='min-w-40'>
             <Select value={from} onChange={(e) => setFrom(e.target.value)} options={list.map((b) => ({ value: b.name, label: b.name }))} />
           </Field>
           <Button
-            size='sm'
             variant='primary'
             disabled={!newName.trim()}
             loading={create.isPending}
@@ -472,7 +504,7 @@ function BranchesTab({ repo: r }: { repo: gitea.Repo }) {
         </div>
       </Section>
 
-      <Section title='Branches' count={list.length} loading={branches.isLoading} actions={<FullView onClick={() => go('branches', { repo: r.name })} />}>
+      <Section flush title='Branches' count={list.length} loading={branches.isLoading} actions={<FullView onClick={() => go('branches', { repo: r.name })} />}>
         <ListBody q={branches} what='branches'>
         {list.length
           ? (
@@ -481,32 +513,38 @@ function BranchesTab({ repo: r }: { repo: gitea.Repo }) {
                 const rule = ruleFor(b.name);
                 const isDefault = b.name === r.default_branch;
                 return (
-                  <li key={b.name} className='flex flex-wrap items-center gap-2 py-2 text-sm'>
-                    <IconBranch />
-                    <code className='rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] text-content'>{b.name}</code>
-                    {isDefault ? <StatusBadge kind='info'>default</StatusBadge> : null}
-                    {rule || b.protected ? <StatusBadge kind='healthy'><IconShield /> protected{rule?.required_approvals ? ` · ${rule.required_approvals} approval${rule.required_approvals === 1 ? '' : 's'}` : ''}</StatusBadge> : null}
-                    <span className='min-w-0 flex-1 truncate text-[11px] text-content-subtle'>{b.commit.message.split('\n')[0]}</span>
-                    <span className='text-[11px] text-content-muted' title={b.commit.timestamp}>{b.commit.author.name} · {formatRelative(b.commit.timestamp)}</span>
-                    <div className='flex items-center gap-1'>
-                      {!isDefault
-                        ? (
-                          <Button size='xs' variant='ghost' disabled={update.isPending} onClick={() => act(`Default branch → ${b.name}`, () => update.mutateAsync({ repo: r.name, body: { default_branch: b.name } }))}>
-                            Set default
-                          </Button>
-                        )
-                        : null}
-                      {rule
-                        ? <Button size='xs' variant='ghost' disabled={unprotect.isPending} onClick={() => act(`Unprotected ${b.name}`, () => unprotect.mutateAsync({ repo: r.name, ruleName: rule.rule_name ?? rule.branch_name ?? b.name }))}>Unprotect</Button>
-                        : <Button size='xs' variant='ghost' onClick={() => setProtecting(b.name)}>Protect</Button>}
-                      {!isDefault ? <Button size='xs' variant='ghost' className='text-rose-700 dark:text-rose-300' onClick={() => setConfirm(b.name)}>Delete</Button> : null}
+                  <li key={b.name} className={ROW}>
+                    <RowIcon><IconBranch /></RowIcon>
+                    <div className='min-w-0 flex-1'>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <button type='button' onClick={() => go('commits', { repo: r.name, branch: b.name })} title={`Commits on ${b.name}`} className={cn(ROW_LINK, 'font-mono text-[13px]')}>{b.name}</button>
+                        {isDefault ? <StatusBadge kind='info'>default</StatusBadge> : null}
+                        {rule || b.protected ? <StatusBadge kind='healthy' dot={false}><IconShield /> protected{rule?.required_approvals ? ` · ${rule.required_approvals} approval${rule.required_approvals === 1 ? '' : 's'}` : ''}</StatusBadge> : null}
+                      </div>
+                      <div className={cn(ROW_META, 'flex-nowrap')}>
+                        <span className='min-w-0 truncate'>{b.commit.message.split('\n')[0]}</span>
+                        <span className='shrink-0 whitespace-nowrap text-content-subtle' title={b.commit.timestamp}>{b.commit.author.name} · {formatRelative(b.commit.timestamp)}</span>
+                      </div>
                     </div>
+                    <MoreMenu label={`Actions for ${b.name}`}>
+                      {(close) => (
+                        <>
+                          {!isDefault
+                            ? <MenuItem onClick={() => { close(); void act(`Default branch → ${b.name}`, () => update.mutateAsync({ repo: r.name, body: { default_branch: b.name } })); }}>Set as default</MenuItem>
+                            : null}
+                          {rule
+                            ? <MenuItem onClick={() => { close(); void act(`Unprotected ${b.name}`, () => unprotect.mutateAsync({ repo: r.name, ruleName: rule.rule_name ?? rule.branch_name ?? b.name })); }}>Remove protection</MenuItem>
+                            : <MenuItem onClick={() => { close(); setProtecting(b.name); }}>Protect…</MenuItem>}
+                          {!isDefault ? <MenuItem danger onClick={() => { close(); setConfirm(b.name); }}>Delete…</MenuItem> : null}
+                        </>
+                      )}
+                    </MoreMenu>
                   </li>
                 );
               })}
             </ul>
           )
-          : <EmptyState compact title='No branches' description='Push a commit to create the first branch.' />}
+          : <EmptyState bare compact title='No branches' description='Push a commit to create the first branch.' />}
         </ListBody>
       </Section>
 
@@ -522,9 +560,7 @@ function BranchesTab({ repo: r }: { repo: gitea.Repo }) {
             <Button size='sm' variant='danger' loading={del.isPending} onClick={() => act(`Deleted ${confirm}`, () => del.mutateAsync({ repo: r.name, name: confirm! }), () => setConfirm(null))}>Delete branch</Button>
           </div>
         }
-      >
-        <span />
-      </Modal>
+      />
 
       <Modal
         open={!!protecting}
@@ -573,16 +609,23 @@ function CommitsTab({ repo: r }: { repo: gitea.Repo }) {
   const go = useGoDevelop();
   return (
     <Section
+      flush
       title='Commits'
       count={commits.data?.length}
       loading={commits.isLoading}
       actions={
-        <div className='flex items-center gap-1'>
-          <select value={ref} onChange={(e) => setRef(e.target.value)} aria-label='Branch' className='h-7 rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-[11px] text-content focus:outline-none focus-visible:border-brand-400 focus-visible:ring-2 focus-visible:ring-brand-400/20'>
-            {(branches.data ?? [{ name: r.default_branch }]).map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
-          </select>
+        <>
+          <Select
+            controlSize='sm'
+            aria-label='Branch'
+            value={ref}
+            onChange={(e) => setRef(e.target.value)}
+            wrapperClassName='w-44'
+            className='font-mono text-xs'
+            options={(branches.data ?? [{ name: r.default_branch }]).map((b) => ({ value: b.name, label: b.name }))}
+          />
           <FullView onClick={() => go('commits', { repo: r.name, branch: ref })} />
-        </div>
+        </>
       }
     >
       <ListBody q={commits} what='commits' rows={6}>
@@ -591,26 +634,21 @@ function CommitsTab({ repo: r }: { repo: gitea.Repo }) {
           <>
             <ul className='divide-y divide-edge-subtle'>
               {commits.data.map((c) => (
-                <li key={c.sha} className='flex items-start gap-2 py-2 text-sm'>
-                  <button type='button' onClick={() => copy(c.sha, toast)} title='Copy full SHA' className='rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-content-muted hover:text-content'>{c.short_sha}</button>
+                <li key={c.sha} className={ROW}>
+                  <RowIcon><IconCommit /></RowIcon>
                   <div className='min-w-0 flex-1'>
-                    <button type='button' onClick={() => go('commits', { repo: r.name, branch: ref, sha: c.sha })} className='block w-full truncate text-left text-content hover:text-brand-700 hover:underline dark:hover:text-brand-300'>{c.message.split('\n')[0]}</button>
-                    <div className='text-[11px] text-content-subtle'>{c.author.login} · {formatRelative(c.created)}</div>
+                    <button type='button' onClick={() => go('commits', { repo: r.name, branch: ref, sha: c.sha })} className={ROW_LINK}>{c.message.split('\n')[0]}</button>
+                    <div className={ROW_META}>{c.author.login} · {formatRelative(c.created)}</div>
                   </div>
-                  {c.stats
-                    ? (
-                      <span className='shrink-0 font-mono text-[11px]'>
-                        <span className='text-emerald-700 dark:text-emerald-300'>+{c.stats.additions}</span> <span className='text-rose-700 dark:text-rose-300'>-{c.stats.deletions}</span>
-                      </span>
-                    )
-                    : null}
+                  {c.stats ? <span className='hidden shrink-0 sm:inline'><DiffStat add={c.stats.additions} del={c.stats.deletions} /></span> : null}
+                  <button type='button' onClick={() => copy(c.sha, toast)} title='Copy full SHA' className={cn(CODE, 'shrink-0 transition-colors hover:text-content')}>{c.short_sha}</button>
                 </li>
               ))}
             </ul>
-            {commits.data.length >= limit ? <Button size='xs' variant='ghost' className='mt-2' onClick={() => setLimit((n) => n + 30)}>Load more</Button> : null}
+            {commits.data.length >= limit ? <div className='border-t border-edge-subtle px-5 py-3 text-center'><Button size='sm' variant='secondary' onClick={() => setLimit((n) => n + 30)}>Load more</Button></div> : null}
           </>
         )
-        : <EmptyState compact title='No commits' />}
+        : <EmptyState bare compact title='No commits' />}
       </ListBody>
     </Section>
   );
@@ -641,15 +679,16 @@ function PullsTab({ repo: r }: { repo: gitea.Repo }) {
   const [creating, setCreating] = useState(false);
   return (
     <Section
+      flush
       title='Pull requests'
       count={prs.data?.length}
       loading={prs.isLoading}
       actions={
-        <div className='flex items-center gap-1.5'>
+        <>
           <StateSwitch value={state} onChange={setState} />
-          {pullRequestsBlocked(r) ? null : <Button size='xs' variant='secondary' onClick={() => setCreating(true)}><IconPlus size={12} /> New</Button>}
           <FullView onClick={() => go('prs', { repo: r.name, state })} />
-        </div>
+          {pullRequestsBlocked(r) ? null : <Button size='sm' variant='primary' onClick={() => setCreating(true)}><IconPlus size={12} /> New</Button>}
+        </>
       }
     >
       <NewPullModal
@@ -663,18 +702,22 @@ function PullsTab({ repo: r }: { repo: gitea.Repo }) {
         ? (
           <ul className='divide-y divide-edge-subtle'>
             {prs.data.map((p) => (
-              <li key={p.id} className='flex items-center gap-2 py-2 text-sm'>
-                <code className='font-mono text-[10px] text-content-muted'>#{p.number}</code>
-                <button type='button' onClick={() => { seed('pull', r.name, p); go('prs', { repo: r.name, state, pr: itemRef(r.name, p.number) }); }} className='min-w-0 flex-1 truncate text-left text-content hover:text-brand-700 hover:underline dark:hover:text-brand-300'>{p.title}</button>
-                {p.merged ? <StatusBadge kind='healthy'>merged</StatusBadge> : p.state === 'closed' ? <StatusBadge kind='unknown'>closed</StatusBadge> : p.mergeable === false ? <StatusBadge kind='degraded'>conflicts</StatusBadge> : null}
-                {p.head ? <span className='hidden font-mono text-[10px] text-content-subtle sm:inline'>{p.head.ref} → {p.base?.ref ?? r.default_branch}</span> : null}
-                <span className='text-[11px] text-content-subtle'>{formatRelative(p.updated_at ?? p.created_at)}</span>
-                <img src={p.user.avatar_url} alt='' className='h-5 w-5 rounded-full ring-1 ring-edge-subtle' />
+              <li key={p.id} className={ROW}>
+                <PrStateIcon state={prState(p)} />
+                <div className='min-w-0 flex-1'>
+                  <button type='button' onClick={() => { seed('pull', r.name, p); go('prs', { repo: r.name, state, pr: itemRef(r.name, p.number) }); }} className={ROW_LINK}>{p.title}</button>
+                  <div className={ROW_META}>
+                    <span>#{p.number} · updated {formatRelative(p.updated_at ?? p.created_at)}</span>
+                    {p.head ? <span className='min-w-0 truncate font-mono text-[11px] text-content-subtle'>{p.head.ref} → {p.base?.ref ?? r.default_branch}</span> : null}
+                  </div>
+                </div>
+                {p.state === 'open' && p.mergeable === false ? <StatusBadge kind='degraded'>conflicts</StatusBadge> : null}
+                <Avatar login={p.user.login} url={p.user.avatar_url} size={24} />
               </li>
             ))}
           </ul>
         )
-        : <EmptyState compact title={`No ${state === 'all' ? '' : state} pull requests`} />}
+        : <EmptyState bare compact title={`No ${state === 'all' ? '' : state} pull requests`} />}
       </ListBody>
     </Section>
   );
@@ -688,15 +731,16 @@ function IssuesTab({ repo: r }: { repo: gitea.Repo }) {
   const [creating, setCreating] = useState(false);
   return (
     <Section
+      flush
       title='Issues'
       count={issues.data?.length}
       loading={issues.isLoading}
       actions={
-        <div className='flex items-center gap-1.5'>
+        <>
           <StateSwitch value={state} onChange={setState} />
-          <Button size='xs' variant='secondary' onClick={() => setCreating(true)}><IconPlus size={12} /> New</Button>
           <FullView onClick={() => go('issues', { repo: r.name, state })} />
-        </div>
+          <Button size='sm' variant='primary' onClick={() => setCreating(true)}><IconPlus size={12} /> New</Button>
+        </>
       }
     >
       <NewIssueModal
@@ -710,21 +754,21 @@ function IssuesTab({ repo: r }: { repo: gitea.Repo }) {
         ? (
           <ul className='divide-y divide-edge-subtle'>
             {issues.data.map((it) => (
-              <li key={it.id} className='flex items-center gap-2 py-2 text-sm'>
-                <code className='font-mono text-[10px] text-content-muted'>#{it.number}</code>
-                <button type='button' onClick={() => { seed('issue', r.name, it); go('issues', { repo: r.name, state, issue: itemRef(r.name, it.number) }); }} className='min-w-0 flex-1 truncate text-left text-content hover:text-brand-700 hover:underline dark:hover:text-brand-300'>{it.title}</button>
-                <div className='flex flex-wrap gap-1'>
-                  {it.labels.map((l) => (
-                    <span key={l.name} className='rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset' style={{ color: `#${l.color}`, borderColor: `#${l.color}66` }}>{l.name}</span>
-                  ))}
+              <li key={it.id} className={ROW}>
+                <IssueStateIcon state={it.state === 'closed' ? 'closed' : 'open'} />
+                <div className='min-w-0 flex-1'>
+                  <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+                    <button type='button' onClick={() => { seed('issue', r.name, it); go('issues', { repo: r.name, state, issue: itemRef(r.name, it.number) }); }} className={ROW_LINK}>{it.title}</button>
+                    {it.labels.map((l) => <LabelPill key={l.name} name={l.name} color={l.color} />)}
+                  </div>
+                  <div className={ROW_META}>#{it.number} · {it.user.login} opened {formatRelative(it.created_at)}</div>
                 </div>
-                {it.state === 'closed' ? <StatusBadge kind='unknown'>closed</StatusBadge> : null}
-                <span className='text-[11px] text-content-subtle'>{it.user.login} · {formatRelative(it.created_at)}</span>
+                <Avatar login={it.user.login} url={it.user.avatar_url} size={24} />
               </li>
             ))}
           </ul>
         )
-        : <EmptyState compact title={`No ${state === 'all' ? '' : state} issues`} />}
+        : <EmptyState bare compact title={`No ${state === 'all' ? '' : state} issues`} />}
       </ListBody>
     </Section>
   );
@@ -734,7 +778,7 @@ function StateSwitch({ value, onChange }: { value: 'open' | 'closed' | 'all'; on
   return (
     <div className={segmentedTrackClass}>
       {(['open', 'closed', 'all'] as const).map((s) => (
-        <button key={s} type='button' onClick={() => onChange(s)} aria-pressed={value === s} className={segmentClass(value === s, { size: 'xs', className: 'capitalize' })}>
+        <button key={s} type='button' onClick={() => onChange(s)} aria-pressed={value === s} className={segmentClass(value === s, { size: 'sm', className: 'capitalize' })}>
           {s}
         </button>
       ))}
@@ -775,69 +819,80 @@ function ReleasesTab({ repo: r }: { repo: gitea.Repo }) {
   return (
     <div className='space-y-4'>
       <Section
+        flush
         title='Releases'
         count={releases.data?.length}
         loading={releases.isLoading}
-        actions={<Button size='xs' variant='primary' onClick={() => setCreating('release')}><IconPlus size={12} /> New release</Button>}
+        actions={<Button size='sm' variant='primary' onClick={() => setCreating('release')}><IconPlus size={12} /> New release</Button>}
       >
         <ListBody q={releases} what='releases' rows={3}>
         {releases.data?.length
           ? (
             <ul className='divide-y divide-edge-subtle'>
               {releases.data.map((rel) => (
-                <li key={rel.id} className='py-3'>
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <IconTag />
-                    <a href={rel.html_url ?? `${r.html_url}/releases/tag/${rel.tag_name}`} target='_blank' rel='noopener noreferrer' className='text-sm font-semibold text-content hover:text-brand-700 hover:underline dark:hover:text-brand-300'>{rel.name || rel.tag_name}</a>
-                    <code className='rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-content-muted'>{rel.tag_name}</code>
-                    {rel.draft ? <StatusBadge kind='unknown'>draft</StatusBadge> : null}
-                    {rel.prerelease ? <StatusBadge kind='degraded'>pre-release</StatusBadge> : null}
-                    <span className='ml-auto text-[11px] text-content-subtle'>{rel.author?.login ? `${rel.author.login} · ` : ''}{formatRelative(rel.published_at ?? rel.created_at)}</span>
-                    <Button size='xs' variant='ghost' className='text-rose-700 dark:text-rose-300' aria-label={`Delete release ${rel.name || rel.tag_name}`} title='Delete release' onClick={() => setConfirm({ kind: 'release', id: rel.id, label: rel.name || rel.tag_name })}><IconTrash /></Button>
+                <li key={rel.id} className={cn(ROW, 'items-start')}>
+                  <RowIcon><IconTag /></RowIcon>
+                  <div className='min-w-0 flex-1'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <a href={rel.html_url ?? `${r.html_url}/releases/tag/${rel.tag_name}`} target='_blank' rel='noopener noreferrer' className={ROW_LINK}>{rel.name || rel.tag_name}</a>
+                      {rel.name && rel.name !== rel.tag_name ? <code className={CODE}>{rel.tag_name}</code> : null}
+                      {rel.draft ? <StatusBadge kind='unknown'>draft</StatusBadge> : null}
+                      {rel.prerelease ? <StatusBadge kind='info'>pre-release</StatusBadge> : null}
+                    </div>
+                    <div className={ROW_META}>{rel.author?.login ? `${rel.author.login} · ` : ''}{formatRelative(rel.published_at ?? rel.created_at)}</div>
+                    {rel.body ? <p className='mt-2 line-clamp-3 whitespace-pre-wrap text-[13px] leading-relaxed text-content-muted'>{rel.body}</p> : null}
+                    {rel.assets?.length
+                      ? (
+                        <div className='mt-2 flex flex-wrap gap-1.5'>
+                          {rel.assets.map((a) => (
+                            <a key={a.id} href={a.browser_download_url} className='max-w-full truncate rounded-md bg-surface-sunken px-2 py-1 text-xs text-content-muted transition-colors hover:text-content'>
+                              {a.name}{a.download_count !== undefined ? ` · ${a.download_count}↓` : ''}
+                            </a>
+                          ))}
+                        </div>
+                      )
+                      : null}
                   </div>
-                  {rel.body ? <p className='mt-1.5 line-clamp-3 whitespace-pre-wrap text-xs text-content-muted'>{rel.body}</p> : null}
-                  {rel.assets?.length
-                    ? (
-                      <div className='mt-1.5 flex flex-wrap gap-1.5'>
-                        {rel.assets.map((a) => (
-                          <a key={a.id} href={a.browser_download_url} className='rounded-md border border-edge-subtle bg-surface-sunken/40 px-1.5 py-0.5 text-[10px] text-content-muted hover:text-content'>
-                            {a.name}{a.download_count !== undefined ? ` · ${a.download_count}↓` : ''}
-                          </a>
-                        ))}
-                      </div>
-                    )
-                    : null}
+                  <DeleteButton label={`Delete release ${rel.name || rel.tag_name}`} onClick={() => setConfirm({ kind: 'release', id: rel.id, label: rel.name || rel.tag_name })} />
                 </li>
               ))}
             </ul>
           )
-          : <EmptyState compact title='No releases' description='Cut a release from a tag or a branch to publish artefacts and notes.' />}
+          : <EmptyState bare compact title='No releases' description='Cut a release from a tag or a branch to publish artefacts and notes.' />}
         </ListBody>
       </Section>
 
       <Section
+        flush
         title='Tags'
         count={tags.data?.length}
         loading={tags.isLoading}
-        actions={<Button size='xs' variant='secondary' onClick={() => setCreating('tag')}><IconPlus size={12} /> New tag</Button>}
+        actions={<Button size='sm' variant='secondary' onClick={() => setCreating('tag')}><IconPlus size={12} /> New tag</Button>}
       >
         <ListBody q={tags} what='tags' rows={3}>
         {tags.data?.length
           ? (
             <ul className='divide-y divide-edge-subtle'>
               {tags.data.map((t) => (
-                <li key={t.name} className='flex items-center gap-2 py-1.5 text-sm'>
-                  <code className='rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] text-content'>{t.name}</code>
-                  {releasedTags.has(t.name) ? <StatusBadge kind='healthy'>released</StatusBadge> : null}
-                  <span className='min-w-0 flex-1 truncate text-[11px] text-content-subtle'>{t.message?.split('\n')[0] ?? ''}</span>
-                  {t.commit ? <code className='font-mono text-[10px] text-content-subtle'>{t.commit.sha.slice(0, 7)}</code> : null}
-                  {t.commit?.created ? <span className='text-[11px] text-content-subtle'>{formatRelative(t.commit.created)}</span> : null}
-                  <Button size='xs' variant='ghost' className='text-rose-700 dark:text-rose-300' aria-label={`Delete tag ${t.name}`} title='Delete tag' onClick={() => setConfirm({ kind: 'tag', tag: t.name })}><IconTrash /></Button>
+                <li key={t.name} className={ROW}>
+                  <RowIcon><IconTag /></RowIcon>
+                  <div className='min-w-0 flex-1'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <span className='truncate font-mono text-[13px] font-medium text-content'>{t.name}</span>
+                      {releasedTags.has(t.name) ? <StatusBadge kind='healthy'>released</StatusBadge> : null}
+                    </div>
+                    <div className={cn(ROW_META, 'flex-nowrap')}>
+                      {t.message ? <span className='min-w-0 truncate'>{t.message.split('\n')[0]}</span> : null}
+                      {t.commit?.created ? <span className='shrink-0 text-content-subtle'>{formatRelative(t.commit.created)}</span> : null}
+                    </div>
+                  </div>
+                  {t.commit ? <code className={cn(CODE, 'shrink-0')}>{t.commit.sha.slice(0, 7)}</code> : null}
+                  <DeleteButton label={`Delete tag ${t.name}`} onClick={() => setConfirm({ kind: 'tag', tag: t.name })} />
                 </li>
               ))}
             </ul>
           )
-          : <EmptyState compact title='No tags' />}
+          : <EmptyState bare compact title='No tags' description='Tag a commit to mark a version others can check out.' />}
         </ListBody>
       </Section>
 
@@ -917,9 +972,7 @@ function ReleasesTab({ repo: r }: { repo: gitea.Repo }) {
             </Button>
           </div>
         }
-      >
-        <span />
-      </Modal>
+      />
     </div>
   );
 }
@@ -936,29 +989,30 @@ function PeopleTab({ repo: r }: { repo: gitea.Repo }) {
   const [q, setQ] = useState('');
   const [perm, setPerm] = useState<gitea.CollaboratorPermission>('write');
   const search = useUserSearch(q);
+  const [confirm, setConfirm] = useState<string | null>(null);
   const existing = new Set((people.data ?? []).map((c) => c.login));
   const candidates = (search.data ?? []).filter((u) => !existing.has(u.login));
 
   return (
     <div className='space-y-4'>
       <Section title='Add collaborator'>
-        <div className='flex flex-wrap items-end gap-2'>
+        <div className='flex flex-wrap items-end gap-3'>
           <Field label='User' className='min-w-56 flex-1' hint={q.trim().length < 2 ? 'type 2+ characters' : search.isLoading ? 'searching…' : undefined}>
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder='username' />
           </Field>
-          <Field label='Permission'>
+          <Field label='Permission' className='min-w-32'>
             <Select value={perm} onChange={(e) => setPerm(e.target.value as gitea.CollaboratorPermission)} options={PERMS.map(([v, l]) => ({ value: v, label: l }))} />
           </Field>
-          <Button size='sm' variant='primary' disabled={!q.trim()} loading={add.isPending} onClick={() => act(`Added ${q.trim()}`, () => add.mutateAsync({ repo: r.name, user: q.trim(), permission: perm }), () => setQ(''))}>
+          <Button variant='primary' disabled={!q.trim()} loading={add.isPending} onClick={() => act(`Added ${q.trim()}`, () => add.mutateAsync({ repo: r.name, user: q.trim(), permission: perm }), () => setQ(''))}>
             {add.isPending ? null : <IconPlus />} Add
           </Button>
         </div>
         {candidates.length
           ? (
-            <div className='mt-2 flex flex-wrap gap-1.5'>
+            <div className='mt-3 flex flex-wrap gap-2'>
               {candidates.map((u) => (
-                <button key={u.id} type='button' onClick={() => setQ(u.login)} className='flex items-center gap-1.5 rounded-full border border-edge-default bg-surface-raised px-2 py-0.5 text-[11px] text-content hover:bg-surface-hover/50'>
-                  {u.avatar_url ? <img src={u.avatar_url} alt='' className='h-4 w-4 rounded-full' /> : null}
+                <button key={u.id} type='button' onClick={() => setQ(u.login)} className='flex h-7 items-center gap-1.5 rounded-full bg-surface-sunken pl-1 pr-2.5 text-xs text-content transition-colors hover:bg-surface-hover'>
+                  <Avatar login={u.login} url={u.avatar_url} size={20} />
                   {u.login}{u.full_name ? <span className='text-content-subtle'>· {u.full_name}</span> : null}
                 </button>
               ))}
@@ -967,35 +1021,59 @@ function PeopleTab({ repo: r }: { repo: gitea.Repo }) {
           : null}
       </Section>
 
-      <Section title='Collaborators' count={people.data?.length} loading={people.isLoading}>
+      <Section flush title='Collaborators' count={people.data?.length} loading={people.isLoading}>
         <ListBody q={people} what='collaborators' rows={3}>
         {people.data?.length
           ? (
             <ul className='divide-y divide-edge-subtle'>
               {people.data.map((c) => (
-                <li key={c.id} className='flex items-center gap-2 py-2 text-sm'>
-                  {c.avatar_url ? <img src={c.avatar_url} alt='' className='h-6 w-6 rounded-full ring-1 ring-edge-subtle' /> : <IconUsers />}
-                  <span className='font-medium text-content'>{c.login}</span>
-                  {c.full_name ? <span className='text-[11px] text-content-subtle'>{c.full_name}</span> : null}
-                  {c.is_admin ? <StatusBadge kind='info'>site admin</StatusBadge> : null}
-                  <div className='ml-auto flex items-center gap-1'>
-                    <select
-                      aria-label={`Permission for ${c.login}`}
-                      defaultValue='write'
-                      onChange={(e) => act(`${c.login} → ${e.target.value}`, () => add.mutateAsync({ repo: r.name, user: c.login, permission: e.target.value as gitea.CollaboratorPermission }))}
-                      className='h-7 rounded-md border border-edge-default bg-surface-raised px-1.5 text-[11px] text-content focus:outline-none focus-visible:border-brand-400 focus-visible:ring-2 focus-visible:ring-brand-400/20'
-                    >
-                      {PERMS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                    <Button size='xs' variant='ghost' className='text-rose-700 dark:text-rose-300' disabled={remove.isPending} onClick={() => act(`Removed ${c.login}`, () => remove.mutateAsync({ repo: r.name, user: c.login }))}>Remove</Button>
+                <li key={c.id} className={cn(ROW, 'flex-wrap')}>
+                  <Avatar login={c.login} url={c.avatar_url} size={32} />
+                  {/* Wide enough that on a phone the controls wrap under it. */}
+                  <div className='min-w-44 flex-1'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <span className='truncate font-medium text-content'>{c.login}</span>
+                      {c.is_admin ? <StatusBadge kind='info'>site admin</StatusBadge> : null}
+                    </div>
+                    {c.full_name ? <div className={ROW_META}>{c.full_name}</div> : null}
                   </div>
+                  {/* Gitea's collaborator list does not say which permission each
+                      person has, so nothing is claimed until one is picked. */}
+                  <Select
+                    controlSize='sm'
+                    aria-label={`Change permission for ${c.login}`}
+                    defaultValue=''
+                    wrapperClassName='ml-11 w-40 shrink-0 sm:ml-0'
+                    onChange={(e) => {
+                      const next = e.target.value as gitea.CollaboratorPermission;
+                      if (next) void act(`${c.login} → ${next}`, () => add.mutateAsync({ repo: r.name, user: c.login, permission: next }));
+                    }}
+                  >
+                    <option value='' disabled>Set permission</option>
+                    {PERMS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </Select>
+                  <DeleteButton label={`Remove ${c.login}`} onClick={() => setConfirm(c.login)} />
                 </li>
               ))}
             </ul>
           )
-          : <EmptyState compact title='No direct collaborators' description='Org members inherit access through teams; add people here for per-repo access.' />}
+          : <EmptyState bare compact title='No direct collaborators' description='Org members inherit access through teams; add people here for per-repo access.' />}
         </ListBody>
       </Section>
+
+      <Modal
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        title={`Remove ${confirm ?? ''}?`}
+        description='They lose the access given here. Access they have through a team stays.'
+        width='sm'
+        footer={
+          <div className='flex justify-end gap-2'>
+            <Button size='sm' variant='secondary' onClick={() => setConfirm(null)}>Cancel</Button>
+            <Button size='sm' variant='danger' loading={remove.isPending} onClick={() => act(`Removed ${confirm}`, () => remove.mutateAsync({ repo: r.name, user: confirm! }), () => setConfirm(null))}>Remove</Button>
+          </div>
+        }
+      />
     </div>
   );
 }
@@ -1029,31 +1107,38 @@ function HooksTab({ repo: r }: { repo: gitea.Repo }) {
   return (
     <div className='space-y-4'>
       <Section
+        flush
         title='Webhooks'
         count={hooks.data?.length}
         loading={hooks.isLoading}
-        actions={<Button size='xs' variant='primary' onClick={() => setCreating(true)}><IconPlus size={12} /> Add webhook</Button>}
+        actions={<Button size='sm' variant='primary' onClick={() => setCreating(true)}><IconPlus size={12} /> Add webhook</Button>}
       >
         <ListBody q={hooks} what='webhooks' rows={2}>
         {hooks.data?.length
           ? (
             <ul className='divide-y divide-edge-subtle'>
               {hooks.data.map((h) => (
-                <li key={h.id} className='flex flex-wrap items-center gap-2 py-2 text-sm'>
-                  <IconWebhook />
-                  <code className='min-w-0 flex-1 truncate rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] text-content' title={h.config.url}>{h.config.url ?? '—'}</code>
-                  <StatusBadge kind={h.active ? 'healthy' : 'unknown'}>{h.active ? 'active' : 'paused'}</StatusBadge>
-                  <span className='text-[10px] text-content-subtle'>{h.type} · {h.events.length ? h.events.join(', ') : 'all events'}</span>
-                  <div className='flex items-center gap-1'>
-                    <Button size='xs' variant='ghost' disabled={test.isPending} onClick={() => act('Test delivery sent', () => test.mutateAsync({ repo: r.name, id: h.id }))}>Test</Button>
-                    <Button size='xs' variant='ghost' disabled={update.isPending} onClick={() => act(h.active ? 'Webhook paused' : 'Webhook resumed', () => update.mutateAsync({ repo: r.name, id: h.id, body: { active: !h.active } }))}>{h.active ? 'Pause' : 'Resume'}</Button>
-                    <Button size='xs' variant='ghost' className='text-rose-700 dark:text-rose-300' aria-label='Delete webhook' title='Delete webhook' onClick={() => setConfirm(h)}><IconTrash /></Button>
+                <li key={h.id} className={ROW}>
+                  <RowIcon><IconWebhook /></RowIcon>
+                  <div className='min-w-0 flex-1'>
+                    <div className='truncate font-mono text-[13px] font-medium text-content' title={h.config.url}>{h.config.url ?? '—'}</div>
+                    <div className={ROW_META}>{h.type} · {h.events.length ? h.events.join(', ') : 'all events'}</div>
                   </div>
+                  <StatusBadge kind={h.active ? 'healthy' : 'unknown'}>{h.active ? 'active' : 'paused'}</StatusBadge>
+                  <MoreMenu label={`Actions for ${h.config.url ?? 'webhook'}`}>
+                    {(close) => (
+                      <>
+                        <MenuItem onClick={() => { close(); void act('Test delivery sent', () => test.mutateAsync({ repo: r.name, id: h.id })); }}>Send test delivery</MenuItem>
+                        <MenuItem onClick={() => { close(); void act(h.active ? 'Webhook paused' : 'Webhook resumed', () => update.mutateAsync({ repo: r.name, id: h.id, body: { active: !h.active } })); }}>{h.active ? 'Pause' : 'Resume'}</MenuItem>
+                        <MenuItem danger onClick={() => { close(); setConfirm(h); }}>Delete…</MenuItem>
+                      </>
+                    )}
+                  </MoreMenu>
                 </li>
               ))}
             </ul>
           )
-          : <EmptyState compact title='No webhooks' description='Trigger CI (Tekton) or chat notifications on repository events.' />}
+          : <EmptyState bare compact title='No webhooks' description='Trigger CI (Tekton) or chat notifications on repository events.' />}
         </ListBody>
       </Section>
 
@@ -1120,9 +1205,7 @@ function HooksTab({ repo: r }: { repo: gitea.Repo }) {
             <Button size='sm' variant='danger' loading={del.isPending} onClick={() => act('Webhook deleted', () => del.mutateAsync({ repo: r.name, id: confirm!.id }), () => setConfirm(null))}>Delete</Button>
           </div>
         }
-      >
-        <span />
-      </Modal>
+      />
     </div>
   );
 }
@@ -1138,7 +1221,7 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
   const [website, setWebsite] = useState(r.website ?? '');
   const [priv, setPriv] = useState(r.private);
   const [template, setTemplate] = useState(!!r.template);
-  const [features, setFeatures] = useState({
+  const savedFeatures = {
     has_issues: r.has_issues ?? true,
     has_pull_requests: r.has_pull_requests ?? true,
     has_wiki: r.has_wiki ?? false,
@@ -1146,8 +1229,9 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
     has_actions: r.has_actions ?? false,
     has_packages: r.has_packages ?? true,
     has_releases: r.has_releases ?? true,
-  });
-  const [merge, setMerge] = useState({
+  };
+  const [features, setFeatures] = useState(savedFeatures);
+  const savedMerge = {
     allow_merge_commits: r.allow_merge_commits ?? true,
     allow_rebase: r.allow_rebase ?? true,
     allow_rebase_explicit: r.allow_rebase_explicit ?? true,
@@ -1155,7 +1239,8 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
     allow_fast_forward_only_merge: r.allow_fast_forward_only_merge ?? false,
     default_merge_style: r.default_merge_style ?? 'merge',
     default_delete_branch_after_merge: r.default_delete_branch_after_merge ?? false,
-  });
+  };
+  const [merge, setMerge] = useState(savedMerge);
   const [confirmDelete, setConfirmDelete] = useState('');
   // Which save is in flight — the three cards share one mutation.
   const [saving, setSaving] = useState<'general' | 'features' | 'merge' | 'archive' | null>(null);
@@ -1169,6 +1254,10 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
   }, [r]);
 
   const dirtyGeneral = name !== r.name || description !== (r.description ?? '') || website !== (r.website ?? '') || priv !== r.private || template !== !!r.template;
+
+  // Same rule for all three cards: Save is live only when there is something to save.
+  const dirtyFeatures = JSON.stringify(features) !== JSON.stringify(savedFeatures);
+  const dirtyMerge = JSON.stringify(merge) !== JSON.stringify(savedMerge);
 
   const save = (which: NonNullable<typeof saving>, label: string, body: gitea.UpdateRepoBody) => {
     setSaving(which);
@@ -1191,9 +1280,9 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
 
   return (
     <div className='space-y-4'>
-      <Section title='General' actions={<Button size='xs' variant='primary' disabled={!dirtyGeneral || (update.isPending && saving !== 'general')} loading={saving === 'general'} onClick={saveGeneral}>Save</Button>}>
-        <div className='space-y-3'>
-          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+      <Section title='General' actions={<Button size='sm' variant='primary' disabled={!dirtyGeneral || (update.isPending && saving !== 'general')} loading={saving === 'general'} onClick={saveGeneral}>Save</Button>}>
+        <div className='space-y-4'>
+          <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
             <Field label='Name'>
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
@@ -1204,24 +1293,24 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
           <Field label='Description'>
             <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
-          <div className='flex flex-wrap gap-4'>
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
             <Checkbox label='Private' description='Only members and collaborators can see it.' checked={priv} onChange={(e) => setPriv(e.target.checked)} />
             <Checkbox label='Template' description='Generate new repositories from it.' checked={template} onChange={(e) => setTemplate(e.target.checked)} />
           </div>
         </div>
       </Section>
 
-      <Section title='Features' actions={<Button size='xs' variant='primary' disabled={update.isPending && saving !== 'features'} loading={saving === 'features'} onClick={saveFeatures}>Save</Button>}>
-        <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
+      <Section title='Features' actions={<Button size='sm' variant='primary' disabled={!dirtyFeatures || (update.isPending && saving !== 'features')} loading={saving === 'features'} onClick={saveFeatures}>Save</Button>}>
+        <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
           {FEATURES.map(([k, label, desc]) => (
             <Checkbox key={k} label={label} description={desc} checked={features[k]} onChange={(e) => setFeatures((f) => ({ ...f, [k]: e.target.checked }))} />
           ))}
         </div>
       </Section>
 
-      <Section title='Pull request merges' actions={<Button size='xs' variant='primary' disabled={update.isPending && saving !== 'merge'} loading={saving === 'merge'} onClick={saveMerge}>Save</Button>}>
-        <div className='space-y-3'>
-          <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
+      <Section title='Pull request merges' actions={<Button size='sm' variant='primary' disabled={!dirtyMerge || (update.isPending && saving !== 'merge')} loading={saving === 'merge'} onClick={saveMerge}>Save</Button>}>
+        <div className='space-y-4'>
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
             <Checkbox label='Merge commits' checked={merge.allow_merge_commits} onChange={(e) => setMerge((m) => ({ ...m, allow_merge_commits: e.target.checked }))} />
             <Checkbox label='Rebase then fast-forward' checked={merge.allow_rebase} onChange={(e) => setMerge((m) => ({ ...m, allow_rebase: e.target.checked }))} />
             <Checkbox label='Rebase then merge commit' checked={merge.allow_rebase_explicit} onChange={(e) => setMerge((m) => ({ ...m, allow_rebase_explicit: e.target.checked }))} />
@@ -1235,35 +1324,31 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
         </div>
       </Section>
 
-      <Card>
-        <CardHeader>
-          <div className='text-sm font-semibold text-rose-700 dark:text-rose-300'>Danger zone</div>
-        </CardHeader>
-        <CardBody className='space-y-3'>
-          <div className='flex flex-wrap items-center justify-between gap-3'>
+      <Section flush title={<span className='text-rose-700 dark:text-rose-300'>Danger zone</span>}>
+        <div className='divide-y divide-edge-subtle'>
+          <div className='flex flex-wrap items-center justify-between gap-3 px-5 py-4'>
             <div>
               <div className='text-sm font-medium text-content'>{r.archived ? 'Unarchive repository' : 'Archive repository'}</div>
-              <div className='text-xs text-content-muted'>{r.archived ? 'Makes it writable again.' : 'Read-only for everyone; issues and PRs are frozen.'}</div>
+              <div className='mt-0.5 text-xs text-content-muted'>{r.archived ? 'Makes it writable again.' : 'Read-only for everyone; issues and PRs are frozen.'}</div>
             </div>
-            <Button size='sm' variant='secondary' disabled={update.isPending && saving !== 'archive'} loading={saving === 'archive'} onClick={() => save('archive', r.archived ? 'Unarchived' : 'Archived', { archived: !r.archived })}>
+            <Button variant='secondary' disabled={update.isPending && saving !== 'archive'} loading={saving === 'archive'} onClick={() => save('archive', r.archived ? 'Unarchived' : 'Archived', { archived: !r.archived })}>
               {r.archived ? 'Unarchive' : 'Archive'}
             </Button>
           </div>
-          <div className='border-t border-edge-subtle pt-3'>
-            <div className='text-sm font-medium text-content'>Delete repository</div>
-            <div className='text-xs text-content-muted'>Type <code className='font-mono'>{r.name}</code> to confirm. This cannot be undone.</div>
-            <div className='mt-2 flex flex-wrap items-center gap-2'>
-              <Input value={confirmDelete} onChange={(e) => setConfirmDelete(e.target.value)} placeholder={r.name} className='max-w-xs' />
-              <Button size='sm' variant='danger' disabled={confirmDelete !== r.name} loading={del.isPending} onClick={() => act(`Deleted ${r.name}`, () => del.mutateAsync(r.name), onDeleted)}>
+          <div className='flex flex-wrap items-center justify-between gap-3 px-5 py-4'>
+            <div>
+              <div className='text-sm font-medium text-content'>Delete repository</div>
+              <div className='mt-0.5 text-xs text-content-muted'>Type <code>{r.name}</code> to confirm. This cannot be undone.</div>
+            </div>
+            <div className='flex w-full items-center gap-2 sm:w-auto'>
+              <Input value={confirmDelete} onChange={(e) => setConfirmDelete(e.target.value)} placeholder={r.name} aria-label={`Type ${r.name} to confirm`} className='min-w-0 flex-1 sm:w-56' />
+              <Button variant='danger' disabled={confirmDelete !== r.name} loading={del.isPending} onClick={() => act(`Deleted ${r.name}`, () => del.mutateAsync(r.name), onDeleted)}>
                 {del.isPending ? null : <IconTrash />} Delete
               </Button>
             </div>
           </div>
-        </CardBody>
-      </Card>
+        </div>
+      </Section>
     </div>
   );
 }
-
-/* ─────────── tiny markdown ─────────── */
-

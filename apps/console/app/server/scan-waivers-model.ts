@@ -679,6 +679,49 @@ export interface ScanSummary {
   misconfigs?: number
 }
 
+/** Where a finding sits, which decides who can fix it. */
+export type FindingLayer = 'builder' | 'base-os' | 'app' | 'config' | 'secret' | 'license'
+
+/** One finding that fails the gate, as the CI's `scan-findings` result publishes it. */
+export interface ScanFinding {
+  id: string
+  kind: WaiverKind
+  severity: Severity
+  pkg?: string
+  version?: string
+  fixed?: string
+  target?: string
+  origin?: 'image' | 'source'
+  layer: FindingLayer
+  /** A public advisory page for the id, when the id names one. */
+  url?: string
+}
+
+/** One scanner's report in the platform's `scan-summary` (version 1). */
+export interface OriginReport {
+  vulnerabilities: { critical: number; high: number; medium: number; low: number; unknown: number }
+  misconfigurations: number
+  secrets: number
+  licenses: { total: number; denied: number; warned: number }
+  /** Findings a waiver suppressed in this run. */
+  waived: number
+  /** Findings that fail the policy, by type. */
+  failing: { vulnerabilities: number; misconfigurations: number; secrets: number; licenses: number }
+  verdict?: string
+}
+
+/** The policy and per-scanner reports the run was judged by. */
+export interface ScanReport {
+  project?: string
+  mode?: string
+  manualApproval?: boolean
+  failOnSeverity?: string
+  /** Waivers in effect for the run's scope. */
+  waivers?: number
+  image?: OriginReport
+  source?: OriginReport
+}
+
 interface RunLike {
   metadata?: { name?: string; namespace?: string; annotations?: Record<string, string>; labels?: Record<string, string>; creationTimestamp?: string }
   spec?: { params?: Array<{ name?: string; value?: unknown }>; pipelineRef?: { name?: string } }
@@ -706,8 +749,29 @@ export interface GateView {
   summary?: ScanSummary
   /** Finding ids the CI published (when it publishes them). */
   findings?: string[]
+  /** The same findings with package, versions, location and severity. */
+  findingDetails?: ScanFinding[]
+  /** How many findings fail the gate in all — the published list is capped to fit a Tekton result. */
+  failingTotal?: number
+  report?: ScanReport
+  /** The repository and commit the run built. */
+  repo?: string
+  revision?: string
+  /** When the review was requested and when the run gives up waiting. */
+  requestedAt?: string
+  deadline?: string
   decision?: { value: 'approved' | 'rejected'; by?: string; at?: string; comment?: string }
 }
+
+/** A TaskRun of the run, for what a paused run has not yet published as pipeline results. */
+export interface TaskRunLike {
+  metadata?: { labels?: Record<string, string> }
+  status?: { results?: Array<{ name?: string; value?: unknown }> }
+}
+
+export const SCAN_SUMMARY_ANNOTATION = 'adhar.io/scan-summary'
+export const SCAN_APPROVAL_REQUESTED_AT_ANNOTATION = 'adhar.io/scan-approval-requested-at'
+export const SCAN_APPROVAL_DEADLINE_ANNOTATION = 'adhar.io/scan-approval-deadline'
 
 const GATE_TASK = /(^|[-_])scan[-_]?(approval|gate)($|[-_])/i
 const SUMMARY_KEYS: Array<[keyof ScanSummary, RegExp]> = [
@@ -724,12 +788,127 @@ const SUMMARY_KEYS: Array<[keyof ScanSummary, RegExp]> = [
 
 const resultStr = (v: unknown) => (typeof v === 'string' ? v : Array.isArray(v) ? v.join(',') : v != null ? JSON.stringify(v) : '')
 
+const num = (v: unknown) => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+  return Number.isFinite(n) ? n : 0
+}
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {})
+
+function originReport(v: unknown): OriginReport | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const o = obj(v)
+  const vu = obj(o.vulnerabilities)
+  const li = obj(o.licenses)
+  const fa = obj(o.failing)
+  return {
+    vulnerabilities: { critical: num(vu.critical), high: num(vu.high), medium: num(vu.medium), low: num(vu.low), unknown: num(vu.unknown) },
+    misconfigurations: num(o.misconfigurations),
+    secrets: num(o.secrets),
+    licenses: { total: num(li.total), denied: num(li.denied), warned: num(li.warned) },
+    waived: num(o.waived),
+    failing: { vulnerabilities: num(fa.vulnerabilities), misconfigurations: num(fa.misconfigurations), secrets: num(fa.secrets), licenses: num(fa.licenses) },
+    ...(typeof o.verdict === 'string' ? { verdict: o.verdict } : {}),
+  }
+}
+
+const failingOf = (r?: OriginReport) => (r ? r.failing.vulnerabilities + r.failing.misconfigurations + r.failing.secrets + r.failing.licenses : 0)
+
+/** The platform's `scan-summary` (version 1): policy plus an image and a source report. */
+function readReport(j: Record<string, unknown>): { report: ScanReport; summary: ScanSummary; failingTotal: number } {
+  const image = originReport(j.image)
+  const source = originReport(j.source)
+  const both = [image, source].filter((x): x is OriginReport => Boolean(x))
+  const sum = (f: (r: OriginReport) => number) => both.reduce((n, r) => n + f(r), 0)
+  return {
+    report: {
+      ...(typeof j.project === 'string' ? { project: j.project } : {}),
+      ...(typeof j.mode === 'string' ? { mode: j.mode } : {}),
+      ...(typeof j.manualApproval === 'boolean' ? { manualApproval: j.manualApproval } : {}),
+      ...(typeof j.failOnSeverity === 'string' ? { failOnSeverity: j.failOnSeverity } : {}),
+      ...(j.waivers != null ? { waivers: num(j.waivers) } : {}),
+      ...(image ? { image } : {}),
+      ...(source ? { source } : {}),
+    },
+    summary: {
+      critical: sum((r) => r.vulnerabilities.critical),
+      high: sum((r) => r.vulnerabilities.high),
+      medium: sum((r) => r.vulnerabilities.medium),
+      low: sum((r) => r.vulnerabilities.low),
+      unknown: sum((r) => r.vulnerabilities.unknown),
+      misconfigs: sum((r) => r.misconfigurations),
+      secrets: sum((r) => r.secrets),
+      licenses: sum((r) => r.licenses.denied),
+    },
+    failingTotal: failingOf(image) + failingOf(source),
+  }
+}
+
+const OS_TARGET = /\((alpine|amazon|azurelinux|bottlerocket|centos|chainguard|cbl-mariner|debian|echo|fedora|minimos|opensuse[^)]*|oracle|photon|redhat|rhel|rocky|alma|sles|suse[^)]*|ubuntu|ubi|wolfi)\b[^)]*\)\s*$/i
+
+/**
+ * Where a finding sits. A buildpack layer is the builder's to fix (a newer
+ * builder image), the OS packages are the run image's, everything else in the
+ * image is the application's own dependency tree.
+ */
+export function findingLayer(kind: WaiverKind, target = ''): FindingLayer {
+  if (kind === 'misconfig') return 'config'
+  if (kind === 'secret') return 'secret'
+  if (kind === 'license') return 'license'
+  if (/(^|\/)layers\/paketo-buildpacks_|(^|\/)cnb\/(buildpacks|lifecycle)\//.test(target)) return 'builder'
+  if (OS_TARGET.test(target)) return 'base-os'
+  return 'app'
+}
+
+/** A public advisory page for a finding id, or none. */
+export function advisoryUrl(kind: WaiverKind, id: string): string | undefined {
+  if (/^CVE-\d{4}-\d+$/i.test(id)) return `https://nvd.nist.gov/vuln/detail/${id.toUpperCase()}`
+  if (/^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/i.test(id)) return `https://github.com/advisories/${id}`
+  if (/^GO-\d{4}-\d+$/i.test(id)) return `https://pkg.go.dev/vuln/${id.toUpperCase()}`
+  if (kind === 'misconfig' && /^(AVD|AWS|AZU|GCP|KSV|DS|DOCKER)-?[A-Z]*-?\d+$/i.test(id)) return `https://avd.aquasec.com/misconfig/${id.toLowerCase()}`
+  return undefined
+}
+
+function readFinding(x: unknown): ScanFinding | undefined {
+  const o = obj(x)
+  const id = typeof o.id === 'string' ? o.id.trim().slice(0, 200) : ''
+  if (!id) return undefined
+  const kind = (WAIVER_KINDS as readonly string[]).includes(String(o.kind)) ? o.kind as WaiverKind : 'vuln'
+  const sev = String(o.severity ?? '').toLowerCase()
+  const str = (v: unknown, n = 300) => (typeof v === 'string' && v ? { v: v.slice(0, n) } : undefined)
+  const target = str(o.target, 500)?.v
+  const url = advisoryUrl(kind, id)
+  return {
+    id,
+    kind,
+    severity: (SEVERITIES as readonly string[]).includes(sev) ? sev as Severity : 'unknown',
+    ...(str(o.pkg) ? { pkg: str(o.pkg)!.v } : {}),
+    ...(str(o.version) ? { version: str(o.version)!.v } : {}),
+    ...(str(o.fixed) ? { fixed: str(o.fixed)!.v } : {}),
+    ...(target ? { target } : {}),
+    ...(o.origin === 'image' || o.origin === 'source' ? { origin: o.origin } : {}),
+    layer: findingLayer(kind, target),
+    ...(url ? { url } : {}),
+  }
+}
+
 /** Read the CI's summary counts from a run's results (JSON `scan-summary`, or one result per count). */
-export function readScanSummary(results: Array<{ name?: string; value?: unknown }>): { summary?: ScanSummary; gate?: string; findings?: string[]; image?: string; digest?: string } {
-  const out: ScanSummary = {}
+export function readScanSummary(results: Array<{ name?: string; value?: unknown }>): {
+  summary?: ScanSummary
+  gate?: string
+  findings?: string[]
+  findingDetails?: ScanFinding[]
+  failingTotal?: number
+  report?: ScanReport
+  image?: string
+  digest?: string
+} {
+  let out: ScanSummary = {}
   let found = false
   let gate: string | undefined
   let findings: string[] | undefined
+  let findingDetails: ScanFinding[] | undefined
+  let failingTotal: number | undefined
+  let report: ScanReport | undefined
   let image: string | undefined
   let digest: string | undefined
   for (const r of results) {
@@ -739,6 +918,14 @@ export function readScanSummary(results: Array<{ name?: string; value?: unknown 
     if (/^scan[-_]?summary$/i.test(name)) {
       try {
         const j = JSON.parse(raw) as Record<string, unknown>
+        if (j && typeof j === 'object' && (j.version === 1 || typeof j.image === 'object' || typeof j.source === 'object')) {
+          const v1 = readReport(j)
+          out = v1.summary
+          found = true
+          report = v1.report
+          failingTotal = v1.failingTotal
+          continue
+        }
         for (const [k] of SUMMARY_KEYS) {
           const n = Number(j[k] ?? j[k.toUpperCase()] ?? j[`vuln_${k}`])
           if (Number.isFinite(n)) {
@@ -755,9 +942,16 @@ export function readScanSummary(results: Array<{ name?: string; value?: unknown 
       continue
     }
     if (/^scan[-_]?findings$/i.test(name)) {
+      if (!raw) continue
       try {
         const j = JSON.parse(raw)
-        if (Array.isArray(j)) findings = j.filter((x): x is string => typeof x === 'string').slice(0, 500)
+        // An empty list adds nothing: the gate empties it when the results
+        // would not fit, and a list published elsewhere for the run still holds.
+        if (Array.isArray(j) && j.length) {
+          const details = j.map(readFinding).filter((x): x is ScanFinding => Boolean(x)).slice(0, 500)
+          findings = [...new Set([...j.filter((x): x is string => typeof x === 'string'), ...details.map((d) => d.id)])].slice(0, 500)
+          if (details.length) findingDetails = details
+        }
       } catch {
         findings = raw.split(/[,\s]+/).filter(Boolean).slice(0, 500)
       }
@@ -775,7 +969,36 @@ export function readScanSummary(results: Array<{ name?: string; value?: unknown 
       }
     }
   }
-  return { ...(found ? { summary: out } : {}), ...(gate ? { gate } : {}), ...(findings ? { findings } : {}), ...(image ? { image } : {}), ...(digest ? { digest } : {}) }
+  return {
+    ...(found ? { summary: out } : {}),
+    ...(gate ? { gate } : {}),
+    ...(findings ? { findings } : {}),
+    ...(findingDetails ? { findingDetails } : {}),
+    ...(failingTotal != null ? { failingTotal } : {}),
+    ...(report ? { report } : {}),
+    ...(image ? { image } : {}),
+    ...(digest ? { digest } : {}),
+  }
+}
+
+/**
+ * What a run's TaskRuns hold that its pipeline results do not yet: Tekton
+ * publishes pipeline results only when the run ENDS, so a run paused at the
+ * gate shows none — while the image digest (task `scan`) and the failing
+ * findings (task `scan-gate`, step `findings`) are already there.
+ */
+export function taskRunResults(taskRuns: TaskRunLike[]): Array<{ name: string; value: unknown }> {
+  const out: Array<{ name: string; value: unknown }> = []
+  for (const tr of taskRuns) {
+    const task = tr.metadata?.labels?.['tekton.dev/pipelineTask'] ?? ''
+    const res = (n: string) => tr.status?.results?.find((r) => r.name === n)?.value
+    if (task === 'scan' && res('digest') != null) out.push({ name: 'IMAGE_DIGEST', value: res('digest') })
+    if (task === 'scan-gate') {
+      if (res('findings') != null) out.push({ name: 'scan-findings', value: res('findings') })
+      if (res('summary') != null) out.push({ name: 'scan-summary', value: res('summary') })
+    }
+  }
+  return out
 }
 
 function appOf(run: RunLike): string | undefined {
@@ -793,13 +1016,21 @@ function appOf(run: RunLike): string | undefined {
  * the decision annotation, the gate annotation, the run's results, and — for a
  * run that is still paused — a running pipeline task named like the gate.
  */
-export function gateOf(run: RunLike): GateView {
+export function gateOf(run: RunLike, taskRuns: TaskRunLike[] = []): GateView {
   const ann = run.metadata?.annotations ?? {}
   const conds = run.status?.conditions ?? []
   const succ = conds.find((c) => c.type === 'Succeeded')
   const done = succ?.status === 'True' || succ?.status === 'False'
-  const results = [...(run.status?.results ?? []), ...(run.status?.pipelineResults ?? [])]
-  const { summary, gate, findings, image: resImage, digest } = readScanSummary(results)
+  // Oldest first, so the run's own results win: the summary annotation (set
+  // the moment a review is requested), then the TaskRuns of a run that has
+  // not finished, then the pipeline results.
+  const results = [
+    ...(ann[SCAN_SUMMARY_ANNOTATION] ? [{ name: 'scan-summary', value: ann[SCAN_SUMMARY_ANNOTATION] }] : []),
+    ...taskRunResults(taskRuns),
+    ...(run.status?.results ?? []),
+    ...(run.status?.pipelineResults ?? []),
+  ]
+  const { summary, gate, findings, findingDetails, failingTotal, report, image: resImage, digest } = readScanSummary(results)
   const decisionRaw = (ann[SCAN_APPROVAL_ANNOTATION] ?? '').toLowerCase()
   const decision = decisionRaw === 'approved' || decisionRaw === 'rejected'
     ? {
@@ -825,6 +1056,13 @@ export function gateOf(run: RunLike): GateView {
 
   const imageParam = (run.spec?.params ?? []).find((p) => ['image', 'image-url', 'IMAGE'].includes(p.name ?? ''))
   const image = resImage ?? (typeof imageParam?.value === 'string' ? imageParam.value : undefined)
+  const param = (...names: string[]) => {
+    const v = (run.spec?.params ?? []).find((p) => names.includes(p.name ?? ''))?.value
+    return typeof v === 'string' && v ? v.slice(0, 300) : undefined
+  }
+  const repo = param('repo-name', 'repo-full-name', 'repository', 'git-url', 'repo-url')
+  const rev = param('revision', 'git-revision', 'commit', 'sha')
+  const revision = rev && /^[0-9a-f]{7,64}$|^[\w./-]{1,200}$/i.test(rev) ? rev : undefined
   return {
     namespace: run.metadata?.namespace ?? '',
     name: run.metadata?.name ?? '',
@@ -838,6 +1076,13 @@ export function gateOf(run: RunLike): GateView {
     state,
     ...(summary ? { summary } : {}),
     ...(findings ? { findings } : {}),
+    ...(findingDetails ? { findingDetails } : {}),
+    ...(failingTotal != null ? { failingTotal } : {}),
+    ...(report ? { report } : {}),
+    ...(repo ? { repo } : {}),
+    ...(revision ? { revision } : {}),
+    ...(ann[SCAN_APPROVAL_REQUESTED_AT_ANNOTATION] ? { requestedAt: ann[SCAN_APPROVAL_REQUESTED_AT_ANNOTATION] } : {}),
+    ...(ann[SCAN_APPROVAL_DEADLINE_ANNOTATION] ? { deadline: ann[SCAN_APPROVAL_DEADLINE_ANNOTATION] } : {}),
     ...(decision ? { decision } : {}),
   }
 }

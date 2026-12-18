@@ -7,6 +7,7 @@ import {
   CardHeader,
   EmptyState,
   Modal,
+  PageActions,
   Spinner,
   StatusBadge,
   useAssistAction,
@@ -20,6 +21,7 @@ import {
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { kargo } from '@adhar/api-clients'
+import { StatTile } from '../components/stat-tile.tsx'
 import { chaosReportsHref, freightCommit } from '../data/chaos-link.ts'
 import { inAppLink } from '../data/nav.ts'
 import { useUrlParam, writeUrlParam } from '../data/url-param.ts'
@@ -67,13 +69,6 @@ const PROMO_KIND: Record<string, StatusKind> = {
   Aborted: 'paused',
   Unknown: 'unknown',
 }
-const HEALTH_HEX: Record<string, string> = {
-  Healthy: 'var(--color-emerald-500)',
-  Progressing: 'var(--color-indigo-500)',
-  Unhealthy: 'var(--color-rose-500)',
-  Unknown: 'var(--color-slate-400)',
-}
-
 /** Kargo reports the verification as an Argo Rollouts AnalysisRun phase. */
 function verificationKind(phase?: string): StatusKind {
   switch (phase) {
@@ -499,32 +494,35 @@ export function KargoStages() {
 
   return (
     <div className="space-y-5">
+      {/* Which Kargo project — a page-level choice, so it lives in the header. */}
       {kargoProjects.length > 1 ? (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="text-[11px] text-content-subtle">Kargo project</span>
-          <select
-            value={activeProject}
-            onChange={(e) => {
-              setSelected(null)
-              setPrefs({ project: e.target.value })
-              writeUrlParam('project', undefined)
-            }}
-            aria-label="Kargo project"
-            className="h-8 rounded-lg border border-edge-default bg-surface-raised px-2 text-[12px] text-content focus:outline-none focus-visible:border-brand-400 focus-visible:ring-2 focus-visible:ring-brand-400/20"
-          >
-            {kargoProjects.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-        </div>
+        <PageActions>
+          <label className="inline-flex items-center gap-2 text-[12px] text-content-muted">
+            Project
+            <select
+              value={activeProject}
+              onChange={(e) => {
+                setSelected(null)
+                setPrefs({ project: e.target.value })
+                writeUrlParam('project', undefined)
+              }}
+              aria-label="Kargo project"
+              className="h-9 min-w-36 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[13px] font-medium text-content focus:outline-none focus-visible:border-brand-400 focus-visible:ring-2 focus-visible:ring-brand-400/20"
+            >
+              {kargoProjects.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+        </PageActions>
       ) : null}
       {/* ── stats strip (tiles filter the pipeline) ── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        <StatTile label="Stages" value={stageList.length} active={phaseF === 'all'} onClick={() => setPhaseF('all')} />
+        <StatTile label="Stages" value={stageList.length} onClick={phaseF === 'all' ? undefined : () => setPhaseF('all')} hint={phaseF === 'all' ? undefined : 'show all'} />
         <StatTile label="Steady" value={stats.steady} tone="healthy" active={phaseF === 'steady'} onClick={() => setPhaseF(phaseF === 'steady' ? 'all' : 'steady')} />
-        <StatTile label="Promoting / verifying" value={stats.active} tone={stats.active ? 'progressing' : undefined} active={phaseF === 'active'} onClick={() => setPhaseF(phaseF === 'active' ? 'all' : 'active')} />
+        <StatTile label="Promoting" hint="or verifying" value={stats.active} tone={stats.active ? 'progressing' : undefined} active={phaseF === 'active'} onClick={() => setPhaseF(phaseF === 'active' ? 'all' : 'active')} />
         <StatTile label="Needs attention" value={stats.failed + stats.unhealthy} tone={stats.failed + stats.unhealthy ? 'failed' : undefined} active={phaseF === 'attention'} onClick={() => setPhaseF(phaseF === 'attention' ? 'all' : 'attention')} hint={stats.unhealthy ? `${stats.unhealthy} unhealthy` : undefined} />
         <StatTile label="Freight" value={freightList.length} hint={`${warehouseList.length} warehouse${warehouseList.length === 1 ? '' : 's'}`} />
-        <StatTile label="Promotions running" value={stats.running} tone={stats.running ? 'progressing' : undefined} />
-        <StatTile label="Promotions failed" value={stats.failedPromos} tone={stats.failedPromos ? 'failed' : undefined} hint="last 100" />
+        <StatTile label="Running" hint="promotions" value={stats.running} tone={stats.running ? 'progressing' : undefined} />
+        <StatTile label="Failed" value={stats.failedPromos} tone={stats.failedPromos ? 'failed' : undefined} hint="promotions · last 100" />
       </div>
 
       {/* ── pipeline ── */}
@@ -548,7 +546,9 @@ export function KargoStages() {
             height={graph.layout.height}
             edges={graph.edges}
             legend={legend}
-            className="h-[520px]"
+            // As tall as the pipeline needs — a single row of stages used to
+            // float in the middle of 520px of dotted ground.
+            className={graph.layout.height <= NODE_H + ROW_GAP ? 'h-[300px]' : graph.layout.height <= 2 * (NODE_H + ROW_GAP) ? 'h-[420px]' : 'h-[540px]'}
             plain
             ariaLabel={`Promotion pipeline — ${stageList.length} stages across ${graph.tiers.length} tiers`}
             toolbar={
@@ -558,14 +558,14 @@ export function KargoStages() {
                   active={phaseF === 'attention'}
                   onClick={() => setPhaseF(phaseF === 'attention' ? 'all' : 'attention')}
                 >
-                  !
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" /></svg>
                 </CanvasBtn>
                 <CanvasBtn
                   label="Only promoting / verifying stages"
                   active={phaseF === 'active'}
                   onClick={() => setPhaseF(phaseF === 'active' ? 'all' : 'active')}
                 >
-                  ▸
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
                 </CanvasBtn>
               </>
             }
@@ -703,7 +703,7 @@ export function KargoStages() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search alias, id, image tag, commit…"
               aria-label="Search freight"
-              className="h-8 min-w-0 flex-1 sm:w-64 sm:flex-none rounded-lg border border-edge-default bg-surface-app px-2.5 text-[12px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
+              className="h-8 min-w-0 flex-1 sm:w-64 sm:flex-none rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
             />
             {warehouseList.length > 1 ? (
               <select value={warehouseF} onChange={(e) => setWarehouseF(e.target.value)} aria-label="Warehouse" className="h-8 rounded-lg border border-edge-default bg-surface-raised px-2 text-[11px] text-content-muted focus:outline-none focus-visible:border-brand-400 focus-visible:ring-2 focus-visible:ring-brand-400/20">
@@ -741,7 +741,7 @@ export function KargoStages() {
         ) : (
           <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-sm">
             <table className="w-full text-[12px]">
-              <thead className="bg-surface-sunken/50 text-[10px] uppercase tracking-wider text-content-subtle">
+              <thead className="border-b border-edge-subtle bg-surface-sunken/50 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
                 <tr>
                   <th className="px-3 py-2 text-left">Stage</th>
                   <th className="px-3 py-2 text-left">Freight</th>
@@ -761,7 +761,7 @@ export function KargoStages() {
                       <td className="px-3 py-2 font-semibold text-content">
                         <button type="button" onClick={() => setSelected(p.stage)} className="hover:underline">{p.stage}</button>
                       </td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-content-muted" title={p.freight}>{fr ? kargo.freightDisplayName(fr) : p.freight.slice(0, 12)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-content-muted" title={p.freight}>{fr ? kargo.freightDisplayName(fr) : p.freight.slice(0, 12)}</td>
                       <td className="px-3 py-2"><StatusBadge kind={PROMO_KIND[p.phase] ?? 'unknown'}>{p.phase}</StatusBadge></td>
                       <td className="px-3 py-2 text-content-muted" title={formatAbsolute(p.created)}>{formatRelative(p.created)}</td>
                       <td className="px-3 py-2 text-content-muted" title={p.finished ? formatAbsolute(p.finished) : ''}>{p.finished ? formatRelative(p.finished) : running ? <span className="inline-flex items-center gap-1"><Spinner size={10} /> in progress</span> : '—'}</td>
@@ -847,31 +847,6 @@ function ViewToggle({ value, onChange }: { value: PipelineView; onChange(v: Pipe
   )
 }
 
-function StatTile({ label, value, hint, tone, active = false, onClick }: { label: string; value: number | string; hint?: string; tone?: StatusKind; active?: boolean; onClick?(): void }) {
-  const toneText: Record<string, string> = {
-    healthy: 'text-emerald-600 dark:text-emerald-300',
-    degraded: 'text-amber-600 dark:text-amber-300',
-    failed: 'text-rose-600 dark:text-rose-300',
-    progressing: 'text-indigo-600 dark:text-indigo-300',
-  }
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
-      className={cn(
-        'flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors',
-        active && onClick ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised',
-        onClick ? 'hover:border-edge-strong' : 'cursor-default',
-      )}
-    >
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{label}</span>
-      <span className={cn('text-xl font-semibold leading-none tabular-nums tracking-tight', tone ? toneText[tone] : 'text-content')}>{value}</span>
-      {hint ? <span className="truncate text-[10px] text-content-subtle">{hint}</span> : null}
-    </button>
-  )
-}
-
 /**
  * Canvas node. Same facts as the list card, at the size a graph node can carry:
  * health rail, name + upstream, phase / health, current freight and its lead
@@ -900,11 +875,11 @@ function StageNode({
       onClick={onOpen}
       aria-pressed={selected}
       className={cn(
-        'relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-surface-raised py-2 pl-4 pr-2.5 text-left shadow-sm transition-colors',
-        selected ? 'border-brand-400 ring-2 ring-brand-400/25' : 'border-edge-default hover:border-edge-strong',
+        // Status is the badge and the issue count — no coloured rail or border.
+        'card-hover relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised px-3 py-2.5 text-left',
+        selected && 'ring-2 ring-brand-400/50',
       )}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: HEALTH_HEX[s.health ?? 'Unknown'] }} />
 
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -1003,7 +978,6 @@ function StageDetailPanel({
       <button type="button" aria-label="Close stage details" onClick={onClose} className="absolute inset-0 h-full w-full cursor-default bg-scrim/40 backdrop-blur-[2px] dark:bg-scrim/40" />
       <aside className={cn('absolute inset-y-0 right-0 flex w-full flex-col border-l border-edge-default bg-surface-raised shadow-xl', width.className)}>
         <header className="relative shrink-0 border-b border-edge-default px-5 py-3">
-          <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: HEALTH_HEX[s.health ?? 'Unknown'] }} />
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-content">{s.name}</div>
@@ -1225,9 +1199,8 @@ function StageCard({
   const busy = isBusy(s)
   return (
     <Card className={cn('relative w-[300px] shrink-0 overflow-hidden transition-opacity', dimmed && 'opacity-35')}>
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: HEALTH_HEX[s.health ?? 'Unknown'] }} />
       <CardHeader>
-        <div className="flex items-start justify-between gap-2 pl-1">
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <button type="button" onClick={onOpen} className="block max-w-full truncate text-left text-sm font-semibold text-content hover:underline">{s.name}</button>
             <div className="truncate text-[11px] text-content-subtle">
@@ -1335,9 +1308,10 @@ function FreightRow({ freight: f, stages, onApprove }: { freight: kargo.Freight;
   const verified = f.verifiedIn ?? []
   const approved = f.approvedFor ?? []
   return (
-    <li className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-sunken/40">
-      <div className="w-36 shrink-0">
-        <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] font-semibold text-content">{kargo.freightDisplayName(f)}</code>
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-sunken/40">
+      {/* Inline <code> is sized 0.92em of its parent app-wide, so the size goes on the wrapper. */}
+      <div className="w-56 min-w-0 shrink-0 text-[12px]">
+        <code className="inline-block max-w-full truncate rounded bg-surface-sunken px-1.5 py-0.5 align-top font-mono text-[11px] font-semibold text-content" title={kargo.freightDisplayName(f)}>{kargo.freightDisplayName(f)}</code>
         <div className="mt-1 truncate font-mono text-[10px] text-content-subtle" title={f.id}>{f.id.slice(0, 16)}</div>
       </div>
       <div className="min-w-0 flex-1">

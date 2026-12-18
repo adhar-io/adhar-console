@@ -551,6 +551,8 @@ function ScorecardsDashboard() {
         className="rounded-t-none! border-0! shadow-none!"
         empty={
           <EmptyState
+            // Inside the grid's frame already — its own dashed box would be a card in a card.
+            bare
             title={filtering ? 'No matching services' : 'Nothing to score yet'}
             description={
               filtering

@@ -11,6 +11,8 @@ import {
   mergeConfigMapData,
   newWaiver,
   parsePolicy,
+  advisoryUrl,
+  findingLayer,
   readScanSummary,
   renderTrivyIgnore,
   renderWaiverConfigMap,
@@ -303,6 +305,105 @@ Deno.test('gateOf: awaiting from a running gate task or the gate annotation; dec
   assertEquals(gateOf(finished).state, 'none')
   const passed = { metadata: { name: 'r', namespace: 'shop' }, status: { conditions: [{ type: 'Succeeded', status: 'True' }], results: [{ name: 'scan-gate', value: 'pass' }] } }
   assertEquals(gateOf(passed).state, 'passed')
+})
+
+/* The platform's own publication, copied from transaction-service's run on Azure (2026-12-18). */
+const V1_SUMMARY = '{"version":1,"project":"adhar","namespace":"adhar","app":"transaction-service","mode":"enforce","manualApproval":true,"failOnSeverity":"CRITICAL,HIGH","waivers":21,' +
+  '"image":{"vulnerabilities":{"critical":0,"high":2,"medium":36,"low":11,"unknown":0},"misconfigurations":0,"secrets":0,"licenses":{"total":0,"denied":0,"warned":0},"waived":6,"failing":{"vulnerabilities":2,"misconfigurations":0,"secrets":0,"licenses":0},"verdict":"fail"},' +
+  '"source":{"vulnerabilities":{"critical":0,"high":0,"medium":0,"low":0,"unknown":0},"misconfigurations":3,"secrets":0,"licenses":{"total":0,"denied":1,"warned":0},"waived":0,"failing":{"vulnerabilities":0,"misconfigurations":0,"secrets":0,"licenses":1},"verdict":"pass"},' +
+  '"gate":{"decision":"pending","decidedAt":"2026-12-18T03:35:37Z"}}'
+const V1_FINDINGS = '[{"id":"CVE-2026-97044","kind":"vuln","pkg":"golang.org/x/net","version":"v0.63.0","fixed":"0.64.0","severity":"HIGH","target":"layers/paketo-buildpacks_jvm-vendors/helper/helper","origin":"image"},' +
+  '{"id":"AVD-KSV-0014","kind":"misconfig","severity":"CRITICAL","target":"deploy/app.yaml","origin":"source"}]'
+const SCAN_DIGEST = 'sha256:7dcd780714dbcc08306fe6cfb589da115fbd9e6948055afc9f46918c2bdca3da'
+
+Deno.test('readScanSummary: the platform\'s version-1 summary and finding objects', () => {
+  const r = readScanSummary([{ name: 'scan-summary', value: V1_SUMMARY }, { name: 'scan-findings', value: V1_FINDINGS }])
+  // Counts are image + source; licenses are the DENIED ones.
+  assertEquals(r.summary, { critical: 0, high: 2, medium: 36, low: 11, unknown: 0, misconfigs: 3, secrets: 0, licenses: 1 })
+  assertEquals(r.failingTotal, 3)
+  assertEquals(r.report?.failOnSeverity, 'CRITICAL,HIGH')
+  assertEquals(r.report?.manualApproval, true)
+  assertEquals(r.report?.mode, 'enforce')
+  assertEquals(r.report?.waivers, 21)
+  assertEquals(r.report?.image?.waived, 6)
+  assertEquals(r.report?.image?.verdict, 'fail')
+  assertEquals(r.report?.source?.verdict, 'pass')
+  assertEquals(r.report?.source?.failing.licenses, 1)
+  assertEquals(r.findings, ['CVE-2026-97044', 'AVD-KSV-0014'])
+  assertEquals(r.findingDetails?.[0], {
+    id: 'CVE-2026-97044',
+    kind: 'vuln',
+    severity: 'high',
+    pkg: 'golang.org/x/net',
+    version: 'v0.63.0',
+    fixed: '0.64.0',
+    target: 'layers/paketo-buildpacks_jvm-vendors/helper/helper',
+    origin: 'image',
+    layer: 'builder',
+    url: 'https://nvd.nist.gov/vuln/detail/CVE-2026-97044',
+  })
+  assertEquals(r.findingDetails?.[1].layer, 'config')
+  assertEquals(r.findingDetails?.[1].severity, 'critical')
+  assertEquals(r.findingDetails?.[1].origin, 'source')
+  // A list the gate emptied to fit its results does not erase one already read.
+  const kept = readScanSummary([{ name: 'scan-findings', value: V1_FINDINGS }, { name: 'scan-findings', value: '[]' }])
+  assertEquals(kept.findingDetails?.length, 2)
+  assertEquals(kept.findings, ['CVE-2026-97044', 'AVD-KSV-0014'])
+})
+
+Deno.test('findingLayer and advisoryUrl: who fixes it, and where to read about it', () => {
+  assertEquals(findingLayer('vuln', 'layers/paketo-buildpacks_jvm-vendors/helper/helper'), 'builder')
+  assertEquals(findingLayer('vuln', '/cnb/lifecycle/launcher'), 'builder')
+  assertEquals(findingLayer('vuln', 'harbor.example/adhar/shop:1 (ubuntu 22.04)'), 'base-os')
+  assertEquals(findingLayer('vuln', 'workspace/BOOT-INF/lib/netty-codec-4.1.jar'), 'app')
+  assertEquals(findingLayer('vuln', 'package-lock.json'), 'app')
+  assertEquals(findingLayer('secret', 'src/config.ts'), 'secret')
+  assertEquals(findingLayer('license', 'pom.xml'), 'license')
+  assertEquals(advisoryUrl('vuln', 'GHSA-xxxx-2345-6789'), 'https://github.com/advisories/GHSA-xxxx-2345-6789')
+  assertEquals(advisoryUrl('vuln', 'GO-2026-1234'), 'https://pkg.go.dev/vuln/GO-2026-1234')
+  assertEquals(advisoryUrl('misconfig', 'AVD-KSV-0014'), 'https://avd.aquasec.com/misconfig/avd-ksv-0014')
+  assertEquals(advisoryUrl('secret', 'aws-access-key-id'), undefined)
+  assertEquals(advisoryUrl('vuln', 'CVE-javascript:alert(1)'), undefined)
+})
+
+Deno.test('gateOf: a run paused at the gate shows its findings, digest, commit and deadline', () => {
+  // What the apiserver returns while scan-gate waits: no pipeline results yet.
+  const paused = {
+    metadata: {
+      name: 'app-ci-transaction-service-xgm9b',
+      namespace: 'adhar-system',
+      labels: { 'adhar.io/app': 'transaction-service' },
+      annotations: {
+        'adhar.io/scan-gate': 'awaiting-approval',
+        'adhar.io/scan-summary': V1_SUMMARY,
+        'adhar.io/scan-approval-requested-at': '2026-12-18T03:35:37Z',
+        'adhar.io/scan-approval-deadline': '2026-12-18T15:35:37Z',
+      },
+    },
+    spec: { params: [{ name: 'repo-name', value: 'transaction-service' }, { name: 'revision', value: 'ab625b70747192c9f6d86b3040debf32b3143e29' }] },
+    status: { conditions: [{ type: 'Succeeded', status: 'Unknown' }] },
+  }
+  const taskRuns = [
+    { metadata: { labels: { 'tekton.dev/pipelineTask': 'scan' } }, status: { results: [{ name: 'digest', value: SCAN_DIGEST }] } },
+    { metadata: { labels: { 'tekton.dev/pipelineTask': 'scan-gate' } }, status: { results: [{ name: 'findings', value: V1_FINDINGS }] } },
+    // A result of the same name on another task is not the scan's.
+    { metadata: { labels: { 'tekton.dev/pipelineTask': 'build' } }, status: { results: [{ name: 'digest', value: DIGEST }] } },
+  ]
+  const alone = gateOf(paused)
+  assertEquals(alone.state, 'awaiting')
+  assertEquals(alone.summary?.high, 2) // from the annotation
+  assertEquals(alone.repo, 'transaction-service')
+  assertEquals(alone.revision, 'ab625b70747192c9f6d86b3040debf32b3143e29')
+  assertEquals(alone.requestedAt, '2026-12-18T03:35:37Z')
+  assertEquals(alone.deadline, '2026-12-18T15:35:37Z')
+  assertEquals(alone.digest, undefined)
+  const g = gateOf(paused, taskRuns)
+  assertEquals(g.digest, SCAN_DIGEST)
+  assertEquals(g.findingDetails?.map((f) => f.id), ['CVE-2026-97044', 'AVD-KSV-0014'])
+  assertEquals(g.failingTotal, 3)
+  // Once the run ends its own results win over the annotation.
+  const ended = { ...paused, status: { conditions: [{ type: 'Succeeded', status: 'True' }], results: [{ name: 'scan-summary', value: V1_SUMMARY.replace('"high":2', '"high":7') }] } }
+  assertEquals(gateOf(ended).summary?.high, 7)
 })
 
 Deno.test('gateDecisionPatch: the decision annotation plus who / when / why', () => {

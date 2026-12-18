@@ -34,8 +34,22 @@ interface GateView {
   state: GateState;
   summary?: Partial<Record<'critical' | 'high' | 'medium' | 'low' | 'unknown' | 'fixable', number>>;
   findings?: string[];
+  findingDetails?: Array<{ id: string; kind: string; severity: string; pkg?: string; version?: string; fixed?: string; layer: string; url?: string }>;
+  failingTotal?: number;
+  report?: { failOnSeverity?: string };
+  deadline?: string;
   decision?: { value: 'approved' | 'rejected'; by?: string; at?: string; comment?: string };
 }
+
+/** Who can fix a finding, by where it sits (mirrors the deliver module's LAYER_INFO). */
+const LAYER_OWNER: Record<string, string> = {
+  builder: 'buildpack layer — platform fixes',
+  'base-os': 'base OS — platform fixes',
+  app: 'app dependency',
+  config: 'configuration',
+  secret: 'secret in source',
+  license: 'license',
+};
 
 interface GatesResponse {
   items: GateView[];
@@ -132,6 +146,31 @@ export function ScanGateSection({ namespace, name, running }: { namespace?: stri
             : null}
           {g.summary?.fixable !== undefined ? <span className='text-content-subtle'>· {g.summary.fixable} fixable</span> : null}
         </div>
+        {g.findingDetails?.length
+          ? (
+            <div className='space-y-1'>
+              <div className='text-content-muted'>
+                Failing{g.report?.failOnSeverity ? ` at ${g.report.failOnSeverity}` : ''}: {g.failingTotal ?? g.findingDetails.length}
+                {g.state === 'awaiting' && g.deadline ? <span className='text-content-subtle'>{` · decide by ${new Date(g.deadline).toLocaleString()}`}</span> : null}
+              </div>
+              <ul className='space-y-0.5'>
+                {g.findingDetails.slice(0, 6).map((f) => (
+                  <li key={`${f.kind}|${f.id}|${f.pkg ?? ''}`} className='flex flex-wrap items-baseline gap-x-2'>
+                    <span className='w-14 text-[10px] font-semibold uppercase text-content-muted'>{f.severity}</span>
+                    {f.url && /^https:\/\//.test(f.url)
+                      ? <a href={f.url} target='_blank' rel='noopener noreferrer' className='font-mono text-brand-700 hover:underline dark:text-brand-300'>{f.id}</a>
+                      : <span className='font-mono text-content'>{f.id}</span>}
+                    {f.pkg ? <span className='font-mono text-content-muted'>{f.pkg}{f.version ? ` ${f.version}` : ''}{f.fixed ? ` → ${f.fixed}` : ''}</span> : null}
+                    <span className='text-content-subtle'>{LAYER_OWNER[f.layer] ?? f.layer}</span>
+                  </li>
+                ))}
+              </ul>
+              {(g.failingTotal ?? g.findingDetails.length) > Math.min(6, g.findingDetails.length)
+                ? <div className='text-content-subtle'>The review queue lists every published finding with fixes and waivers.</div>
+                : null}
+            </div>
+          )
+          : null}
         {g.decision
           ? (
             <p className='text-content-muted'>

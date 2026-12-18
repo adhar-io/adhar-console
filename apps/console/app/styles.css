@@ -521,12 +521,17 @@ body {
  * prose don't read as a blinding-white block. Views that want the dark-slate
  * terminal treatment override locally via className.
  */
-:not(pre) > code {
-  border-radius: 4px;
-  padding: 0 4px;
-  background-color: color-mix(in oklch, var(--color-surface-sunken) 75%, transparent);
-  color: var(--color-content);
-  font-size: 0.92em;
+/* In the base layer so a utility on the element (text-[11px], bg-*, px-*) wins;
+   unlayered, this rule outranked every utility and a `code` asking for 11px
+   rendered at 0.92em of its parent instead. */
+@layer base {
+  :not(pre) > code {
+    border-radius: 4px;
+    padding: 0 4px;
+    background-color: color-mix(in oklch, var(--color-surface-sunken) 75%, transparent);
+    color: var(--color-content);
+    font-size: 0.92em;
+  }
 }
 
 /*

@@ -1,8 +1,11 @@
-import { assert, assertEquals } from 'jsr:@std/assert@^1'
+import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1'
 import {
   buildFindings,
   buildLicenses,
   componentPath,
+  deadlineLeft,
+  gateFindingRows,
+  gateReasons,
   findingStatus,
   groupIdentical,
   latestCiScans,
@@ -143,4 +146,67 @@ Deno.test('review helpers: SLA ageing, identical grouping, CSV escaping, week bu
   const csv = waiversCsv([waiver({ justification: '=HYPERLINK("x"), "quoted"' })])
   assert(csv.includes(`"'=HYPERLINK(""x""), ""quoted"""`))
   assertEquals(weekOf('2026-10-21T10:00:00Z'), '2026-10-19')
+})
+
+/* ── the scan gate a reviewer decides ── */
+
+const GATE: GateView = {
+  namespace: 'adhar-system',
+  name: 'app-ci-transaction-service-x',
+  app: 'transaction-service',
+  digest: D1,
+  done: false,
+  state: 'awaiting',
+  findings: ['CVE-2026-97044', 'CVE-9'],
+  findingDetails: [
+    { id: 'CVE-2026-97044', kind: 'vuln', severity: 'high', pkg: 'golang.org/x/net', version: 'v0.63.0', fixed: '0.64.0', target: 'layers/paketo-buildpacks_jvm-vendors/helper/helper', origin: 'image', layer: 'builder' },
+    { id: 'CVE-9', kind: 'vuln', severity: 'critical', pkg: 'netty-codec', version: '4.1.1', target: 'BOOT-INF/lib/netty-codec.jar', origin: 'image', layer: 'app' },
+    { id: 'aws-access-key-id', kind: 'secret', severity: 'critical', target: 'src/config.ts', origin: 'source', layer: 'secret' },
+  ],
+  report: {
+    project: 'adhar',
+    failOnSeverity: 'CRITICAL,HIGH',
+    image: { vulnerabilities: { critical: 1, high: 1, medium: 0, low: 0, unknown: 0 }, misconfigurations: 0, secrets: 0, licenses: { total: 0, denied: 0, warned: 0 }, waived: 0, failing: { vulnerabilities: 2, misconfigurations: 0, secrets: 0, licenses: 0 }, verdict: 'fail' },
+    source: { vulnerabilities: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 }, misconfigurations: 0, secrets: 1, licenses: { total: 0, denied: 1, warned: 0 }, waived: 0, failing: { vulnerabilities: 0, misconfigurations: 0, secrets: 1, licenses: 1 }, verdict: 'fail' },
+  },
+}
+
+Deno.test('gateFindingRows: what is new, what is already waived, what fixes it', () => {
+  const prev: GateView = { ...GATE, name: 'older', findings: ['CVE-2026-97044'] }
+  const ws = [
+    waiver({ id: 'req', findingId: 'CVE-9', scope: 'app', target: { project: 'adhar', app: 'transaction-service' }, status: 'requested' }),
+    waiver({ id: 'other-app', findingId: 'CVE-2026-97044', scope: 'app', target: { project: 'adhar', app: 'payments' } }),
+    waiver({ id: 'other-digest', findingId: 'CVE-2026-97044', scope: 'digest', target: { project: 'adhar', app: 'transaction-service', digest: D2 } }),
+    waiver({ id: 'expired', findingId: 'CVE-2026-97044', scope: 'project', target: { project: 'adhar' }, expiresAt: new Date(NOW - DAY).toISOString() }),
+    waiver({ id: 'wrong-pkg', findingId: 'CVE-2026-97044', scope: 'project', target: { project: 'adhar', package: 'other' } }),
+    waiver({ id: 'rejected', findingId: 'CVE-2026-97044', scope: 'project', target: { project: 'adhar' }, status: 'rejected' }),
+    waiver({ id: 'license-kind', kind: 'license', findingId: 'CVE-2026-97044', scope: 'project', target: { project: 'adhar' } }),
+  ]
+  const rows = gateFindingRows(GATE, ws, prev, NOW)
+  assertEquals(rows.map((r) => r.isNew), [false, true, true])
+  assertEquals(rows[0].waiver, undefined, 'another app, digest, an expired, rejected or other-package waiver does not speak for it')
+  assertEquals(rows[1].waiver?.id, 'req')
+  assertEquals(rows[1].waiver?.status, 'requested')
+  assertEquals(rows[0].fix, 'golang.org/x/net 0.64.0 (in a newer builder)')
+  assertEquals(rows[1].fix, 'No fixed release yet')
+  assertStringIncludes(rows[2].fix, 'Rotate the credential')
+  // A digest-scoped waiver for THIS digest, and a project one, both count; approved first.
+  const mine = gateFindingRows(GATE, [
+    waiver({ id: 'requested-project', findingId: 'CVE-2026-97044', scope: 'project', target: { project: 'adhar' }, status: 'requested' }),
+    waiver({ id: 'this-digest', findingId: 'CVE-2026-97044', scope: 'digest', target: { project: 'adhar', app: 'transaction-service', digest: D1 } }),
+  ], undefined, NOW)
+  assertEquals(mine[0].waiver?.id, 'this-digest')
+  assertEquals(mine[0].isNew, undefined, 'no previous list, no claim')
+})
+
+Deno.test('gateReasons and deadlineLeft', () => {
+  assertEquals(gateReasons(GATE), [
+    'Image scan: 2 vulnerabilities at CRITICAL,HIGH',
+    'Source scan: 1 secret, 1 denied license',
+  ])
+  assertEquals(gateReasons({ ...GATE, report: undefined }), [])
+  assertEquals(deadlineLeft(new Date(NOW + 125 * 60_000).toISOString(), NOW), { text: '2h 5m left to decide', urgent: false })
+  assertEquals(deadlineLeft(new Date(NOW + 30 * 60_000).toISOString(), NOW), { text: '30m left to decide', urgent: true })
+  assertEquals(deadlineLeft(new Date(NOW - 1).toISOString(), NOW), { text: 'review window has passed', urgent: true })
+  assertEquals(deadlineLeft(undefined, NOW), undefined)
 })

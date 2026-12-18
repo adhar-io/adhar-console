@@ -1,11 +1,8 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import {
   Button,
-  Card,
-  CardBody,
   EmptyState,
-  SearchInput,
-  Select,
+  FilterBar,
   Spinner,
   StatusBadge,
   type StatusKind,
@@ -133,34 +130,25 @@ export function Releases() {
         <Stat label="Never promoted" value={summary.unpromoted} hint="built, no stage holds it" tone={summary.unpromoted ? 'degraded' : undefined} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-48 flex-1">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search alias, commit, image or stage…"
-            label="Search releases"
-          />
-        </div>
-        {groups.length > 1 ? (
-          <Select
-            value={appFilter}
-            onChange={(e) => setAppFilter(e.target.value)}
-            aria-label="Application"
-            className="h-9 py-0 text-sm"
-            wrapperClassName="min-w-0"
-            options={[
-              { value: '', label: `All applications (${groups.length})` },
-              ...groups.map((g) => ({ value: g.key, label: `${g.app} · ${g.project}` })),
-            ]}
-          />
-        ) : null}
-      </div>
+      <FilterBar
+        search={{ value: search, onChange: setSearch, placeholder: 'Search alias, commit, image or stage…', label: 'Search releases' }}
+        facets={groups.length > 1
+          ? [{
+            id: 'app',
+            label: 'Application',
+            kind: 'single',
+            options: groups.map((g) => ({ value: g.key, label: `${g.app} · ${g.project}`, count: g.releases.length })),
+          }]
+          : []}
+        values={appFilter ? { app: [appFilter] } : {}}
+        onValuesChange={(next) => setAppFilter(next.app?.[0] ?? '')}
+        summary={`${shownGroups.reduce((n, g) => n + g.releases.length, 0)} release${shownGroups.reduce((n, g) => n + g.releases.length, 0) === 1 ? '' : 's'}`}
+      />
 
       {shownGroups.length === 0 ? (
         <EmptyState compact title="No matching releases" description="Relax the search or pick another application." />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {shownGroups.map((g) => (
             <ApplicationGroup
               key={g.key}
@@ -202,8 +190,10 @@ function ApplicationGroup({ group: g, expandAll, renderRelease }: {
   const list = expandAll || all ? g.releases : g.releases.slice(0, COLLAPSED_RELEASES)
   const hidden = g.releases.length - list.length
   return (
-    <section aria-label={`Releases of ${g.app}`}>
-      <div className="rounded-xl border border-edge-default bg-surface-raised px-4 py-3 shadow-sm">
+    // One card per application: the chain on top, its releases as rows beneath.
+    // They used to be cards hung off a rule under a header card.
+    <section aria-label={`Releases of ${g.app}`} className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+      <div className="px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <button
             type="button"
@@ -231,10 +221,8 @@ function ApplicationGroup({ group: g, expandAll, renderRelease }: {
                 {i > 0 ? <span aria-hidden className="text-content-subtle">→</span> : null}
                 <span
                   className={cn(
-                    'inline-flex min-w-0 flex-col rounded-lg px-2.5 py-1 ring-1 ring-inset',
-                    s.release
-                      ? 'bg-emerald-50 ring-transparent dark:bg-emerald-500/10'
-                      : 'bg-surface-sunken ring-edge-default',
+                    'inline-flex min-w-0 flex-col rounded-lg px-2.5 py-1',
+                    s.release ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-surface-sunken',
                   )}
                   title={s.release ? `${s.name} holds ${s.release.alias ?? s.release.short}` : `${s.name} holds no release of ${g.app}`}
                 >
@@ -249,12 +237,14 @@ function ApplicationGroup({ group: g, expandAll, renderRelease }: {
         ) : null}
       </div>
       {open ? (
-        <div className="ml-3 mt-3 space-y-3 border-l-2 border-edge-subtle pl-4">
+        <div className="divide-y divide-edge-subtle border-t border-edge-subtle">
           {list.map(renderRelease)}
           {hidden > 0 ? (
-            <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
-              Show all {g.releases.length} releases
-            </Button>
+            <div className="px-4 py-2">
+              <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
+                Show all {g.releases.length} releases
+              </Button>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -278,14 +268,13 @@ function ReleaseCard({
   // A promotion moves this freight onto a live stage; the first click arms it.
   const [armed, setArmed] = useState(false)
   return (
-    <Card>
-      <CardBody>
+    <div className="px-4 py-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {/* Kargo's generated alias is what people say out loud; the id is
                   what they paste into a command. Both, in that order. */}
-              <span className="text-[15px] font-semibold text-content">{r.alias ?? r.short}</span>
+              <span className="text-[14px] font-semibold text-content">{r.alias ?? r.short}</span>
               <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] text-content-muted" title={r.id}>
                 {r.short}
               </code>
@@ -317,7 +306,7 @@ function ReleaseCard({
         </div>
 
         {r.contents.length ? (
-          <ul className="mt-3 space-y-1.5">
+          <ul className="mt-2.5 space-y-1.5">
             {r.contents.map((c, i) => <ContentRow key={`${c.kind}:${c.title}:${i}`} content={c} />)}
           </ul>
         ) : (
@@ -327,8 +316,7 @@ function ReleaseCard({
         )}
 
         {r.stages.length ? <StageTrail release={r} /> : null}
-      </CardBody>
-    </Card>
+    </div>
   )
 }
 
@@ -340,13 +328,13 @@ const KIND_LABEL: Record<ReleaseContent['kind'], string> = {
 
 function ContentRow({ content: c }: { content: ReleaseContent }) {
   return (
-    <li className="flex items-start gap-2 rounded-lg border border-edge-subtle bg-surface-sunken/40 px-2.5 py-2">
+    <li className="flex items-start gap-2">
       <span className="mt-0.5 w-14 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
         {KIND_LABEL[c.kind]}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2">
-          <code className="max-w-full truncate font-mono text-[12px] font-medium text-content" title={c.title}>{c.title}</code>
+          <code className="max-w-full truncate bg-transparent px-0 font-mono text-[12px] font-medium text-content" title={c.title}>{c.title}</code>
           <span className="truncate text-[11px] text-content-muted">{c.source}</span>
           {c.branch ? <span className="text-[11px] text-content-subtle">@ {c.branch}</span> : null}
         </span>
@@ -366,7 +354,7 @@ function ContentRow({ content: c }: { content: ReleaseContent }) {
  */
 function StageTrail({ release: r }: { release: Release }) {
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-edge-subtle pt-3">
+    <div className="mt-3 flex flex-wrap items-center gap-1.5">
       {r.stages.map((s, i) => (
         <span key={s.name} className="flex items-center gap-1.5">
           {i > 0 ? <span aria-hidden className="text-content-subtle">→</span> : null}
@@ -406,7 +394,7 @@ function Stat({
     progressing: 'text-indigo-600 dark:text-indigo-300',
   }
   return (
-    <div className="rounded-xl border border-edge-default bg-surface-raised px-3.5 py-3 shadow-sm">
+    <div className="rounded-xl border border-edge-default bg-surface-raised px-3.5 py-3">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{label}</div>
       <div className={cn('mt-1 text-2xl font-semibold leading-none tabular-nums', tone ? toneText[tone] ?? 'text-content' : 'text-content')}>
         {value}

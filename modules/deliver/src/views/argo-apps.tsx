@@ -7,6 +7,7 @@ import {
   CardHeader,
   Checkbox,
   EmptyState,
+  FilterBar,
   Spinner,
   StatusBadge,
   useAccessReview,
@@ -14,6 +15,8 @@ import {
   useAssistReadable,
   useCan,
   useToast,
+  type Facet,
+  type FacetValues,
   type StatusKind,
   DrawerWidenButton,
   useDrawerWidth,
@@ -36,6 +39,7 @@ import {
   type SyncOptions,
 } from '../data/delivery.ts'
 
+import { StatTile } from '../components/stat-tile.tsx'
 import { shortRepo, sourceRef } from '../data/source-ref.ts'
 import { argoAppCheck } from '../data/access.ts'
 import { useUrlParam, writeUrlParam } from '../data/url-param.ts'
@@ -266,6 +270,69 @@ export function ArgoApps() {
     return out
   }, [all, search, syncF, healthF, policyF, projectF, namespaceF, kindF, categoryF, prefs.sort])
 
+  // The five dropdowns, as facets of the shared filter bar: one Filters
+  // button, applied state as removable chips. The stat tiles above still drive
+  // the same state.
+  const facets = useMemo<Facet[]>(() => {
+    const n = (pred: (a: argocd.Application) => boolean) => all.filter(pred).length
+    const out: Facet[] = [
+      {
+        id: 'sync',
+        label: 'Sync',
+        kind: 'single',
+        options: [
+          { value: 'Synced', label: 'Synced', count: n((a) => a.status.sync.status === 'Synced') },
+          { value: 'OutOfSync', label: 'Out of sync', count: n((a) => a.status.sync.status === 'OutOfSync') },
+          { value: 'Unknown', label: 'Unknown', count: n((a) => a.status.sync.status === 'Unknown') },
+        ],
+      },
+      {
+        id: 'health',
+        label: 'Health',
+        kind: 'single',
+        options: [
+          { value: 'Healthy', label: 'Healthy', count: n((a) => a.status.health.status === 'Healthy') },
+          { value: 'Progressing', label: 'Progressing', count: n((a) => a.status.health.status === 'Progressing') },
+          { value: 'Degraded', label: 'Degraded / missing', count: n((a) => a.status.health.status === 'Degraded' || a.status.health.status === 'Missing') },
+          { value: 'Suspended', label: 'Suspended', count: n((a) => a.status.health.status === 'Suspended') },
+          { value: 'Unknown', label: 'Unknown', count: n((a) => a.status.health.status === 'Unknown') },
+        ],
+      },
+      {
+        id: 'policy',
+        label: 'Sync policy',
+        kind: 'single',
+        options: [
+          { value: 'auto', label: 'Auto-sync', count: n((a) => !!a.spec.syncPolicy.automated) },
+          { value: 'manual', label: 'Manual', count: n((a) => !a.spec.syncPolicy.automated) },
+        ],
+      },
+    ]
+    if (projects.length > 1) {
+      out.push({ id: 'project', label: 'Project', kind: 'single', options: projects.map((p) => ({ value: p, label: p, count: n((a) => a.spec.project === p) })) })
+    }
+    if (namespaces.length > 1) {
+      out.push({ id: 'namespace', label: 'Namespace', kind: 'single', options: namespaces.map((ns) => ({ value: ns, label: ns, count: n((a) => a.spec.destination.namespace === ns) })) })
+    }
+    return out
+  }, [all, projects, namespaces])
+  const facetValues = useMemo<FacetValues>(() => {
+    const v: FacetValues = {}
+    if (syncF !== 'all') v.sync = [syncF]
+    if (healthF !== 'all') v.health = [healthF]
+    if (policyF !== 'all') v.policy = [policyF]
+    if (projectF !== 'all') v.project = [projectF]
+    if (namespaceF !== 'all') v.namespace = [namespaceF]
+    return v
+  }, [syncF, healthF, policyF, projectF, namespaceF])
+  const onFacetValues = (next: FacetValues) => {
+    setSyncF((next.sync?.[0] as SyncFilter | undefined) ?? 'all')
+    setHealthF((next.health?.[0] as HealthFilter | undefined) ?? 'all')
+    setPolicyF((next.policy?.[0] as PolicyFilter | undefined) ?? 'all')
+    setProjectF(next.project?.[0] ?? 'all')
+    setNamespaceF(next.namespace?.[0] ?? 'all')
+  }
+
   const open = all.find((a) => a.metadata.name === openName) ?? null
   const refining = syncF !== 'all' || healthF !== 'all' || policyF !== 'all' || projectF !== 'all' ||
     namespaceF !== 'all' || !!search.trim() || kindF !== null || categoryF.length > 0
@@ -366,7 +433,7 @@ export function ArgoApps() {
     <div className="space-y-4">
       {/* ── stats strip — every tile is also a filter ── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
-        <StatTile label="Applications" value={all.length} active={!refining} onClick={clearFilters} />
+        <StatTile label="Applications" value={all.length} onClick={refining ? clearFilters : undefined} hint={refining ? 'clear filters' : undefined} />
         <StatTile label="Synced" value={stats.synced} tone="healthy" active={syncF === 'Synced'} onClick={() => setSyncF(syncF === 'Synced' ? 'all' : 'Synced')} />
         <StatTile label="Out of sync" value={stats.outOfSync} tone={stats.outOfSync ? 'degraded' : undefined} active={syncF === 'OutOfSync'} onClick={() => setSyncF(syncF === 'OutOfSync' ? 'all' : 'OutOfSync')} />
         <StatTile label="Healthy" value={stats.healthy} tone="healthy" active={healthF === 'Healthy'} onClick={() => setHealthF(healthF === 'Healthy' ? 'all' : 'Healthy')} />
@@ -378,30 +445,34 @@ export function ArgoApps() {
 
       {/* ── search · filters · sort · layout — only once there is something to narrow ── */}
       {all.length ? (
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised px-3 py-2 shadow-sm">
-        <div className="min-w-48 flex-1 basis-56">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search name, namespace, repo, path, image, label…" />
-        </div>
-        <Select value={syncF} onChange={(v) => setSyncF(v as SyncFilter)} title="Sync status" options={[['all', 'Sync: all'], ['Synced', 'Synced'], ['OutOfSync', 'Out of sync'], ['Unknown', 'Unknown']]} />
-        <Select value={healthF} onChange={(v) => setHealthF(v as HealthFilter)} title="Health" options={[['all', 'Health: all'], ['Healthy', 'Healthy'], ['Progressing', 'Progressing'], ['Degraded', 'Degraded / missing'], ['Suspended', 'Suspended'], ['Unknown', 'Unknown']]} />
-        <Select value={policyF} onChange={(v) => setPolicyF(v as PolicyFilter)} title="Sync policy" options={[['all', 'Policy: all'], ['auto', 'Auto-sync'], ['manual', 'Manual']]} />
-        {projects.length > 1 ? (
-          <Select value={projectF} onChange={setProjectF} title="Project" options={[['all', 'Project: all'], ...projects.map((p): [string, string] => [p, p])]} />
-        ) : null}
-        {namespaces.length > 1 ? (
-          <Select value={namespaceF} onChange={setNamespaceF} title="Namespace" options={[['all', 'Namespace: all'], ...namespaces.map((n): [string, string] => [n, n])]} />
-        ) : null}
-        <Select value={prefs.sort} onChange={(v) => setPrefs({ sort: v as SortKey })} title="Sort" options={[['attention', 'Needs attention first'], ['name', 'Name'], ['namespace', 'Namespace'], ['reconciled', 'Recently reconciled']]} />
-        <div className="inline-flex items-center rounded-lg border border-edge-default bg-surface-raised p-0.5">
-          <LayoutBtn on={prefs.layout === 'grid'} onClick={() => setPrefs({ layout: 'grid' })} title="Cards"><IconGrid /></LayoutBtn>
-          <LayoutBtn on={prefs.layout === 'list'} onClick={() => setPrefs({ layout: 'list' })} title="List"><IconList /></LayoutBtn>
-        </div>
-        {refining ? (
-          <button type="button" onClick={clearFilters} className="text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300">
-            Clear
-          </button>
-        ) : null}
-      </div>
+        <FilterBar<Prefs['layout'], SortKey>
+          search={{ value: search, onChange: setSearch, placeholder: 'Search name, namespace, repo, path, image, label…', label: 'Search applications' }}
+          facets={facets}
+          values={facetValues}
+          onValuesChange={onFacetValues}
+          sort={{
+            value: prefs.sort,
+            onChange: (v) => setPrefs({ sort: v }),
+            options: [
+              { value: 'attention', label: 'Needs attention first' },
+              { value: 'name', label: 'Name' },
+              { value: 'namespace', label: 'Namespace' },
+              { value: 'reconciled', label: 'Recently reconciled' },
+            ],
+          }}
+          view={{
+            value: prefs.layout,
+            onChange: (v) => setPrefs({ layout: v }),
+            options: [
+              { value: 'grid', label: 'Cards', icon: <IconGrid /> },
+              { value: 'list', label: 'Table', icon: <IconList /> },
+            ],
+          }}
+          refreshing={q.isFetching && !q.isLoading}
+          summary={list.length === all.length
+            ? `${all.length} application${all.length === 1 ? '' : 's'}`
+            : `${list.length} of ${all.length} applications`}
+        />
       ) : null}
 
       {/* ── bulk bar ── */}
@@ -436,14 +507,6 @@ export function ArgoApps() {
             return cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
           })}
       />
-      ) : null}
-
-      {all.length ? (
-        <div className="text-[11px] text-content-subtle">
-          {list.length === all.length
-            ? `${all.length} application${all.length === 1 ? '' : 's'}`
-            : `${list.length} of ${all.length} applications`}
-        </div>
       ) : null}
 
       {/* Two genuinely different empty states. Saying "ArgoCD has no
@@ -532,71 +595,69 @@ function CategoryBar({
   const total = tally.reduce((n, c) => n + c.count, 0)
   const platformCount = tally.filter((c) => c.platform).reduce((n, c) => n + c.count, 0)
   const customCount = total - platformCount
-  const showing = tally.filter((c) => kind === 'platform' ? c.platform : kind === 'custom' ? !c.platform : true)
+  // A custom side with one category is the "Custom apps" pill over again, so
+  // its category chip is only offered when there are several to tell apart.
+  const customCats = tally.filter((c) => !c.platform).length
+  const showing = tally.filter((c) =>
+    (kind === 'platform' ? c.platform : kind === 'custom' ? !c.platform : true) && (c.platform || customCats > 1)
+  )
+  const kinds = hasCustom && (platformCount > 0 || kind !== null)
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {/* "All" clears both rows — it used to only undo the kind, so with a
-            category picked it did nothing. */}
-        <FilterPill on={kind === null && categories.length === 0} onClick={onAll}>
-          All <Count>{total}</Count>
-        </FilterPill>
-        {/* Only offered when there is something on the other side of it. */}
-        {hasCustom && (platformCount > 0 || kind !== null) ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* Ours or the platform's — one segmented control. "All" clears the
+          categories as well. */}
+      <div className="inline-flex items-center rounded-lg bg-surface-sunken p-0.5" role="group" aria-label="Application kind">
+        <KindSeg on={kind === null && categories.length === 0} onClick={onAll}>All <Count>{total}</Count></KindSeg>
+        {kinds ? (
           <>
-            <FilterPill on={kind === 'custom'} onClick={() => onKind('custom')}>
-              Custom apps <Count>{customCount}</Count>
-            </FilterPill>
-            <FilterPill on={kind === 'platform'} onClick={() => onKind('platform')}>
-              Platform <Count>{platformCount}</Count>
-            </FilterPill>
+            <KindSeg on={kind === 'custom'} onClick={() => onKind('custom')}>Custom apps <Count>{customCount}</Count></KindSeg>
+            <KindSeg on={kind === 'platform'} onClick={() => onKind('platform')}>Platform <Count>{platformCount}</Count></KindSeg>
           </>
         ) : null}
       </div>
 
-      {/* A lone category chip filters nothing the row above doesn't already
-          (it rendered as a second "Custom apps 2"), so the row needs two. */}
       {showing.length > 1 || categories.length > 0 ? (
-      <div className="flex flex-wrap items-center gap-1.5">
-        {showing.map((c) => (
-          <FilterPill
-            key={c.id}
-            on={categories.includes(c.id)}
-            subtle
-            onClick={() => onCategory(c.id)}
-          >
-            {c.title} <Count>{c.count}</Count>
-          </FilterPill>
-        ))}
-      </div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">Category</span>
+          {showing.map((c) => (
+            <FilterPill key={c.id} on={categories.includes(c.id)} onClick={() => onCategory(c.id)}>
+              {c.title} <Count>{c.count}</Count>
+            </FilterPill>
+          ))}
+        </div>
       ) : null}
     </div>
   )
 }
 
-function FilterPill({
-  on,
-  subtle = false,
-  onClick,
-  children,
-}: {
-  on: boolean
-  subtle?: boolean
-  onClick(): void
-  children: React.ReactNode
-}) {
+function KindSeg({ on, onClick, children }: { on: boolean; onClick(): void; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={on}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 font-medium transition-colors',
-        subtle ? 'h-7 text-[11px]' : 'h-8 text-[12px]',
+        'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors',
+        on ? 'bg-surface-raised text-content shadow-xs' : 'text-content-muted hover:text-content',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+function FilterPill({ on, onClick, children }: { on: boolean; onClick(): void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      className={cn(
+        'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors',
         on
-          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
-          : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
+          ? 'bg-brand-600 text-white [&>span]:text-white/80'
+          : 'bg-surface-raised text-content-muted ring-1 ring-inset ring-edge-default hover:text-content',
       )}
     >
       {children}
@@ -651,31 +712,6 @@ function ResourceMeter({ total, outOfSync, unhealthy }: { total: number; outOfSy
         {bad ? <span className="text-rose-700 dark:text-rose-400">{bad} unhealthy</span> : null}
       </div>
     </div>
-  )
-}
-
-function StatTile({ label, value, hint, tone, active = false, onClick }: { label: string; value: number | string; hint?: string; tone?: StatusKind; active?: boolean; onClick?(): void }) {
-  const toneText: Record<string, string> = {
-    healthy: 'text-emerald-600 dark:text-emerald-300',
-    degraded: 'text-amber-600 dark:text-amber-300',
-    failed: 'text-rose-600 dark:text-rose-300',
-    progressing: 'text-indigo-600 dark:text-indigo-300',
-  }
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
-      className={cn(
-        'flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors',
-        active ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
-        !onClick && 'cursor-default',
-      )}
-    >
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{label}</span>
-      <span className={cn('text-xl font-semibold leading-none tabular-nums tracking-tight', tone ? toneText[tone] : 'text-content')}>{value}</span>
-      {hint ? <span className="truncate text-[10px] text-content-subtle">{hint}</span> : null}
-    </button>
   )
 }
 
@@ -852,7 +888,7 @@ function AppTable({ apps, selected, onSelect, onOpen, onSync, onRefresh, canWrit
   return (
     <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-sm">
       <table className="w-full text-[12px]">
-        <thead className="bg-surface-sunken/50 text-[10px] uppercase tracking-wider text-content-subtle">
+        <thead className="border-b border-edge-subtle bg-surface-sunken/50 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
           <tr>
             <th className="w-8 px-3 py-2" />
             <th className="px-3 py-2 text-left">Application</th>
@@ -861,8 +897,8 @@ function AppTable({ apps, selected, onSelect, onOpen, onSync, onRefresh, canWrit
             <th className="px-3 py-2 text-left">Policy</th>
             <th className="px-3 py-2 text-left">Source</th>
             <th className="px-3 py-2 text-left">Revision</th>
-            <th className="px-3 py-2 text-left">Last operation</th>
-            <th className="px-3 py-2 text-right">Actions</th>
+            <th className="whitespace-nowrap px-3 py-2 text-left">Last operation</th>
+            <th className="px-3 py-2 text-right"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-edge-subtle">
@@ -879,10 +915,10 @@ function AppTable({ apps, selected, onSelect, onOpen, onSync, onRefresh, canWrit
                 </td>
                 <td className="px-3 py-2"><StatusBadge kind={SYNC_KIND[a.status.sync.status] ?? 'unknown'}>{a.status.sync.status === 'OutOfSync' ? 'Out of sync' : a.status.sync.status}</StatusBadge></td>
                 <td className="px-3 py-2"><StatusBadge kind={HEALTH_KIND[a.status.health.status] ?? 'unknown'}>{a.status.health.status}</StatusBadge></td>
-                <td className="px-3 py-2 text-content-muted">{a.spec.syncPolicy.automated ? `auto${a.spec.syncPolicy.automated.selfHeal ? ' · heal' : ''}${a.spec.syncPolicy.automated.prune ? ' · prune' : ''}` : 'manual'}</td>
-                <td className="max-w-64 px-3 py-2"><div className="truncate font-mono text-[11px] text-content-muted" title={a.spec.source.repoURL}>{a.spec.source.repoURL.replace(/^https?:\/\//, '')}</div><div className="truncate text-[11px] text-content-subtle">{a.spec.source.chart ?? a.spec.source.path ?? '—'} @ {a.spec.source.targetRevision ?? 'HEAD'}</div></td>
-                <td className="px-3 py-2 font-mono text-[11px] text-content-subtle">{a.status.sync.revision?.slice(0, 8) ?? '—'}</td>
-                <td className="px-3 py-2 text-[11px] text-content-muted">{op ? `${op.phase}${op.finishedAt ?? op.startedAt ? ` · ${formatRelative(op.finishedAt ?? op.startedAt!)}` : ''}` : '—'}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-content-muted">{a.spec.syncPolicy.automated ? `auto${a.spec.syncPolicy.automated.selfHeal ? ' · heal' : ''}${a.spec.syncPolicy.automated.prune ? ' · prune' : ''}` : 'manual'}</td>
+                <td className="max-w-64 px-3 py-2"><div className="truncate font-mono text-[11px] text-content-muted" title={a.spec.source.repoURL}>{shortRepo(a.spec.source.repoURL)}</div><div className="truncate text-[11px] text-content-subtle" title={sourceRef(a.spec.source)}>{sourceRef(a.spec.source)}</div></td>
+                <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-content-subtle">{a.status.sync.revision?.slice(0, 8) ?? '—'}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-[11px] text-content-muted">{op ? `${op.phase}${op.finishedAt ?? op.startedAt ? ` · ${formatRelative(op.finishedAt ?? op.startedAt!)}` : ''}` : '—'}</td>
                 <td className="px-3 py-2 text-right">
                   {canWrite(a) ? (
                     <div className="inline-flex gap-1">
@@ -905,24 +941,6 @@ function MenuItem({ onClick, children, danger = false }: { onClick(): void; chil
     <button type="button" onClick={onClick} className={cn('flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-[12px] hover:bg-surface-sunken', danger ? 'text-rose-700 dark:text-rose-300' : 'text-content-muted hover:text-content')}>
       {children}
     </button>
-  )
-}
-
-function LayoutBtn({ on, onClick, title, children }: { on: boolean; onClick(): void; title: string; children: React.ReactNode }) {
-  return (
-    <button type="button" title={title} aria-label={title} aria-pressed={on} onClick={onClick} className={cn('flex h-7 w-7 items-center justify-center rounded-md transition-colors', on ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-subtle hover:text-content')}>
-      {children}
-    </button>
-  )
-}
-
-function Select({ value, onChange, options, title }: { value: string; onChange(v: string): void; options: Array<[string, string]>; title: string }) {
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} title={title} aria-label={title} className="h-8 rounded-lg border border-edge-default bg-surface-raised px-2 text-[11px] text-content-muted focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20">
-      {options.map(([v, label]) => (
-        <option key={v} value={v}>{label}</option>
-      ))}
-    </select>
   )
 }
 
@@ -1503,45 +1521,12 @@ function Row({ label, value, mono = false }: { label: string; value: string; mon
   )
 }
 
-function SearchInput({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string
-  onChange(v: string): void
-  placeholder: string
-}) {
-  return (
-    <div className="relative">
-      <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-content-subtle">
-        <IconSearch />
-      </span>
-      <input
-        type="search"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="block h-8 w-full rounded-lg border border-edge-default bg-surface-raised pl-7 pr-2 text-[12px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
-      />
-    </div>
-  )
-}
-
 function IconSync() {
   return (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <polyline points="23 4 23 10 17 10" />
       <polyline points="1 20 1 14 7 14" />
       <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-    </svg>
-  )
-}
-function IconSearch() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
     </svg>
   )
 }

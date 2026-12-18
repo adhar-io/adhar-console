@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, SearchInput, Select, Skeleton, useTeamProjects } from '@adhar/shell-ui'
+import { Button, EmptyState, FilterBar, Skeleton, useTeamProjects } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { argoRollouts } from '@adhar/api-clients'
 import { useRollouts } from '../data/delivery.ts'
@@ -130,8 +130,7 @@ export function Rollouts() {
           label="Applications"
           value={summary.apps}
           hint={envHint(summary.envs)}
-          active={!phase && !filtered}
-          onClick={() => setPhase(null)}
+          onClick={phase ? () => setPhase(null) : undefined}
         />
         <Stat
           label="Degraded"
@@ -167,55 +166,24 @@ export function Rollouts() {
         />
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search app, namespace or image…"
-          label="Search rollouts"
-          block
-          className="min-w-0 sm:flex-1"
-        />
-        <div className="flex gap-2">
-          {projects.length > 1 ? (
-            <Select
-              aria-label="Project"
-              value={project}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setProject(e.target.value)}
-              wrapperClassName="min-w-0 flex-1 sm:w-44 sm:flex-none"
-              options={[{ value: '', label: 'All projects' }, ...projects.map((p) => ({ value: p, label: p }))]}
-            />
-          ) : null}
-          {envs.length > 1 ? (
-            <Select
-              aria-label="Environment"
-              value={env}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setEnv(e.target.value)}
-              wrapperClassName="min-w-0 flex-1 sm:w-40 sm:flex-none"
-              options={[{ value: '', label: 'All environments' }, ...envs.map((p) => ({ value: p, label: p }))]}
-            />
-          ) : null}
-          {filtered ? (
-            <Button
-              size="md"
-              variant="ghost"
-              onClick={() => {
-                setSearch('')
-                setPhase(null)
-                setProject('')
-                setEnv('')
-              }}
-            >
-              Clear
-            </Button>
-          ) : null}
-        </div>
-      </div>
+      <FilterBar
+        search={{ value: search, onChange: setSearch, placeholder: 'Search app, namespace or image…', label: 'Search rollouts' }}
+        facets={[
+          ...(projects.length > 1 ? [{ id: 'project', label: 'Project', kind: 'single' as const, options: projects.map((p) => ({ value: p, label: p })) }] : []),
+          ...(envs.length > 1 ? [{ id: 'env', label: 'Environment', kind: 'single' as const, options: envs.map((e) => ({ value: e, label: e })) }] : []),
+        ]}
+        values={{ ...(project ? { project: [project] } : {}), ...(env ? { env: [env] } : {}) }}
+        onValuesChange={(next) => {
+          setProject(next.project?.[0] ?? '')
+          setEnv(next.env?.[0] ?? '')
+        }}
+        summary={filtered ? `${visible.length} of ${apps.length} applications` : `${apps.length} application${apps.length === 1 ? '' : 's'}`}
+      />
 
       {visible.length === 0 ? (
         <EmptyState compact title="No matching applications" description="Relax the filters or the search." />
       ) : (
-        <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
+        <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
           {visible.map((a) => <AppRow key={a.key} app={a} envFilter={env || undefined} onOpen={open} />)}
         </ul>
       )}
@@ -234,14 +202,6 @@ export function Rollouts() {
 }
 
 /* ─────────── rows ─────────── */
-
-const ENV_EDGE: Record<string, string> = {
-  Healthy: 'border-edge-default',
-  Progressing: 'border-edge-default',
-  Paused: 'border-edge-default',
-  Degraded: 'border-edge-default',
-  Unknown: 'border-edge-default',
-}
 
 function AppRow({
   app: a,
@@ -283,8 +243,7 @@ function AppRow({
             onClick={() => onOpen(a, e)}
             title={`${e.namespace}/${e.name}`}
             className={cn(
-              'flex min-w-0 basis-full flex-col gap-1 rounded-lg border bg-surface-raised px-2.5 py-2 text-left transition-colors hover:bg-surface-sunken/50 sm:basis-auto sm:min-w-40',
-              e.view.aborted ? 'border-edge-default' : ENV_EDGE[e.view.phase] ?? 'border-edge-default',
+              'flex min-w-0 basis-full flex-col gap-1 rounded-lg bg-surface-sunken/60 px-2.5 py-2 text-left ring-1 ring-inset ring-transparent transition-shadow hover:ring-edge-strong focus-visible:outline-none focus-visible:ring-brand-400/50 sm:basis-auto sm:min-w-44',
             )}
           >
             <span className="flex items-center justify-between gap-2">

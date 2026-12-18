@@ -150,6 +150,42 @@ export interface ScanSummary {
 
 export type GateState = 'awaiting' | 'approved' | 'rejected' | 'passed' | 'failed' | 'warned' | 'none'
 
+/** Where a finding sits, which decides who can fix it. */
+export type FindingLayer = 'builder' | 'base-os' | 'app' | 'config' | 'secret' | 'license'
+
+export interface ScanFinding {
+  id: string
+  kind: WaiverKind
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'unknown'
+  pkg?: string
+  version?: string
+  fixed?: string
+  target?: string
+  origin?: 'image' | 'source'
+  layer: FindingLayer
+  url?: string
+}
+
+export interface OriginReport {
+  vulnerabilities: { critical: number; high: number; medium: number; low: number; unknown: number }
+  misconfigurations: number
+  secrets: number
+  licenses: { total: number; denied: number; warned: number }
+  waived: number
+  failing: { vulnerabilities: number; misconfigurations: number; secrets: number; licenses: number }
+  verdict?: string
+}
+
+export interface ScanReport {
+  project?: string
+  mode?: string
+  manualApproval?: boolean
+  failOnSeverity?: string
+  waivers?: number
+  image?: OriginReport
+  source?: OriginReport
+}
+
 export interface GateView {
   namespace: string
   name: string
@@ -163,6 +199,14 @@ export interface GateView {
   state: GateState
   summary?: ScanSummary
   findings?: string[]
+  findingDetails?: ScanFinding[]
+  /** Findings failing the gate in all; the published list may be shorter. */
+  failingTotal?: number
+  report?: ScanReport
+  repo?: string
+  revision?: string
+  requestedAt?: string
+  deadline?: string
   decision?: { value: 'approved' | 'rejected'; by?: string; at?: string; comment?: string }
 }
 

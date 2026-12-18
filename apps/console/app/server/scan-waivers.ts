@@ -12,6 +12,7 @@ import {
   gateDecisionPatch,
   gateOf,
   type GateView,
+  type TaskRunLike,
   hasScanSignal,
   isActive,
   isDnsLabel,
@@ -711,6 +712,39 @@ async function fetchRuns(id: K8sIdentity, path: string): Promise<Response> {
   return apiServerFetch(id, `${RUNS_V1BETA1}${path}`)
 }
 
+/**
+ * A run's TaskRuns, for a run that has not finished: it has no pipeline
+ * results yet, and the digest and findings a reviewer decides on are on them.
+ * Best effort — without them the view still shows the summary annotation.
+ */
+async function taskRunsOf(id: K8sIdentity, namespace: string, run: string): Promise<TaskRunLike[]> {
+  try {
+    const search = `?labelSelector=${encodeURIComponent(`tekton.dev/pipelineRun=${run}`)}&limit=100`
+    const path = `/namespaces/${encodeURIComponent(namespace)}/taskruns`
+    let r = await apiServerFetch(id, `${RUNS_V1}${path}`, { search })
+    if (r.status === 404) {
+      await r.body?.cancel()
+      r = await apiServerFetch(id, `${RUNS_V1BETA1}${path}`, { search })
+    }
+    if (!r.ok) {
+      await r.body?.cancel()
+      return []
+    }
+    return ((await r.json()) as { items?: TaskRunLike[] }).items ?? []
+  } catch {
+    return []
+  }
+}
+
+type RunObject = Parameters<typeof gateOf>[0]
+
+/** The gate of one run, reading its TaskRuns when the run is still going. */
+async function gateWithTasks(id: K8sIdentity, run: RunObject): Promise<GateView> {
+  const g = gateOf(run)
+  if (g.done || !g.namespace || !g.name) return g
+  return gateOf(run, await taskRunsOf(id, g.namespace, g.name))
+}
+
 async function listGates(req: Request, auth: Auth): Promise<Response> {
   const id = await resolveIdentity(req)
   const me = await caps(req, auth)
@@ -722,7 +756,7 @@ async function listGates(req: Request, auth: Auth): Promise<Response> {
     if (!isDnsLabel(ns)) return Response.json({ error: 'invalid_namespace' }, { status: 400 })
     const r = await fetchRuns(id, `/namespaces/${encodeURIComponent(ns)}/pipelineruns/${encodeURIComponent(name)}`)
     if (!r.ok) return Response.json({ items: [], state: r.status === 403 ? 'forbidden' : r.status === 404 ? 'absent' : 'error', detail: await readErr(r), me })
-    return Response.json({ items: [gateOf(await r.json())], state: 'ok', me })
+    return Response.json({ items: [await gateWithTasks(id, await r.json())], state: 'ok', me })
   }
   const path = ns && isDnsLabel(ns) ? `/namespaces/${encodeURIComponent(ns)}/pipelineruns` : '/pipelineruns'
   const r = await apiServerFetch(id, `${RUNS_V1}${path}`, { search: '?limit=500' })
@@ -731,7 +765,9 @@ async function listGates(req: Request, auth: Auth): Promise<Response> {
     return Response.json({ items: [], state: r.status === 403 ? 'forbidden' : r.status === 404 ? 'absent' : 'error', detail, me })
   }
   const list = (await r.json()) as { items?: unknown[] }
-  const items: GateView[] = (list.items ?? []).map((x) => gateOf(x as Parameters<typeof gateOf>[0])).filter(hasScanSignal)
+  const gates = (list.items ?? []).map((x) => ({ run: x as RunObject, gate: gateOf(x as RunObject) }))
+  // Only a run waiting for a reviewer is worth the extra read.
+  const items: GateView[] = (await Promise.all(gates.map(({ run, gate }) => gate.state === 'awaiting' ? gateWithTasks(id, run) : gate))).filter(hasScanSignal)
   items.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
   return Response.json({ items: items.slice(0, 300), state: 'ok', me })
 }
@@ -769,7 +805,7 @@ async function decideGate(req: Request, auth: Auth): Promise<Response> {
   const runPath = `/namespaces/${encodeURIComponent(namespace)}/pipelineruns/${encodeURIComponent(name)}`
   const cur = await fetchRuns(id, runPath)
   if (!cur.ok) return Response.json({ error: 'run_unavailable', detail: `${cur.status} ${await readErr(cur)}` }, { status: cur.status === 404 ? 404 : cur.status === 403 ? 403 : 502 })
-  const gate = gateOf(await cur.json())
+  const gate = await gateWithTasks(id, await cur.json())
   if (gate.state !== 'awaiting') {
     return Response.json({ error: 'not_awaiting', detail: gate.decision ? `This run was already ${gate.decision.value}${gate.decision.by ? ` by ${gate.decision.by}` : ''}.` : 'This run is not waiting for a scan approval.' }, { status: 409 })
   }
@@ -778,7 +814,10 @@ async function decideGate(req: Request, auth: Auth): Promise<Response> {
   // leave a decided run with no record of what was accepted.
   const actor = actorOf(auth)
   const now = Date.now()
-  const project = isDnsLabel(body.project) ? body.project : namespace
+  // The project the CI judged the run in (its scan-summary), not the run's own
+  // namespace: app-ci runs live in adhar-system, and a waiver written there is
+  // never read by the project's next scan.
+  const project = isDnsLabel(gate.report?.project) ? gate.report!.project! : isDnsLabel(body.project) ? body.project : namespace
   const waivers: WaiverRecord[] = []
   if (decision === 'approved' && body.waiver?.findings?.length) {
     if (!gate.digest || !gate.app) {

@@ -77,6 +77,15 @@ export function Dashboard() {
   }
 
   const appList = appsQ.data ?? []
+  // A dashboard panel, not the fleet: the apps that need someone first, then
+  // the most recently synced. The whole list is the Applications page.
+  const topApps = [...appList]
+    .sort((x, y) =>
+      appRank(x) - appRank(y) ||
+      (y.status.operationState?.finishedAt ?? '').localeCompare(x.status.operationState?.finishedAt ?? '') ||
+      x.metadata.name.localeCompare(y.metadata.name)
+    )
+    .slice(0, 8)
   // Promotion order, not the API's alphabetical order — see stage-order.ts.
   // Promotion order is per Kargo project: every project has its own dev/test/
   // prod, so ordering (and React keys) by bare stage name across projects mixed
@@ -158,7 +167,7 @@ export function Dashboard() {
               <div>
                 <div className="text-sm font-semibold text-content">Applications</div>
                 <div className="text-[11px] text-content-subtle">
-                  Sync × Health across the org
+                  Needing attention first, then the latest syncs
                 </div>
               </div>
               {!apps.loading && !apps.error ? <StatusBadge kind="info">{appList.length}</StatusBadge> : null}
@@ -178,9 +187,16 @@ export function Dashboard() {
               />
             ) : (
               <ul className="divide-y divide-edge-subtle">
-                {appList.map((a) => (
+                {topApps.map((a) => (
                   <AppRow key={a.metadata.name} app={a} />
                 ))}
+                {appList.length > topApps.length ? (
+                  <li className="px-5 py-2.5">
+                    <a {...inAppLink('/deliver?section=apps')} className="text-[12px] font-medium text-brand-700 hover:underline dark:text-brand-300">
+                      View all {appList.length} applications
+                    </a>
+                  </li>
+                ) : null}
               </ul>
             )}
           </CardBody>
@@ -376,6 +392,15 @@ function LinkButton({ href, children }: { href: string; children: ReactNode }) {
 
 /* ─────────── ArgoCD app row ─────────── */
 
+/** Lower is more urgent: broken, then drifted, then moving, then fine. */
+function appRank(a: argocd.Application): number {
+  const h = a.status.health.status
+  if (h === 'Degraded' || h === 'Missing') return 0
+  if (a.status.sync.status === 'OutOfSync') return 1
+  if (h === 'Progressing') return 2
+  return 3
+}
+
 function AppRow({ app: a }: { app: argocd.Application }) {
   const sync = a.status.sync.status
   const health = a.status.health.status
@@ -383,10 +408,7 @@ function AppRow({ app: a }: { app: argocd.Application }) {
   // an Application mid-creation can have neither — never crash the dashboard.
   const source = a.spec?.source ?? a.spec?.sources?.[0]
   return (
-    <li className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/10">
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white ${syncBg(sync)}`}>
-        {a.metadata.name.slice(0, 2).toUpperCase()}
-      </span>
+    <li className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-surface-sunken/50">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-semibold text-content">{a.metadata.name}</span>
@@ -407,9 +429,6 @@ function AppRow({ app: a }: { app: argocd.Application }) {
   )
 }
 
-function syncBg(s: string) {
-  return s === 'Synced' ? 'bg-emerald-500' : s === 'OutOfSync' ? 'bg-amber-500' : 'bg-slate-500'
-}
 function syncTone(s: string): 'healthy' | 'paused' | 'unknown' {
   return s === 'Synced' ? 'healthy' : s === 'OutOfSync' ? 'paused' : 'unknown'
 }

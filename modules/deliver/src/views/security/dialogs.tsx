@@ -21,6 +21,7 @@ import {
 } from '../../data/security-api.ts'
 import { useScanGovernanceAccess } from '../../data/security-access.ts'
 import { shortDigest } from './shared.tsx'
+import { GateDetails } from './gate-details.tsx'
 
 const DAY = 86_400_000
 const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -396,7 +397,13 @@ export function ExtendModal({ waiver, onClose }: { waiver: Waiver | null; onClos
 
 /* ───────────────────────────── scan gate ───────────────────────────── */
 
-export function GateDecisionModal({ gate, decision, onClose }: { gate: GateView | null; decision: 'approved' | 'rejected' | null; onClose(): void }) {
+export function GateDecisionModal({ gate, decision, onClose, previous, waivers = [] }: {
+  gate: GateView | null
+  decision: 'approved' | 'rejected' | null
+  onClose(): void
+  previous?: GateView
+  waivers?: Waiver[]
+}) {
   const toast = useToast()
   const decide = useDecideGate()
   const [comment, setComment] = useState('')
@@ -408,10 +415,14 @@ export function GateDecisionModal({ gate, decision, onClose }: { gate: GateView 
   const canWaive = decision === 'approved' && findings.length > 0 && Boolean(gate.digest) && Boolean(gate.app)
   const invalid = !comment.trim() || (withWaiver && justification.trim().length < 10)
   const submit = async () => {
-    const body: GateDecisionInput = { namespace: gate.namespace, name: gate.name, decision, comment: comment.trim() }
+    // The project the CI judged the run in — the run itself lives in the
+    // platform namespace, which is not where its waivers are read.
+    const body: GateDecisionInput = { namespace: gate.namespace, name: gate.name, decision, comment: comment.trim(), ...(gate.report?.project ? { project: gate.report.project } : {}) }
     if (withWaiver && canWaive) {
       body.waiver = {
-        findings: findings.map((f) => ({ findingId: f })),
+        findings: gate.findingDetails?.length
+          ? gate.findingDetails.map((f) => ({ findingId: f.id, kind: f.kind, severity: f.severity, ...(f.pkg ? { package: f.pkg } : {}), ...(f.version ? { version: f.version } : {}) }))
+          : findings.map((f) => ({ findingId: f })),
         expiresAt: endOfDay(expires),
         justification: justification.trim(),
         vex: { status: 'affected' },
@@ -450,6 +461,9 @@ export function GateDecisionModal({ gate, decision, onClose }: { gate: GateView 
             ? 'The paused pipeline continues to push and deploy this image. Your name, the time and the comment are written on the PipelineRun.'
             : 'The pipeline stops here; nothing is pushed or deployed from this run.'}
         </p>
+        <div className="max-h-[40vh] overflow-y-auto rounded-lg border border-edge-subtle p-3">
+          <GateDetails gate={gate} previous={previous} waivers={waivers} compact />
+        </div>
         <Field label="Comment" required>
           <Textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Recorded on the run and in the audit trail" />
         </Field>

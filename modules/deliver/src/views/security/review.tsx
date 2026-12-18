@@ -6,6 +6,7 @@ import { groupIdentical, previousRun, slaOf, summaryDiff, toSeverity } from '../
 import { useSetSecurityParams } from '../../data/security-nav.ts'
 import type { SecurityModel } from '../../data/security-model.ts'
 import { DecisionModal, type DecisionMode, GateDecisionModal } from './dialogs.tsx'
+import { GateDetails } from './gate-details.tsx'
 import { useScanGovernanceAccess } from '../../data/security-access.ts'
 import { fmtDate, Loading, Notice, Section, SevChip, shortDigest } from './shared.tsx'
 
@@ -88,9 +89,6 @@ export function ReviewQueue({ model }: { model: SecurityModel }) {
                           {g.summary.fixable !== undefined ? <span className="text-content-muted">{g.summary.fixable} fixable</span> : null}
                         </div>
                       ) : <div className="mt-1 text-[12px] text-content-subtle">The run did not publish a summary.</div>}
-                      {g.findings?.length ? (
-                        <div className="mt-1 line-clamp-2 font-mono text-[11px] text-content-muted" title={g.findings.join(', ')}>{g.findings.slice(0, 12).join(', ')}{g.findings.length > 12 ? ` +${g.findings.length - 12}` : ''}</div>
-                      ) : null}
                     </div>
                     {canDecide ? (
                       <div className="flex w-full shrink-0 justify-end gap-2 sm:w-auto">
@@ -99,6 +97,14 @@ export function ReviewQueue({ model }: { model: SecurityModel }) {
                       </div>
                     ) : null}
                   </div>
+                  <details open={awaiting.length <= 3} className="group mt-2 border-t border-edge-subtle pt-2">
+                    <summary className="cursor-pointer select-none text-[12px] font-medium text-brand-700 dark:text-brand-300">
+                      Findings and context{g.failingTotal ? ` (${g.failingTotal} failing)` : g.findingDetails?.length ? ` (${g.findingDetails.length})` : ''}
+                    </summary>
+                    <div className="mt-2">
+                      <GateDetails gate={g} previous={prev} waivers={model.waiverItems} />
+                    </div>
+                  </details>
                 </li>
               )
             })}
@@ -174,7 +180,7 @@ export function ReviewQueue({ model }: { model: SecurityModel }) {
       </Section>
 
       <DecisionModal mode={decision?.mode ?? null} waivers={decision?.waivers ?? []} me={me} onClose={() => setDecision(null)} onDone={() => setSelected(new Set())} />
-      <GateDecisionModal key={gate ? `${gate.g.namespace}/${gate.g.name}/${gate.d}` : 'none'} gate={gate?.g ?? null} decision={gate?.d ?? null} onClose={() => setGate(null)} />
+      <GateDecisionModal key={gate ? `${gate.g.namespace}/${gate.g.name}/${gate.d}` : 'none'} gate={gate?.g ?? null} decision={gate?.d ?? null} onClose={() => setGate(null)} previous={gate ? previousRun(gates.data?.items ?? [], gate.g) : undefined} waivers={model.waiverItems} />
     </div>
   )
 }

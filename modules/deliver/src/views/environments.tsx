@@ -14,7 +14,8 @@ import {
   useOverlayDismiss,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
-import { interactiveCardClass } from '@adhar/shell-ui'
+import { FilterBar, interactiveCardClass } from '@adhar/shell-ui'
+import { StatTile } from '../components/stat-tile.tsx'
 import type { argocd } from '@adhar/api-clients'
 import { useApplications, useStages } from '../data/delivery.ts'
 import { ProjectEnvironments } from './project-environments.tsx'
@@ -70,14 +71,6 @@ const HEALTH_LABEL: Record<EnvHealth, string> = {
   progressing: 'progressing',
   drift: 'drifted',
   unknown: 'unknown',
-}
-
-const HEALTH_HEX: Record<EnvHealth, string> = {
-  healthy: 'var(--color-emerald-500)',
-  degraded: 'var(--color-rose-500)',
-  progressing: 'var(--color-indigo-500)',
-  drift: 'var(--color-amber-500)',
-  unknown: 'var(--color-slate-400)',
 }
 
 type HealthFilter = 'all' | EnvHealth
@@ -156,7 +149,6 @@ export function Environments() {
     )
   }
 
-  const filtering = search.trim() !== '' || healthF !== 'all' || clusterF !== 'all'
 
   return (
     <div className='space-y-4'>
@@ -197,51 +189,28 @@ export function Environments() {
       </div>
 
       {/* Controls */}
-      <div className='flex flex-wrap items-center gap-2'>
-        <div className='relative min-w-[200px] flex-1'>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder='Search environments, clusters or applications…'
-            className='h-9 w-full rounded-lg border border-edge-default bg-surface-raised pl-8 pr-3 text-sm text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none'
-          />
-          <span className='pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-content-subtle'>
-            <IconSearch />
-          </span>
-        </div>
-        <Picker
-          value={clusterF}
-          onChange={setClusterF}
-          options={[
-            { value: 'all', label: 'All clusters' },
-            ...model.map((c) => ({ value: c.key, label: c.name })),
-          ]}
-        />
-        <Picker
-          value={healthF}
-          onChange={(v) => setHealthF(v as HealthFilter)}
-          options={[
-            { value: 'all', label: 'Any health' },
-            { value: 'healthy', label: 'Healthy' },
-            { value: 'degraded', label: 'Degraded' },
-            { value: 'progressing', label: 'Progressing' },
-            { value: 'drift', label: 'Drifted' },
-          ]}
-        />
-        {filtering ? (
-          <button
-            type='button'
-            onClick={() => {
-              setSearch('')
-              setHealthF('all')
-              setClusterF('all')
-            }}
-            className='h-9 rounded-lg border border-edge-default bg-surface-raised px-3 text-xs font-medium text-content-muted hover:text-content'
-          >
-            Clear
-          </button>
-        ) : null}
-      </div>
+      <FilterBar
+        search={{ value: search, onChange: setSearch, placeholder: 'Search environments, clusters or applications…', label: 'Search deployment targets' }}
+        facets={[
+          ...(model.length > 1 ? [{ id: 'cluster', label: 'Cluster', kind: 'single' as const, options: model.map((c) => ({ value: c.key, label: c.name })) }] : []),
+          {
+            id: 'health',
+            label: 'Health',
+            kind: 'single' as const,
+            options: [
+              { value: 'healthy', label: 'Healthy' },
+              { value: 'degraded', label: 'Degraded' },
+              { value: 'progressing', label: 'Progressing' },
+              { value: 'drift', label: 'Drifted' },
+            ],
+          },
+        ]}
+        values={{ ...(clusterF !== 'all' ? { cluster: [clusterF] } : {}), ...(healthF !== 'all' ? { health: [healthF] } : {}) }}
+        onValuesChange={(next) => {
+          setClusterF(next.cluster?.[0] ?? 'all')
+          setHealthF((next.health?.[0] as HealthFilter | undefined) ?? 'all')
+        }}
+      />
 
       {visible.length === 0 ? (
         <EmptyState
@@ -290,16 +259,6 @@ function ClusterPanel({
     <section className='overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm'>
       {/* Header — identity and where it physically runs. */}
       <div className='relative border-b border-edge-subtle px-4 py-3'>
-        <div
-          aria-hidden
-          className='absolute inset-x-0 top-0 h-px'
-          style={{
-            background: `linear-gradient(90deg, transparent, ${
-              cluster.connected ? 'var(--color-emerald-500)' : 'var(--color-rose-500)'
-            }, transparent)`,
-            opacity: 0.4,
-          }}
-        />
         <div className='flex flex-wrap items-start gap-3'>
           <ProviderMark id={cluster.provider.id} />
           <div className='min-w-0 flex-1'>
@@ -418,16 +377,10 @@ function EnvCard({
     <button
       type='button'
       onClick={onOpen}
-      className={cn('group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-3 text-left shadow-sm', interactiveCardClass)}
+      className={cn('group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised p-3.5 text-left', interactiveCardClass)}
     >
-      {/* Health rail — the one colour that carries real meaning on this card. */}
-      <span
-        aria-hidden
-        className='absolute inset-y-0 left-0 w-1'
-        style={{ background: HEALTH_HEX[env.health] }}
-      />
 
-      <div className='flex items-start justify-between gap-2 pl-2'>
+      <div className='flex items-start justify-between gap-2'>
         <div className='min-w-0'>
           <div className='truncate text-sm font-semibold tracking-tight text-content'>
             {env.namespace}
@@ -441,12 +394,12 @@ function EnvCard({
       </div>
 
       {/* Two honest bars: runtime health and git drift, kept separate. */}
-      <div className='mt-3 space-y-2 pl-2'>
+      <div className='mt-3 space-y-2'>
         <Meter label='Healthy' pct={healthyPct} count={`${env.healthy}/${total}`} tone='emerald' />
         <Meter label='Synced' pct={syncedPct} count={`${env.synced}/${total}`} tone='sky' />
       </div>
 
-      <div className='mt-2.5 flex flex-wrap items-center gap-1.5 pl-2'>
+      <div className='mt-2.5 flex flex-wrap items-center gap-1.5'>
         {env.degraded ? <Chip tone='rose'>{env.degraded} degraded</Chip> : null}
         {env.missing ? <Chip tone='rose'>{env.missing} missing</Chip> : null}
         {env.progressing ? <Chip tone='indigo'>{env.progressing} progressing</Chip> : null}
@@ -753,28 +706,8 @@ function Stat({
   onClick?: () => void
   active?: boolean
 }) {
-  const toneCls = {
-    slate: 'text-content',
-    rose: 'text-rose-600 dark:text-rose-400',
-    amber: 'text-amber-600 dark:text-amber-400',
-  }[tone]
-  const Tag = onClick ? 'button' : 'div'
-  return (
-    <Tag
-      {...(onClick ? { type: 'button' as const, onClick } : {})}
-      className={cn(
-        'rounded-xl border bg-surface-raised px-3 py-2 text-left shadow-sm transition-colors',
-        active ? 'border-brand-400 ring-1 ring-brand-400/40' : 'border-edge-default',
-        onClick ? 'hover:border-edge-strong' : '',
-      )}
-    >
-      <div className={cn('text-lg font-semibold tabular-nums leading-tight', toneCls)}>{value}</div>
-      <div className='text-[10px] font-semibold uppercase tracking-wider text-content-subtle'>
-        {label}
-      </div>
-      {hint ? <div className='mt-0.5 truncate text-[10px] text-content-subtle'>{hint}</div> : null}
-    </Tag>
-  )
+  // The Deliver pages' shared tile (label over value), in this view's tone names.
+  return <StatTile label={label} value={value} hint={hint} tone={tone === 'rose' ? 'failed' : tone === 'amber' ? 'degraded' : undefined} onClick={onClick} active={active} />
 }
 
 function Fact({ label, value, src }: { label: string; value: string | number; src?: string }) {
@@ -878,30 +811,6 @@ function Dotsep({ children }: { children: React.ReactNode }) {
   )
 }
 
-function Picker({
-  value,
-  onChange,
-  options,
-}: {
-  value: string
-  onChange: (v: string) => void
-  options: Array<{ value: string; label: string }>
-}) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className='h-9 rounded-lg border border-edge-default bg-surface-raised px-2 text-xs font-medium text-content focus:border-brand-400 focus:outline-none'
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  )
-}
-
 /* ─────────── provider marks ─────────── */
 
 const PROVIDER_TONE: Record<ProviderId, string> = {
@@ -973,24 +882,6 @@ function IconServer({ size = 18 }: { size?: number }) {
       <rect x='3' y='4' width='18' height='6' rx='1.5' />
       <rect x='3' y='14' width='18' height='6' rx='1.5' />
       <path d='M7 7h.01M7 17h.01' />
-    </svg>
-  )
-}
-
-function IconSearch() {
-  return (
-    <svg
-      width='14'
-      height='14'
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth='2'
-      strokeLinecap='round'
-      aria-hidden
-    >
-      <circle cx='11' cy='11' r='7' />
-      <path d='m20 20-3.5-3.5' />
     </svg>
   )
 }

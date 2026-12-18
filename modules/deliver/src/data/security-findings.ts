@@ -1,4 +1,4 @@
-import type { GateView, ScanPolicy, ScanSummary, Waiver } from './security-types.ts'
+import type { FindingLayer, GateView, ScanFinding, ScanPolicy, ScanSummary, Waiver } from './security-types.ts'
 
 /**
  * The security pages' model, from what the platform actually reports:
@@ -487,6 +487,112 @@ export function summaryDiff(before: ScanSummary | undefined, after: ScanSummary 
 export function previousRun(gates: GateView[], g: GateView): GateView | undefined {
   const key = (x: GateView) => `${x.namespace}/${x.app ?? x.pipeline ?? ''}`
   return gates.find((x) => x !== g && key(x) === key(g) && x.summary && (x.createdAt ?? '') < (g.createdAt ?? ''))
+}
+
+/* ───────────────────────────── gate review ───────────────────────────── */
+
+/** Where a gate finding sits and who can act on it — what a reviewer weighs first. */
+export const LAYER_INFO: Record<FindingLayer, { label: string; owner: string; hint: string }> = {
+  builder: {
+    label: 'Buildpack layer',
+    owner: 'Platform',
+    hint: 'Shipped by the builder image, not by this repository. A newer builder fixes it; the app team cannot.',
+  },
+  'base-os': {
+    label: 'Base OS',
+    owner: 'Platform',
+    hint: 'An OS package of the run image. A rebuild on a patched run image fixes it.',
+  },
+  app: {
+    label: 'App dependency',
+    owner: 'App team',
+    hint: 'A library the application pulls in. Bumping it in the repository fixes it.',
+  },
+  config: {
+    label: 'Configuration',
+    owner: 'App team',
+    hint: 'A misconfiguration in a manifest or Dockerfile in the repository.',
+  },
+  secret: {
+    label: 'Secret in source',
+    owner: 'App team',
+    hint: 'Rotate the credential and remove it from history — waiving it leaves it usable.',
+  },
+  license: {
+    label: 'License',
+    owner: 'App team',
+    hint: 'A dependency under a license the policy denies.',
+  },
+}
+
+export interface GateFindingRow extends ScanFinding {
+  /** Not in the previous run of the same app (only known when that run published its findings). */
+  isNew?: boolean
+  /** A waiver already requested or approved for this id in the run's scope. */
+  waiver?: Pick<Waiver, 'id' | 'status' | 'scope' | 'expiresAt'>
+  /** What would fix it, in one line. */
+  fix: string
+}
+
+/** Does this waiver — approved, or still only requested — speak for this gate finding? */
+function gateWaiverMatches(w: Waiver, g: GateView, f: ScanFinding, now: number): boolean {
+  if (w.findingId !== f.id || w.kind !== f.kind) return false
+  if (w.status !== 'requested' && w.status !== 'approved') return false
+  if (Date.parse(w.expiresAt) <= now) return false
+  if (w.target.package && f.pkg && w.target.package !== f.pkg) return false
+  if (w.scope === 'platform') return true
+  if (w.target.project !== (g.report?.project ?? g.namespace)) return false
+  if (w.scope === 'project') return true
+  if (w.target.app !== g.app) return false
+  return w.scope === 'app' || (Boolean(g.digest) && w.target.digest === g.digest)
+}
+
+/** The findings a reviewer decides on, with what is new, what is already waived and what would fix each. */
+export function gateFindingRows(g: GateView, waivers: Waiver[], prev: GateView | undefined, now: number): GateFindingRow[] {
+  const before = prev?.findings?.length ? new Set(prev.findings) : undefined
+  return (g.findingDetails ?? []).map((f) => {
+    const w = waivers.filter((x) => gateWaiverMatches(x, g, f, now)).sort((a, b) => (a.status === 'approved' ? 0 : 1) - (b.status === 'approved' ? 0 : 1))[0]
+    const fix = f.kind === 'vuln'
+      ? f.fixed
+        ? `${f.pkg ?? 'package'} ${f.fixed}${f.layer === 'builder' ? ' (in a newer builder)' : f.layer === 'base-os' ? ' (rebuild on a patched run image)' : ''}`
+        : 'No fixed release yet'
+      : LAYER_INFO[f.layer].hint
+    return {
+      ...f,
+      ...(before ? { isNew: !before.has(f.id) } : {}),
+      ...(w ? { waiver: { id: w.id, status: w.status, scope: w.scope, expiresAt: w.expiresAt } } : {}),
+      fix,
+    }
+  })
+}
+
+/** Why the gate stopped this run, from the policy and the per-scanner verdicts. */
+export function gateReasons(g: GateView): string[] {
+  const out: string[] = []
+  const r = g.report
+  if (!r) return out
+  for (const [name, o] of [['Image', r.image], ['Source', r.source]] as const) {
+    if (!o) continue
+    const parts = [
+      o.failing.vulnerabilities ? `${o.failing.vulnerabilities} vulnerabilit${o.failing.vulnerabilities === 1 ? 'y' : 'ies'} at ${r.failOnSeverity ?? 'the failing severity'}` : '',
+      o.failing.misconfigurations ? `${o.failing.misconfigurations} misconfiguration${o.failing.misconfigurations === 1 ? '' : 's'}` : '',
+      o.failing.secrets ? `${o.failing.secrets} secret${o.failing.secrets === 1 ? '' : 's'}` : '',
+      o.failing.licenses ? `${o.failing.licenses} denied license${o.failing.licenses === 1 ? '' : 's'}` : '',
+    ].filter(Boolean)
+    if (parts.length) out.push(`${name} scan: ${parts.join(', ')}`)
+  }
+  return out
+}
+
+/** Time left before a paused run gives up waiting, or that it already has. */
+export function deadlineLeft(deadline: string | undefined, now: number): { text: string; urgent: boolean } | undefined {
+  const t = deadline ? Date.parse(deadline) : NaN
+  if (!Number.isFinite(t)) return undefined
+  const ms = t - now
+  if (ms <= 0) return { text: 'review window has passed', urgent: true }
+  const mins = Math.floor(ms / 60_000)
+  const text = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m left to decide` : `${mins}m left to decide`
+  return { text, urgent: ms < 60 * 60_000 }
 }
 
 /* ───────────────────────────── review & export ───────────────────────────── */

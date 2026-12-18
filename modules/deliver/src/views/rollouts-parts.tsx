@@ -301,11 +301,11 @@ export function Stat({
       disabled={!onClick}
       aria-pressed={onClick ? Boolean(active) : undefined}
       className={cn(
-        'min-w-0 rounded-xl border px-3.5 py-3 text-left transition-colors',
-        active
-          ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10'
-          : 'border-edge-default bg-surface-raised',
-        onClick ? 'hover:border-edge-strong' : 'cursor-default',
+        // Every tile on the same surface; the pressed one is a brand tint on it.
+        // Hover deepens the shadow only.
+        'min-w-0 rounded-xl border border-edge-default px-3.5 py-3 text-left',
+        active ? 'bg-brand-50 dark:bg-brand-500/15' : 'bg-surface-raised',
+        onClick ? (active ? '' : 'card-hover') : 'cursor-default',
       )}
     >
       <div className="truncate text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{label}</div>

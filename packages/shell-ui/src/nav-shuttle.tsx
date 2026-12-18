@@ -38,6 +38,7 @@ export function NavShuttle({
   // First paint must not animate: a rail that flies in from y=0 on load looks
   // like a glitch rather than a transition.
   const settled = useRef(false)
+  const railRef = useRef<HTMLSpanElement>(null)
 
   useLayoutEffect(() => {
     const host = containerRef.current
@@ -51,7 +52,8 @@ export function NavShuttle({
       }
       const hostRect = host.getBoundingClientRect()
       const rect = active.getBoundingClientRect()
-      setBox({ top: rect.top - hostRect.top + host.scrollTop, height: rect.height })
+      const next = { top: rect.top - hostRect.top + host.scrollTop, height: rect.height }
+      setBox((cur) => (cur && Math.abs(cur.top - next.top) < 0.5 && Math.abs(cur.height - next.height) < 0.5 ? cur : next))
     }
 
     measure()
@@ -72,10 +74,39 @@ export function NavShuttle({
       measure()
       settled.current = true
     })
+    // A third reason rows move, which neither observer sees: a group opening
+    // or closing ANIMATES its height (grid-template-rows, 300ms). The class
+    // change fires one mutation at the start, when nothing has moved yet, so
+    // the rail measured the old layout and stayed there — parked beside
+    // whatever row ended up at that height once the group above had finished
+    // collapsing. Follow the layout for as long as a transition inside the
+    // sidebar is running, and take a final reading when it ends.
+    let follow = 0
+    let followUntil = 0
+    const tick = () => {
+      measure()
+      follow = performance.now() < followUntil ? requestAnimationFrame(tick) : 0
+    }
+    const onMove = (e: Event) => {
+      // The rail's own slide is a transition too; it must not keep itself alive.
+      if (e.target === railRef.current) return
+      followUntil = performance.now() + 450
+      if (!follow) follow = requestAnimationFrame(tick)
+    }
+    const onRest = (e: Event) => {
+      if (e.target !== railRef.current) measure()
+    }
+    host.addEventListener('transitionrun', onMove)
+    host.addEventListener('transitionend', onRest)
+    host.addEventListener('transitioncancel', onRest)
     return () => {
       ro.disconnect()
       mo.disconnect()
       cancelAnimationFrame(raf)
+      cancelAnimationFrame(follow)
+      host.removeEventListener('transitionrun', onMove)
+      host.removeEventListener('transitionend', onRest)
+      host.removeEventListener('transitioncancel', onRest)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [containerRef, collapsed, ...deps])
@@ -102,6 +133,7 @@ export function NavShuttle({
 
   return (
     <span
+      ref={railRef}
       aria-hidden
       className={cn(
         // `top-0` is load-bearing. Without an explicit `top`, an absolutely

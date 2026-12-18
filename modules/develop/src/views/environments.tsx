@@ -1014,8 +1014,8 @@ function StatTile({ label, value, hint, tone = 'slate', on = false, onClick, mon
   const color = { slate: 'text-content', brand: 'text-brand-700 dark:text-brand-300', amber: 'text-amber-700 dark:text-amber-300', emerald: 'text-emerald-700 dark:text-emerald-300', rose: 'text-rose-700 dark:text-rose-300', violet: 'text-violet-700 dark:text-violet-300' }[tone]
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag type={onClick ? 'button' : undefined} onClick={onClick} aria-pressed={onClick ? on : undefined} className={cn('flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors', on ? 'border-transparent bg-brand-50/60 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised', onClick && 'hover:bg-surface-hover/50')}>
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{label}</span>
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} aria-pressed={onClick ? on : undefined} className={cn('flex min-w-0 flex-col gap-0.5 rounded-xl border border-edge-default px-3.5 py-2.5 text-left', on ? 'stat-tile-on bg-surface-raised' : 'bg-surface-raised', onClick && !on && 'card-hover')}>
+      <span className={cn('max-w-full truncate text-[10px] font-semibold uppercase tracking-wider', on ? 'text-brand-700 dark:text-brand-300' : 'text-content-subtle')}>{label}</span>
       <span className={cn('truncate text-lg font-semibold leading-none tracking-tight tabular-nums', mono && 'font-mono text-[13px] leading-5', color)}>{value}</span>
       {hint ? <span className="truncate text-[10px] text-content-subtle">{hint}</span> : <span className="text-[10px]">&nbsp;</span>}
     </Tag>

@@ -304,7 +304,7 @@ export function Stat({
         // Every tile on the same surface; the pressed one is a brand tint on it.
         // Hover deepens the shadow only.
         'min-w-0 rounded-xl border border-edge-default px-3.5 py-3 text-left',
-        active ? 'bg-brand-50 dark:bg-brand-500/15' : 'bg-surface-raised',
+        active ? 'stat-tile-on bg-surface-raised' : 'bg-surface-raised',
         onClick ? (active ? '' : 'card-hover') : 'cursor-default',
       )}
     >

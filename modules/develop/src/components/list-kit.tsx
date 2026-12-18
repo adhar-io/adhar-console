@@ -132,14 +132,19 @@ export function StatTile({ label, value, hint, tone = 'slate', on = false, onCli
       onClick={onClick}
       aria-pressed={onClick ? on : undefined}
       className={cn(
-        'flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors',
-        on ? 'border-content bg-surface-sunken ring-1 ring-content/10' : 'border-edge-default bg-surface-raised',
-        onClick && 'hover:border-edge-strong',
+        // Every tile sits on the raised surface. The pressed one is a brand
+        // tint on it — it used to switch to the sunken fill with a dark
+        // border, which on the page background read as a greyed-out hole in
+        // the row. Hover deepens the shadow only.
+        'flex min-w-0 flex-col gap-0.5 rounded-xl border border-edge-default px-3.5 py-2.5 text-left',
+        on ? 'stat-tile-on bg-surface-raised' : 'bg-surface-raised',
+        onClick && !on && 'card-hover',
+        onClick && 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
         className,
       )}
     >
-      <span className='text-[10px] font-semibold uppercase tracking-wider text-content-subtle'>{label}</span>
-      <span className={cn('truncate text-lg font-semibold leading-none tracking-tight tabular-nums', color)}>{value}</span>
+      <span className={cn('max-w-full truncate text-[10px] font-semibold uppercase tracking-wider', on ? 'text-brand-700 dark:text-brand-300' : 'text-content-subtle')}>{label}</span>
+      <span className={cn('mt-0.5 truncate text-lg font-semibold leading-none tracking-tight tabular-nums', color)}>{value}</span>
       {hint ? <span className='truncate text-[10px] text-content-subtle'>{hint}</span> : <span className='text-[10px]'>&nbsp;</span>}
     </Tag>
   );

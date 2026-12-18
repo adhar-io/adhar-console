@@ -51,7 +51,7 @@ export function StatTile({
       className={cn(
         frame,
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
-        active ? 'bg-brand-50 dark:bg-brand-500/15' : 'card-hover bg-surface-raised',
+        active ? 'stat-tile-on bg-surface-raised' : 'card-hover bg-surface-raised',
       )}
     >
       {body}

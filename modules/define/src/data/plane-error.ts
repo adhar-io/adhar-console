@@ -3,6 +3,28 @@
  * testable on its own; re-exported from `plane.ts`.
  */
 
+type PlaneFailure = { status?: number; body?: unknown } | undefined
+
+function ownRefusal(err: PlaneFailure): string | undefined {
+  if (err?.status !== 403 || !err.body || typeof err.body !== 'object') return undefined
+  const b = err.body as { error?: unknown; detail?: unknown }
+  return typeof b.error === 'string' && typeof b.detail === 'string' && b.detail ? b.detail : undefined
+}
+
+/**
+ * Plane knows the console's key, but its account is not a member of what was
+ * asked for: an organisation's workspace that does not exist yet, or a project
+ * made minutes ago. Plane answers that AND a bad key with 403; only the text
+ * tells them apart ("Given API token is not valid"). Reading both as a bad key
+ * told every organisation but the platform's that the key was broken (2026-12-19).
+ */
+export function workspacePending(e: unknown): boolean {
+  const err = e as PlaneFailure
+  if (err?.status !== 403 || ownRefusal(err)) return false
+  const detail = (err.body as { detail?: unknown } | null | undefined)?.detail
+  return !(typeof detail === 'string' && /api token|authentication/i.test(detail))
+}
+
 /**
  * A sentence a person can act on, from whatever a Plane call threw. The BFF
  * and Plane both answer in JSON — `{error}`, `{detail}`, or DRF field errors
@@ -22,11 +44,12 @@ export function planeError(e: unknown, fallback = 'Plane request failed.'): stri
       : 'Plane is rate-limiting the console right now. Try again in a minute.'
   }
   // The console's own refusals (an invitation route, a membership change by
-  // someone who is not an organisation admin) carry a `plane_*` code and say
-  // why — they are not Plane rejecting the API key.
-  if (status === 403 && body && typeof body === 'object') {
-    const b = body as { error?: unknown; detail?: unknown }
-    if (typeof b.error === 'string' && b.error.startsWith('plane_') && typeof b.detail === 'string' && b.detail) return b.detail
+  // someone who is not an organisation admin, a part of Plane only platform
+  // staff may use) carry a code AND say why — they are not Plane answering.
+  const own = ownRefusal(err)
+  if (own) return own
+  if (workspacePending(e)) {
+    return "The console has no access here yet. The platform creates each organization's Plane workspace, and adds the console to its projects, within five minutes. If this lasts longer, ask an operator to check the plane-project-access job in adhar-system."
   }
   if (status === 401 || status === 403) {
     return 'Plane rejected the console\'s API key. An operator needs to re-run the Plane setup so the console gets a valid token.'

@@ -15,6 +15,7 @@ import { MemoryDb } from './testing/memory-store.ts'
 import { OrgDirectory } from '../tenancy/directory.ts'
 import { createLiveGroups } from '../tenancy/entitlement.ts'
 import { NO_ACCESS, orgAccess } from '../tenancy/org-access.ts'
+import type { ProjectOwner } from '../tenancy/org-projects.ts'
 import type { RequestContext } from '../request-user.ts'
 import type { TeamXrSummary, XrManifest } from '../control-plane.ts'
 import { KIND } from './store.ts'
@@ -29,6 +30,7 @@ interface Harness {
   deps: Partial<WorkspaceDeps>
   xr: { applied: XrManifest[]; deleted: XrManifest[]; backfilled: XrManifest[] }
   teamXrs: TeamXrSummary[]
+  projectOwners: ProjectOwner[] | null
   ids: Record<'alice' | 'bob' | 'carol' | 'dave' | 'pat' | 'olga' | 'nina', string>
   /** Gitea membership calls, `+org:role:email` / `-org:email`. */
   gitea: string[]
@@ -67,7 +69,7 @@ function setup(): Harness {
   const directory = new OrgDirectory(db.directorySource(), { log: () => {} })
   const client = kc.client()
   const xr = { applied: [] as XrManifest[], deleted: [] as XrManifest[], backfilled: [] as XrManifest[] }
-  const h: Harness = { kc, db, directory, xr, teamXrs: [], ids, deps: {}, gitea: [] }
+  const h: Harness = { kc, db, directory, xr, teamXrs: [], projectOwners: [], ids, deps: {}, gitea: [] }
   h.deps = {
     openStore: (t) => Promise.resolve(db.store(t)),
     kc: () => client,
@@ -83,6 +85,7 @@ function setup(): Harness {
       return Promise.resolve({ ok: true, status: 200, detail: 'deleted' })
     },
     teamXrs: () => Promise.resolve(h.teamXrs),
+    projectOwners: () => Promise.resolve(h.projectOwners),
     consoleUrl: () => 'https://console.example.test',
     clientId: () => 'adhar-console',
     ensureGitea: (input) => {
@@ -892,4 +895,22 @@ Deno.test('owners, members and delivery are reserved team names in every organis
     assertEquals([r.status, r.body.error], [400, 'reserved_team_slug'], name)
   }
   assertEquals(h.xr.applied.filter((m) => m.kind === 'Team').length, 0)
+})
+
+Deno.test('projects say which team owns which, for this organisation only', async () => {
+  const h = setup()
+  h.projectOwners = [
+    { name: 'acme-web', organisation: 'acme', team: 'payments', namespaces: ['acme-web', 'acme-web-dev'] },
+    { name: 'acme-ops', organisation: 'acme', team: 'platform', namespaces: ['acme-ops'] },
+    { name: 'beta', organisation: 'beta', team: 'payments', namespaces: ['beta'] },
+  ]
+  // Recorded with a team that no longer exists.
+  h.db.put(ACME, KIND.project, 'p-1', { slug: 'web', name: 'Web', tenantId: ACME, teams: ['core'], giteaOrg: 'acme', argoProject: 'acme-web', harborProject: 'acme', xrName: 'acme-web', environments: ['dev'], createdAt: '' })
+  const r = await call(h, { userId: h.ids.bob }, 'GET', 'projects')
+  assertEquals(r.status, 200)
+  assertEquals(r.body.items.length, 1)
+  assertEquals(r.body.owners, [
+    { project: 'acme-ops', teams: ['platform'], namespaces: ['acme-ops'] },
+    { project: 'acme-web', teams: ['payments'], namespaces: ['acme-web', 'acme-web-dev'] },
+  ])
 })

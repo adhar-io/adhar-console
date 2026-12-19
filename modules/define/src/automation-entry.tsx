@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, EmptyState, PageActions, useIntegration } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, useIntegration, usePlaneWorkspace } from '@adhar/shell-ui'
 import { ConfirmHost } from './components/confirm.tsx'
 import { EmptyIcon } from './components/empty-icon.tsx'
 import { ProjectPicker } from './components/project-picker.tsx'
-import { getStoredProjectId, planeError, setStoredProjectId, useProjects } from './data/plane.ts'
+import { getStoredProjectId, planeError, setStoredProjectId, useProjects, workspacePending } from './data/plane.ts'
 import { Automation } from './views/automation.tsx'
 import { PlatformRules } from './automation/platform-rules.tsx'
 import { RunHistory } from './automation/run-history.tsx'
@@ -33,6 +33,7 @@ export default function DefineAutomation({ section }: { section?: string } = {})
 
 function WorkItemRules() {
   const connected = useIntegration('plane')
+  const workspace = usePlaneWorkspace()
   const projects = useProjects()
   const [projectId, setProjectIdState] = useState<string | undefined>(undefined)
   // The `?project=` link is honoured once: the list refetching later must not
@@ -47,12 +48,12 @@ function WorkItemRules() {
     if (!linkApplied.current && has(linked)) {
       linkApplied.current = true
       setProjectIdState(linked!)
-      setStoredProjectId(linked!)
+      setStoredProjectId(workspace, linked!)
       return
     }
     linkApplied.current = true
     if (projectId) return
-    const stored = getStoredProjectId()
+    const stored = getStoredProjectId(workspace)
     setProjectIdState(has(stored) ? stored! : projects.data[0].id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects.data])
@@ -70,9 +71,9 @@ function WorkItemRules() {
   if (projects.error && !projects.data) {
     return (
       <EmptyState
-        tone="error"
+        tone={workspacePending(projects.error) ? undefined : 'error'}
         icon={<EmptyIcon name="plug" />}
-        title="Couldn't load Plane projects"
+        title={workspacePending(projects.error) ? "This organization's Plane workspace is being set up" : "Couldn't load Plane projects"}
         description={planeError(projects.error, "The console couldn't read the project list from Plane.")}
         action={
           <Button size="sm" variant="primary" disabled={projects.isFetching} onClick={() => void projects.refetch()}>
@@ -91,7 +92,7 @@ function WorkItemRules() {
           value={projectId}
           onChange={(id) => {
             setProjectIdState(id)
-            setStoredProjectId(id)
+            setStoredProjectId(workspace, id)
           }}
           align="right"
         />

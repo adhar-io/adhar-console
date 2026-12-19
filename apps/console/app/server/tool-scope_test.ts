@@ -250,7 +250,7 @@ Deno.test("scope: Harbor is read-only and limited to the organisation's project"
 })
 
 Deno.test('scope: Nexus and Strapi are read-only; Grafana offers dashboards, never data sources', async () => {
-  assert(allowed(await decide('nexus', 'GET', '/service/rest/v1/components')))
+  assert(allowed(await decide('nexus', 'GET', '/service/rest/v1/status/check')))
   assertEquals(status(await decide('nexus', 'GET', '/service/rest/v1/security/users')), 403)
   assertEquals(status(await decide('nexus', 'DELETE', '/service/rest/v1/components/x')), 403)
   assert(allowed(await decide('strapi', 'GET', '/api/articles')))
@@ -264,6 +264,41 @@ Deno.test('scope: Nexus and Strapi are read-only; Grafana offers dashboards, nev
   )
   assertEquals(status(await decide('grafana', 'POST', '/api/ds/query', '{}')), 403)
   assertEquals(status(await decide('grafana', 'GET', '/api/users')), 403)
+})
+
+Deno.test("scope: Nexus shows the shared repositories and the organisation's own, by name and in every answer", async () => {
+  const v1 = '/service/rest/v1'
+  for (const p of ['components?repository=acme.npm-hosted', 'search?repository=maven-hosted', 'search/assets?q=x', 'repositories', 'repositories/nuget.org-proxy', 'assets?repository=']) {
+    assert(allowed(await decide('nexus', 'GET', `${v1}/${p}`)), p)
+  }
+  for (
+    const p of [
+      'components?repository=globex.npm-hosted',
+      'components?repository=acme.npm-hosted&repository=globex.npm-hosted',
+      'search?repository=acme-corp.npm-hosted',
+      'repositories/globex.npm-hosted',
+      'repositories/globex%2Enpm-hosted',
+    ]
+  ) assertEquals(status(await decide('nexus', 'GET', `${v1}/${p}`)), 404, p)
+  for (const p of ['search/assets/download?repository=acme.npm-hosted', 'repositories/npm/hosted/globex.npm-hosted', 'repositorySettings', 'componentsx']) {
+    assertEquals(status(await decide('nexus', 'GET', `${v1}/${p}`)), 403, p)
+  }
+
+  const answer = async (p: string, body: unknown, over: Partial<ScopeContext> = {}) => {
+    const d = await decide('nexus', 'GET', `${v1}/${p}`, undefined, undefined, ctx(over))
+    assert(d.allow && d.filter, `${p} must be narrowed`)
+    return d.filter(body)
+  }
+  const named = (...n: string[]) => n.map((name) => ({ name }))
+  assertEquals(await answer('repositories', named('npm-hosted', 'acme.npm-hosted', 'globex.npm-hosted', 'nuget.org-proxy', 'acme-corp.x')), named('npm-hosted', 'acme.npm-hosted', 'nuget.org-proxy'))
+  assertEquals(await answer('repositories', named('npm-hosted', 'acme.npm-hosted'), { org: null }), named('npm-hosted'))
+  assertEquals(await answer('search?q=x', { items: [{ repository: 'globex.npm-hosted' }, { repository: 'acme.npm-hosted' }, {}], continuationToken: 't' }), {
+    items: [{ repository: 'acme.npm-hosted' }],
+    continuationToken: 't',
+  })
+  assertEquals(await answer('components/abc', { id: 'abc', repository: 'globex.npm-hosted' }), {})
+  assertEquals(await answer('components/abc', { id: 'abc', repository: 'acme.npm-hosted' }), { id: 'abc', repository: 'acme.npm-hosted' })
+  assertEquals(await answer('repositories/npm-hosted', { name: 'npm-hosted' }), { name: 'npm-hosted' })
 })
 
 Deno.test("scope: Plane is the organisation's workspace; OpenCost is costs by the caller's namespaces", async () => {

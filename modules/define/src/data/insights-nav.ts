@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
+import { usePlaneWorkspace } from '@adhar/shell-ui'
 import { setStoredProjectId } from './plane.ts'
 import { clean, decode, type DefineParams, encode } from './insights-query.ts'
 
@@ -109,10 +110,11 @@ export function defineLink(patch: DefineParams): string {
  * active project, so the target view opens on it.
  */
 export function useOpenDefine() {
+  const workspace = usePlaneWorkspace()
   const router = useRouter({ warn: false })
   return useCallback(
     (section: string, params: DefineParams = {}) => {
-      if (params.project) setStoredProjectId(params.project)
+      if (params.project) setStoredProjectId(workspace, params.project)
       const search = clean({ section, ...params })
       if (router) {
         void router.navigate({ to: '/define', search: search as never })
@@ -120,7 +122,7 @@ export function useOpenDefine() {
       }
       writeUrl('/define', search, false)
     },
-    [router],
+    [router, workspace],
   )
 }
 

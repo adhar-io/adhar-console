@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { gitea, plane } from '@adhar/api-clients'
 import { CONSOLE_PERMISSIONS, useCan, usePlaneWorkspace } from '@adhar/shell-ui'
-import { planeClient, planeError } from './plane.ts'
+import { planeClient, planeError, workspacePending } from './plane.ts'
 import { dayKey, type NextSprint, takeSnapshot, wallNow, withSnapshot, type WorkItem } from './planning-model.ts'
 import { type AutomationEvent, checkTransition, evaluateAutomation, issueKeysIn, type ItemView } from './planning-workflow.ts'
 import {
@@ -71,8 +71,9 @@ export function planeProblem(e: unknown): PlaneProblem {
   }
   if (body.error === 'tool_not_configured') return { kind: 'not-configured', title: 'Plane is not connected', message: 'The console has no Plane URL or API key configured.' }
   if (body.error === 'upstream_unreachable') return { kind: 'unreachable', title: 'Plane is unreachable', message: 'The console could not reach Plane. It may be restarting.' }
-  if (err?.status === 401) return { kind: 'auth', title: 'Plane rejected the console', message: planeError(e) }
+  if (err?.status === 401 || (err?.status === 403 && !workspacePending(e) && !body.error)) return { kind: 'auth', title: 'Plane rejected the console', message: planeError(e) }
   if (err?.status === 403) {
+    if (!workspacePending(e)) return { kind: 'permission', title: 'Not allowed', message: planeError(e) }
     // Membership is reconciled: plane-project-access (plane package) adds the
     // key's user and every platform admin to each project every five minutes.
     return { kind: 'permission', title: 'No permission in Plane', message: 'The console\'s Plane key is not a member of this project yet. The platform adds it to every Plane project within five minutes of its creation — if this persists, check the plane-project-access job in adhar-system, or do it in Plane directly.' }

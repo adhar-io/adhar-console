@@ -131,6 +131,16 @@ export function useLiveAppConfig(active = true): number | false {
   return routes || applications
 }
 
+/**
+ * True once `/api/config` has answered (or failed). Until then the identifiers
+ * below are the PLATFORM organisation's, so a page that would query a backend
+ * or keep something by them waits for this: in any other organisation the first
+ * queries would go to the platform's workspace.
+ */
+export function useAppConfigSettled(): boolean {
+  return !useAppConfig().isPending
+}
+
 /** The Gitea org, with the real default while config loads. */
 export function useGiteaOrg(): string {
   return useAppConfig().data?.giteaOrg || APP_CONFIG_DEFAULTS.giteaOrg

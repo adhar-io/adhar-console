@@ -16,6 +16,7 @@ import {
   Textarea,
   useAccessReview,
   useGiteaOrg,
+  useTeamScope,
   useToolPublicUrl,
   segmentClass,
   segmentedTrackClass,
@@ -1518,16 +1519,23 @@ function ScaffoldWizard({
    * Once the teams arrive, an owner that matches none of them is replaced by
    * the first real one. An owner the user has already chosen is left alone,
    * because `ownerGroups` also changes when the live catalog refreshes.
+   *
+   * The team being worked in comes first: its owner decides which project the
+   * service is created in, and so whose catalog lists it.
    */
+  const { team: activeTeam } = useTeamScope()
   const ownerTouched = useRef(false)
+  const withOwner = (prev: Record<string, unknown>): Record<string, unknown> => {
+    if (ownerGroups.length === 0) return prev
+    const current = typeof prev.owner === 'string' ? prev.owner.replace(/^group:/, '') : ''
+    const known = (name: string) => Boolean(name) && ownerGroups.some((g) => g.metadata.name === name)
+    const owner = known(activeTeam) ? activeTeam : known(current) ? current : ownerGroups[0].metadata.name
+    return owner === current ? prev : { ...prev, owner: `group:${owner}` }
+  }
   useEffect(() => {
-    if (ownerTouched.current || ownerGroups.length === 0) return
-    setValues((prev) => {
-      const current = typeof prev.owner === 'string' ? prev.owner.replace(/^group:/, '') : ''
-      if (current && ownerGroups.some((g) => g.metadata.name === current)) return prev
-      return { ...prev, owner: `group:${ownerGroups[0].metadata.name}` }
-    })
-  }, [ownerGroups])
+    if (!ownerTouched.current) setValues(withOwner)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownerGroups, activeTeam])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [run, setRun] = useState<ScaffoldRun | null>(null)
   const [registered, setRegistered] = useState<Entity | null>(null)
@@ -1604,7 +1612,7 @@ function ScaffoldWizard({
     setStepIdx(0)
     setStage('fields')
     ownerTouched.current = false
-    setValues(seedDefaults(template))
+    setValues(withOwner(seedDefaults(template)))
     setErrors({})
     setRun(null)
     setRegistered(null)

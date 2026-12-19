@@ -308,6 +308,7 @@ async function scaffold(
     staff: isPlatformAdmin(auth.user.groups ?? []),
     org: await deps.organisation(req),
     requestedProject: typeof body.params?.project === 'string' ? body.params.project : undefined,
+    owner: body.owner,
     gitops: Boolean(sc.gitops),
     appName: name,
     installGiteaOrg: env('GITEA_ORG') ?? 'adhar',

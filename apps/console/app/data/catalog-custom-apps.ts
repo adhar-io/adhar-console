@@ -1,5 +1,6 @@
 import type { k8s } from '@adhar/api-clients';
 import type { ComponentType, Entity } from './catalog.ts';
+import { projectOfApplication } from './catalog-ownership.ts';
 
 /* ─────────── custom applications ─────────── */
 
@@ -53,7 +54,7 @@ export function applicationEntities(
       >;
     const source = (params.source ?? {}) as Record<string, unknown>;
     const repo = typeof source.repoURL === 'string' ? source.repoURL.replace(/\.git$/, '') : '';
-    const project = String(params.project ?? 'adhar');
+    const project = projectOfApplication(a);
     out.push({
       apiVersion: 'backstage.io/v1alpha1',
       kind: 'Component',
@@ -75,6 +76,7 @@ export function applicationEntities(
       },
       spec: { type: String(params.type ?? 'service') as ComponentType },
       origin: 'live',
+      project,
     } as Entity);
   }
   return out;

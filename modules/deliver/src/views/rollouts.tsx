@@ -64,13 +64,14 @@ export function Rollouts() {
     [q.data, argoApps],
   )
   // The active team's projects, when a team is selected. Rollouts no project
-  // owns (platform packages) only show when nothing of the team's is here.
+  // owns (platform packages) are nobody's services and are left out.
+  // Keyed on content: useTeamProjects returns a fresh set every render.
+  const names = [...team.projectNames].sort().join(',')
   const apps = useMemo(() => {
     if (!team.filtering) return all
-    const slugs = new Set(team.projects.flatMap((p) => [p.slug, p.argoProject].filter((v): v is string => Boolean(v))))
-    const mine = all.filter((a) => a.project && slugs.has(a.project))
-    return mine.length ? mine : all
-  }, [all, team.filtering, team.projects])
+    const mine = new Set(names ? names.split(',') : [])
+    return all.filter((a) => a.project && mine.has(a.project))
+  }, [all, team.filtering, names])
 
   const summary = useMemo(() => summariseApps(apps), [apps])
   const projects = useMemo(() => projectOptions(apps), [apps])
@@ -80,7 +81,7 @@ export function Rollouts() {
     [apps, phase, project, env, search],
   )
 
-  const selectedApp = params.app ? all.find((a) => a.key === params.app) : undefined
+  const selectedApp = params.app ? apps.find((a) => a.key === params.app) : undefined
   const selectedEnv = selectedApp
     ? selectedApp.envs.find((e) => e.env === params.env) ??
       [...selectedApp.envs].sort((a, b) => attentionRank(a.view) - attentionRank(b.view))[0]
@@ -89,7 +90,7 @@ export function Rollouts() {
   const open = (a: RolloutApp, e?: RolloutEnv) => setParams({ app: a.key, env: e?.env }, { push: true })
   const close = () => setParams({ app: undefined, env: undefined })
 
-  if (q.isLoading && !q.data) return <ListSkeleton />
+  if ((q.isLoading && !q.data) || team.loading) return <ListSkeleton />
   if (q.isError && !q.data) {
     const status = errorStatus(q.error)
     if (status === 404) return <CrdMissing tool="Argo Rollouts" href={ROLLOUTS_DOCS} />
@@ -114,6 +115,15 @@ export function Rollouts() {
       <EmptyState
         title="No Argo Rollouts"
         description="Nothing in this cluster uses a Rollout yet. A Rollout replaces a Deployment to get canary or blue/green delivery with analysis between the steps."
+      />
+    )
+  }
+
+  if (apps.length === 0) {
+    return (
+      <EmptyState
+        title={`The ${team.team} team has no rollouts`}
+        description="Only rollouts of projects this team owns are listed here. Switch teams to see the others."
       />
     )
   }

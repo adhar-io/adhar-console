@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type SourceStatus, useLiveCatalog } from './catalog-live.ts'
 import { pruneStaleScaffolded } from './catalog-app-delete-model.ts'
 import { useDescriptorOverlay } from './catalog-descriptor-io.ts'
+import { teamCatalog } from './catalog-ownership.ts'
+import { useCatalogScope } from './catalog-ownership-io.ts'
 
 /**
  * Backstage-style Service Catalog.
@@ -99,6 +101,8 @@ export interface Entity {
   spec: EntitySpec
   /** Non-schema hint: how this entity entered the catalog. Absent = seed. */
   origin?: EntityOrigin
+  /** The platform project it belongs to; its teams own it (catalog-ownership.ts). Absent = nothing on the platform says. */
+  project?: string
 }
 
 export type EntityRef = `${string}:${string}` | `${string}:${string}/${string}`
@@ -178,7 +182,10 @@ export function mergeCatalogs(...lists: Entity[][]): Entity[] {
   for (const list of lists) {
     for (const e of list) {
       const k = entityKey(e)
-      if (!byKey.has(k)) byKey.set(k, e)
+      const had = byKey.get(k)
+      if (!had) byKey.set(k, e)
+      // A registered entry describes the service; which project it is in is the platform's to say.
+      else if (!had.project && e.project) byKey.set(k, { ...had, project: e.project })
     }
   }
   return Array.from(byKey.values())
@@ -268,10 +275,17 @@ export interface CatalogResult {
    * and nothing registered. The catalog is then empty (never sample data).
    */
   offline: boolean
+  /** The team the list is narrowed to; '' = the whole organisation. */
+  team: string
+  /** Services of the organisation other teams own (not in `data`). */
+  otherTeams: number
+  /** Services of the organisation no team owns (not in `data` while a team is selected). */
+  unowned: Entity[]
 }
 
 /**
- * Primary catalog hook. Prefers live data (cluster + Gitea) merged with the
+ * Primary catalog hook: the services of the organisation and team chosen in
+ * the switcher, and only those (catalog-ownership.ts). Prefers live data (cluster + Gitea) merged with the
  * user's registered entities, each Gitea-backed one with its repository's
  * `catalog-info.yaml` overlaid. There is no sample
  * fallback: with nothing live and nothing registered the catalog is empty and
@@ -279,7 +293,8 @@ export interface CatalogResult {
  */
 export function useCatalog(): CatalogResult {
   const registeredQ = useRegisteredEntities()
-  const liveCatalog = useLiveCatalog()
+  const scope = useCatalogScope()
+  const liveCatalog = useLiveCatalog(scope)
 
   const sourcesHealthy = !liveCatalog.isLoading &&
     liveCatalog.sources.every((s) => s.state === 'ok' || s.state === 'empty')
@@ -338,7 +353,26 @@ export function useCatalog(): CatalogResult {
   // rule) — so the drawer, filters, Teams and Scorecards all agree. Entities
   // render first and are enriched as descriptors arrive (catalog-descriptor-io.ts).
   const data = useDescriptorOverlay(base.data, entityRef)
-  return useMemo(() => (data === base.data ? base : { ...base, data }), [base, data])
+  // Narrowed after the overlay: for a service no project owns, the owner its
+  // `catalog-info.yaml` declares is what says whose it is.
+  return useMemo(() => {
+    if (scope.state !== 'ready') {
+      const pending = scope.state === 'pending'
+      return { ...base, data: [], isLoading: pending, live: false, offline: !pending, team: '', otherTeams: 0, unowned: [] }
+    }
+    const { entities, otherTeams, unowned } = teamCatalog(data, scope.team, scope.projects)
+    const none = entities.length === 0
+    return {
+      ...base,
+      data: entities,
+      // "This team owns nothing" may only be said once every source has answered.
+      isLoading: none && fetching,
+      offline: none && !fetching,
+      team: scope.team,
+      otherTeams,
+      unowned,
+    }
+  }, [base, data, scope, fetching])
 }
 
 /* ─────────── retired browser snapshot ─────────── */

@@ -1,5 +1,6 @@
 import { env } from '@adhar/utils'
-import { getRequestUser } from './request-user.ts'
+import { usernameFromEmail } from '@adhar/api-clients/coder'
+import { getRequestContext, getRequestUser } from './request-user.ts'
 import { getServerAuthConfig } from '@adhar/auth/server'
 import { getTool } from './tool-registry.ts'
 import { proxyToolRequest } from './proxy.ts'
@@ -22,7 +23,8 @@ import { toPublicToolUrl, toolPublicUrl } from './domain.ts'
  * Whose token, and why that is safe:
  *
  *   • the signed-in person's own Coder account, matched by e-mail, and created
- *     for them when they have none — they are getting a token for themselves;
+ *     for them when they have none and belong to an organisation or the platform
+ *     (`mayHaveEnvironment`) — they are getting a token for themselves;
  *   • when the console runs WITHOUT an identity provider (a laptop against a
  *     dev cluster: no Keycloak, stub session) there is no person to match, so
  *     it falls back to the console's own Coder identity. That is the same
@@ -246,11 +248,34 @@ async function ensureActive(req: Request, user: CoderUser): Promise<string | und
   })
 }
 
-/** A Coder username from an e-mail, matching the client-side helper. */
-function usernameFromEmail(email: string): string {
-  const base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '')
-  return (base || 'user').slice(0, 32)
+/**
+ * The usernames to try for an e-mail, in order: Coder's own rule, then — every
+ * `user1@…` maps to `user1` — the same with six hex digits of the address. The
+ * platform's CronJob coder-access names accounts identically.
+ */
+export async function coderUsernames(email: string): Promise<[string, string]> {
+  const base = usernameFromEmail(email)
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.toLowerCase()))
+  const hash = [...new Uint8Array(digest).slice(0, 3)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return [base, `${base.slice(0, 25).replace(/-$/, '')}-${hash}`]
 }
+
+/**
+ * Whether somebody may have a cloud environment: a member of an organisation, or
+ * one of the platform's people. Anybody may register in Keycloak, and an
+ * environment is a shell inside the cluster, so registering alone gives none.
+ * CronJob coder-access (adhar: application/coder/manifests/access.yaml) applies
+ * the same rule to existing accounts, and suspends whoever no longer meets it.
+ */
+export function mayHaveEnvironment(groups: readonly string[], org: string | null): boolean {
+  return org !== null ||
+    groups.some((g) => /^(org-|ws-team-|platform-|application-|security-)/.test(g) || g === 'admin' || g === 'super-admin')
+}
+
+const NO_ENVIRONMENT = 'Cloud environments are for members of an organisation, and you are not in one yet. ' +
+  'Create one or accept an invitation, then open the environment again.'
+
+const isConflict = (e: unknown): boolean => /\b409\b|already exists/i.test(e instanceof Error ? e.message : String(e))
 
 /**
  * The Coder account this request acts as. Order: the person's own account,
@@ -278,6 +303,8 @@ export async function resolveCoderIdentity(req: Request): Promise<CoderIdentity>
       return (found.users ?? []).find((u) => u.email?.toLowerCase() === email)
     }
 
+    const entitled = mayHaveEnvironment(auth?.user.groups ?? [], (await getRequestContext(req).catch(() => null))?.org?.slug ?? null)
+
     try {
       const exact = await findByEmail()
       if (exact) {
@@ -286,9 +313,10 @@ export async function resolveCoderIdentity(req: Request): Promise<CoderIdentity>
             owner: '',
             matched: false,
             created: false,
-            reason:
-              `Coder account "${exact.username}" is suspended. An administrator has to reactivate ` +
-              `it; the console will not override that.`,
+            reason: entitled
+              ? `Coder account "${exact.username}" is suspended. If you joined an organisation a moment ago it is ` +
+                `restored within five minutes; otherwise an administrator has to reactivate it.`
+              : NO_ENVIRONMENT,
           }
         }
         const problem = await ensureActive(req, exact)
@@ -298,14 +326,21 @@ export async function resolveCoderIdentity(req: Request): Promise<CoderIdentity>
       lookupError = e instanceof Error ? e.message : String(e)
     }
 
+    if (!entitled && !stubAuth()) return { owner: '', matched: false, created: false, reason: NO_ENVIRONMENT }
+
+    const [username, second] = await coderUsernames(email)
     try {
       const me = await coder<CoderUser>(req, '/api/v2/users/me')
       const orgs = me.organization_ids?.length
         ? me.organization_ids
         : (await coder<Array<{ id: string }>>(req, '/api/v2/organizations')).map((o) => o.id)
-      const made = await coder<CoderUser>(req, '/api/v2/users', {
-        method: 'POST',
-        body: newCoderUserBody(email, usernameFromEmail(email), auth?.user.name, orgs),
+      const create = (name: string) =>
+        coder<CoderUser>(req, '/api/v2/users', { method: 'POST', body: newCoderUserBody(email, name, auth?.user.name, orgs) })
+      const made = await create(username).catch(async (e) => {
+        // The name is somebody else's, unless the account is this person's after
+        // all (a lookup that missed it): that one is adopted below.
+        if (!isConflict(e) || await findByEmail()) throw e
+        return await create(second)
       })
       // Active is not enough: never seen, the dormancy job takes it back
       // within 15 minutes, mid-build (see needsWake). Wake it as a sign-in would.
@@ -317,7 +352,7 @@ export async function resolveCoderIdentity(req: Request): Promise<CoderIdentity>
       // A CONFLICT is not a failure — it is Coder telling us the account exists.
       // Re-read after it, because the most likely cause of landing here is a
       // lookup that could not see what the create just bumped into.
-      if (/\b409\b|already exists/i.test(reason)) {
+      if (isConflict(e)) {
         try {
           const exact = await findByEmail()
           if (exact) {
@@ -326,19 +361,15 @@ export async function resolveCoderIdentity(req: Request): Promise<CoderIdentity>
           }
         } catch { /* fall through to the reported error below */ }
 
-        // Still nothing with this e-mail, so the USERNAME is taken by somebody
-        // else: `usernameFromEmail` maps every `user1@…` to `user1`, so two
-        // different people collide. Adopting that account would hand this person
-        // another user's workspaces, so refuse and say precisely why.
-        const taken = usernameFromEmail(email)
+        // Both names are other people's. Adopting one would hand this person
+        // somebody else's workspaces, so refuse and say precisely why.
         return {
           owner: '',
           matched: false,
           created: false,
           reason:
-            `Coder already has a user named "${taken}" whose e-mail is not ${email}, so an account ` +
-            `for you cannot be created under that name. An administrator should either set that ` +
-            `account's e-mail to ${email} or rename it, in the Coder UI (Users → ${taken}).`,
+            `Coder already has users named "${username}" and "${second}" whose e-mail is not ${email}. An ` +
+            `administrator should rename one of them in the Coder UI (Users).`,
         }
       }
 
@@ -358,7 +389,7 @@ export async function resolveCoderIdentity(req: Request): Promise<CoderIdentity>
       owner: '',
       matched: false,
       created: false,
-      reason: 'You are signed in without an e-mail address, so no Coder account could be matched. Sign in to Coder once from the app launcher.',
+      reason: 'You are signed in without an e-mail address, so no Coder account could be matched. Add one to your Keycloak account and sign in again.',
     }
   }
   // Laptop, no identity provider: act as the console's own Coder identity.

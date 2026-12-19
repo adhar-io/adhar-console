@@ -37,6 +37,8 @@ export interface ScaffoldScopeInput {
   /** The organisation the caller works in; null = a personal tenant. */
   org: string | null
   requestedProject?: string
+  /** The team the service is created for (its declared owner, `group:<slug>`). */
+  owner?: string
   gitops: boolean
   appName: string
   /** `GITEA_ORG` — the platform organisation's Gitea org. */
@@ -50,6 +52,8 @@ export interface ScaffoldScopeInput {
 export interface ScaffoldScopeDeps {
   /** The projects an organisation owns; null = cannot be read. */
   projectsOfOrg(slug: string): Promise<string[] | null>
+  /** The projects one team of an organisation owns; null = cannot be read. */
+  projectsOfTeam?(org: string, team: string): Promise<string[] | null>
   /** A project's organisation; null = no such project; undefined = cannot be read. */
   projectOrganisation(name: string): Promise<string | null | undefined>
   /** An existing Application XR and its project; null = cannot be read. */
@@ -68,6 +72,14 @@ const refuse = (status: number, error: string, detail: string): ScaffoldScope =>
   error,
   detail,
 })
+
+/** The project the owning team's services go in, or '' when it has none (or nobody was named). */
+async function projectOfTeam(i: ScaffoldScopeInput, deps: ScaffoldScopeDeps): Promise<string> {
+  const team = (i.owner ?? '').trim().toLowerCase().replace(/^.*[:/]/, '')
+  if (!team || !i.org || !deps.projectsOfTeam) return ''
+  const mine = (await deps.projectsOfTeam(i.org, team)) ?? []
+  return defaultProjectOf(i.org, mine) ?? mine[0] ?? ''
+}
 
 export async function scaffoldScope(
   i: ScaffoldScopeInput,
@@ -123,6 +135,10 @@ export async function scaffoldScope(
       }
     }
     project = requested
+  } else if ((project = await projectOfTeam(i, deps)) !== '') {
+    // The catalog lists a service under the team that owns its project, so one
+    // made for a team goes in that team's project — the organisation's default
+    // project may be another team's, and the service would be listed there.
   } else if (i.staff && !tenantOrg) {
     project = DEFAULT_PROJECT
   } else {
@@ -179,6 +195,10 @@ export async function scaffoldScope(
 /** The control-plane lookups, read with the console's ServiceAccount. */
 export const clusterScaffoldScopeDeps: ScaffoldScopeDeps = {
   projectsOfOrg: (slug) => projectsOfOrg(slug),
+  projectsOfTeam: async (org, team) => {
+    const all = await listProjectOwners()
+    return all?.filter((p) => p.organisation === org && p.team === team).map((p) => p.name).sort() ?? null
+  },
   projectOrganisation: async (name) => {
     const all = await listProjectOwners()
     if (!all) return undefined

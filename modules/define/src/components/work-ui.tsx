@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { EmptyState, Spinner } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
-import { memberDisplayName, memberInitials, planeError } from '../data/plane.ts'
+import { memberDisplayName, memberInitials, planeError, workspacePending } from '../data/plane.ts'
 import { retryAfterSeconds } from '../data/work-bulk.ts'
 
 /**
@@ -154,7 +154,7 @@ export function PlaneErrorState({ error, what = 'work items', onRetry }: { error
   if (status === 429) {
     title = 'Plane is rate-limiting the console'
     description = `The console shares one Plane API key (60 requests a minute) across every user. Plane asks to wait about ${wait ?? 60}s; this page retries on its own.`
-  } else if (status === 403) {
+  } else if (workspacePending(error)) {
     title = "The console's Plane key can't read this project"
     // The plane package's plane-project-access CronJob adds the key's user
     // (and every platform admin) to each project every five minutes.

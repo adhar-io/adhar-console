@@ -42,6 +42,7 @@ import {
 } from '../tenancy/gitea-membership.ts'
 import { type DirectoryEntry, DirectoryUnavailable, getOrgDirectory, type OrgDirectory } from '../tenancy/directory.ts'
 import { type LiveGroups, sharedLiveGroups } from '../tenancy/entitlement.ts'
+import { listProjectOwners, type ProjectOwner, projectOwnership } from '../tenancy/org-projects.ts'
 import {
   confirmOrgAdminLive,
   decideOrgScoped,
@@ -118,6 +119,8 @@ export interface WorkspaceDeps {
   deleteConsoleXr(m: XrManifest): Promise<ApplyOutcome>
   /** Every Team XR (organisation, name, published group); null when the cluster cannot say. */
   teamXrs(): Promise<TeamXrSummary[] | null>
+  /** Every Project XR with its organisation and team; null when the cluster cannot say. */
+  projectOwners(): Promise<ProjectOwner[] | null>
   /** Where the set-password email sends people back to (the console), when known. */
   consoleUrl(): string | undefined
   /** The console's OIDC client id, for that redirect. */
@@ -139,6 +142,7 @@ const DEFAULT_DEPS: WorkspaceDeps = {
   backfillXrs,
   deleteConsoleXr: (m) => deleteConsoleXr(m),
   teamXrs: () => listTeamXrs(),
+  projectOwners: () => listProjectOwners(),
   consoleUrl: () => (env('AUTH_PUBLIC_URL') ?? env('ADHAR_CONSOLE_URL'))?.replace(/\/$/, '') || undefined,
   clientId: () => getServerAuthConfig()?.clientId,
   ensureGitea: (input) => ensureGiteaOrgMembership(input),
@@ -1445,8 +1449,19 @@ function toProject(doc: StoredDoc<ProjectDoc>) {
 }
 
 async function listProjects(ctx: Ctx): Promise<Response> {
-  const docs = await ctx.store.list<ProjectDoc>(KIND.project)
-  return json({ items: docs.map(toProject) })
+  const [docs, teams, owners] = await Promise.all([
+    ctx.store.list<ProjectDoc>(KIND.project),
+    teamDocs(ctx),
+    ctx.deps.projectOwners(),
+  ])
+  const known = new Set(teams.map((t) => t.data.slug))
+  return json({
+    items: docs.map(toProject),
+    // Whose services are whose: every project of this organisation with the
+    // teams that own it, also the ones the console holds no record of. What
+    // the catalog and the delivery views narrow by.
+    owners: projectOwnership(ctx.org.slug, docs.map((d) => d.data), owners, known),
+  })
 }
 
 /**

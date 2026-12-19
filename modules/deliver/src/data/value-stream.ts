@@ -298,16 +298,14 @@ export function resolveRepo<R extends Pick<gitea.Repo, 'name'>>(
 }
 
 /**
- * Narrow to the active team's projects (Org → Team → Project → App). A lens,
- * never a boundary: when the team owns none of these projects nothing is hidden.
+ * Narrow to the active team's projects (Org → Team → Project → App). A team
+ * that owns none of them has no applications here; it is not shown others'.
  */
 export function teamApps(
   apps: readonly FlowApp[],
   team: { filtering: boolean; slugs: ReadonlySet<string> },
 ): FlowApp[] {
-  if (!team.filtering || !team.slugs.size) return [...apps];
-  const mine = apps.filter((a) => team.slugs.has(a.project));
-  return mine.length ? mine : [...apps];
+  return team.filtering ? apps.filter((a) => team.slugs.has(a.project)) : [...apps];
 }
 
 /** `<project>/<app>` → the app, tolerating a bare app name. */

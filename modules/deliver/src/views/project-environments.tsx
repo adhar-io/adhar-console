@@ -252,7 +252,7 @@ export function ProjectEnvironments() {
       ) : !m || !d.active ? (
         <EmptyState
           compact
-          title='No projects yet'
+          title={d.team.filtering ? `The ${d.team.team} team owns no projects yet` : 'No projects yet'}
           description='Environments belong to a project. Create one in Platform → Projects; every application in it is then deployed to its dev → test → prod.'
           action={<a {...inAppLink('/platform?section=projects')} className='text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>Platform → Projects</a>}
         />

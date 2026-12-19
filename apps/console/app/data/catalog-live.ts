@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { gitea, type k8s } from '@adhar/api-clients'
-import { toPublicUrl, useGiteaOrg, usePublicBaseDomain, useToolPublicUrl } from '@adhar/shell-ui'
+import { toPublicUrl, useAppConfig, useGiteaOrg, usePublicBaseDomain, useToolPublicUrl } from '@adhar/shell-ui'
 import { useK8sList, useK8sListSync } from './live-k8s.ts'
 import { useArgoApplications } from './argo-apps.ts'
 import {
@@ -220,7 +220,7 @@ function repoToComponent(repo: gitea.Repo, publicBase: { toolUrl?: string; baseD
 export type SourceState = 'ok' | 'empty' | 'error' | 'loading' | 'disabled'
 
 export interface SourceStatus {
-  id: 'k8s' | 'gitea'
+  id: 'k8s' | 'gitea' | 'workspace'
   label: string
   state: SourceState
   count: number
@@ -290,13 +290,24 @@ export { APPLICATION_GVR, applicationEntities, CONTROL_PLANE_NAMESPACE, customAp
 import { isPlatformRepo } from './catalog-platform-repos.ts'
 import { applicationXRsQuery, belongsToDeletingApp, splitApplications } from './catalog-app-delete.ts'
 import { withDeployedLifecycle } from './catalog-lifecycle.ts'
+import { applicationsOfOrg, type CatalogScope, projectOfRepo, projectOfWorkload } from './catalog-ownership.ts'
 
 const DEPLOYMENTS_GVR = { group: 'apps', version: 'v1', resource: 'deployments', namespaced: true } as const
 const STATEFULSETS_GVR = { group: 'apps', version: 'v1', resource: 'statefulsets', namespaced: true } as const
 
-export function useLiveCatalog(): LiveCatalog {
+/**
+ * The live services of the caller's organisation: the Application XRs of its
+ * projects, the repositories of its Gitea org and the workloads in its
+ * projects' namespaces. The team is applied later (`useCatalog`), on entities
+ * that carry their project.
+ */
+export function useLiveCatalog(scope: CatalogScope): LiveCatalog {
+  const projects = scope.state === 'ready' ? scope.projects : null
   // Org whose repos are surfaced as Components — runtime config, never hardcoded.
   const giteaOrgName = useGiteaOrg()
+  // Until the config has answered, that name is the platform's default — and a
+  // tenant would be shown the platform's repositories first.
+  const config = useAppConfig()
   // Public Gitea origin for browser-facing repo links.
   const giteaPublicUrl = useToolPublicUrl('gitea')
   const publicBaseDomain = usePublicBaseDomain()
@@ -311,6 +322,7 @@ export function useLiveCatalog(): LiveCatalog {
     queryKey: ['catalog', 'live', 'gitea-repos', giteaOrgName],
     queryFn: () => giteaClient.listRepos(giteaOrgName),
     ...LIVE_QUERY,
+    enabled: Boolean(config.data) || config.isError,
     staleTime: 2 * 60_000,
   })
   // The control plane's own record of every custom application: one
@@ -329,16 +341,21 @@ export function useLiveCatalog(): LiveCatalog {
 
   return useMemo(() => {
     const gitRepos = repos.data ?? []
-    const repoComponents = gitRepos
-      // The org holds the platform's own repos alongside the team's; only the
-      // team's are catalog entries (see PLATFORM_REPOS).
-      .filter((r) => !isPlatformRepo(r.name, r))
-      .map((r) => repoToComponent(r, { toolUrl: giteaPublicUrl, baseDomain: publicBaseDomain }))
     // An XR with a deletionTimestamp is on its way out (someone deleted the
     // application; Crossplane is removing what it composed). It is not listed,
     // and neither are the workloads it still owns while they are pruned — they
     // would otherwise resurface as stray "apps" for a minute or two.
-    const { active: liveApps, deleting } = splitApplications(applications.data ?? [])
+    const { active, deleting } = splitApplications(applications.data ?? [])
+    // Every organisation's Applications share one namespace; keep this one's.
+    const liveApps = applicationsOfOrg(active, projects)
+    const repoComponents = gitRepos
+      // The org holds the platform's own repos alongside the team's; only the
+      // team's are catalog entries (see PLATFORM_REPOS).
+      .filter((r) => !isPlatformRepo(r.name, r))
+      .map((r) => ({
+        ...repoToComponent(r, { toolUrl: giteaPublicUrl, baseDomain: publicBaseDomain }),
+        project: projects ? projectOfRepo(r, liveApps, projects) : undefined,
+      }))
     const custom = customAppNames(repoComponents, liveApps)
     // The catalog lists CUSTOM applications only, one entity each. Workloads,
     // Services and Ingresses in the environment namespaces are no longer
@@ -348,7 +365,12 @@ export function useLiveCatalog(): LiveCatalog {
     // A workload still contributes when it IS a custom app the repos and XRs
     // do not know (deployed from an external repository).
     const isAppWorkload = (d: { metadata?: k8s.ObjectMeta }) =>
-      inUserNamespace(d) && isCustomWorkload(d, custom) && !belongsToDeletingApp(d, deleting)
+      inUserNamespace(d) && isCustomWorkload(d, custom) && !belongsToDeletingApp(d, deleting) &&
+      (!projects || projectOfWorkload(d, projects) !== undefined)
+    const workload = (d: k8s.Deployment | k8s.Generic, kind: string): Entity => ({
+      ...workloadToComponent(d, kind),
+      project: projects ? projectOfWorkload(d, projects) : undefined,
+    })
     const deps = (deployments.data ?? []).filter(isAppWorkload)
     const sts = (statefulSets.data ?? []).filter(isAppWorkload)
     // Names compare case-insensitively: Gitea keeps a repo's casing (`Cart`)
@@ -357,8 +379,8 @@ export function useLiveCatalog(): LiveCatalog {
     const repoNames = new Set(repoComponents.map((r) => r.metadata.name.toLowerCase()))
     const components = dedupeByName([
       ...applicationEntities(liveApps, repoComponents),
-      ...deps.map((d) => workloadToComponent(d, 'Deployment')),
-      ...sts.map((s) => workloadToComponent(s, 'StatefulSet')),
+      ...deps.map((d) => workload(d, 'Deployment')),
+      ...sts.map((s) => workload(s, 'StatefulSet')),
     ].filter((e) => !repoNames.has(e.metadata.name.toLowerCase())))
     const resources: Entity[] = []
     const apis: Entity[] = []
@@ -400,9 +422,15 @@ export function useLiveCatalog(): LiveCatalog {
         { isLoading: repos.isLoading, isError: repos.isError, error: repos.error },
         repoComponents.length,
       ),
+      // Only when it failed: without it no service can be attributed to a team.
+      ...(scope.state === 'failed'
+        ? [statusFor('workspace', 'Projects and teams', { isLoading: false, isError: true, error: scope.error }, 0)]
+        : []),
     ]
 
     const isLoading =
+      scope.state === 'pending' ||
+      config.isPending ||
       deployments.isLoading ||
       statefulSets.isLoading ||
       applications.isLoading ||
@@ -422,6 +450,9 @@ export function useLiveCatalog(): LiveCatalog {
       hasLive: byRef.size > 0,
     }
   }, [
+    scope,
+    projects,
+    config.isPending,
     giteaPublicUrl,
     publicBaseDomain,
     deployments.data,

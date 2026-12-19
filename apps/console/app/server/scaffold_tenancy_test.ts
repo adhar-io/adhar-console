@@ -124,6 +124,23 @@ Deno.test('scaffold scope: platform staff keep the install org and the platform 
   })
 })
 
+Deno.test('scaffold scope: a service made for a team goes in that team’s project, so its catalog lists it', async () => {
+  const OWNED: Record<string, string[]> = { 'acme/web': ['acme-web'], 'acme/many': ['acme-a', 'acme-b'], 'adhar/ops': ['adhar-ops'] }
+  const deps = { ...cluster, projectsOfTeam: (o: string, t: string) => Promise.resolve(OWNED[`${o}/${t}`] ?? []) }
+  const project = async (i: Partial<ScaffoldScopeInput>) => {
+    const r = await scaffoldScope({ ...base, ...i }, deps)
+    return r.ok ? r.project : r.error
+  }
+  for (const owner of ['group:web', 'group:default/web', 'web']) assertEquals(await project({ owner }), 'acme-web', owner)
+  assertEquals(await project({ owner: 'group:many' }), 'acme-a')
+  // A team without a project, or none named: the organisation's default, as before.
+  assertEquals(await project({ owner: 'group:design' }), 'acme')
+  assertEquals(await project({}), 'acme')
+  // Asked for by name wins.
+  assertEquals(await project({ owner: 'group:web', requestedProject: 'acme' }), 'acme')
+  assertEquals(await project({ staff: true, org: 'adhar', owner: 'group:ops' }), 'adhar-ops')
+})
+
 /* ── the handler applies it before creating anything ── */
 
 const ENV: Record<string, string> = {

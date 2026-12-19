@@ -119,12 +119,10 @@ export function projectOptions(
 
 /**
  * Narrow the options to the active team's projects (Org → Team → Project).
- * A lens, never a boundary: when the team owns none of them, nothing is hidden.
+ * A team that owns none of them has no project to choose.
  */
 export function teamFilter(options: readonly ProjectOption[], team: { filtering: boolean; slugs: ReadonlySet<string> }): ProjectOption[] {
-  if (!team.filtering || !team.slugs.size) return [...options]
-  const mine = options.filter((o) => team.slugs.has(o.name))
-  return mine.length ? mine : [...options]
+  return team.filtering ? options.filter((o) => team.slugs.has(o.name)) : [...options]
 }
 
 export function useProjectEnvironmentsData(project: string | undefined) {
@@ -140,12 +138,14 @@ export function useProjectEnvironmentsData(project: string | undefined) {
     () => projectOptions(projects.data ?? [], stages.data ?? [], argo.data ?? []),
     [projects.data, stages.data, argo.data],
   )
-  const slugs = useMemo(
-    () => new Set(team.projects.flatMap((p) => [p.slug, p.argoProject].filter((v): v is string => Boolean(v)))),
-    [team.projects],
+  // Keyed on content: useTeamProjects returns a fresh set every render.
+  const names = [...team.projectNames].sort().join(',')
+  const scoped = useMemo(
+    () => teamFilter(options, { filtering: team.filtering, slugs: new Set(names ? names.split(',') : []) }),
+    [options, team.filtering, names],
   )
-  const scoped = useMemo(() => teamFilter(options, { filtering: team.filtering, slugs }), [options, team.filtering, slugs])
-  const active = project && options.some((o) => o.name === project) ? project : scoped[0]?.name
+  // A link to a project of another team does not survive switching teams.
+  const active = project && scoped.some((o) => o.name === project) ? project : scoped[0]?.name
 
   const projectXR = useMemo(() => (projects.data ?? []).find((p) => p.metadata.name === active), [projects.data, active])
   const matrix = useMemo(() => {
@@ -172,7 +172,7 @@ export function useProjectEnvironmentsData(project: string | undefined) {
     projectXR,
     matrix,
     freight: freight.data ?? [],
-    loading: (stages.isLoading && !stages.data) || (projects.isLoading && !projects.data) || (argo.isLoading && !argo.data),
+    loading: team.loading || (stages.isLoading && !stages.data) || (projects.isLoading && !projects.data) || (argo.isLoading && !argo.data),
     errors: {
       stages: stages.isError && !stages.data ? stages.error : undefined,
       argo: argo.isError && !argo.data ? argo.error : undefined,

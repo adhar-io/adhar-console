@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { EmptyIcon } from './components/empty-icon.tsx'
-import { Button, EmptyState, PageHeader, Spinner, useIntegration } from '@adhar/shell-ui'
+import { Button, EmptyState, PageHeader, Spinner, useAppConfigSettled, useIntegration, usePlaneWorkspace } from '@adhar/shell-ui'
 import { ProjectPicker } from './components/project-picker.tsx'
 import {
   getStoredProjectId,
@@ -8,7 +8,9 @@ import {
   setStoredProjectId,
   useProject,
   useProjects,
+  workspacePending,
 } from './data/plane.ts'
+import { activeProjectIn, type PickedProject, settleProject } from './data/active-project.ts'
 import type { SavedIssueQuery } from './data/view-query.ts'
 import { ConfirmHost } from './components/confirm.tsx'
 
@@ -129,7 +131,10 @@ const PROJECT_SCOPED: Set<Section> = new Set([
 export default function DefineHome({ section }: { section?: string } = {}) {
   const routeSection = (SECTIONS[section as Section] ? (section as Section) : 'dashboard') as Section
 
-  const [activeProjectId, setActiveProjectIdState] = useState<string | undefined>(undefined)
+  const workspace = usePlaneWorkspace()
+  const configSettled = useAppConfigSettled()
+  const [picked, setPicked] = useState<PickedProject | undefined>(undefined)
+  const activeProjectId = activeProjectIn(picked, workspace)
   const [openProjectId, setOpenProjectId] = useState<string | null>(null)
   // In-module navigation override — e.g. opening a Saved View jumps to Issues
   // with its filter set applied, without a URL round-trip.
@@ -145,40 +150,43 @@ export default function DefineHome({ section }: { section?: string } = {}) {
   const def = SECTIONS[active]
   const projects = useProjects()
 
-  // First mount — restore from localStorage; fall back to first project once
-  // the projects query lands.
+  // The project this workspace was left on; its first one when that is gone
+  // (active-project.ts). Nothing before the config names the workspace.
   useEffect(() => {
-    setActiveProjectIdState((cur) => cur ?? getStoredProjectId())
-  }, [])
-  useEffect(() => {
-    if (!activeProjectId && projects.data?.length) {
-      const stored = getStoredProjectId()
-      const fallback =
-        stored && projects.data.some((p) => p.id === stored) ? stored : projects.data[0].id
-      setActiveProjectIdState(fallback)
-    }
-  }, [activeProjectId, projects.data])
+    if (!configSettled) return
+    setPicked((cur) => settleProject(cur, workspace, projects.data?.map((p) => p.id), getStoredProjectId(workspace)))
+  }, [configSettled, workspace, projects.data])
 
   // Deep links (`?project=<id>`, e.g. a dashboard drill-down) pick the project.
   useEffect(() => {
     if (typeof location === 'undefined') return
     const wanted = new URLSearchParams(location.search).get('project')?.replace(/^"|"$/g, '')
     if (wanted && wanted !== activeProjectId && projects.data?.some((p) => p.id === wanted)) {
-      setActiveProjectIdState(wanted)
-      setStoredProjectId(wanted)
+      setActiveProjectId(wanted)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, projects.data])
 
   const setActiveProjectId = (id: string) => {
-    setActiveProjectIdState(id)
-    setStoredProjectId(id)
+    setPicked({ workspace, id })
+    setStoredProjectId(workspace, id)
   }
 
   const project = useProject(activeProjectId)
   const projectScoped = PROJECT_SCOPED.has(active)
   const switching = projectScoped && project.isFetching && !project.data
   const connected = useIntegration('plane')
+
+  // The views below query the workspace themselves; until the config names it
+  // they would ask the platform's.
+  if (!configSettled) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={def.label} />
+        <div className="flex items-center gap-2 text-sm text-content-muted"><Spinner size={14} /> Loading…</div>
+      </div>
+    )
+  }
 
   if (connected === false) {
     return (
@@ -197,13 +205,14 @@ export default function DefineHome({ section }: { section?: string } = {}) {
   // the dashboard or a misleading "Pick a project" everywhere else.
   if (projects.error && !projects.data) {
     const status = (projects.error as { status?: number }).status
+    const pending = workspacePending(projects.error)
     return (
       <div className="space-y-6">
         <PageHeader title={def.label} />
         <EmptyState
-          tone="error"
+          tone={pending ? undefined : 'error'}
           icon={<EmptyIcon name="plug" />}
-          title={status === 429 ? 'Plane is busy right now' : status === 401 || status === 403 ? 'Plane refused the console' : "Couldn't load Plane projects"}
+          title={pending ? "This organization's Plane workspace is being set up" : status === 429 ? 'Plane is busy right now' : status === 401 || status === 403 ? 'Plane refused the console' : "Couldn't load Plane projects"}
           description={planeError(projects.error, "The console couldn't read the project list from Plane.")}
           action={
             <Button size="sm" variant="primary" disabled={projects.isFetching} onClick={() => void projects.refetch()}>

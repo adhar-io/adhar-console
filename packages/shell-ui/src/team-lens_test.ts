@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { lensOrAll, teamProjectLens } from './team-lens.ts'
+import { lensOrAll, teamProjectLens, teamProjectNames } from './team-lens.ts'
 
 Deno.test('lensOrAll narrows while something matches', () => {
   assertEquals(lensOrAll([1, 2, 3, 4], (n) => n % 2 === 0), [2, 4])
@@ -22,13 +22,21 @@ Deno.test('teamProjectLens keeps the team’s projects', () => {
   assertEquals(r.projects.map((p) => p.slug), ['shop'])
 })
 
-Deno.test('teamProjectLens falls back to the organization for a team with no projects', () => {
+Deno.test('teamProjectLens shows nobody else’s projects to a team that owns none', () => {
   const r = teamProjectLens(projects, 'research', true)
-  assertEquals(r.filtering, false)
-  assertEquals(r.projects.length, 3)
+  assertEquals(r.filtering, true)
+  assertEquals(r.projects, [])
 })
 
 Deno.test('teamProjectLens does nothing without a team or when not filtering', () => {
   assertEquals(teamProjectLens(projects, '', true).filtering, false)
   assertEquals(teamProjectLens(projects, 'payments', false).projects.length, 3)
+})
+
+Deno.test('teamProjectNames: the control-plane names of one team, or of the whole organization', () => {
+  const owners = [{ project: 'acme-web', teams: ['web'] }, { project: 'acme-ops', teams: ['ops', 'web'] }, { project: 'acme-lab', teams: [] }]
+  assertEquals([...teamProjectNames(owners, 'ops')], ['acme-ops'])
+  assertEquals([...teamProjectNames(owners, 'web')], ['acme-web', 'acme-ops'])
+  assertEquals([...teamProjectNames(owners, 'research')], [])
+  assertEquals(teamProjectNames(owners, '').size, 3)
 })

@@ -22,6 +22,10 @@ import { getK8sServiceToken } from '../tool-registry.ts'
 export interface ProjectOwner {
   name: string
   organisation: string | null
+  /** The team that owns it (`spec.parameters.team`, a team slug). */
+  team?: string | null
+  /** The namespaces it runs in: its home and one per environment. */
+  namespaces?: string[]
 }
 
 const TTL_MS = 30_000
@@ -40,7 +44,83 @@ function ownerOf(
   if (!name) return null
   const p = o.spec?.parameters?.organisation
   const org = typeof p === 'string' && p ? p : o.metadata?.labels?.['adhar.io/organisation'] || null
-  return { name, organisation: org }
+  const t = o.spec?.parameters?.team
+  const team = typeof t === 'string' && t ? t : o.metadata?.labels?.['adhar.io/team'] || null
+  const envs = Array.isArray(o.spec?.parameters?.environments) ? o.spec.parameters.environments as Array<{ name?: unknown; namespace?: unknown }> : []
+  const namespaces = envs.flatMap((e) =>
+    typeof e?.namespace === 'string' && e.namespace ? [e.namespace] : typeof e?.name === 'string' && e.name ? [`${name}-${e.name}`] : []
+  )
+  return { name, organisation: org, team, namespaces: [...new Set([name, ...namespaces])] }
+}
+
+/** Who owns one project inside an organisation, for deciding whose services are whose. */
+export interface ProjectOwnership {
+  /** The Project XR's name — what an Application's `project` and an Argo CD app's `spec.project` say. */
+  project: string
+  teams: string[]
+  namespaces: string[]
+}
+
+interface RecordedProject {
+  slug: string
+  xrName?: unknown
+  argoProject?: string
+  teams?: string[]
+}
+
+/** The Project XR a console project record stands for. */
+function recordedProjectName(org: string, doc: RecordedProject, owners: readonly ProjectOwner[]): string {
+  if (typeof doc.xrName === 'string' && doc.xrName) return doc.xrName
+  // Records from before the console declared XRs name none: the organisation's
+  // own XR of that name is it, else the Argo CD project they were given.
+  const mine = (n: string) => owners.some((o) => o.name === n && o.organisation === org)
+  if (mine(`${org}-${doc.slug}`)) return `${org}-${doc.slug}`
+  if (mine(doc.slug)) return doc.slug
+  return doc.argoProject && doc.argoProject !== 'default' ? doc.argoProject : doc.slug
+}
+
+/**
+ * The teams of a console project record: those it names that still exist, else
+ * the one its Project XR names. A record can outlive its teams (the seeded
+ * `core` team of the platform organisation was retired), and a project whose
+ * only team is gone is still owned — by whoever the control plane says.
+ */
+export function effectiveTeams(recorded: readonly string[] | undefined, known: ReadonlySet<string>, declared: string | null | undefined): string[] {
+  const live = [...new Set((recorded ?? []).filter((t) => known.has(t)))]
+  return live.length ? live : declared ? [declared] : []
+}
+
+/**
+ * Every project of organisation `org` with the teams that own it: the console's
+ * own records, plus the organisation's Project XRs it has no record of. A
+ * record never claims a project whose XR names another organisation.
+ * `owners` null = the cluster could not be asked; the records answer alone.
+ */
+export function projectOwnership(
+  org: string,
+  docs: readonly RecordedProject[],
+  owners: readonly ProjectOwner[] | null,
+  teams: ReadonlySet<string>,
+): ProjectOwnership[] {
+  const xrs = owners ?? []
+  const byName = new Map(xrs.map((o) => [o.name, o]))
+  const out = new Map<string, ProjectOwnership>()
+  for (const doc of docs) {
+    const project = recordedProjectName(org, doc, xrs)
+    const xr = byName.get(project)
+    if (xr && xr.organisation !== org) continue
+    const had = out.get(project)
+    out.set(project, {
+      project,
+      teams: [...new Set([...(had?.teams ?? []), ...effectiveTeams(doc.teams, teams, xr?.team)])],
+      namespaces: xr?.namespaces ?? [project],
+    })
+  }
+  for (const xr of xrs) {
+    if (xr.organisation !== org || out.has(xr.name)) continue
+    out.set(xr.name, { project: xr.name, teams: xr.team ? [xr.team] : [], namespaces: xr.namespaces ?? [xr.name] })
+  }
+  return [...out.values()].sort((a, b) => a.project.localeCompare(b.project))
 }
 
 /** Every Project XR with its organisation; null when the cluster cannot be asked. */

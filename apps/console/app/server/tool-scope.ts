@@ -28,7 +28,9 @@
  *   harbor      Read-only, the organisation's own project `<slug>` (the
  *               Organisation composition creates it).
  *   nexus       Read-only package browsing (repositories, components, assets,
- *               search, status). Packages are shared by design.
+ *               search, status) of the shared repositories and of the
+ *               organisation's own, `<slug>.…` (adhar:
+ *               application/nexus/manifests/config-job.yaml creates them).
  *   grafana,    Dashboard list, a dashboard's definition, health. Datasource
  *   lgtm        proxies and queries (every tenant's data) are refused.
  *   prometheus, Queries must select ONLY namespaces the caller can list pods
@@ -584,17 +586,42 @@ async function harbor(req: ScopedRequest, ctx: ScopeContext, path: string): Prom
   return staffOnly('Harbor', "this part of it spans every organisation's projects.")
 }
 
-function nexus(req: ScopedRequest, path: string): ScopeDecision {
+/**
+ * An organisation's repositories are named `<slug>.…`, and a slug holds no dot;
+ * a name without one is shared. `nuget.org-proxy` is Nexus's own default.
+ */
+function nexusVisible(name: unknown, org: string | null): boolean {
+  if (typeof name !== 'string') return false
+  return !name.includes('.') || name === 'nuget.org-proxy' || (org !== null && name.startsWith(`${org}.`))
+}
+
+function nexus(req: ScopedRequest, ctx: ScopeContext, path: string): ScopeDecision {
   if (!READS.has(req.method)) {
     return staffOnly(
       'Nexus',
       'the console reaches it as the administrator; publish with your own credentials.',
     )
   }
-  const ok = ['repositories', 'components', 'assets', 'search', 'status'].some((r) =>
-    path === `/service/rest/v1/${r}` || path.startsWith(`/service/rest/v1/${r}/`)
-  )
-  return ok ? ALLOW : staffOnly('Nexus', 'only package browsing is open to organisations.')
+  if (/^\/service\/rest\/v1\/status(\/|$)/.test(path)) return ALLOW
+  // `search/assets` lists; anything deeper (`search/assets/download`) streams a file.
+  const route = path.match(/^\/service\/rest\/v1\/(repositories|components|assets|search)(?:\/([^/]+))?\/?$/)
+  if (!route || (route[1] === 'search' && route[2] && route[2] !== 'assets')) {
+    return staffOnly('Nexus', 'only package browsing is open to organisations.')
+  }
+  const mine = (name: unknown) => nexusVisible(name, ctx.org)
+  if (req.params.getAll('repository').some((n) => n && !mine(n))) return notFound()
+  if (route[1] === 'repositories' && route[2] && !mine(decodeURIComponent(route[2]))) return notFound()
+  // The answer is narrowed too: a search that names no repository covers them all,
+  // and a component's id does not say whose it is.
+  return {
+    allow: true,
+    filter: (body) => {
+      if (Array.isArray(body)) return body.filter((r) => mine(r?.name))
+      const b = (body ?? {}) as { items?: unknown; repository?: unknown; name?: unknown }
+      if (Array.isArray(b.items)) return { ...b, items: b.items.filter((c) => mine(c?.repository)) }
+      return mine(route[1] === 'repositories' ? b.name : b.repository) ? body : {}
+    },
+  }
 }
 
 function grafana(req: ScopedRequest, path: string): ScopeDecision {
@@ -734,7 +761,7 @@ export async function scopeToolRequest(
     case 'harbor':
       return await harbor(r, ctx, path)
     case 'nexus':
-      return nexus(r, path)
+      return nexus(r, ctx, path)
     case 'grafana':
     case 'lgtm':
       return grafana(r, path)

@@ -338,7 +338,7 @@ Deno.test('collectApps: unlabelled `<project>-<app>-<env>` names group under the
   assertEquals(apps.find((a) => a.key === 'shop/web')!.argoApps.length, 2);
 });
 
-Deno.test('teamApps: narrows to the team projects, but never to nothing', () => {
+Deno.test('teamApps: narrows to the team projects, and to nothing when the team owns none', () => {
   const apps = collectApps({
     xrs: [xr('cart', 'shop'), xr('ledger', 'finance')],
     argoApps: [],
@@ -347,7 +347,8 @@ Deno.test('teamApps: narrows to the team projects, but never to nothing', () => 
   assertEquals(teamApps(apps, { filtering: true, slugs: new Set(['shop']) }).map((a) => a.name), [
     'cart',
   ]);
-  assertEquals(teamApps(apps, { filtering: true, slugs: new Set(['nope']) }).length, 2);
+  assertEquals(teamApps(apps, { filtering: true, slugs: new Set(['nope']) }), []);
+  assertEquals(teamApps(apps, { filtering: true, slugs: new Set() }), []);
   assertEquals(teamApps(apps, { filtering: false, slugs: new Set(['shop']) }).length, 2);
 });
 

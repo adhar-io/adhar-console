@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { plane } from '@adhar/api-clients'
-import { usePlaneWorkspace, useToolPublicUrl } from '@adhar/shell-ui'
+import { useAppConfigSettled, usePlaneWorkspace, useToolPublicUrl } from '@adhar/shell-ui'
+import { activeProjectKey } from './active-project.ts'
+import { workspacePending } from './plane-error.ts'
 
 /**
  * Plane.so client + per-resource hooks for the Define module.
@@ -34,26 +36,35 @@ const REFRESH_MS = 60_000
 
 /* ───── selection state ───── */
 
-export const ACTIVE_PROJECT_KEY = 'adhar.define.activeProject'
-
-export function getStoredProjectId(): string | undefined {
-  if (typeof localStorage === 'undefined') return undefined
-  return localStorage.getItem(ACTIVE_PROJECT_KEY) ?? undefined
+/** The project last used in this Plane workspace, in this browser (active-project.ts). */
+export function getStoredProjectId(workspace: string): string | undefined {
+  try {
+    return globalThis.localStorage?.getItem(activeProjectKey(workspace)) ?? undefined
+  } catch {
+    return undefined // site data blocked
+  }
 }
 
-export function setStoredProjectId(id: string) {
-  if (typeof localStorage === 'undefined') return
-  localStorage.setItem(ACTIVE_PROJECT_KEY, id)
+export function setStoredProjectId(workspace: string, id: string) {
+  try {
+    globalThis.localStorage?.setItem(activeProjectKey(workspace), id)
+  } catch { /* site data blocked — the choice just does not persist */ }
 }
 
 /* ───── queries ───── */
 
 export function useProjects() {
   const WORKSPACE_SLUG = usePlaneWorkspace()
+  // Not before the config names the organisation's workspace: the default is
+  // the platform's, and every project-scoped query follows from this list.
+  const settled = useAppConfigSettled()
   return useQuery({
     queryKey: ['plane', 'projects', WORKSPACE_SLUG],
     queryFn: () => planeClient.listProjects(WORKSPACE_SLUG),
+    enabled: settled,
     staleTime: REFRESH_MS,
+    // A new organisation's workspace appears within minutes; connect on our own.
+    refetchInterval: (q) => (workspacePending(q.state.error) ? REFRESH_MS : false),
   })
 }
 
@@ -491,7 +502,7 @@ export function stateGroupKind(g: plane.StateGroup): 'unknown' | 'info' | 'progr
 
 /* ───── errors ───── */
 
-export { planeError } from './plane-error.ts'
+export { planeError, workspacePending } from './plane-error.ts'
 
 /* ───── triage, links, relations, search, workflow, lifecycle, stickies ───── */
 

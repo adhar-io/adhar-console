@@ -263,6 +263,7 @@ export { RouteLink, routeLinkTarget, type RouteLinkTarget } from './route-link.t
 export { docStore, DocStoreError, type StoredDoc } from './doc-store.ts'
 export {
   useAppConfig,
+  useAppConfigSettled,
   useGiteaOrg,
   useArgocdProject,
   useHarborProject,
@@ -290,7 +291,7 @@ export { useClickOutside } from './use-click-outside.ts'
 export { autofocusSearch, useIsWide, useMediaQuery } from './use-media-query.ts'
 export { useElementWidth } from './use-element-size.ts'
 export { type TeamProject, type TeamProjects, useTeamProjects } from './team-scope.tsx'
-export { lensOrAll, teamProjectLens } from './team-lens.ts'
+export { lensOrAll, teamProjectLens, teamProjectNames } from './team-lens.ts'
 export { type TeamAction, type TeamSummary, useTeams, type UseTeams } from './use-teams.ts'
 export {
   buildMatcher,

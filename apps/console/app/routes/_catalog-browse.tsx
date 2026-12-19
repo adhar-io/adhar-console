@@ -567,7 +567,16 @@ export function CatalogBrowse({ search }: { search: SearchState }) {
     <div className="space-y-8">
       <CatalogHeader onRegister={() => setRegisterOpen(true)} />
 
-      {catalogEmpty ? <CatalogEmpty sources={q.sources} onRegister={() => setRegisterOpen(true)} /> : (
+      {q.team && !q.isLoading ? (
+        <TeamScopeNotes
+          team={q.team}
+          unowned={q.unowned}
+          missing={search.entity && !selectedEntity ? parseRef(search.entity).name : undefined}
+          onDismissMissing={closeEntity}
+        />
+      ) : null}
+
+      {catalogEmpty ? <CatalogEmpty sources={q.sources} team={q.team} otherTeams={q.otherTeams} onRegister={() => setRegisterOpen(true)} /> : (
       <>
       {/* Coverage of nothing is not a measurement: while the first load is in
           flight the list is empty, and the tiles read "0%" and "All key signals
@@ -658,7 +667,42 @@ export function CatalogBrowse({ search }: { search: SearchState }) {
         }}
         owners={owners}
         systems={systems}
+        team={q.team}
       />
+    </div>
+  )
+}
+
+/**
+ * What the team's list leaves out and nobody else's would show either: services
+ * no team owns, and a link that opened a service of another team. Other teams'
+ * services are theirs, and are not mentioned here.
+ */
+function TeamScopeNotes({ team, unowned, missing, onDismissMissing }: {
+  team: string
+  unowned: Entity[]
+  missing?: string
+  onDismissMissing(): void
+}) {
+  if (!missing && unowned.length === 0) return null
+  const names = unowned.slice(0, 5).map((e) => e.metadata.title ?? e.metadata.name).join(', ')
+  return (
+    <div role="status" className="space-y-1.5 rounded-lg border border-edge-default bg-surface-raised px-3 py-2.5 text-[12px] leading-relaxed text-content-muted">
+      {missing ? (
+        <p>
+          <span className="font-medium text-content">{missing}</span> is not a service of the {team} team. Switch to the team that owns it to open it.{' '}
+          <button type="button" onClick={onDismissMissing} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+            Dismiss
+          </button>
+        </p>
+      ) : null}
+      {unowned.length ? (
+        <p>
+          {unowned.length === 1 ? '1 service of this organisation belongs' : `${unowned.length} services of this organisation belong`} to no team:{' '}
+          <span className="text-content">{names}{unowned.length > 5 ? ` and ${unowned.length - 5} more` : ''}</span>. Deploy it in a team's project, or name the team as
+          the owner in its catalog-info.yaml, and it appears in that team's catalog.
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -7357,12 +7401,15 @@ function RegisterExistingModal({
   onCreated,
   owners,
   systems,
+  team,
 }: {
   open: boolean
   onClose(): void
   onCreated(e: Entity): void
   owners: { value: string; label: string }[]
   systems: { value: string; label: string }[]
+  /** The team being worked in: what it registers is its own unless it says otherwise. */
+  team: string
 }) {
   const register = useRegisterEntity()
   const [repoUrl, setRepoUrl] = useState('')
@@ -7385,17 +7432,19 @@ function RegisterExistingModal({
   // the form (and stole focus) while the user was typing.
   const ownerOptionsRef = useRef(ownerOptions)
   ownerOptionsRef.current = ownerOptions
+  const teamRef = useRef(team)
+  teamRef.current = team
 
   // Reset form whenever the dialog re-opens so an aborted draft doesn't
-  // resurrect later. Owner default tracks the most common owner in the
-  // catalog if one is available; otherwise a stable fallback.
+  // resurrect later. The owner defaults to the team being worked in, else
+  // to the first owner in the catalog, else to a stable fallback.
   useEffect(() => {
     if (!open) return
     const ownerOptions = ownerOptionsRef.current
     setRepoUrl('')
     setName('')
     setKind('Component')
-    setOwner(ownerOptions[0]?.value ?? 'team:platform')
+    setOwner(teamRef.current ? `group:${teamRef.current}` : ownerOptions[0]?.value ?? 'team:platform')
     setDescription('')
     setSystem('')
     setLifecycle('production')

@@ -12,11 +12,20 @@ import type { SourceStatus } from '~/data/catalog-live.ts'
  * could not be reached — and offers the next step. The first real application
  * replaces this as soon as a source reports it.
  */
-export function CatalogEmpty({ sources, onRegister }: { sources: SourceStatus[]; onRegister(): void }) {
+export function CatalogEmpty({ sources, team = '', otherTeams = 0, onRegister }: {
+  sources: SourceStatus[]
+  /** The team the catalog is narrowed to; '' = the whole organisation. */
+  team?: string
+  /** Services of the organisation that other teams own. */
+  otherTeams?: number
+  onRegister(): void
+}) {
   const qc = useQueryClient()
   const toast = useToast()
   const failing = sources.filter((s) => s.state === 'error')
   const unreachable = failing.length > 0 && failing.length === sources.length
+  // Without the organisation's projects no service can be attributed to a team.
+  const unattributed = failing.some((s) => s.id === 'workspace')
   // Creating is `POST /api/scaffold` (create applications.console.adhar.io):
   // hidden without it, and the copy says who can instead.
   const create = useAccessReview(CONSOLE_PERMISSIONS.applicationsCreate)
@@ -26,11 +35,27 @@ export function CatalogEmpty({ sources, onRegister }: { sources: SourceStatus[];
     <section className="flex flex-col items-center px-4 py-14 text-center sm:py-20" aria-labelledby="catalog-empty-title">
       <EmptyCatalogArt />
       <h2 id="catalog-empty-title" className="mt-6 text-lg font-semibold text-content">
-        {unreachable ? 'The catalog could not reach its sources' : 'No services in the catalog yet'}
+        {unreachable
+          ? 'The catalog could not reach its sources'
+          : unattributed
+          ? 'Could not read which team owns which service'
+          : team
+          ? `The ${team} team owns no services yet`
+          : 'No services in the catalog yet'}
       </h2>
       <p className="mt-2 max-w-lg text-sm leading-relaxed text-content-muted">
         {unreachable
           ? 'Applications appear here from the cluster and from Gitea. Neither answered, so there is nothing to list right now.'
+          : unattributed
+          ? "A service belongs to the team that owns its project, and the organisation's projects could not be read, so none are listed."
+          : team
+          ? `A service belongs to the team that owns its project.${
+            otherTeams ? ` ${otherTeams === 1 ? '1 service' : `${otherTeams} services`} in this organisation belong${otherTeams === 1 ? 's' : ''} to other teams; switch teams to see ${otherTeams === 1 ? 'it' : 'them'}.` : ''
+          } ${
+            createDenied
+              ? "Ask a platform admin to create this team's first one from a golden path, or register a service that already exists."
+              : "Create this team's first one from a golden path, or register a service that already exists."
+          }`
           : `Every application your teams create on Adhar shows up here automatically — with its environments, deployments, tech stack and docs. ${
             createDenied
               ? 'Ask a platform admin to create the first one from a golden path, or register a service that already exists.'

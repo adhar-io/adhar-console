@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTeamScope } from './selection-store.ts'
-import { teamProjectLens } from './team-lens.ts'
+import { teamProjectLens, teamProjectNames } from './team-lens.ts'
 
 /**
  * Applying the active team as a lens over what a view shows.
@@ -12,9 +12,9 @@ import { teamProjectLens } from './team-lens.ts'
  * cluster read is impersonated) and by the Keycloak groups behind it. A console
  * filter that looked like an access boundary would be security theatre — it
  * would suggest a guarantee it cannot make, while hiding things people
- * legitimately need and have permission to see. So the filter never empties a
- * view: when the active team owns nothing there, the organization's items show
- * instead (see `team-lens.ts`).
+ * legitimately need and have permission to see. What it does promise is that a
+ * list narrowed to a team holds only that team's services: a team that owns no
+ * project sees none, and the view says so (see `team-lens.ts`).
  *
  * The chain it relies on already exists in the data model:
  *
@@ -29,21 +29,29 @@ export interface TeamProject {
   name: string
   teams: string[]
   argoProject?: string
+  xrName?: string
   giteaOrg?: string
   harborProject?: string
 }
 
 export interface TeamProjects {
-  /** True when a team is selected and owns at least one project (else the org's show). */
+  /** True when a team is selected and the organization's projects are known (or still loading). */
   filtering: boolean
   team: string
-  /** Projects owned by the active team (all projects when not filtering, or when it owns none). */
+  /** Projects owned by the active team — possibly none; all projects when not filtering. */
   projects: TeamProject[]
   /** Argo CD AppProject names for those projects — the link from team to app. */
   argoProjects: Set<string>
+  /**
+   * Control-plane names of the team's projects (every project of the
+   * organization when not filtering): what to match applications by.
+   */
+  projectNames: Set<string>
   /** Total projects in the organization, for "showing N of M" copy. */
   total: number
   ready: boolean
+  /** Still reading the projects: a team's list is not empty yet, just unknown. */
+  loading: boolean
 }
 
 /**
@@ -55,7 +63,9 @@ export interface TeamProjects {
 export function useTeamProjects(): TeamProjects {
   const { team, filtering } = useTeamScope()
   const [all, setAll] = useState<TeamProject[]>([])
+  const [owners, setOwners] = useState<Array<{ project: string; teams: string[] }>>([])
   const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -63,32 +73,39 @@ export function useTeamProjects(): TeamProjects {
       credentials: 'same-origin',
       headers: { accept: 'application/json' },
     })
-      .then((res) => (res.ok ? res.json() : { items: [] }))
-      .then((body: { items?: TeamProject[] }) => {
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json()
+      })
+      .then((body: { items?: TeamProject[]; owners?: Array<{ project: string; teams: string[] }> }) => {
         if (cancelled) return
         setAll(body.items ?? [])
+        setOwners(body.owners ?? [])
         setReady(true)
       })
       .catch(() => {
         // No database, or not signed in. An unavailable project list must not
         // blank a view — it just means there is nothing to narrow by.
-        if (!cancelled) setReady(false)
+        if (!cancelled) setFailed(true)
       })
     return () => {
       cancelled = true
     }
   }, [])
 
-  // A team that owns no projects would narrow every dependent view to nothing;
-  // the organization's projects show instead (and `filtering` says so).
-  const lens = teamProjectLens(all, team, filtering)
+  const projectNames = teamProjectNames(owners, filtering ? team : '')
+  // A record can name a team that is gone; the server's `owners` says who owns it now.
+  const owned = (p: TeamProject) => projectNames.has(p.xrName ?? p.argoProject ?? p.slug)
+  const lens = teamProjectLens(all.map((p) => (filtering && owned(p) ? { ...p, teams: [...new Set([...(p.teams ?? []), team])] } : p)), team, filtering && !failed)
   const scoped = lens.projects
   return {
     filtering: lens.filtering,
     team,
     projects: scoped,
     argoProjects: new Set(scoped.map((p) => p.argoProject).filter((v): v is string => Boolean(v))),
+    projectNames,
     total: all.length,
     ready,
+    loading: !ready && !failed,
   }
 }

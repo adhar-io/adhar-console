@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1'
-import { type CoderAccountIo, desktopDeepLink, needsWake, newCoderUserBody, SEEN_REFRESH_MS, wakeCoderAccount } from './coder-ide.ts'
+import { type CoderAccountIo, coderUsernames, desktopDeepLink, mayHaveEnvironment, needsWake, newCoderUserBody, SEEN_REFRESH_MS, wakeCoderAccount } from './coder-ide.ts'
 
 const p = {
   owner: 'tapas',
@@ -107,4 +107,28 @@ Deno.test('the console creates Coder accounts ACTIVE, never with Coder\'s defaul
   assertEquals(body.user_status, 'active')
   assertEquals(body.login_type, 'oidc')
   assertEquals(body.organization_ids, ['org'])
+})
+
+/* ───────── Who gets an account, and what it is called ─────────
+ * Anybody may register in Keycloak and an environment is a shell in the cluster.
+ * The platform's CronJob coder-access suspends whoever does not meet this rule
+ * and creates accounts by it, so the two must agree on both rule and name.
+ */
+Deno.test('only members of an organisation and the platform\'s people get an environment', () => {
+  for (const groups of [['org-acme'], ['org-acme-admin'], ['ws-team-acme.web'], ['platform-viewer'], ['application-developer'], ['security-reviewer'], ['admin']]) {
+    assert(mayHaveEnvironment(groups, null), groups.join())
+  }
+  assert(!mayHaveEnvironment([], null))
+  assert(!mayHaveEnvironment(['base-user', 'my-org-x'], null))
+  assert(mayHaveEnvironment([], 'acme'), 'an invitation accepted after sign-in is not in the token\'s groups yet')
+})
+
+Deno.test('usernames are valid in Coder, and two people called user1 get different ones', async () => {
+  assertEquals((await coderUsernames('a._b__c@x.io'))[0], 'a-b-c', 'Coder refuses doubled dashes')
+  const [a, a2] = await coderUsernames('User1@globex.io')
+  const [b, b2] = await coderUsernames('user1@anvita.io')
+  assertEquals([a, b], ['user1', 'user1'])
+  assertEquals(a2, 'user1-98c8a8', 'the name coder-access gives the same address')
+  assert(a2 !== b2)
+  assert((await coderUsernames('a'.repeat(40) + '@x.io'))[1].length <= 32)
 })

@@ -294,15 +294,9 @@ export function DeliveryFlow() {
       }),
     [xrs.data, argo.data, repos.data, projects.data],
   );
-  const slugs = useMemo(
-    () =>
-      new Set(
-        team.projects.flatMap((p) =>
-          [p.slug, p.argoProject].filter((v): v is string => Boolean(v)).map((v) => v.toLowerCase())
-        ),
-      ),
-    [team.projects],
-  );
+  // Keyed on content: useTeamProjects returns a fresh set every render.
+  const names = [...team.projectNames].map((v) => v.toLowerCase()).sort().join(',');
+  const slugs = useMemo(() => new Set(names ? names.split(',') : []), [names]);
   const apps = useMemo(() => teamApps(allApps, { filtering: team.filtering, slugs }), [
     allApps,
     team.filtering,
@@ -359,11 +353,11 @@ export function DeliveryFlow() {
     repos.data,
   ]);
 
-  const app = findApp(apps, params.app) ?? findApp(allApps, params.app) ?? apps[0];
+  const app = findApp(apps, params.app) ?? apps[0];
   const platform = useMemo(() => platformPackages(argo.data ?? []), [argo.data]);
   const showPlatform = params.platform === '1';
 
-  const listLoading = (xrs.isLoading || argo.isLoading || repos.isLoading) && !allApps.length;
+  const listLoading = team.loading || ((xrs.isLoading || argo.isLoading || repos.isLoading) && !allApps.length);
   const listErrors = [
     xrs.isError && !xrs.data ? sourceProblem('Application resources', toSrc(xrs)) : undefined,
     argo.isError && !argo.data ? sourceProblem('Argo CD', toSrc(argo)) : undefined,
@@ -478,7 +472,7 @@ export function DeliveryFlow() {
         )
         : (
           <EmptyState
-            title='No team applications yet'
+            title={team.filtering ? `The ${team.team} team has no applications yet` : 'No team applications yet'}
             description={`The delivery flow follows the applications your teams build, from commit to production. An application appears here once it exists as an Application resource (create one from a template in the catalog), is deployed by Argo CD with the adhar.io/application label, or has its own repository in the Gitea org.${
               platform.length
                 ? ` The ${platform.length} platform packages are excluded — use “Show platform packages” to see their GitOps status.`

@@ -181,7 +181,7 @@ Deno.test('an organisation nobody else is in can be abandoned by its creator, fr
   assertEquals(bobTries.body.error, 'not_creator')
   const r = await call(h, { ...dave(h), tenant: id, groups: h.kc.groupsOf(h.ids.dave) }, 'POST', `${id}/abandon`, { confirm: 'Gamma' })
   assertEquals(r.status, 200)
-  assertEquals(h.deletedXrs.map((m) => `${m.kind}/${m.metadata.name}`), ['Project/gamma', 'Team/gamma-core', 'Organisation/gamma'])
+  assertEquals(h.deletedXrs.map((m) => `${m.kind}/${m.metadata.name}`), ['Project/gamma', 'Team/gamma-platform', 'Team/gamma-core', 'Organisation/gamma'])
   assertFalse(h.kc.hasGroup('org-gamma'))
   assertFalse(h.kc.hasGroup('org-gamma-admin'))
   assertEquals(await h.directory.bySlug('gamma'), null)

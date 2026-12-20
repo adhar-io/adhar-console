@@ -122,6 +122,16 @@ export async function removeGiteaOrgMembership(
   }
 }
 
+/** Delete team `name` of a Gitea organisation. An absent team or organisation is the end state. */
+export async function deleteGiteaTeam(org: string, name: string, api: GiteaApi | null = defaultGiteaApi()): Promise<void> {
+  if (!api) return
+  const team = (await teams(api, org))?.find((t) => t.name === name)
+  if (!team) return
+  const res = await api(`/teams/${team.id}`, { method: 'DELETE' })
+  await res.body?.cancel()
+  if (!res.ok && res.status !== 404) throw new Error(`deleting the Gitea team ${org}/${name} answered HTTP ${res.status}`)
+}
+
 /* ── retry on read: a membership that was pending is tried again later ── */
 
 const RETRY_GAP_MS = 10 * 60_000

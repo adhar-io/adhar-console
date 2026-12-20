@@ -1097,7 +1097,7 @@ function StepReview({
     ['Namespace & access', `Home namespace ${slug} with a quota; you are its admin, members can read it.`],
     ['Git & registry', `Gitea organisation ${slug} (you are an owner) and a private Harbor project ${slug}.`],
     ['Delivery credentials', 'Credentials that reach only your organisation: a Git bot, a registry robot, object storage and messaging.'],
-    ['Default team', 'Team "Core Team" — you are in it; add people and more teams later.'],
+    ['Default team', 'Team "Platform Team" — you are in it; add people and more teams later.'],
     ['Default project', `Project ${slug} with dev, test and prod environments, an Argo CD project and Kargo promotion.`],
     ['Dashboards', 'A Grafana folder and team for your organisation.'],
   ]

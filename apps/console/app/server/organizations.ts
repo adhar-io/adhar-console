@@ -56,7 +56,7 @@ import {
 } from './tenancy/invitations.ts'
 import { redeemerOf } from './invitations-api.ts'
 import { deleteConsoleXr, projectManifest, teamManifest } from './control-plane.ts'
-import { DEFAULT_TEAM_SLUG } from './tenancy/defaults.ts'
+import { DEFAULT_TEAM_SLUG, FORMER_DEFAULT_TEAM_SLUG } from './tenancy/defaults.ts'
 import {
   defaultGiteaApi,
   ensureGiteaOrgMembership,
@@ -92,6 +92,7 @@ import { env } from '@adhar/utils'
 
 const db = () => import('@adhar/db')
 const PREFS_SCOPE = 'organizations'
+const FIRST_TEAM_SLUGS = [DEFAULT_TEAM_SLUG, FORMER_DEFAULT_TEAM_SLUG]
 
 export interface Organization {
   id: string
@@ -1242,7 +1243,8 @@ async function abandonOrganization(
   const cluster: Array<{ kind: string; ok: boolean; detail: string }> = []
   for (const m of [
     projectManifest({ name: slug, organisation: slug, team: DEFAULT_TEAM_SLUG }),
-    teamManifest({ slug: DEFAULT_TEAM_SLUG, name: DEFAULT_TEAM_SLUG }, slug),
+    // One made before 2026-12-20 may still have its first team under the old slug.
+    ...FIRST_TEAM_SLUGS.map((t) => teamManifest({ slug: t, name: t }, slug)),
     organisationManifest({ slug, name: entry.name }),
   ]) {
     const out = await deps.deleteXr(m).catch((e) => ({ ok: false, status: 0, detail: e instanceof Error ? e.message : String(e) }))
@@ -1250,7 +1252,7 @@ async function abandonOrganization(
   }
   const groups = await kc.getUserGroups(auth.user.id)
   for (const t of teamsOf(groups, slug)) await kc.deleteGroup(teamGroup(slug, t)).catch(() => {})
-  await kc.deleteGroup(teamGroup(slug, DEFAULT_TEAM_SLUG)).catch(() => {})
+  for (const t of FIRST_TEAM_SLUGS) await kc.deleteGroup(teamGroup(slug, t)).catch(() => {})
   await kc.deleteGroup(orgAdminGroup(slug))
   await kc.deleteGroup(orgMemberGroup(slug))
   deps.liveGroups.invalidate(auth.user.id)

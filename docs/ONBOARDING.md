@@ -33,8 +33,8 @@ what the console and the platform each do on the way. Written 2026-12-02.
    | Identity | Keycloak groups `org-<slug>`, `org-<slug>-admin`, creator in both | the groups exist with the creator in them (inline, before anything else) |
    | Organisation | `Organisation` XR: home namespace, quota, LimitRange, RBAC | `Ready=True` and `CredentialsReady=True` |
    | Git, registry, credentials | composed by the Organisation: Gitea org, private Harbor project `<slug>`, the org's own Gitea bot / Harbor robot / RustFS user / RabbitMQ vhost behind store `tenant-<slug>` | `CredentialsReady=True` (reason `Retrying` is shown with the setup Job's failure count) |
-   | Default team | `ws-team-<slug>.core` (creator in it), team record, `Team` XR `<slug>-core` | `Ready=True` and `GiteaTeamReady=True` |
-   | Default project | `Project` XR `<slug>` (team `core`, dev/test/prod, Argo CD AppProject, Kargo project), project record | `Ready=True` and `TenancyReady=True` |
+   | Default team ("Platform Team") | `ws-team-<slug>.platform` (creator in it), team record, `Team` XR `<slug>-platform` | `Ready=True` and `GiteaTeamReady=True` |
+   | Default project | `Project` XR `<slug>` (team `platform`, dev/test/prod, Argo CD AppProject, Kargo project), project record | `Ready=True` and `TenancyReady=True` |
    | Your Gitea access | creator in the Gitea org's `Owners` team | done — or *deferred* until the creator's first Gitea sign-in (the Gitea account does not exist before it) |
    | Grafana | folder + team (the console's; nothing composes it) | API answered |
 
@@ -168,9 +168,17 @@ what the console and the platform each do on the way. Written 2026-12-02.
   organisation's slug (they were the console tenant id, which names nothing on
   the platform). A Project XR of another organisation with the same name is
   refused, never written over or deleted.
-- The first team is `core`, not `platform` (the quota webhook keys teams by
-  bare name; a tenant team `platform` would have shared the platform team's
-  allowance).
+- The first team is the organisation's own "Platform Team", slug `platform`. The
+  slug is unique only inside its organisation, and the group
+  (`ws-team-<org>.platform`), Team XR (`<org>-platform`), Gitea team and quota key
+  all carry the organisation, so it shares nothing with the platform's own team
+  (`ws-team-adhar.platform`). Until 2026-12-20 it was "Core Team", slug `core`.
+  An organisation whose `core` team nobody has edited is moved the next time its
+  teams are listed (tenancy/first-team.ts): new team, its people, its Projects,
+  then the old team goes. An open invitation into `core` then answers
+  `410 team_gone`; send a new one. Left alone: a first team somebody renamed or
+  described, an organisation that already has a `platform` team, and one with a
+  Project the console did not declare.
 - Adding an existing account whose email is unverified is refused with a
   pointer to invitations — the invitation proves the inbox (and, bound to the
   address, the verified email).
@@ -275,7 +283,7 @@ Every code the endpoints above return has a user-facing message in
 | the journey | `apps/console/app/server/tenant-provisioner.ts`, `provisioning-jobs.ts` |
 | XR readiness, Project XRs | `apps/console/app/server/control-plane.ts` |
 | Gitea membership | `apps/console/app/server/tenancy/gitea-membership.ts` |
-| defaults (team `core`, envs) | `apps/console/app/server/tenancy/defaults.ts` |
+| defaults (team "Platform Team" / `platform`, envs) | `apps/console/app/server/tenancy/defaults.ts` |
 | SMTP Secret, settings API, mail | `smtp-config.ts`, `smtp-settings.ts`, `mail.ts` |
 | email verification by staff | `people-verification.ts`, `workspace/keycloak-admin.ts` (`markEmailVerified`) |
 | routed email | `notify.ts` |

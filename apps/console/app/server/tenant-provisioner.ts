@@ -14,7 +14,7 @@ import {
   type XrReadiness,
 } from './control-plane.ts'
 import { orgAdminGroup, orgMemberGroup, teamGroup } from './tenancy/org-access.ts'
-import { DEFAULT_ENVIRONMENTS, DEFAULT_TEAM_NAME, DEFAULT_TEAM_SLUG } from './tenancy/defaults.ts'
+import { DEFAULT_ENVIRONMENTS, DEFAULT_TEAM_NAME, DEFAULT_TEAM_SLUG, provisionedTeamDescription } from './tenancy/defaults.ts'
 import { ensureGiteaOrgMembership, type GiteaMembershipResult } from './tenancy/gitea-membership.ts'
 import { KIND, openStore, type ProjectDoc, type Store, type TeamDoc } from './workspace/store.ts'
 
@@ -33,7 +33,7 @@ import { KIND, openStore, type ProjectDoc, type Store, type TeamDoc } from './wo
  *                         organisation's OWN delivery credentials (a Gitea bot,
  *                         a Harbor robot, an object-store user and a RabbitMQ
  *                         vhost) behind its credential store `tenant-<slug>`.
- *   • **Default team**  — `core`: its Keycloak group `ws-team-<slug>.core` (the
+ *   • **Default team**  — "Platform Team": its Keycloak group `ws-team-<slug>.platform` (the
  *                         creator in it) and the Team XR (its Gitea team).
  *   • **Default project** — the Project XR `<slug>`: environments dev, test and
  *                         prod, their namespaces, quotas and network policy,
@@ -625,7 +625,7 @@ export function jobStatusOf(steps: ProvisionStepResult[]): 'succeeded' | 'partia
 
 /**
  * The default team, before its XR: the Keycloak group the Team XR publishes
- * (`ws-team-<org>.core`) with the creator in it, and the console's team record
+ * (`ws-team-<org>.platform`) with the creator in it, and the console's team record
  * (Settings → Teams). Null when done; the failure otherwise.
  */
 async function prepareTeam(input: ProvisionInput, deps: ProvisionDeps): Promise<{ detail: string } | null> {
@@ -643,7 +643,7 @@ async function prepareTeam(input: ProvisionInput, deps: ProvisionDeps): Promise<
         const doc: TeamDoc = {
           slug: DEFAULT_TEAM_SLUG,
           name: DEFAULT_TEAM_NAME,
-          description: `The first team of ${input.name}. Rename it, or add more in Settings → Teams.`,
+          description: provisionedTeamDescription(input.name),
           createdAt: new Date(deps.now()).toISOString(),
         }
         await store.put(KIND.team, crypto.randomUUID(), doc, input.userRef ?? 'system')

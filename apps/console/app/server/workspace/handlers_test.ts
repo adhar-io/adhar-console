@@ -19,6 +19,7 @@ import type { ProjectOwner } from '../tenancy/org-projects.ts'
 import type { RequestContext } from '../request-user.ts'
 import type { TeamXrSummary, XrManifest } from '../control-plane.ts'
 import { KIND } from './store.ts'
+import { resetFirstTeamMemo } from '../tenancy/first-team.ts'
 
 const ACME = 'acme-x1y2z'
 const BETA = 'beta-q9w8e'
@@ -87,6 +88,7 @@ function setup(): Harness {
     },
     teamXrs: () => Promise.resolve(h.teamXrs),
     projectOwners: () => Promise.resolve(h.projectOwners),
+    projectXrs: () => Promise.resolve([]),
     createPlaneProject: (org, p) => {
       h.plane.push(`${org}: ${p.xrName} "${p.name}"`)
       return Promise.resolve()
@@ -100,6 +102,10 @@ function setup(): Harness {
     removeGitea: (input) => {
       h.gitea.push(`-${input.org}:${input.email}`)
       return Promise.resolve({ status: 'done', detail: 'removed' })
+    },
+    deleteGiteaTeam: (org, team) => {
+      h.gitea.push(`-team ${org}/${team}`)
+      return Promise.resolve()
     },
   }
   return h
@@ -694,11 +700,31 @@ Deno.test('the first team is seeded, but nobody is put in it', async () => {
   const tenant = BETA
   h.db.store(tenant).remove(KIND.team, 't-beta')
   const r = await call(h, { userId: h.ids.olga, tenant }, 'GET', 'teams')
-  // `core`, never `platform`: that name is the platform organisation's team.
-  assertEquals(r.body.items.map((t: { slug: string; name: string }) => [t.slug, t.name]), [['core', 'Core Team']])
+  // Its own platform team: the group carries the organisation, so it is not the platform's.
+  assertEquals(r.body.items.map((t: { slug: string; name: string }) => [t.slug, t.name]), [['platform', 'Platform Team']])
+  assertEquals(r.body.items[0].keycloakGroup, 'ws-team-beta.platform')
   assertEquals(h.kc.writes().length, 0, 'seeding the team wrote nothing to Keycloak')
   assertEquals(h.kc.membersOf('ws-team-platform'), [])
-  assertEquals(h.kc.membersOf('ws-team-beta.core'), [])
+  assertEquals(h.kc.membersOf('ws-team-beta.platform'), [])
+})
+
+Deno.test('listing the teams moves a former first team to platform', async () => {
+  // Both seeders' teams: the provisioning job's and the Teams page's.
+  for (const description of ['The first team of Beta Inc. Rename it, or add more in Settings → Teams.', SEEDED_CORE.description]) {
+    resetFirstTeamMemo()
+    const h = setup()
+    h.db.store(BETA).remove(KIND.team, 't-beta')
+    h.db.put(BETA, KIND.team, 't-core', { ...SEEDED_CORE, description })
+    h.kc.join(h.ids.olga, 'ws-team-beta.core')
+    const r = await call(h, { userId: h.ids.olga, tenant: BETA }, 'GET', 'teams')
+    assertEquals(
+      r.body.items.map((t: Record<string, unknown>) => [t.id, t.slug, t.name, t.keycloakGroup, t.memberCount]),
+      [['t-core', 'platform', 'Platform Team', 'ws-team-beta.platform', 1]],
+    )
+    assertEquals(h.xr.applied.map((m) => m.metadata.name), ['beta-platform'])
+    assertEquals(h.xr.deleted.map((m) => m.metadata.name), ['beta-core'])
+    assertEquals(h.gitea, ['-team beta/core'])
+  }
 })
 
 const SEEDED_CORE = {

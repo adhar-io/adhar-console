@@ -4,14 +4,17 @@
  * (workspace/handlers.ts `ensureDefaultTeam`) and the onboarding wizard all
  * have to agree on it.
  *
- * A tenant's first team is `core`, not `platform`: `platform` is the
- * platform's own team (`ws-team-adhar.platform`), and a tenant team of that
- * name reads as the platform's in every list that shows bare team names.
+ * An organisation's first team is its own Platform Team, slug `platform`, the
+ * platform's organisation (`adhar`) included. The slug is only unique inside
+ * its organisation, and everything derived from it carries the organisation:
+ * the Keycloak group `ws-team-<org>.platform`, the Team XR `<org>-platform`,
+ * the Gitea team inside `<org>`, the quota key `<org>.platform`. So a tenant's
+ * Platform Team shares nothing with the platform's (`ws-team-adhar.platform`).
+ * Until 2026-12-20 a tenant's was "Core Team", slug `core`, from the days when
+ * groups and quotas were keyed by the bare slug; first-team.ts moves those.
  *
- * The platform organisation itself (`adhar`) is the exception: its first team
- * IS the platform team — `Team/platform` in 95-default-tenancy.yaml, the team
- * `Project/adhar` binds — so the console shows that team, not a `core` team of
- * its own that nothing binds.
+ * In `adhar` the stack declares the team (`Team/platform` in
+ * 95-default-tenancy.yaml); the console only shows it.
  *
  * The first project is named after the organisation: it lives in the
  * organisation's own home namespace (the Project composition defers that
@@ -20,22 +23,28 @@
  */
 import { PLATFORM_ORG_SLUG } from './org-access.ts'
 
-export const DEFAULT_TEAM_SLUG = 'core'
-export const DEFAULT_TEAM_NAME = 'Core Team'
-/** The platform organisation's team; the stack owns its Team XR (named `platform`, not `adhar-platform`). */
-export const PLATFORM_TEAM_SLUG = 'platform'
-export const PLATFORM_TEAM_NAME = 'Platform Team'
-/** What the console writes into a seeded first team; a `core` team still carrying it was never touched. */
+export const DEFAULT_TEAM_SLUG = 'platform'
+export const DEFAULT_TEAM_NAME = 'Platform Team'
+/** A tenant's first team until 2026-12-20. */
+export const FORMER_DEFAULT_TEAM_SLUG = 'core'
+export const FORMER_DEFAULT_TEAM_NAME = 'Core Team'
+/** What the console writes into a seeded first team; one still carrying it was never edited. */
 export const FIRST_TEAM_DESCRIPTION = 'The organization’s first team. Rename it, or add more in Workspace → Teams.'
+/** What the provisioning job writes into the same team. */
+export const provisionedTeamDescription = (orgName: string): string =>
+  `The first team of ${orgName}. Rename it, or add more in Settings → Teams.`
 
-export const defaultTeamFor = (orgSlug: string): { slug: string; name: string } =>
-  orgSlug === PLATFORM_ORG_SLUG
-    ? { slug: PLATFORM_TEAM_SLUG, name: PLATFORM_TEAM_NAME }
-    : { slug: DEFAULT_TEAM_SLUG, name: DEFAULT_TEAM_NAME }
+/**
+ * A `core` first team as one of the two seeders left it. Renaming it to
+ * today's default name by hand is not a claim to it either.
+ */
+export const isUntouchedFirstTeam = (t: { slug: string; name: string; description?: string }): boolean =>
+  t.slug === FORMER_DEFAULT_TEAM_SLUG && (t.name === FORMER_DEFAULT_TEAM_NAME || t.name === DEFAULT_TEAM_NAME) &&
+  (t.description === FIRST_TEAM_DESCRIPTION || /^The first team of .+\. Rename it, or add more in Settings → Teams\.$/.test(t.description ?? ''))
 
 /** The platform team of the platform organisation: owned by the stack, never by the console. */
 export const isStackOwnedTeam = (orgSlug: string, teamSlug: string): boolean =>
-  orgSlug === PLATFORM_ORG_SLUG && teamSlug === PLATFORM_TEAM_SLUG
+  orgSlug === PLATFORM_ORG_SLUG && teamSlug === DEFAULT_TEAM_SLUG
 export const DEFAULT_ENVIRONMENTS = ['dev', 'test', 'prod'] as const
 export type EnvironmentName = (typeof DEFAULT_ENVIRONMENTS)[number]
 

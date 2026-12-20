@@ -17,6 +17,8 @@ import {
   applyXr,
   backfillXrs,
   deleteConsoleXr,
+  type DeclaredXr,
+  listDeclaredXrs,
   listTeamXrs,
   projectManifest,
   projectXrName,
@@ -28,14 +30,15 @@ import {
   DEFAULT_ENVIRONMENTS,
   DEFAULT_TEAM_NAME,
   DEFAULT_TEAM_SLUG,
-  defaultTeamFor,
   FIRST_TEAM_DESCRIPTION,
+  FORMER_DEFAULT_TEAM_NAME,
+  FORMER_DEFAULT_TEAM_SLUG,
   isEnvironmentName,
   isStackOwnedTeam,
-  PLATFORM_TEAM_NAME,
-  PLATFORM_TEAM_SLUG,
 } from '../tenancy/defaults.ts'
+import { moveFormerFirstTeam } from '../tenancy/first-team.ts'
 import {
+  deleteGiteaTeam,
   ensureGiteaOrgMembership,
   type GiteaMembershipResult,
   removeGiteaOrgMembership,
@@ -123,6 +126,8 @@ export interface WorkspaceDeps {
   teamXrs(): Promise<TeamXrSummary[] | null>
   /** Every Project XR with its organisation and team; null when the cluster cannot say. */
   projectOwners(): Promise<ProjectOwner[] | null>
+  /** Every Project XR with who declared it; null when the cluster cannot say. */
+  projectXrs(): Promise<DeclaredXr[] | null>
   /** The Plane project of a project just created (workspace/plane-project.ts). */
   createPlaneProject(org: string, project: PlaneProjectInput): Promise<unknown>
   /** Where the set-password email sends people back to (the console), when known. */
@@ -132,6 +137,8 @@ export interface WorkspaceDeps {
   /** Gitea organisation membership follows Keycloak membership (tenancy/gitea-membership.ts). */
   ensureGitea(input: { org: string; role: OrgRole; subject?: string; email?: string; username?: string }): Promise<GiteaMembershipResult>
   removeGitea(input: { org: string; subject?: string; email?: string; username?: string }): Promise<GiteaMembershipResult>
+  /** Delete one team of a Gitea organisation; absent is fine, anything else throws. */
+  deleteGiteaTeam(org: string, team: string): Promise<void>
 }
 
 const DEFAULT_DEPS: WorkspaceDeps = {
@@ -147,11 +154,13 @@ const DEFAULT_DEPS: WorkspaceDeps = {
   deleteConsoleXr: (m) => deleteConsoleXr(m),
   teamXrs: () => listTeamXrs(),
   projectOwners: () => listProjectOwners(),
+  projectXrs: () => listDeclaredXrs('Project'),
   createPlaneProject: (org, project) => createPlaneProject(planeApiForWorkspace(org, '', env), project),
   consoleUrl: () => (env('AUTH_PUBLIC_URL') ?? env('ADHAR_CONSOLE_URL'))?.replace(/\/$/, '') || undefined,
   clientId: () => getServerAuthConfig()?.clientId,
   ensureGitea: (input) => ensureGiteaOrgMembership(input),
   removeGitea: (input) => removeGiteaOrgMembership(input),
+  deleteGiteaTeam: (org, team) => deleteGiteaTeam(org, team),
 }
 
 interface Ctx {
@@ -1191,10 +1200,17 @@ async function teamView(ctx: Ctx, doc: StoredDoc<TeamDoc>): Promise<TeamView> {
 async function ensureDefaultTeam(ctx: Ctx): Promise<void> {
   const existing = await ctx.store.list<TeamDoc>(KIND.team)
   if (ctx.org.slug === PLATFORM_ORG_SLUG) return ensurePlatformTeam(ctx, existing)
-  if (existing.length > 0) return
-  // `core` for a tenant, `platform` only for the platform org — see tenancy/defaults.ts.
-  const first = defaultTeamFor(ctx.org.slug)
-  const doc: TeamDoc = { ...first, description: FIRST_TEAM_DESCRIPTION, createdAt: new Date().toISOString() }
+  if (existing.length > 0) {
+    return moveFormerFirstTeam(ctx.org.slug, ctx.store, {
+      kc: ctx.kc,
+      projectXrs: ctx.deps.projectXrs,
+      applyXr: ctx.deps.applyXr,
+      deleteConsoleXr: ctx.deps.deleteConsoleXr,
+      deleteGiteaTeam: ctx.deps.deleteGiteaTeam,
+      invalidate: (userId) => touched(ctx, userId),
+    })
+  }
+  const doc: TeamDoc = { slug: DEFAULT_TEAM_SLUG, name: DEFAULT_TEAM_NAME, description: FIRST_TEAM_DESCRIPTION, createdAt: new Date().toISOString() }
   await ctx.store.put(KIND.team, crypto.randomUUID(), doc, ctx.user.id)
 }
 
@@ -1210,25 +1226,25 @@ async function ensureDefaultTeam(ctx: Ctx): Promise<void> {
  */
 async function ensurePlatformTeam(ctx: Ctx, existing: StoredDoc<TeamDoc>[]): Promise<void> {
   const seeded = existing.find((d) =>
-    d.data.slug === DEFAULT_TEAM_SLUG && d.data.name === DEFAULT_TEAM_NAME && d.data.description === FIRST_TEAM_DESCRIPTION
+    d.data.slug === FORMER_DEFAULT_TEAM_SLUG && d.data.name === FORMER_DEFAULT_TEAM_NAME && d.data.description === FIRST_TEAM_DESCRIPTION
   )
   if (seeded && ctx.kc) {
-    const group = teamGroup(ctx.org.slug, DEFAULT_TEAM_SLUG)
+    const group = teamGroup(ctx.org.slug, FORMER_DEFAULT_TEAM_SLUG)
     const [members, projects] = await Promise.all([
       ctx.kc.listGroupMembers(group).then((r) => r.members.length, () => -1),
       ctx.store.list<ProjectDoc>(KIND.project),
     ])
-    if (members === 0 && !projects.some((p) => (p.data.teams ?? []).includes(DEFAULT_TEAM_SLUG))) {
+    if (members === 0 && !projects.some((p) => (p.data.teams ?? []).includes(FORMER_DEFAULT_TEAM_SLUG))) {
       await ctx.kc.deleteGroup(group).catch(() => {})
       await ctx.store.remove(KIND.team, seeded.id)
-      const xr = await ctx.deps.deleteConsoleXr(teamManifest({ slug: DEFAULT_TEAM_SLUG, name: DEFAULT_TEAM_NAME }, ctx.org.slug))
-      if (!xr.ok) console.warn(`[control-plane] retiring the seeded Team ${ctx.org.slug}/${DEFAULT_TEAM_SLUG}: ${xr.detail}`)
+      const xr = await ctx.deps.deleteConsoleXr(teamManifest({ slug: FORMER_DEFAULT_TEAM_SLUG, name: FORMER_DEFAULT_TEAM_NAME }, ctx.org.slug))
+      if (!xr.ok) console.warn(`[control-plane] retiring the seeded Team ${ctx.org.slug}/${FORMER_DEFAULT_TEAM_SLUG}: ${xr.detail}`)
     }
   }
-  if (existing.some((d) => d.data.slug === PLATFORM_TEAM_SLUG)) return
+  if (existing.some((d) => d.data.slug === DEFAULT_TEAM_SLUG)) return
   const doc: TeamDoc = {
-    slug: PLATFORM_TEAM_SLUG,
-    name: PLATFORM_TEAM_NAME,
+    slug: DEFAULT_TEAM_SLUG,
+    name: DEFAULT_TEAM_NAME,
     description: 'Operates the platform; owns the adhar project.',
     createdAt: new Date().toISOString(),
   }

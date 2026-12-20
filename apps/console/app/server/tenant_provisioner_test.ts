@@ -38,7 +38,7 @@ function setup() {
   /** What the control plane says about each kind, per read. */
   const plane: Record<string, () => XrReadiness | null> = {
     Organisation: () => ready('Organisation', 'gamma', { phase: 'Provisioned', deliveryStore: 'tenant-gamma' }),
-    Team: () => ready('Team', 'gamma-core'),
+    Team: () => ready('Team', 'gamma-platform'),
     Project: () => ready('Project', 'gamma'),
   }
   const direct: string[] = []
@@ -82,9 +82,9 @@ Deno.test('the journey applies the Organisation, the default team and the defaul
   h.plane.Project = () => (++reads < 3 ? creating('Project', 'gamma') : ready('Project', 'gamma'))
   const updates: ProvisionStepResult[][] = []
   const steps = await runProvisioning(h.input, h.deps, (s) => void updates.push(s), { pollMs: 5_000 })
-  assertEquals(h.applied.map((m) => `${m.kind}/${m.metadata.name}`), ['Organisation/gamma', 'Team/gamma-core', 'Project/gamma'])
+  assertEquals(h.applied.map((m) => `${m.kind}/${m.metadata.name}`), ['Organisation/gamma', 'Team/gamma-platform', 'Project/gamma'])
   const project = h.applied.find((m) => m.kind === 'Project')!
-  assertEquals([project.spec.parameters.organisation, project.spec.parameters.team], ['gamma', 'core'])
+  assertEquals([project.spec.parameters.organisation, project.spec.parameters.team], ['gamma', 'platform'])
   // While the project converged it was `waiting`, never `done`.
   assert(updates.some((u) => statusOf(u, 'project') === 'waiting'))
   assertFalse(updates.slice(0, -1).some((u) => statusOf(u, 'project') === 'done' && reads < 3))
@@ -99,8 +99,8 @@ Deno.test('the journey applies the Organisation, the default team and the defaul
   ])
   assertEquals(jobStatusOf(steps), 'succeeded')
   // The creator is in the default team's group and the console has its records.
-  assertEquals(h.kc.membersOf('ws-team-gamma.core'), [h.user.id])
-  assertEquals(h.db.all<{ slug: string }>('gamma-a1b2c', KIND.team).map((d) => d.data.slug), ['core'])
+  assertEquals(h.kc.membersOf('ws-team-gamma.platform'), [h.user.id])
+  assertEquals(h.db.all<{ slug: string; name: string }>('gamma-a1b2c', KIND.team).map((d) => [d.data.slug, d.data.name]), [['platform', 'Platform Team']])
   const proj = h.db.all<{ slug: string; giteaOrg: string; harborProject: string; environments: string[] }>('gamma-a1b2c', KIND.project)[0].data
   assertEquals([proj.slug, proj.giteaOrg, proj.harborProject, proj.environments], ['gamma', 'gamma', 'gamma', ['dev', 'test', 'prod']])
   assertEquals(h.gitea, ['gamma:admin'], 'the creator becomes an Owner of the Gitea organisation')

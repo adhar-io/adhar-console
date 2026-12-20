@@ -14,6 +14,7 @@ import {
   usePatchProjectMeta,
   useProjectMeta,
 } from '../data/planning-store.ts'
+import { useAdharLink } from '../data/adhar-projects.ts'
 import { type Health, toMs } from '../data/planning-model.ts'
 import { HealthBadge, Notice } from './planning-ui.tsx'
 
@@ -127,19 +128,14 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
 
 /* ─────────── tenancy ─────────── */
 
-interface WsProject {
-  slug: string
-  name: string
-  teams?: string[]
-}
-
 /**
- * Link a Plane project to an Adhar project (Organization → Team → Project).
+ * Link a Plane project to an Adhar project (Organization → Team → Project). One the
+ * platform created is linked to its own until somebody chooses another here.
  * The link lives in the console's store; the Projects page uses it to narrow
  * the list to the active team.
  */
 export function TenancyLink({ project }: { project: plane.Project }) {
-  const meta = useProjectMeta(project.id)
+  const { meta, projects: ws, link } = useAdharLink(project.id)
   const save = usePatchProjectMeta()
   const toast = useToast()
   // Read the team list directly: shell-ui's useTeams also manages the active
@@ -155,24 +151,16 @@ export function TenancyLink({ project }: { project: plane.Project }) {
     retry: false,
   })
   const teams = { teams: teamsQ.data ?? [], loading: teamsQ.isLoading }
-  const ws = useQuery({
-    queryKey: ['workspace', 'projects', 'all'],
-    queryFn: async () => {
-      const res = await fetch('/api/workspace/projects', { credentials: 'same-origin', headers: { accept: 'application/json' } })
-      if (!res.ok) throw new Error(`Workspace projects unavailable (${res.status})`)
-      return ((await res.json()) as { items?: WsProject[] }).items ?? []
-    },
-    staleTime: 60_000,
-    retry: false,
-  })
-  const linked = meta.data?.adharProject ?? ''
+  const items = ws.data?.items ?? []
+  const linked = link?.slug ?? ''
+  const linkedProject = link?.project
+  const options = linkedProject && !items.some((p) => p.slug === linked) ? [...items, linkedProject] : items
   const suggestion = useMemo(() => {
     if (linked) return undefined
     const id = project.identifier.toLowerCase()
     const nm = project.name.toLowerCase()
-    return (ws.data ?? []).find((p) => p.slug.toLowerCase() === id || p.name.toLowerCase() === nm || p.slug.toLowerCase() === nm.replace(/\s+/g, '-'))
+    return (ws.data?.items ?? []).find((p) => p.slug.toLowerCase() === id || p.name.toLowerCase() === nm || p.slug.toLowerCase() === nm.replace(/\s+/g, '-'))
   }, [ws.data, linked, project.identifier, project.name])
-  const linkedProject = (ws.data ?? []).find((p) => p.slug === linked)
   const set = (patch: { adharProject?: string | null; teams?: string[] }, msg: string) =>
     save.mutate({ id: project.id, fn: (cur) => ({ ...(cur ?? {}), ...patch }) }, { onSuccess: () => toast.success(msg), onError: (e) => toast.error(storeError(e)) })
   const direct = meta.data?.teams ?? []
@@ -190,7 +178,7 @@ export function TenancyLink({ project }: { project: plane.Project }) {
             value={linked}
             disabled={meta.isLoading || save.isPending || ws.isError}
             onChange={(e) => set({ adharProject: e.target.value || null }, e.target.value ? 'Linked to the Adhar project' : 'Unlinked')}
-            options={[{ value: '', label: ws.isLoading ? 'Loading…' : 'Not linked' }, ...(ws.data ?? []).map((p) => ({ value: p.slug, label: p.name }))]}
+            options={[{ value: '', label: ws.isLoading ? 'Loading…' : 'Not linked' }, ...options.map((p) => ({ value: p.slug, label: p.name }))]}
           />
         </Field>
         <Field label="Teams" hint="Optional, without an Adhar project.">

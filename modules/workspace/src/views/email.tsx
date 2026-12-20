@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { EmptyState, useToast } from '@adhar/shell-ui'
-import { ApiError, type SmtpSave, type SmtpView, useSaveSmtp, useSmtpSettings, useTestSmtp } from '../data/invitations.ts'
+import { ApiError, type SmtpSave, type SmtpView, useSaveSmtp, useSmtpDelivery, useSmtpSettings, useTestSmtp } from '../data/invitations.ts'
 import {
   PrimaryButton,
   SecondaryButton,
@@ -25,6 +25,7 @@ const DEFAULT_PORT = { starttls: 587, ssl: 465, none: 25 } as const
 
 export function EmailSettings() {
   const q = useSmtpSettings()
+  const delivery = useSmtpDelivery(q.isSuccess)
   const save = useSaveSmtp()
   const test = useTestSmtp()
   const toast = useToast()
@@ -83,6 +84,15 @@ export function EmailSettings() {
         </>
       }
     >
+      {delivery.data?.reachable === false
+        ? (
+          <div role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+            <div className="font-medium">No email is being sent</div>
+            <p>{delivery.data.detail}</p>
+          </div>
+        )
+        : null}
+
       <RealmState realm={q.data?.realm} note={q.data?.applyNote} />
 
       <SettingsCard title="Server">

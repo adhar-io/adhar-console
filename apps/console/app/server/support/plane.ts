@@ -21,7 +21,17 @@ export interface PlaneIssue { id: string; sequence_id?: number; name?: string; s
 
 export interface PlaneApi {
   listProjects(): Promise<PlaneProject[]>
-  createProject(body: { name: string; identifier: string; description?: string }): Promise<PlaneProject>
+  createProject(body: {
+    name: string
+    identifier: string
+    description?: string
+    external_source?: string
+    external_id?: string
+    cycle_view?: boolean
+    module_view?: boolean
+    issue_views_view?: boolean
+    page_view?: boolean
+  }): Promise<PlaneProject>
   listStates(project: string): Promise<PlaneState[]>
   listLabels(project: string): Promise<PlaneLabel[]>
   createLabel(project: string, body: { name: string; color?: string }): Promise<PlaneLabel>
@@ -281,7 +291,9 @@ const byWorkspace = new Map<string, PlaneApi>()
 export function planeApiForWorkspace(workspace: string, publicUrl: string, env: (k: string) => string | undefined): PlaneApi | null {
   const tool = getTool('plane')
   if (!tool?.baseUrl || !tool.serviceToken) return null
-  const hit = byWorkspace.get(workspace)
+  // The public URL too: a caller without one must not take the links from the rest.
+  const key = `${workspace} ${publicUrl}`
+  const hit = byWorkspace.get(key)
   if (hit) return hit
   const api = createPlaneApi({
     baseUrl: tool.baseUrl,
@@ -292,6 +304,6 @@ export function planeApiForWorkspace(workspace: string, publicUrl: string, env: 
     limiter: sharedLimiter,
   })
   if (byWorkspace.size > 200) byWorkspace.clear()
-  byWorkspace.set(workspace, api)
+  byWorkspace.set(key, api)
   return api
 }

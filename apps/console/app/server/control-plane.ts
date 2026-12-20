@@ -33,7 +33,7 @@ export const MANAGED_BY_LABEL = 'adhar.io/managed-by'
 export interface XrManifest {
   apiVersion: string
   kind: string
-  metadata: { name: string; namespace: string; labels: Record<string, string> }
+  metadata: { name: string; namespace: string; labels: Record<string, string>; annotations?: Record<string, string> }
   spec: { parameters: Record<string, unknown> }
 }
 
@@ -144,6 +144,8 @@ export function projectManifest(project: {
         'adhar.io/team': project.team,
         'adhar.io/project': project.name,
       },
+      // What people call it. The plane package names the Plane project by it.
+      ...(project.displayName?.trim() ? { annotations: { 'adhar.io/display-name': project.displayName.trim().slice(0, 255) } } : {}),
     },
     spec: { parameters },
   }

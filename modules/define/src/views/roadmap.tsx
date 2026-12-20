@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { useQuery } from '@tanstack/react-query'
-import { Button, Checkbox, EmptyState, useToast } from '@adhar/shell-ui'
+import { Button, Checkbox, EmptyState, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useProjects } from '../data/plane.ts'
 import { useLinkBlocks, useModulesIssueIds, usePlanRelations, usePortfolio, useReschedule } from '../data/planning-plane.ts'
+import { useAdharProjects } from '../data/adhar-projects.ts'
+import { linkedAdharProject } from '../data/project-adhar.ts'
 import { toReleases, useProjectMetas, useReleaseDocs } from '../data/planning-store.ts'
 import { DAY_MS, startOfDay, toMs, wallNow } from '../data/planning-model.ts'
 import { barFor, criticalPath, dependencyEdges, edgePath, linkProblem, placeDates, PX_PER_DAY, scheduleConflicts, shiftDates, type Span, ticks, timelineRange, type Zoom } from '../data/planning-roadmap.ts'
@@ -65,17 +66,8 @@ export function Roadmap({ projectId }: { projectId?: string }) {
   const portfolio = usePortfolio(ids, { modules: true })
   const epicIds = useMemo(() => (group === 'epic' && projectId ? (portfolio.modules.get(projectId) ?? []).map((m) => m.id) : []), [group, projectId, portfolio.modules])
   const epicMembership = useModulesIssueIds(group === 'epic' ? projectId : undefined, epicIds)
-  const ws = useQuery({
-    queryKey: ['workspace', 'projects', 'all'],
-    queryFn: async () => {
-      const res = await fetch('/api/workspace/projects', { credentials: 'same-origin', headers: { accept: 'application/json' } })
-      if (!res.ok) throw new Error(String(res.status))
-      return ((await res.json()) as { items?: Array<{ slug: string; teams?: string[] }> }).items ?? []
-    },
-    enabled: group === 'team',
-    staleTime: 60_000,
-    retry: false,
-  })
+  const ws = useAdharProjects(group === 'team')
+  const organisation = usePlaneWorkspace()
   const reschedule = useReschedule()
   const linkBlocks = useLinkBlocks()
   const toast = useToast()
@@ -143,7 +135,7 @@ export function Roadmap({ projectId }: { projectId?: string }) {
     const metaBy = new Map((metas.data ?? []).map((d) => [d.id, d.data]))
     const teamsOf = (pid: string): string[] => {
       const m = metaBy.get(pid)
-      const viaProject = ws.data?.find((x) => x.slug === m?.adharProject)?.teams ?? []
+      const viaProject = linkedAdharProject(m?.adharProject, projectName.get(pid), ws.data, organisation)?.project?.teams ?? []
       const all = [...new Set([...viaProject, ...(m?.teams ?? [])])]
       return all.length ? all : ['No team']
     }
@@ -164,7 +156,7 @@ export function Roadmap({ projectId }: { projectId?: string }) {
       }
     }
     return { rows: out, undated }
-  }, [group, projectId, portfolio.issues, portfolio.modules, epicMembership.ids, showItems, showUndated, ids, metas.data, ws.data, projectName])
+  }, [group, projectId, portfolio.issues, portfolio.modules, epicMembership.ids, showItems, showUndated, ids, metas.data, ws.data, organisation, projectName])
 
   // Milestones from releases in scope.
   const milestones = useMemo(

@@ -210,3 +210,35 @@ Deno.test('a failed test send says why: the domain\'s incoming (MX) server, or a
   const h2 = setup({ stored: { ...godaddy, host: 'smtpout.secureserver.net' }, deps: { send: fail('535 Authentication failed'), mxHosts: () => Promise.resolve(['smtp.secureserver.net']) } })
   assertEquals((await h2.call('POST', 'test', { to: 'pat@platform.test' })).body.detail, '535 Authentication failed')
 })
+
+Deno.test('the page says the saved server cannot be reached, before anyone sends a test', async () => {
+  const blocked = { ...SAVED, host: 'smtpout.example.test', port: 465, security: 'ssl' as const }
+  const probed: string[] = []
+  const reachable = (answer: boolean) => (host: string, port: number) => {
+    probed.push(`${host}:${port}`)
+    return Promise.resolve(answer)
+  }
+  const h = setup({ stored: blocked, deps: { reachable: reachable(false) } })
+  const got = await h.call('GET', 'delivery')
+  assertEquals([got.status, got.body.reachable], [200, false])
+  assertEquals(probed, ['smtpout.example.test:465'], 'the SAVED server and port')
+  const d: string = got.body.detail
+  assert(d.includes('could not connect to smtpout.example.test:465') && d.includes('2525'), d)
+  assertFalse(JSON.stringify(got.body).includes(SAVED.password))
+  assertEquals(h.sent.length, 0, 'looking never sends mail')
+
+  assertEquals((await setup({ stored: blocked, deps: { reachable: reachable(true) } }).call('GET', 'delivery')).body, { reachable: true })
+  // A check that itself breaks accuses nobody.
+  const broken = setup({ stored: blocked, deps: { reachable: () => Promise.reject(new Error('no net permission')) } })
+  assertEquals((await broken.call('GET', 'delivery')).body, { reachable: true })
+
+  // Mail off or never set up: nothing is probed and nothing is wrong.
+  probed.length = 0
+  for (const stored of [{ ...blocked, enabled: false }, { ...EMPTY_SETTINGS, enabled: true }, null]) {
+    assertEquals((await setup({ stored, deps: { reachable: reachable(false) } }).call('GET', 'delivery')).body, { reachable: null })
+  }
+  assertEquals(probed, [])
+
+  assertEquals((await setup({ admin: false, stored: blocked }).call('GET', 'delivery')).status, 403)
+  assertEquals((await setup({ stored: blocked }).call('POST', 'delivery', {})).status, 404)
+})

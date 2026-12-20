@@ -42,6 +42,8 @@ import {
 } from '../tenancy/gitea-membership.ts'
 import { type DirectoryEntry, DirectoryUnavailable, getOrgDirectory, type OrgDirectory } from '../tenancy/directory.ts'
 import { type LiveGroups, sharedLiveGroups } from '../tenancy/entitlement.ts'
+import { createPlaneProject, type PlaneProjectInput } from './plane-project.ts'
+import { planeApiForWorkspace } from '../support/plane.ts'
 import { listProjectOwners, type ProjectOwner, projectOwnership } from '../tenancy/org-projects.ts'
 import {
   confirmOrgAdminLive,
@@ -121,6 +123,8 @@ export interface WorkspaceDeps {
   teamXrs(): Promise<TeamXrSummary[] | null>
   /** Every Project XR with its organisation and team; null when the cluster cannot say. */
   projectOwners(): Promise<ProjectOwner[] | null>
+  /** The Plane project of a project just created (workspace/plane-project.ts). */
+  createPlaneProject(org: string, project: PlaneProjectInput): Promise<unknown>
   /** Where the set-password email sends people back to (the console), when known. */
   consoleUrl(): string | undefined
   /** The console's OIDC client id, for that redirect. */
@@ -143,6 +147,7 @@ const DEFAULT_DEPS: WorkspaceDeps = {
   deleteConsoleXr: (m) => deleteConsoleXr(m),
   teamXrs: () => listTeamXrs(),
   projectOwners: () => listProjectOwners(),
+  createPlaneProject: (org, project) => createPlaneProject(planeApiForWorkspace(org, '', env), project),
   consoleUrl: () => (env('AUTH_PUBLIC_URL') ?? env('ADHAR_CONSOLE_URL'))?.replace(/\/$/, '') || undefined,
   clientId: () => getServerAuthConfig()?.clientId,
   ensureGitea: (input) => ensureGiteaOrgMembership(input),
@@ -1526,6 +1531,9 @@ async function createProject(ctx: Ctx): Promise<Response> {
     return conflict('project_name_taken', `The project name ${xrName} is taken on the platform. Choose another slug.`)
   }
   if (!controlPlane.ok) console.warn(`[control-plane] Project ${xrName}: ${controlPlane.detail}`)
+  // Not awaited: Plane shares one rate-limited key, and the platform makes it up. A
+  // project the control plane did not take has no object for Plane's to belong to.
+  if (controlPlane.ok) void ctx.deps.createPlaneProject(org, { xrName, name, description })
   const id = crypto.randomUUID()
   const saved = await ctx.store.put(KIND.project, id, doc, ctx.user.id)
   await writeAudit(

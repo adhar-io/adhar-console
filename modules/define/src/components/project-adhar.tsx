@@ -2,44 +2,26 @@ import { useQuery } from '@tanstack/react-query'
 import { argocd, gitea } from '@adhar/api-clients'
 import { Button, StatusBadge } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
-import { useProjectMeta } from '../data/planning-store.ts'
+import { useAdharLink } from '../data/adhar-projects.ts'
 import { appRows, appsSummary, healthTone, repoRows } from '../data/project-adhar.ts'
 import { AppLink } from './app-link.tsx'
 
 /**
  * The Adhar side of a Plane project: what its linked Adhar project deploys
  * (Argo CD applications) and owns (Gitea repositories). Read-only; each row
- * links to the page that manages it. Without a link it says how to make one.
+ * links to the page that manages it. The platform links the projects it created
+ * itself; for any other, without a link, it says how to make one.
  */
 
 const giteaClient = gitea.GiteaClient.auto({ tool: 'gitea' })
 const argoClient = argocd.ArgoCDClient.auto({ tool: 'argocd' })
 
-interface WsProject {
-  slug: string
-  name: string
-  teams?: string[]
-  argoProject?: string
-  giteaOrg?: string
-}
-
 const H = 'mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-content-subtle'
 
 export function ProjectAdharPanel({ projectId, onLink }: { projectId: string; onLink(): void }) {
-  const meta = useProjectMeta(projectId)
-  const slug = meta.data?.adharProject ?? undefined
-  const ws = useQuery({
-    queryKey: ['workspace', 'projects', 'all'],
-    queryFn: async () => {
-      const res = await fetch('/api/workspace/projects', { credentials: 'same-origin', headers: { accept: 'application/json' } })
-      if (!res.ok) throw new Error(String(res.status))
-      return ((await res.json()) as { items?: WsProject[] }).items ?? []
-    },
-    enabled: !!slug,
-    staleTime: 60_000,
-    retry: false,
-  })
-  const linked = ws.data?.find((p) => p.slug === slug)
+  const { meta, projects: ws, link } = useAdharLink(projectId)
+  const slug = link?.slug
+  const linked = link?.project
   const argoProject = linked?.argoProject
   const org = linked?.giteaOrg
   const apps = useQuery({ queryKey: ['define', 'adhar', 'apps', argoProject], queryFn: () => argoClient.listApplications(argoProject), enabled: !!argoProject, staleTime: 60_000, retry: false })

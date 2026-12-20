@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert'
-import { createPlaneApi, PlaneError, PlaneLimiter, uploadTarget } from './plane.ts'
+import { createPlaneApi, planeApiForWorkspace, PlaneError, PlaneLimiter, uploadTarget } from './plane.ts'
 
 /** A clock where sleeping advances time instantly, recording every wait. */
 function virtualClock() {
@@ -104,4 +104,19 @@ Deno.test('attachments: attach posts the signed form to the object store, then m
   assertEquals(seen[1], { method: 'POST', url: 'http://rustfs:9000/plane' })
   assertEquals(seen[2].method, 'PATCH')
   assert(seen[2].url.endsWith('/issue-attachments/a1/'))
+})
+
+Deno.test('a workspace client made without a public URL does not take the links from the next one', () => {
+  const was = [Deno.env.get('PLANE_URL'), Deno.env.get('PLANE_TOKEN')]
+  Deno.env.set('PLANE_URL', 'http://plane.test')
+  Deno.env.set('PLANE_TOKEN', 'k')
+  try {
+    const none = () => undefined
+    planeApiForWorkspace('links', '', none) // a project created in the console
+    const api = planeApiForWorkspace('links', 'https://plane.example.com', none) // an automation rule
+    assertEquals(api?.issueUrl('p', 'i'), 'https://plane.example.com/links/projects/p/issues/i')
+    assertEquals(planeApiForWorkspace('links', 'https://plane.example.com', none), api)
+  } finally {
+    for (const [i, k] of ['PLANE_URL', 'PLANE_TOKEN'].entries()) was[i] === undefined ? Deno.env.delete(k) : Deno.env.set(k, was[i]!)
+  }
 })

@@ -1,5 +1,26 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { appRows, appsSummary, healthTone, repoRows } from './project-adhar.ts'
+import { appRows, appsSummary, healthTone, linkedAdharProject, repoRows } from './project-adhar.ts'
+
+Deno.test('a Plane project the platform created is linked to its own project without anybody linking it', () => {
+  const web = { slug: 'web', name: 'Web', teams: ['payments'], argoProject: 'acme-web', giteaOrg: 'acme', xrName: 'acme-web' }
+  const known = { items: [web, { slug: 'old', name: 'Old', argoProject: 'acme-old' }], owners: [{ project: 'acme-web', teams: ['payments'] }, { project: 'acme-cli', teams: ['ops'] }] }
+  const plane = (external_id: string | null, external_source: string | null = 'adhar') => ({ name: 'Our plan', external_id, external_source })
+  const link = (chosen: string | null | undefined, p: ReturnType<typeof plane> | undefined, k: typeof known | undefined = known) => linkedAdharProject(chosen, p, k, 'acme')
+
+  assertEquals(link(undefined, plane('acme-web')), { slug: 'web', project: web })
+  // A record from before the console declared Project objects names only its Argo CD project.
+  assertEquals(link(undefined, plane('acme-old'))?.slug, 'old')
+  // Made by the CLI or from Git: the console has no record, the control plane does.
+  assertEquals(link(undefined, plane('acme-cli')), { slug: 'acme-cli', project: { slug: 'acme-cli', name: 'Our plan', teams: ['ops'], argoProject: 'acme-cli', giteaOrg: 'acme' } })
+  // A person's choice wins, and so does their choice of none.
+  assertEquals(link('old', plane('acme-web'))?.slug, 'old')
+  assertEquals(link('acme-cli', plane('acme-web'))?.project, { slug: 'acme-cli', name: 'acme-cli', teams: ['ops'], argoProject: 'acme-cli', giteaOrg: 'acme' })
+  assertEquals(link(null, plane('acme-web')), null)
+  // Imported from elsewhere, or made in Plane: nothing to say.
+  assertEquals([link(undefined, plane('7', 'jira')), link(undefined, plane(null, null)), link(undefined, undefined)], [null, null, null])
+  // Gone, or the list is not here yet.
+  assertEquals([link(undefined, plane('acme-gone')), linkedAdharProject('web', undefined, undefined, 'acme')], [{ slug: 'acme-gone', project: undefined }, { slug: 'web', project: undefined }])
+})
 
 const app = (name: string, project: string, sync: string, health: string, namespace = 'shop') => ({ metadata: { name }, spec: { project, destination: { namespace } }, status: { sync: { status: sync }, health: { status: health } } })
 

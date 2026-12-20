@@ -23,6 +23,8 @@ import {
  * Settings → Email — the platform's outgoing mail server, `/api/settings/smtp`.
  *
  *   GET   /api/settings/smtp       → { settings (no password), passwordSet, source }
+ *   GET   /api/settings/smtp/delivery → { reachable: true | false | null, detail? } does the
+ *                                     SAVED server accept a connection from here; null = mail is off
  *   PUT   /api/settings/smtp       → save; `password` omitted/empty keeps the stored one,
  *                                     `clearPassword: true` removes it
  *   POST  /api/settings/smtp/test  → { to, settings? } send a test email with the
@@ -48,7 +50,7 @@ export interface SmtpSettingsDeps {
   consoleUrl(): string
   /** The realm's mail state as Keycloak holds it now; null when it cannot be asked. */
   realm(): Promise<RealmMailState | null>
-  /** Does host:port accept a TCP connection from this pod? Asked only after a failed test send. */
+  /** Does host:port accept a TCP connection from this pod? Asked after a failed test send and by `/delivery`. */
   reachable(host: string, port: number): Promise<boolean>
   /** The MX hosts of a mail domain (lower case, no trailing dot); [] when unknown. */
   mxHosts(domain: string): Promise<string[]>
@@ -89,6 +91,11 @@ async function lookupMx(domain: string): Promise<string[]> {
  * cloud dropped outbound 25/465/587 (Civo), where a relay on 2525/2587 works.
  */
 export function explainSendFailure(detail: string, s: SmtpSettings, facts: { reachable: boolean; mx: string[] }): string {
+  const hints = deliveryHints(s, facts)
+  return hints.length ? `${hints.join(' ')} (${detail})` : detail
+}
+
+function deliveryHints(s: SmtpSettings, facts: { reachable: boolean; mx: string[] }): string[] {
   const host = s.host.toLowerCase().replace(/\.$/, '')
   const domain = s.from.split('@')[1]?.toLowerCase() ?? ''
   const hints: string[] = []
@@ -101,10 +108,20 @@ export function explainSendFailure(detail: string, s: SmtpSettings, facts: { rea
   if (!facts.reachable) {
     hints.push(
       `The platform could not connect to ${s.host}:${s.port} at all. Many clouds (Civo among them) block outbound mail ports 25, 465 and 587; ` +
-        `use a provider with an alternate port — SendGrid, Brevo, Mailgun and Postmark listen on 2525 (starttls), Amazon SES and Resend on 2587 (starttls) and 2465 (ssl).`,
+        `ask the cloud to lift the block for your account, or use a provider with an alternate port — SendGrid, Brevo, Mailgun and Postmark listen on 2525 (starttls), Amazon SES and Resend on 2587 (starttls) and 2465 (ssl).`,
     )
   }
-  return hints.length ? `${hints.join(' ')} (${detail})` : detail
+  return hints
+}
+
+/** The reachability of a server and its domain's MX hosts; a check that itself fails accuses nobody. */
+async function deliveryFacts(deps: SmtpSettingsDeps, s: SmtpSettings): Promise<{ reachable: boolean; mx: string[] }> {
+  const domain = s.from.split('@')[1] ?? ''
+  const [reachable, mx] = await Promise.all([
+    deps.reachable(s.host, s.port).catch(() => true),
+    domain ? deps.mxHosts(domain).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+  ])
+  return { reachable, mx }
 }
 
 const DEFAULT_DEPS: SmtpSettingsDeps = {
@@ -302,6 +319,15 @@ export async function handleSmtpSettings(req: Request, subpath: string, override
     })
   }
 
+  // Its own request, so a blocked port (a six-second timeout) never holds the
+  // page up. Until 2026-12-19 a saved server nothing could reach looked exactly
+  // like a working one here: "Mail server: <host>", and no mail ever arrived.
+  if (seg === 'delivery' && method === 'GET') {
+    if (!stored.enabled || !stored.host) return json({ reachable: null })
+    const facts = await deliveryFacts(deps, stored)
+    return json(facts.reachable ? { reachable: true } : { reachable: false, detail: deliveryHints(stored, facts).join(' ') })
+  }
+
   if (seg === '' && method === 'PUT') {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'invalid_json' }, 400)
@@ -329,12 +355,7 @@ export async function handleSmtpSettings(req: Request, subpath: string, override
     if (res.sent) return json({ sent: true, to })
     // The SMTP server's own words help the admin fix it; they never contain the password.
     const raw = res.detail ?? res.reason ?? 'The email could not be sent.'
-    const domain = draft.from.split('@')[1] ?? ''
-    const [reachable, mx] = await Promise.all([
-      deps.reachable(draft.host, draft.port).catch(() => true),
-      domain ? deps.mxHosts(domain).catch(() => [] as string[]) : Promise.resolve([] as string[]),
-    ])
-    return json({ sent: false, error: 'send_failed', detail: explainSendFailure(raw, draft, { reachable, mx }) }, 502)
+    return json({ sent: false, error: 'send_failed', detail: explainSendFailure(raw, draft, await deliveryFacts(deps, draft)) }, 502)
   }
 
   return json({ error: 'not_found' }, 404)

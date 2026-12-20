@@ -31,6 +31,7 @@ interface Harness {
   xr: { applied: XrManifest[]; deleted: XrManifest[]; backfilled: XrManifest[] }
   teamXrs: TeamXrSummary[]
   projectOwners: ProjectOwner[] | null
+  plane: string[]
   ids: Record<'alice' | 'bob' | 'carol' | 'dave' | 'pat' | 'olga' | 'nina', string>
   /** Gitea membership calls, `+org:role:email` / `-org:email`. */
   gitea: string[]
@@ -69,7 +70,7 @@ function setup(): Harness {
   const directory = new OrgDirectory(db.directorySource(), { log: () => {} })
   const client = kc.client()
   const xr = { applied: [] as XrManifest[], deleted: [] as XrManifest[], backfilled: [] as XrManifest[] }
-  const h: Harness = { kc, db, directory, xr, teamXrs: [], projectOwners: [], ids, deps: {}, gitea: [] }
+  const h: Harness = { kc, db, directory, xr, teamXrs: [], projectOwners: [], ids, deps: {}, gitea: [], plane: [] }
   h.deps = {
     openStore: (t) => Promise.resolve(db.store(t)),
     kc: () => client,
@@ -86,6 +87,10 @@ function setup(): Harness {
     },
     teamXrs: () => Promise.resolve(h.teamXrs),
     projectOwners: () => Promise.resolve(h.projectOwners),
+    createPlaneProject: (org, p) => {
+      h.plane.push(`${org}: ${p.xrName} "${p.name}"`)
+      return Promise.resolve()
+    },
     consoleUrl: () => 'https://console.example.test',
     clientId: () => 'adhar-console',
     ensureGitea: (input) => {
@@ -841,6 +846,9 @@ Deno.test('a project is named by the ORGANISATION (slug), never the console tena
   assertEquals(xr.spec.parameters.organisation, 'acme')
   assertEquals(xr.spec.parameters.team, 'payments')
   assertEquals((xr.spec.parameters.environments as Array<{ name: string }>).map((e) => e.name), ['dev', 'prod'])
+  assertEquals(xr.metadata.annotations, { 'adhar.io/display-name': 'Web' })
+  // And it is a project in the organisation's own Plane workspace.
+  assertEquals(h.plane, ['acme: acme-web "Web"'])
 })
 
 Deno.test('a project may only belong to this organisation\'s teams and the dev/test/prod environments', async () => {
@@ -859,6 +867,20 @@ Deno.test('a project name the control plane refuses (another organisation holds 
   const r = await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Web' })
   assertEquals([r.status, r.body.error], [409, 'project_name_taken'])
   assertEquals(h.db.all(ACME, KIND.project).length, 0)
+  assertEquals(h.plane, [])
+})
+
+Deno.test('a project does not wait for Plane, and one the control plane never took is not made there', async () => {
+  const h = setup()
+  h.deps.createPlaneProject = (_, p) => {
+    h.plane.push(p.xrName)
+    return new Promise(() => {}) // Plane's shared rate limit can hold a call for a minute
+  }
+  assertEquals((await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Web' })).status, 201)
+  assertEquals(h.plane, ['acme-web'])
+  h.deps.applyXr = () => Promise.resolve({ ok: false, status: 503, detail: 'apiserver down' })
+  assertEquals((await call(h, { userId: h.ids.alice }, 'POST', 'projects', { name: 'Shop' })).body.controlPlaneSynced, false)
+  assertEquals(h.plane, ['acme-web'])
 })
 
 Deno.test('deleting a project deletes its Project XR', async () => {

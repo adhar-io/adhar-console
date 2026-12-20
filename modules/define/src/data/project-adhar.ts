@@ -3,6 +3,52 @@
  * deploys and the repositories it owns (pure; tested in `project-adhar_test.ts`).
  */
 
+/** A platform project as `GET /api/workspace/projects` has it. */
+export interface AdharProject {
+  slug: string
+  name: string
+  teams?: string[]
+  argoProject?: string
+  giteaOrg?: string
+  /** The Project object's name. */
+  xrName?: string
+}
+
+export interface AdharProjects {
+  items: AdharProject[]
+  /** Every Project object of the organisation, also those the console did not create. */
+  owners: Array<{ project: string; teams: string[] }>
+}
+
+export interface PlaneSide {
+  name: string
+  external_source?: string | null
+  external_id?: string | null
+}
+
+/**
+ * The platform project a Plane project belongs to. What somebody chose in the
+ * project's settings wins, "not linked" (null) included; otherwise it is the one the
+ * platform created it for, which Plane keeps in `external_id`. `project` is missing
+ * when that one is not (or not yet) in the organisation's list.
+ */
+export function linkedAdharProject(
+  chosen: string | null | undefined,
+  plane: PlaneSide | undefined,
+  known: AdharProjects | undefined,
+  organisation: string,
+): { slug: string; project?: AdharProject } | null {
+  if (chosen === null) return null
+  const own = plane?.external_source === 'adhar' ? plane.external_id : undefined
+  const name = chosen || own
+  if (!name) return null
+  const recorded = (chosen && known?.items.find((p) => p.slug === chosen)) || known?.items.find((p) => (p.xrName ?? p.argoProject) === name)
+  if (recorded) return { slug: recorded.slug, project: recorded }
+  // One the console holds no record of: made by the CLI or from Git.
+  const owner = known?.owners.find((o) => o.project === name)
+  return { slug: name, project: owner && { slug: name, name: name === own && plane ? plane.name : name, teams: owner.teams, argoProject: name, giteaOrg: organisation } }
+}
+
 export interface AppRow {
   name: string
   namespace: string

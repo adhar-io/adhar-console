@@ -136,6 +136,16 @@ export function useSmtpSettings(enabled = true) {
   })
 }
 
+/** Whether the SAVED server accepts a connection from the platform; null = mail is off. */
+export function useSmtpDelivery(enabled = true) {
+  return useQuery({
+    queryKey: [...KEY.smtp, 'delivery'],
+    enabled,
+    retry: false,
+    queryFn: () => api<{ reachable: boolean | null; detail?: string }>('/api/settings/smtp/delivery'),
+  })
+}
+
 export type SmtpSave = Partial<Omit<SmtpView, 'passwordSet'>> & { password?: string; clearPassword?: boolean }
 
 export function useSaveSmtp() {

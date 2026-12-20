@@ -22,7 +22,7 @@ Deno.test('/api/store refuses every server-owned kind, keeps client settings kin
 
 Deno.test('org create: system namespaces and existing tenants cannot be taken', async () => {
   const none = { namespaceExists: () => Promise.resolve(false), groupExists: () => Promise.resolve(false) }
-  for (const slug of ['kube-system', 'default', 'argocd', 'adhar-system', 'keycloak', 'gitea']) {
+  for (const slug of ['kube-system', 'default', 'argocd', 'adhar-system', 'keycloak', 'gitea', 'library', 'adhar-ci-sandbox-acme', 'preview-acme--web']) {
     assertEquals(await slugConflict(slug, none), 'reserved', slug)
   }
   assertEquals(await slugConflict('acme', none), null)

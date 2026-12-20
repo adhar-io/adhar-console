@@ -138,8 +138,12 @@ export interface Registry {
  * namespaces of its environments: `org-adhar-admin` is Kubernetes admin of all
  * four (compositions/env/local.yaml). Refusing them here does not depend on
  * the namespace existing yet — it may not during bootstrap.
+ *
+ * `library` is the platform's own Harbor project, and `preview-<org>--…` a pull
+ * request's namespace. The control plane refuses both, as it does `adhar-…`, but only
+ * after the registry, the groups and the creator's membership were made.
  */
-const PLATFORM_NAMESPACE_RE = /^(kube-|adhar-|openshift-)|^(adhar|dev|test|prod|argocd|argo|argo-rollouts|argo-workflows|kargo|keycloak|gitea|harbor|crossplane-system|cert-manager|ingress-nginx|kyverno|tekton-pipelines|tekton-pipelines-resolvers|monitoring|observability|grafana|loki|mimir|tempo|vault|openbao|cilium|istio-system|velero|external-secrets|coder|plane|strapi|nexus|metabase|airbyte|opencost|trivy-system|falco|cnpg-system|postgres|minio|rustfs)$/
+const PLATFORM_NAMESPACE_RE = /^(kube-|adhar-|openshift-|preview-.*--)|^(library|local-path-storage|adhar|dev|test|prod|argocd|argo|argo-rollouts|argo-workflows|kargo|keycloak|gitea|harbor|crossplane-system|cert-manager|ingress-nginx|kyverno|tekton-pipelines|tekton-pipelines-resolvers|monitoring|observability|grafana|loki|mimir|tempo|vault|openbao|cilium|istio-system|velero|external-secrets|coder|plane|strapi|nexus|metabase|airbyte|opencost|trivy-system|falco|cnpg-system|postgres|minio|rustfs)$/
 
 /**
  * Why a new organisation may not take `slug`, or null when it may.

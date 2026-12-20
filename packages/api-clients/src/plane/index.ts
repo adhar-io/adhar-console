@@ -73,6 +73,9 @@ export const ProjectSchema = z.object({
   close_in: z.number().optional(),
   default_assignee: z.string().nullable().optional(),
   project_lead: z.string().nullable().optional(),
+  /** `adhar` + the Project object's name on the project of a platform project. */
+  external_source: z.string().nullable().optional(),
+  external_id: z.string().nullable().optional(),
   total_members: z.number().optional(),
   total_cycles: z.number().optional(),
   total_modules: z.number().optional(),

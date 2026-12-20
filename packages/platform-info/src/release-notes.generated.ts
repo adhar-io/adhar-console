@@ -4,6 +4,16 @@ import type { ReleaseNote } from './types.ts'
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    "version": "0.1.218",
+    "date": "2026-12-20",
+    "changes": [
+      {
+        "type": "change",
+        "text": "Update project"
+      }
+    ]
+  },
+  {
     "version": "0.1.217",
     "date": "2026-12-19",
     "changes": [
@@ -410,20 +420,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       {
         "type": "improvement",
         "text": "Batch enhancements"
-      }
-    ]
-  },
-  {
-    "version": "0.1.178",
-    "date": "2026-11-14",
-    "changes": [
-      {
-        "type": "change",
-        "text": "Volcano added"
-      },
-      {
-        "type": "fix",
-        "text": "Fix the autoscale error"
       }
     ]
   }

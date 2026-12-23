@@ -93,6 +93,24 @@ function setup(opts: { team?: Partial<typeof CORE>; projects?: ReturnType<typeof
   return { kc, db, deps, xrs, log, applied, ann, ben, teams, owners, run, fail: (w: string) => (failing = w) }
 }
 
+/**
+ * The log with each run of "forget" lines sorted: who is forgotten, and that it
+ * happens last, is the contract; the order Keycloak lists a group's members in
+ * (random ids here) is not.
+ */
+function settled(log: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < log.length;) {
+    let j = i
+    while (j < log.length && log[j].startsWith('forget ')) j++
+    if (j > i) {
+      out.push(...log.slice(i, j).sort())
+      i = j
+    } else out.push(log[i++])
+  }
+  return out
+}
+
 const DONE = [
   'apply Team/gamma-platform',
   'apply Project/gamma',
@@ -106,7 +124,7 @@ const DONE = [
 Deno.test('the old first team becomes platform: people, projects, then the old one goes', async () => {
   const h = setup()
   await h.run()
-  assertEquals(h.log, DONE)
+  assertEquals(settled(h.log), DONE)
   // The same record, so whoever has the team selected keeps it.
   assertEquals(h.teams(), [['t-first', 'platform', 'Platform Team']])
   assertEquals(h.owners(), [['platform'], ['platform']])
@@ -120,7 +138,7 @@ Deno.test('the old first team becomes platform: people, projects, then the old o
   assertEquals([web.spec.parameters.team, (web.spec.parameters.environments as Array<{ name: string }>).map((e) => e.name)], ['platform', ['dev', 'prod']])
   assertEquals(web.metadata.annotations, { 'adhar.io/display-name': 'Web Shop' })
   await h.run(10 * 60_000)
-  assertEquals(h.log, DONE, 'once')
+  assertEquals(settled(h.log), DONE, 'once')
 })
 
 Deno.test('a move that fails anywhere keeps the old team findable and finishes later', async () => {
@@ -186,7 +204,7 @@ Deno.test('another organisation\'s core team is not this one\'s business', async
   const h = setup()
   h.xrs.push({ ...h.xrs[0], name: 'delta', byConsole: false, parameters: { name: 'delta', organisation: 'delta', team: 'core' } })
   await h.run()
-  assertEquals(h.log, DONE)
+  assertEquals(settled(h.log), DONE)
 })
 
 Deno.test('renamed by hand to today\'s default name, it still moves', async () => {
@@ -198,7 +216,7 @@ Deno.test('renamed by hand to today\'s default name, it still moves', async () =
 Deno.test('two page loads at once share one move', async () => {
   const h = setup()
   await Promise.all([h.run(), h.run()])
-  assertEquals(h.log, DONE)
+  assertEquals(settled(h.log), DONE)
 })
 
 Deno.test('deleting a Gitea team: that team only, absent is fine, a failure is said', async () => {

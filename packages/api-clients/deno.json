@@ -19,7 +19,7 @@
     "./workspace": "./src/workspace/index.ts"
   },
   "imports": {
-    "zod": "npm:zod@^3.23.0"
+    "zod": "npm:zod@^4.6.6"
   },
   "tasks": {
     "check": "deno check src/index.ts"

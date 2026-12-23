@@ -51,7 +51,8 @@ import {
   parseCpu,
 } from '~/data/platform-signals.ts'
 import { leadTimeScore } from '~/data/dora-flow.ts'
-import { useVolumeUsage } from '~/data/overview-metrics.ts'
+import { useNodeUsage, useVolumeUsage } from '~/data/overview-metrics.ts'
+import { clusterUsage, NODE_EXPORTER_DETAIL } from '~/data/cluster-usage.ts'
 import { useDoraLeadTime, useDoraOps } from '~/data/dora-ops.ts'
 import {
   appWorkloads,
@@ -1722,6 +1723,7 @@ export function PlatformHealthPanel() {
   const { errors } = useGoldenSignals()
   const nodesQ = useNodes()
   const nodeMetricsQ = useNodeMetrics()
+  const nodeUsageQ = useNodeUsage()
 
   // Sub-scores 0–100, each from a real signal — or null (shown as "—") when the
   // source is genuinely absent (CRD not installed / no data). Never a fabricated
@@ -1765,24 +1767,18 @@ export function PlatformHealthPanel() {
     if (Number.isFinite(errPct)) {
       return Math.min(100, Math.max(0, Math.round(100 - errPct * 10)))
     }
-    const nodes = (nodesQ.data ?? []) as Array<{
-      status?: { allocatable?: Record<string, string> }
-    }>
-    const metrics = (nodeMetricsQ.data ?? []) as Array<{
-      usage?: { cpu?: string; memory?: string }
-    }>
-    if (nodes.length === 0 || metrics.length === 0) return null
-    const cpuTotal = nodes.reduce((a, n) => a + parseCpu(n.status?.allocatable?.cpu), 0)
-    const memTotal = nodes.reduce((a, n) => a + parseBytes(n.status?.allocatable?.memory), 0)
-    const cpuUsed = metrics.reduce((a, m) => a + parseCpu(m.usage?.cpu), 0)
-    const memUsed = metrics.reduce((a, m) => a + parseBytes(m.usage?.memory), 0)
+    const { cpu, memory } = clusterUsage(
+      (nodesQ.data ?? []) as Array<{ status?: { allocatable?: Record<string, string> } }>,
+      (nodeMetricsQ.data ?? []) as Array<{ usage?: { cpu?: string; memory?: string } }>,
+      nodeUsageQ.data,
+    )
     const util: number[] = []
-    if (cpuTotal > 0) util.push(cpuUsed / cpuTotal)
-    if (memTotal > 0) util.push(memUsed / memTotal)
+    if (cpu) util.push(cpu.used / cpu.total)
+    if (memory) util.push(memory.used / memory.total)
     if (util.length === 0) return null
     const busiest = Math.max(...util)
     return Math.min(100, Math.max(0, Math.round((1 - busiest) * 100)))
-  }, [errors.data, nodesQ.data, nodeMetricsQ.data])
+  }, [errors.data, nodesQ.data, nodeMetricsQ.data, nodeUsageQ.data])
 
   const available = [reliability, delivery, security, performance].filter(
     (v): v is number => v != null,
@@ -1990,6 +1986,7 @@ function IconRocket() {
 export function ResourceUtilizationPanel() {
   const nodesQ = useNodes()
   const metricsQ = useNodeMetrics()
+  const nodeUsageQ = useNodeUsage()
   const pvcsQ = usePvcs()
   const volQ = useVolumeUsage()
 
@@ -2020,34 +2017,39 @@ export function ResourceUtilizationPanel() {
       icon: React.ReactNode
     }> = []
 
-    const cpuTotal = nodes.reduce((s, n) => s + parseCpu(n.status?.allocatable?.cpu), 0)
-    const memTotal = nodes.reduce((s, n) => s + parseBytes(n.status?.allocatable?.memory), 0)
-
-    // CPU / Memory need metrics-server (metrics.k8s.io). When it's absent these
-    // gauges are simply omitted — the Storage gauge below is metrics-server
-    // independent, so the panel still populates on a live cluster.
-    if (nodeMetrics.length > 0 && cpuTotal > 0) {
-      const cpuUsed = nodeMetrics.reduce((s, m) => s + parseCpu(m.usage?.cpu), 0)
-      out.push({
-        key: 'cpu',
-        label: 'CPU',
-        value: pct(cpuUsed, cpuTotal),
-        used: `${cpuUsed.toFixed(1)} cores`,
-        total: `${cpuTotal.toFixed(0)} cores`,
-        icon: <IconCpu />,
-      })
-    }
-    if (nodeMetrics.length > 0 && memTotal > 0) {
-      const memUsed = nodeMetrics.reduce((s, m) => s + parseBytes(m.usage?.memory), 0)
-      out.push({
-        key: 'mem',
-        label: 'Memory',
-        value: pct(memUsed, memTotal),
-        used: `${(memUsed / 1024 ** 3).toFixed(0)} GiB`,
-        total: `${(memTotal / 1024 ** 3).toFixed(0)} GiB`,
-        icon: <IconMemory />,
-      })
-    }
+    // CPU / Memory: metrics-server when it answers, node-exporter (Prometheus)
+    // when it does not. When NEITHER answers — a Kind node short of CPU and
+    // memory starves both — the gauges stay, reading "—", rather than leaving
+    // a card with only Storage on it.
+    const usage = clusterUsage(nodes, nodeMetrics, nodeUsageQ.data)
+    const fallback = (source: string) =>
+      source === 'node-exporter' ? { hint: 'node-exporter', detail: NODE_EXPORTER_DETAIL } : {}
+    out.push(
+      usage.cpu
+        ? {
+          key: 'cpu',
+          label: 'CPU',
+          value: pct(usage.cpu.used, usage.cpu.total),
+          used: `${usage.cpu.used.toFixed(1)} cores`,
+          total: `${usage.cpu.total.toFixed(0)} cores`,
+          ...fallback(usage.cpu.source),
+          icon: <IconCpu />,
+        }
+        : { key: 'cpu', label: 'CPU', value: null, used: '—', total: '—', hint: 'no data', icon: <IconCpu /> },
+    )
+    out.push(
+      usage.memory
+        ? {
+          key: 'mem',
+          label: 'Memory',
+          value: pct(usage.memory.used, usage.memory.total),
+          used: `${(usage.memory.used / 1024 ** 3).toFixed(0)} GiB`,
+          total: `${(usage.memory.total / 1024 ** 3).toFixed(0)} GiB`,
+          ...fallback(usage.memory.source),
+          icon: <IconMemory />,
+        }
+        : { key: 'mem', label: 'Memory', value: null, used: '—', total: '—', hint: 'no data', icon: <IconMemory /> },
+    )
     // Storage — bytes actually written where volumes live, never omitted.
     //
     //   measured: node root disks (node-local/hostPath volumes write there) +
@@ -2087,16 +2089,15 @@ export function ResourceUtilizationPanel() {
         used: formatStorage(provisioned),
         total: nodeDisk > 0 ? formatStorage(nodeDisk) : '—',
         hint: `${volumes} · allocated, not measured`,
-        detail: 'Prometheus volume metrics are unavailable, so this shows how much is provisioned, not how much is written.',
         icon: <IconStorage />,
       })
     }
     return out
-  }, [nodesQ.data, metricsQ.data, pvcsQ.data, volQ.data])
+  }, [nodesQ.data, metricsQ.data, nodeUsageQ.data, pvcsQ.data, volQ.data])
 
   // Volume metrics are waited for too: Storage is always part of the row now,
   // and popping in after CPU/Memory reflowed the gauges.
-  const loading = nodesQ.isLoading || metricsQ.isLoading || pvcsQ.isLoading || volQ.isLoading
+  const loading = nodesQ.isLoading || metricsQ.isLoading || nodeUsageQ.isLoading || pvcsQ.isLoading || volQ.isLoading
   // Keep the multi-up gauge row balanced whatever the available signal count.
   const gridCols =
     gauges.length >= 3 ? 'sm:grid-cols-3' : gauges.length === 2 ? 'sm:grid-cols-2' : 'grid-cols-1'
@@ -2107,8 +2108,6 @@ export function ResourceUtilizationPanel() {
         <PanelLoading />
       ) : nodesQ.isError && pvcsQ.isError ? (
         <PanelError message="Kubernetes API unreachable" onRetry={() => { void nodesQ.refetch(); void pvcsQ.refetch() }} />
-      ) : gauges.length === 0 ? (
-        <PanelEmpty message="Requires metrics-server (metrics.k8s.io) or Prometheus node and volume metrics" />
       ) : (
         <div className={cn('grid flex-1 grid-cols-1 gap-4', gridCols)}>
           {gauges.map((g) => (

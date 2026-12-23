@@ -33,8 +33,8 @@ const RawApplicationSchema = z.object({
     name: z.string(),
     namespace: z.string(),
     creationTimestamp: z.string().optional(),
-    labels: z.record(z.string()).optional(),
-    annotations: z.record(z.string()).optional(),
+    labels: z.record(z.string(), z.string()).optional(),
+    annotations: z.record(z.string(), z.string()).optional(),
   }),
   spec: z
     .object({

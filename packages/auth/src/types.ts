@@ -41,7 +41,7 @@ export const ClaimsSchema = z.object({
   name: z.string(),
   preferred_username: z.string().optional(),
   realm_access: z.object({ roles: z.array(z.string()) }).optional(),
-  resource_access: z.record(z.object({ roles: z.array(z.string()) })).optional(),
+  resource_access: z.record(z.string(), z.object({ roles: z.array(z.string()) })).optional(),
   // Keycloak group-membership mapper (`claim.name: groups`, `full.path: false`).
   // This is how Adhar assigns RBAC personas (e.g. the `platform-admin` group).
   groups: z.array(z.string()).optional(),

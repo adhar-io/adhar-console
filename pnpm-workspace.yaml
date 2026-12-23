@@ -2,3 +2,10 @@ packages:
   - 'packages/*'
   - 'apps/*'
   - 'modules/*'
+
+# Security fixes for transitive dependencies the direct ones still pin to a
+# vulnerable release; keep in step with "overrides" in package.json (Deno).
+overrides:
+  '@module-federation/dts-plugin': 2.9.7
+  katex: 0.18.10
+  '@esbuild-kit/core-utils>esbuild': ^0.25.12

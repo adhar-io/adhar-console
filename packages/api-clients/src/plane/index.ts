@@ -255,7 +255,7 @@ export const ViewSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().optional(),
-  query_data: z.record(z.unknown()).default({}),
+  query_data: z.record(z.string(), z.unknown()).default({}),
   project: z.string(),
   workspace: z.string(),
   access: z.enum(['public', 'private']).optional(),

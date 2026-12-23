@@ -20,7 +20,7 @@
     "@vue/compiler-dom": "npm:@vue/compiler-dom@^3.5.22",
     "@angular/compiler": "npm:@angular/compiler@^20.3.0",
     "svelte/compiler": "npm:svelte@^5.39.0/compiler",
-    "parse5": "npm:parse5@^7.3.0",
+    "parse5": "npm:parse5@^8.1.1",
     "monaco-editor": "npm:monaco-editor@^0.52.2",
     "monaco-editor/min/vs/editor/editor.main.css": "npm:monaco-editor@^0.52.2/min/vs/editor/editor.main.css",
     "@xyflow/react": "npm:@xyflow/react@^13.0.3",

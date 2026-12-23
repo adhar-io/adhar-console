@@ -19,8 +19,8 @@ export const RolloutSchema = z.object({
     paused: z.boolean().optional(),
     strategy: z
       .object({
-        canary: z.object({ steps: z.array(z.record(z.any())).optional() }).optional(),
-        blueGreen: z.record(z.any()).optional(),
+        canary: z.object({ steps: z.array(z.record(z.string(), z.any())).optional() }).optional(),
+        blueGreen: z.record(z.string(), z.any()).optional(),
       })
       .optional(),
   }),
@@ -33,7 +33,7 @@ export const RolloutSchema = z.object({
     readyReplicas: z.number().optional(),
     availableReplicas: z.number().optional(),
     abort: z.boolean().optional(),
-    pauseConditions: z.array(z.record(z.any())).optional(),
+    pauseConditions: z.array(z.record(z.string(), z.any())).optional(),
     canary: z.object({ weights: z.object({ canary: z.object({ weight: z.number().optional() }).optional(), stable: z.object({ weight: z.number().optional() }).optional() }).optional() }).optional(),
     currentPodHash: z.string().optional(),
     stableRS: z.string().optional(),

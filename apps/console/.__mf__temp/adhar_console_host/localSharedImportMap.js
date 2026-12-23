@@ -29,7 +29,7 @@
       
           "@tanstack/react-query": {
             name: "@tanstack/react-query",
-            version: "5.99.1",
+            version: "5.108.9",
             scope: ["default"],
             loaded: false,
             from: "__mfe_internal__adhar_console_host",
@@ -54,14 +54,14 @@
             },
             shareConfig: {
               singleton: true,
-              requiredVersion: "^5.99.1",
+              requiredVersion: "^5.108.9",
               
             }
           }
         ,
           "@tanstack/react-router": {
             name: "@tanstack/react-router",
-            version: "1.168.23",
+            version: "1.171.0",
             scope: ["default"],
             loaded: false,
             from: "__mfe_internal__adhar_console_host",
@@ -86,7 +86,7 @@
             },
             shareConfig: {
               singleton: true,
-              requiredVersion: "^1.168.23",
+              requiredVersion: "^1.171.0",
               
             }
           }

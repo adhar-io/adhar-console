@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { promRange, usePromInstant } from './prom-instant.ts'
+import { NODE_USAGE_QUERIES } from './cluster-usage.ts'
 
 /**
  * Prometheus-backed Overview signals.
@@ -168,4 +169,11 @@ export const VOLUME_QUERIES = {
 
 export function useVolumeUsage() {
   return usePromInstant('volume-usage', VOLUME_QUERIES, 60_000)
+}
+
+/* ─────────── node CPU / memory (fallback for metrics-server) ─────────── */
+
+/** node-exporter's view of CPU and memory; see `cluster-usage.ts` for when it is used. */
+export function useNodeUsage() {
+  return usePromInstant('node-usage', NODE_USAGE_QUERIES, 60_000)
 }

@@ -27,7 +27,7 @@ export const ArtifactSchema = z.object({
   platform: z.string().optional(),
   labels: z.array(z.object({ name: z.string(), color: z.string().optional() })).optional(),
   /** Image-config provenance. Absent when the build set no OCI labels. */
-  configLabels: z.record(z.string()).optional(),
+  configLabels: z.record(z.string(), z.string()).optional(),
   /** `extra_attrs.created` — the image-config creation timestamp. */
   createdAt: z.string().optional(),
   author: z.string().optional(),

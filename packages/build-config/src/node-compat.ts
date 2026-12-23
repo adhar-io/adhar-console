@@ -21,7 +21,7 @@ import crypto from 'node:crypto';
 type HashFn = (
   algorithm: string,
   data: string | Uint8Array,
-  encoding?: 'hex' | 'base64' | 'base64url' | 'latin1',
+  encoding?: crypto.BinaryToTextEncoding,
 ) => string;
 
 const c = crypto as unknown as { hash?: HashFn };

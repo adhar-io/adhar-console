@@ -28,7 +28,7 @@ export const StageSchema = z.object({
    * `adhar.io/application` and `adhar.io/environment`; without them a service's
    * own promotion chain cannot be told apart from every other app's stages.
    */
-  labels: z.record(z.string()).optional(),
+  labels: z.record(z.string(), z.string()).optional(),
   currentFreight: z.string().optional(),
   currentFreightAlias: z.string().optional(),
   lastPromoted: z.string().optional(),
@@ -48,7 +48,7 @@ export const StageSchema = z.object({
    * `status.freightHistory[0].items`. In a shared stage `currentFreight` is just
    * the first of these — read this map to know what ONE app is running.
    */
-  freightByOrigin: z.record(z.string()).optional(),
+  freightByOrigin: z.record(z.string(), z.string()).optional(),
   /** The freight (and its origin) the running promotion carries. */
   currentPromotionFreight: z.string().optional(),
   currentPromotionOrigin: z.string().optional(),

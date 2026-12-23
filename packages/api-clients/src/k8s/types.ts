@@ -19,8 +19,8 @@ export const ObjectMetaSchema = z.object({
   uid: z.string().optional(),
   resourceVersion: z.string().optional(),
   creationTimestamp: z.string().optional(),
-  labels: z.record(z.string()).optional(),
-  annotations: z.record(z.string()).optional(),
+  labels: z.record(z.string(), z.string()).optional(),
+  annotations: z.record(z.string(), z.string()).optional(),
   ownerReferences: z
     .array(
       z.object({
@@ -75,8 +75,8 @@ export const NodeSchema = z.object({
       systemUUID: z.string().optional(),
       bootID: z.string().optional(),
     }),
-    capacity: z.record(z.string()),
-    allocatable: z.record(z.string()),
+    capacity: z.record(z.string(), z.string()),
+    allocatable: z.record(z.string(), z.string()),
     images: z
       .array(z.object({ names: z.array(z.string()).optional(), sizeBytes: z.number().optional() }))
       .optional(),
@@ -113,12 +113,12 @@ const ContainerPortSchema = z.object({
 const EnvVarSchema = z.object({
   name: z.string(),
   value: z.string().optional(),
-  valueFrom: z.record(z.any()).optional(),
+  valueFrom: z.record(z.string(), z.any()).optional(),
 })
 
 const ResourceRequirementsSchema = z.object({
-  limits: z.record(z.string()).optional(),
-  requests: z.record(z.string()).optional(),
+  limits: z.record(z.string(), z.string()).optional(),
+  requests: z.record(z.string(), z.string()).optional(),
 })
 
 const ContainerSchema = z.object({
@@ -129,7 +129,7 @@ const ContainerSchema = z.object({
   args: z.array(z.string()).optional(),
   ports: z.array(ContainerPortSchema).optional(),
   env: z.array(EnvVarSchema).optional(),
-  envFrom: z.array(z.record(z.any())).optional(),
+  envFrom: z.array(z.record(z.string(), z.any())).optional(),
   resources: ResourceRequirementsSchema.optional(),
   volumeMounts: z
     .array(
@@ -141,9 +141,9 @@ const ContainerSchema = z.object({
       }),
     )
     .optional(),
-  livenessProbe: z.record(z.any()).optional(),
-  readinessProbe: z.record(z.any()).optional(),
-  startupProbe: z.record(z.any()).optional(),
+  livenessProbe: z.record(z.string(), z.any()).optional(),
+  readinessProbe: z.record(z.string(), z.any()).optional(),
+  startupProbe: z.record(z.string(), z.any()).optional(),
 })
 
 const VolumeSchema = z.object({
@@ -152,10 +152,10 @@ const VolumeSchema = z.object({
   configMap: z.object({ name: z.string() }).optional(),
   secret: z.object({ secretName: z.string().optional() }).optional(),
   persistentVolumeClaim: z.object({ claimName: z.string() }).optional(),
-  emptyDir: z.record(z.any()).optional(),
+  emptyDir: z.record(z.string(), z.any()).optional(),
   hostPath: z.object({ path: z.string(), type: z.string().optional() }).optional(),
-  projected: z.record(z.any()).optional(),
-  downwardAPI: z.record(z.any()).optional(),
+  projected: z.record(z.string(), z.any()).optional(),
+  downwardAPI: z.record(z.string(), z.any()).optional(),
 })
 
 const TolerationSchema = z.object({
@@ -174,15 +174,15 @@ const ContainerStatusSchema = z.object({
   imageID: z.string().optional(),
   containerID: z.string().optional(),
   started: z.boolean().optional(),
-  state: z.record(z.any()).optional(),
-  lastState: z.record(z.any()).optional(),
+  state: z.record(z.string(), z.any()).optional(),
+  lastState: z.record(z.string(), z.any()).optional(),
 })
 
 export const PodSchema = z.object({
   metadata: ObjectMetaSchema,
   spec: z.object({
     nodeName: z.string().optional(),
-    nodeSelector: z.record(z.string()).optional(),
+    nodeSelector: z.record(z.string(), z.string()).optional(),
     containers: z.array(ContainerSchema),
     initContainers: z.array(ContainerSchema).optional(),
     volumes: z.array(VolumeSchema).optional(),
@@ -195,8 +195,8 @@ export const PodSchema = z.object({
     hostNetwork: z.boolean().optional(),
     dnsPolicy: z.string().optional(),
     terminationGracePeriodSeconds: z.number().optional(),
-    securityContext: z.record(z.any()).optional(),
-    affinity: z.record(z.any()).optional(),
+    securityContext: z.record(z.string(), z.any()).optional(),
+    affinity: z.record(z.string(), z.any()).optional(),
   }),
   status: z.object({
     phase: z.enum(['Pending', 'Running', 'Succeeded', 'Failed', 'Unknown']),
@@ -228,7 +228,7 @@ export const DeploymentSchema = z.object({
   spec: z.object({
     replicas: z.number(),
     strategy: z.object({ type: z.string() }).optional(),
-    selector: z.object({ matchLabels: z.record(z.string()).optional() }),
+    selector: z.object({ matchLabels: z.record(z.string(), z.string()).optional() }),
   }),
   status: z.object({
     replicas: z.number().optional(),
@@ -255,7 +255,7 @@ export const ServiceSchema = z.object({
         name: z.string().optional(),
       }),
     ),
-    selector: z.record(z.string()).optional(),
+    selector: z.record(z.string(), z.string()).optional(),
   }),
 })
 export type Service = z.infer<typeof ServiceSchema>

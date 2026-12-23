@@ -6,8 +6,8 @@
   },
   "tasks": {
     "check": "deno check src/index.ts",
-    "generate": "deno run -A npm:drizzle-kit@^0.28.1 generate",
-    "migrate": "deno run -A npm:drizzle-kit@^0.28.1 migrate",
-    "studio": "deno run -A npm:drizzle-kit@^0.28.1 studio"
+    "generate": "deno run -A npm:drizzle-kit@^0.31.11 generate",
+    "migrate": "deno run -A npm:drizzle-kit@^0.31.11 migrate",
+    "studio": "deno run -A npm:drizzle-kit@^0.31.11 studio"
   }
 }

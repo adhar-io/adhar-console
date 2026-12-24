@@ -23,6 +23,8 @@ import {
   useCan,
   useOverlayDismiss,
   RefreshButton,
+  useActiveNamespace,
+  useTeamProjects,
 } from '@adhar/shell-ui'
 import { k8s } from '@adhar/api-clients'
 import { kube } from '@adhar/api-clients/k8s'
@@ -38,6 +40,20 @@ import { AccessDenied } from '../components/role-gate.tsx'
 import { toYaml } from '../data/manifest-yaml.ts'
 import { provisionState } from '../data/provision-state.ts'
 import { YamlView } from '../components/yaml-view.tsx'
+import {
+  defaultNamespaceFor,
+  type FormExtras,
+  formFromManifest,
+  labelsToText,
+  linkedNameField,
+  mergeUnder,
+  objectNameFor,
+  platformNamespaceProblem,
+  PLATFORM_NAMESPACE_KINDS,
+  TENANCY_NAMESPACE,
+  textToLabels,
+  withOptionalHints,
+} from '../data/claim-form-model.ts'
 import {
   attentionItems,
   cloneManifest,
@@ -976,11 +992,59 @@ export function ClaimFormModal({
     ? (initial?.spec?.parameters as Record<string, unknown> | undefined)
     : initial?.spec
 
+  const kind = initial?.kind ?? claimKind(config)
+  /*
+   * ONE name (claim-form-model.ts). When the kind's inputs carry their own
+   * `name`, that input is the name you type and `metadata.name` is derived
+   * from it — `<organisation>-<name>` for a Team — unless overridden. Before,
+   * the form showed both as "Name *", and filling the first left the required
+   * second one empty.
+   */
+  const nameField = linkedNameField(fields)
+  const [values, setValues] = useState<Record<string, string | boolean>>(() => {
+    const v = fields ? initialFieldValues(fields, existingValueSource) : {}
+    // A clone gets a new object name; its input name follows it, so the copy
+    // is not a second object claiming the original's team, project or repo.
+    if (nameField && mode === 'create' && initial?.metadata.name) {
+      const org = typeof v.organisation === 'string' ? v.organisation : ''
+      v.name = kind === 'Team' && org && initial.metadata.name.startsWith(`${org}-`)
+        ? initial.metadata.name.slice(org.length + 1)
+        : initial.metadata.name
+    }
+    return v
+  })
   const [name, setName] = useState(initial?.metadata.name ?? '')
-  const [ns, setNs] = useState(initial?.metadata.namespace ?? defaultNamespace ?? 'default')
-  const [values, setValues] = useState<Record<string, string | boolean>>(() =>
-    fields ? initialFieldValues(fields, existingValueSource) : {},
-  )
+  /** An explicit `metadata.name` while a linked name drives it; null derives. */
+  const [nameOverride, setNameOverride] = useState<string | null>(null)
+  const effectiveName = mode === 'edit'
+    ? initial?.metadata.name ?? name
+    : nameField
+    ? nameOverride ?? objectNameFor(kind, values)
+    : name
+
+  // The namespace: fixed for tenancy kinds, else where you are working —
+  // never `default` while a better answer is known (claim-form-model.ts).
+  const { namespace: activeNamespace } = useActiveNamespace()
+  const teamProjects = useTeamProjects()
+  const nsHint = defaultNamespaceFor(kind, {
+    listNamespace: defaultNamespace,
+    activeNamespace,
+    // A project's control-plane name is also its home namespace.
+    projectNamespaces: teamProjects.projects.map((p) => p.xrName ?? p.slug).filter(Boolean),
+  })
+  const [ns, setNs] = useState(initial?.metadata.namespace ?? nsHint)
+  const [nsTouched, setNsTouched] = useState(Boolean(initial?.metadata.namespace))
+  useEffect(() => {
+    // The hints arrive after the first render (the team's projects are
+    // fetched); follow them until the person picks a namespace themselves.
+    if (!nsTouched && mode === 'create' && ns !== nsHint) setNs(nsHint)
+  }, [nsHint, nsTouched, mode, ns])
+  /** What the YAML carried that the form has no input for; merged back on build. */
+  const [extras, setExtras] = useState<FormExtras>({})
+  /** metadata.labels as `key=value` lines — the form's own input for them. */
+  const [labelsText, setLabelsText] = useState('')
+  // Platform-only kinds have exactly one legal namespace; the field shows it fixed.
+  const tenancyNs = PLATFORM_NAMESPACE_KINDS.has(kind)
 
   // Composition variant picker — discovered live from the cluster's Compositions.
   const variantsQ = useVariantsForKind(claimKind(config))
@@ -1012,13 +1076,15 @@ export function ClaimFormModal({
   const [formError, setFormError] = useState<string | null>(null)
   const [pane, setPane] = useState<'form' | 'yaml'>('form')
   /**
-   * The hand-edited manifest, or null while the form drives.
+   * The hand-edited YAML, or null while the form drives.
    *
-   * Two-way binding between a form and a text buffer is a trap: a keystroke in
-   * the YAML would have to be reflected back into fields that may not exist for
-   * it, and a keystroke in the form would overwrite what was typed here. So
-   * editing the YAML DETACHES it — from that point the text is the manifest,
-   * the form says so, and "Revert to form" is the one way back.
+   * Every edit that parses is read back into the form (`syncFromYaml`), and
+   * what the form has no field for is carried in `extras`, so both panes are
+   * one document. The text is kept as typed while you are on the YAML pane —
+   * re-rendering it from the form mid-keystroke would move the cursor and
+   * reformat what you wrote — and dropped once you go back to a form that
+   * already holds it. An edit that does not parse stays until it does, or is
+   * discarded.
    */
   const [yamlDraft, setYamlDraft] = useState<string | null>(null)
   const [dryBusy, setDryBusy] = useState(false)
@@ -1108,13 +1174,15 @@ export function ClaimFormModal({
     if (!fields) return []
     const map = new Map<string, XrFormField[]>()
     for (const f of fields) {
+      // The linked name is shown once, with the metadata.
+      if (f === nameField) continue
       const g = f.group ?? ''
       const arr = map.get(g)
       if (arr) arr.push(f)
       else map.set(g, [f])
     }
     return Array.from(map.entries()).map(([label, groupFields]) => ({ label, fields: groupFields }))
-  }, [fields])
+  }, [fields, nameField])
 
   /**
    * The manifest the dialog would apply, and what is wrong with it.
@@ -1124,13 +1192,18 @@ export function ClaimFormModal({
    * the same intent that can drift from it.
    */
   const buildManifest = (): { manifest: XR | null; errors: Record<string, string>; specError?: string } => {
-    // ── hand-edited YAML wins, because it is what the person is looking at ──
-    if (yamlDraft !== null) return manifestFromYaml(yamlDraft)
+    // ── on the YAML pane the edited document wins: it is what is on screen.
+    // (Back on the form, an edit that never parsed is not what is shown, so
+    // the form — its last valid reading — builds.)
+    if (yamlDraft !== null && pane === 'yaml') return manifestFromYaml(yamlDraft)
 
     // ── metadata validation ──
     const errors: Record<string, string> = {}
-    const trimmedName = name.trim()
-    if (!trimmedName) errors.__name = 'Required'
+    const trimmedName = effectiveName.trim()
+    // With a linked name, the name input reports "Required" itself.
+    if (!trimmedName) {
+      if (!nameField || nameOverride !== null) errors.__name = 'Required'
+    }
     else if (trimmedName.length > 253 || !DNS_SUBDOMAIN.test(trimmedName)) {
       errors.__name = 'Lowercase alphanumerics, "-" and "." only (RFC 1123)'
     }
@@ -1139,6 +1212,9 @@ export function ClaimFormModal({
       if (!trimmedNs) errors.__namespace = 'Required'
       else if (trimmedNs.length > 63 || !DNS_SUBDOMAIN.test(trimmedNs)) {
         errors.__namespace = 'Must be a valid namespace name'
+      } else {
+        const wrong = platformNamespaceProblem(kind, trimmedNs)
+        if (wrong) errors.__namespace = wrong
       }
     }
     // ── variant / compositionSelector ──
@@ -1157,7 +1233,7 @@ export function ClaimFormModal({
     if (fields) {
       Object.assign(errors, validateFieldValues(fields, values))
       const built = buildSpecFromValues(fields, values)
-      spec = assembleSpec(config, built, matchLabels, initial?.spec)
+      spec = mergeUnder(assembleSpec(config, built, matchLabels, initial?.spec), extras.spec)
     } else {
       const parsed = parseSpecText(specText)
       if (!parsed.ok) return { manifest: null, errors, specError: parsed.error }
@@ -1168,6 +1244,9 @@ export function ClaimFormModal({
       apiVersion: initial?.apiVersion ?? claimApiVersion(config.gvr),
       kind: initial?.kind ?? claimKind(config),
       metadata: {
+        // Annotations… that a YAML edit added and the form cannot show.
+        ...(extras.metadata ?? {}),
+        ...(Object.keys(textToLabels(labelsText)).length ? { labels: textToLabels(labelsText) } : {}),
         // The preview is live, so it renders whatever has been typed so far —
         // including nothing. A placeholder keeps the YAML readable without
         // pretending the field is filled; Apply still refuses it.
@@ -1221,6 +1300,10 @@ export function ClaimFormModal({
         (meta.namespace.length > 63 || !DNS_SUBDOMAIN.test(meta.namespace))) {
       return { manifest: null, errors: {}, specError: `metadata.namespace "${meta.namespace}" is not a valid namespace name` }
     }
+    {
+      const wrong = namespaced ? platformNamespaceProblem(String(obj.kind ?? ''), typeof meta.namespace === 'string' ? meta.namespace : undefined) : null
+      if (wrong) return { manifest: null, errors: {}, specError: wrong }
+    }
     /*
      * The dialog is scoped to ONE kind. Letting an edited document change its
      * own kind would turn "Provision a Database" into a button that creates
@@ -1236,6 +1319,56 @@ export function ClaimFormModal({
       return { manifest: null, errors: {}, specError: `Renaming is not possible — this edits ${initial.metadata.name}` }
     }
     return { manifest: obj as unknown as XR, errors: {} }
+  }
+
+  /**
+   * Read an edited document back into the form, so the two panes stay one
+   * document (claim-form-model.ts). What the form has no input for is kept in
+   * `extras` and merged back when it builds. False when it does not parse or
+   * is not a manifest this dialog may apply — the form keeps its last reading.
+   */
+  const syncFromYaml = (text: string): boolean => {
+    const { manifest } = manifestFromYaml(text)
+    if (!manifest) return false
+    const doc = manifest as unknown as { metadata?: Record<string, unknown>; spec?: Record<string, unknown> }
+    if (!fields) {
+      setLabelsText(labelsToText(doc.metadata?.labels))
+      setName(String(doc.metadata?.name ?? ''))
+      if (namespaced && typeof doc.metadata?.namespace === 'string' && doc.metadata.namespace) {
+        setNs(doc.metadata.namespace)
+        setNsTouched(true)
+      }
+      setSpecText(JSON.stringify(doc.spec ?? {}, null, 2))
+      return true
+    }
+    const r = formFromManifest(kind, fields, Boolean(config.parametersMode), doc)
+    setValues(r.values)
+    if (nameField) setNameOverride(r.nameOverridden ? r.name : null)
+    else setName(r.name)
+    if (namespaced && r.namespace) {
+      setNs(r.namespace)
+      setNsTouched(true)
+    }
+    // Labels have an input of their own; the rest of metadata is carried.
+    const { labels, ...otherMeta } = r.extras.metadata ?? {}
+    setLabelsText(labelsToText(labels))
+    let carried: FormExtras = { ...(Object.keys(otherMeta).length ? { metadata: otherMeta } : {}), ...(r.extras.spec ? { spec: r.extras.spec } : {}) }
+    if (r.matchLabels) {
+      const v = showVariants
+        ? variantsQ.variants.find((x) => Object.entries(x.labels).every(([k, val]) => r.matchLabels![k] === val))
+        : undefined
+      if (v) setVariantName(v.name)
+      // A selector the picker cannot show is carried, not dropped.
+      else carried = { ...carried, spec: { ...(carried.spec ?? {}), compositionSelector: { matchLabels: r.matchLabels } } }
+    }
+    setExtras(carried)
+    return true
+  }
+
+  const switchPane = (id: 'form' | 'yaml') => {
+    // A valid edit is already in the form; the form now builds it.
+    if (id === 'form' && yamlDraft !== null && syncFromYaml(yamlDraft)) setYamlDraft(null)
+    setPane(id)
   }
 
   /**
@@ -1297,9 +1430,13 @@ export function ClaimFormModal({
     // own rendering — what "Revert to form" goes back to.
     if (yamlDraft !== null) return ''
     const { manifest } = buildManifest()
-    return manifest ? toYaml(manifest as unknown as Record<string, unknown>) : ''
+    if (!manifest) return ''
+    const yaml = toYaml(manifest as unknown as Record<string, unknown>)
+    // Every input the form offers is in the YAML too: unset optional ones as
+    // comments, which uncommenting sets.
+    return fields ? withOptionalHints(yaml, fields, values, Boolean(config.parametersMode)) : yaml
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, ns, values, specText, variantName, fields, config, initial, namespaced, yamlDraft])
+  }, [name, nameOverride, ns, values, extras, labelsText, specText, variantName, fields, config, initial, namespaced, yamlDraft])
 
   /** What the YAML pane shows: the hand-edited text, else the live preview. */
   const shownYaml = yamlDraft ?? formYaml
@@ -1345,7 +1482,7 @@ export function ClaimFormModal({
               <button
                 key={id}
                 type="button"
-                onClick={() => setPane(id)}
+                onClick={() => switchPane(id)}
                 aria-pressed={pane === id}
                 className={segmentClass(pane === id, { size: 'sm' })}
               >
@@ -1370,8 +1507,10 @@ export function ClaimFormModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[12px] text-content-muted">
                 {yamlDraft === null
-                  ? 'Exactly what server-side apply will send. Edit it to take over from the form.'
-                  : 'This document is the manifest. The form no longer builds it.'}
+                  ? 'Exactly what server-side apply will send. Edit it here and the form follows.'
+                  : yamlProblem
+                  ? 'The form keeps its last valid reading until this parses.'
+                  : 'Edited by hand — the form follows every change.'}
               </p>
               <div className="flex items-center gap-1.5">
                 <Button
@@ -1404,11 +1543,9 @@ export function ClaimFormModal({
                 </Button>
               </div>
             </div>
-            {yamlDraft !== null ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
-                <span className="text-[12px] text-amber-900 dark:text-amber-200">
-                  Editing YAML directly — form fields are no longer applied.
-                </span>
+            {yamlProblem ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2 dark:bg-rose-500/10">
+                <span className="font-mono text-[11px] text-rose-800 dark:text-rose-200">{yamlProblem}</span>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -1418,20 +1555,16 @@ export function ClaimFormModal({
                     setDryNote(null)
                   }}
                 >
-                  Revert to form
+                  Discard YAML edits
                 </Button>
               </div>
-            ) : null}
-            {yamlProblem ? (
-              <p className="rounded-lg bg-rose-50 px-3 py-2 font-mono text-[11px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
-                {yamlProblem}
-              </p>
             ) : null}
             <YamlView
               value={shownYaml}
               ariaLabel="Claim manifest as YAML"
               onChange={(next) => {
                 setYamlDraft(next)
+                syncFromYaml(next)
                 setFormError(null)
                 setDryNote(null)
               }}
@@ -1450,30 +1583,80 @@ export function ClaimFormModal({
           }}
         >
           {/*
-            A form that silently does nothing is worse than no form. While the
-            YAML pane is detached these inputs still accept typing — they are
-            the thing "Revert to form" restores — but they no longer build what
-            Provision sends, and that has to be on screen where the typing is.
+            Only an edit that does not parse is left behind on the YAML pane
+            (a valid one is read into these fields as it is typed). Say so
+            where the typing is: these fields are its last valid reading.
           */}
           {yamlDraft !== null ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
               <span className="text-[12px] text-amber-900 dark:text-amber-200">
-                The YAML pane is being edited directly, so these fields are not applied.
+                The YAML has an error, so the form shows — and applies — its last valid reading.
               </span>
               <Button size="sm" variant="secondary" onClick={() => { setYamlDraft(null); setFormError(null); setDryNote(null) }}>
-                Revert to form
+                Discard YAML edits
               </Button>
             </div>
           ) : null}
 
+          {/* The document this form edits, as its YAML starts. */}
+          <p className="font-mono text-[11px] text-content-muted">
+            <span className="text-content-subtle">apiVersion:</span> {initial?.apiVersion ?? claimApiVersion(config.gvr)}
+            <span className="mx-2 text-content-subtle">·</span>
+            <span className="text-content-subtle">kind:</span> {kind}
+          </p>
+
           {/* ── metadata ── */}
           <fieldset className="space-y-3" disabled={applyMut.isPending}>
             <legend className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
-              Metadata
+              Metadata <span className="font-mono font-normal normal-case tracking-normal">metadata</span>
             </legend>
+            {nameField ? (
+              /* ONE name: the kind's own `name` input, with the object name derived from it. */
+              <div>
+                <FormFieldInput
+                  field={{ ...nameField, required: true }}
+                  path={`${config.parametersMode ? 'spec.parameters' : 'spec'}.name`}
+                  value={values.name}
+                  error={fieldErrors.name}
+                  onChange={(v) => setValues((prev) => ({ ...prev, name: v }))}
+                />
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-content-muted">
+                  <span className="font-mono text-content-subtle">metadata.name</span>
+                  {mode === 'edit' || nameOverride === null ? (
+                    <>
+                      <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-content">{effectiveName || '—'}</code>
+                      {mode === 'create' ? (
+                        <>
+                          <span>{kind === 'Team' ? 'organisation-team, so team names only need to be unique inside their organisation' : 'the same name'}</span>
+                          <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setNameOverride(effectiveName)}>
+                            Override
+                          </button>
+                        </>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <input
+                        id="xr-form-name"
+                        value={nameOverride}
+                        onChange={(e) => setNameOverride(e.target.value)}
+                        aria-label="metadata.name"
+                        className="h-7 min-w-[14rem] flex-1 rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none focus:ring-2 focus:ring-brand-500/30"
+                        aria-invalid={Boolean(fieldErrors.__name)}
+                      />
+                      <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setNameOverride(null)}>
+                        Derive from name
+                      </button>
+                    </>
+                  )}
+                </div>
+                {fieldErrors.__name ? <FieldError text={fieldErrors.__name} /> : null}
+              </div>
+            ) : (
             <div>
-              <label className="mb-1 block text-xs font-medium text-content" htmlFor="xr-form-name">
-                Name{mode === 'edit' ? '' : ' *'}
+              <label className="mb-1 flex items-baseline gap-2 text-xs font-medium text-content" htmlFor="xr-form-name">
+                <span>Name{mode === 'edit' ? '' : ' *'}</span>
+                <span className="font-mono text-[10px] font-normal text-content-subtle">metadata.name</span>
               </label>
               <input
                 id="xr-form-name"
@@ -1489,20 +1672,25 @@ export function ClaimFormModal({
               />
               {fieldErrors.__name ? <FieldError text={fieldErrors.__name} /> : null}
             </div>
+            )}
             {namespaced ? (
               <div>
-                <label className="mb-1 block text-xs font-medium text-content" htmlFor="xr-form-ns">
-                  Namespace{mode === 'edit' ? '' : ' *'}
+                <label className="mb-1 flex items-baseline gap-2 text-xs font-medium text-content" htmlFor="xr-form-ns">
+                  <span>Namespace{mode === 'edit' ? '' : ' *'}</span>
+                  <span className="font-mono text-[10px] font-normal text-content-subtle">metadata.namespace</span>
                 </label>
                 <input
                   id="xr-form-ns"
                   value={ns}
-                  onChange={(e) => setNs(e.target.value)}
-                  readOnly={mode === 'edit'}
-                  list={mode === 'create' ? 'xr-form-ns-options' : undefined}
+                  onChange={(e) => {
+                    setNs(e.target.value)
+                    setNsTouched(true)
+                  }}
+                  readOnly={mode === 'edit' || tenancyNs}
+                  list={mode === 'create' && !tenancyNs ? 'xr-form-ns-options' : undefined}
                   className={cn(
                     'h-9 w-full rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30',
-                    mode === 'edit' && 'opacity-70',
+                    (mode === 'edit' || tenancyNs) && 'opacity-70',
                   )}
                   aria-invalid={Boolean(fieldErrors.__namespace)}
                 />
@@ -1513,7 +1701,30 @@ export function ClaimFormModal({
                     ))}
                   </datalist>
                 ) : null}
-                {fieldErrors.__namespace ? <FieldError text={fieldErrors.__namespace} /> : null}
+                {fieldErrors.__namespace ? (
+                  <FieldError text={fieldErrors.__namespace} />
+                ) : tenancyNs ? (
+                  <p className="mt-1 text-[11px] text-content-muted">
+                    Every {kind} lives in {TENANCY_NAMESPACE}: its composition refuses any other namespace.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {mode === 'create' ? (
+              <div>
+                <label className="mb-1 flex items-baseline gap-2 text-xs font-medium text-content" htmlFor="xr-form-labels">
+                  <span>Labels</span>
+                  <span className="font-mono text-[10px] font-normal text-content-subtle">metadata.labels</span>
+                </label>
+                <textarea
+                  id="xr-form-labels"
+                  value={labelsText}
+                  onChange={(e) => setLabelsText(e.target.value)}
+                  rows={Math.min(5, Math.max(1, labelsText.split('\n').length))}
+                  placeholder="key=value, one per line"
+                  spellCheck={false}
+                  className="w-full rounded-md border border-edge-default bg-surface-raised p-2 font-mono text-xs leading-relaxed text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30"
+                />
               </div>
             ) : null}
           </fieldset>
@@ -1582,12 +1793,14 @@ export function ClaimFormModal({
             grouped.map((g) => (
               <fieldset key={g.label || '__default'} className="space-y-3" disabled={applyMut.isPending}>
                 <legend className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">
-                  {g.label || 'Configuration'}
+                  {g.label || 'Configuration'}{' '}
+                  <span className="font-mono font-normal normal-case tracking-normal">{config.parametersMode ? 'spec.parameters' : 'spec'}</span>
                 </legend>
                 {g.fields.map((f) => (
                   <FormFieldInput
                     key={f.key}
                     field={f}
+                    path={`${config.parametersMode ? 'spec.parameters' : 'spec'}.${f.key}`}
                     value={values[f.key]}
                     error={fieldErrors[f.key]}
                     onChange={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))}
@@ -1804,11 +2017,14 @@ function ProvisionStatus({
 
 function FormFieldInput({
   field,
+  path,
   value,
   error,
   onChange,
 }: {
   field: XrFormField
+  /** The field's place in the manifest, shown beside its label so the form reads like the YAML. */
+  path?: string
   value: string | boolean | undefined
   error?: string
   onChange(v: string | boolean): void
@@ -1840,8 +2056,9 @@ function FormFieldInput({
           className="mt-0.5 h-4 w-4 rounded border-edge-default accent-brand-600"
         />
         <div className="min-w-0">
-          <label htmlFor={id} className="block text-xs font-medium text-content">
-            {field.label}
+          <label htmlFor={id} className="flex items-baseline gap-2 text-xs font-medium text-content">
+            <span>{field.label}</span>
+            {path ? <span className="font-mono text-[10px] font-normal text-content-subtle">{path}</span> : null}
           </label>
           {field.help ? <p className="mt-0.5 text-[11px] text-content-muted">{field.help}</p> : null}
         </div>
@@ -1851,9 +2068,9 @@ function FormFieldInput({
 
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-content" htmlFor={id}>
-        {field.label}
-        {field.required ? ' *' : ''}
+      <label className="mb-1 flex items-baseline gap-2 text-xs font-medium text-content" htmlFor={id}>
+        <span>{field.label}{field.required ? ' *' : ''}</span>
+        {path ? <span className="font-mono text-[10px] font-normal text-content-subtle">{path}</span> : null}
       </label>
       {field.optionsFromKind && refOptions && refOptions.length === 0 && !ref.isLoading ? (
         // Nothing of that kind exists yet. Typing a name still works — the

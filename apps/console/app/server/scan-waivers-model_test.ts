@@ -307,6 +307,27 @@ Deno.test('gateOf: awaiting from a running gate task or the gate annotation; dec
   assertEquals(gateOf(passed).state, 'passed')
 })
 
+/*
+ * app-ci's `scan-gate` stays in childReferences after it finished, so a run
+ * that passed its scan and went on to sign read "awaiting approval" — reactapp
+ * on Kind was "approved" by hand with nothing to review (2026-12-23).
+ */
+Deno.test('gateOf: a passed or still-evaluating scan-gate is not awaiting approval', () => {
+  const going = (annotations: Record<string, string>, tasks: string[]) => ({
+    metadata: { name: 'app-ci-reactapp-5w5tt', namespace: 'adhar-system', labels: { 'adhar.io/app': 'reactapp' }, annotations },
+    status: { conditions: [{ type: 'Succeeded', status: 'Unknown' }], childReferences: tasks.map((t) => ({ pipelineTaskName: t })) },
+  })
+  assertEquals(gateOf(going({ 'adhar.io/scan-gate': 'passed' }, ['clone', 'build', 'scan-gate', 'sign'])).state, 'passed')
+  assertEquals(gateOf(going({ 'adhar.io/scan-gate': 'failed' }, ['clone', 'build', 'scan-gate'])).state, 'failed')
+  assertEquals(gateOf(going({ 'adhar.io/scan-gate': 'warned' }, ['clone', 'build', 'scan-gate', 'sign'])).state, 'warned')
+  // Still judging, nothing published: not a request for review either.
+  assertEquals(gateOf(going({}, ['clone', 'build', 'scan-gate'])).state, 'none')
+  // The gate's own request.
+  assertEquals(gateOf(going({ 'adhar.io/scan-gate': 'awaiting-approval' }, ['clone', 'build', 'scan-gate'])).state, 'awaiting')
+  // Whatever the task list says, a published result wins.
+  assertEquals(gateOf(going({ 'adhar.io/scan-gate': 'passed' }, ['clone', 'build', 'scan-approval', 'sign'])).state, 'passed')
+})
+
 /* The platform's own publication, copied from transaction-service's run on Azure (2026-12-18). */
 const V1_SUMMARY = '{"version":1,"project":"adhar","namespace":"adhar","app":"transaction-service","mode":"enforce","manualApproval":true,"failOnSeverity":"CRITICAL,HIGH","waivers":21,' +
   '"image":{"vulnerabilities":{"critical":0,"high":2,"medium":36,"low":11,"unknown":0},"misconfigurations":0,"secrets":0,"licenses":{"total":0,"denied":0,"warned":0},"waived":6,"failing":{"vulnerabilities":2,"misconfigurations":0,"secrets":0,"licenses":0},"verdict":"fail"},' +

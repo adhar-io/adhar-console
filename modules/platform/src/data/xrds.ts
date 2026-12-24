@@ -69,6 +69,53 @@ interface JSONSchemaProp {
   properties?: Record<string, JSONSchemaProp>
   required?: string[]
   items?: JSONSchemaProp
+  minItems?: number
+}
+
+/**
+ * The smallest value of `prop` the schema accepts as far as its SHAPE goes:
+ * an object with its required keys, a list with its minimum number of items,
+ * a scalar's default, first enum value or an empty one.
+ *
+ * A required object or list input used to start as an empty JSON box, so the
+ * form gave no hint that Application's `source` needs `repoURL` or a Table
+ * at least one column — and the dry run refused every such kind
+ * (`spec.parameters.source.repoURL: Required value`, 2026-12-25). Strings are
+ * left empty to be filled in, so nothing here passes for a real value.
+ */
+export function schemaSkeleton(prop: JSONSchemaProp, depth = 0): unknown {
+  if (prop.default !== undefined && prop.default !== null) return prop.default
+  if (Array.isArray(prop.enum) && prop.enum.length) return prop.enum[0]
+  if (depth > 6) return prop.type === 'array' ? [] : prop.type === 'object' ? {} : ''
+  switch (prop.type) {
+    case 'object': {
+      const out: Record<string, unknown> = {}
+      // A required key is in the skeleton even when the schema gives it no
+      // type: an empty value says "fill this in"; leaving it out says nothing.
+      for (const k of prop.required ?? []) {
+        const sub = prop.properties?.[k]
+        out[k] = sub ? schemaSkeleton(sub, depth + 1) : ''
+      }
+      return out
+    }
+    case 'array': {
+      const n = Math.min(prop.minItems ?? 0, 3)
+      return Array.from({ length: n }, () => (prop.items ? schemaSkeleton(prop.items, depth + 1) : ''))
+    }
+    case 'boolean':
+      return false
+    case 'integer':
+    case 'number':
+      return prop.minimum ?? 0
+    default:
+      return ''
+  }
+}
+
+/** The required keys of an object input (or of a list input's items), for its help line. */
+function requiredKeysOf(prop: JSONSchemaProp): string[] {
+  const p = prop.type === 'array' ? prop.items : prop
+  return p?.type === 'object' ? (p.required ?? []) : []
 }
 
 /** One `additionalPrinterColumns` entry — what `kubectl get <kind>` prints. */
@@ -204,12 +251,19 @@ function propToField(name: string, prop: JSONSchemaProp, required: boolean): XrF
   }
   if (prop.type === 'array' || prop.type === 'object') {
     const d = prop.default
+    // A required object or list starts as the skeleton of what it must hold.
+    const skeleton = required ? schemaSkeleton(prop) : undefined
+    const filled = skeleton !== undefined && (Array.isArray(skeleton) ? skeleton.length > 0 : Object.keys(skeleton as object).length > 0)
+    const needs = requiredKeysOf(prop)
+    const minItems = prop.type === 'array' && (prop.minItems ?? 0) > 0 ? `At least ${prop.minItems} item${prop.minItems === 1 ? '' : 's'}` : ''
+    const hint = [minItems, needs.length ? `${prop.type === 'array' ? 'each needs' : 'needs'} ${needs.join(', ')}` : ''].filter(Boolean).join('; ')
     return {
       ...base,
+      ...(hint ? { help: help ? `${help} (${hint}.)` : `${hint[0].toUpperCase()}${hint.slice(1)}.` } : {}),
       type: 'json',
       mono: true,
       placeholder: prop.type === 'array' ? '[]' : '{}',
-      default: d !== undefined && d !== null ? JSON.stringify(d) : undefined,
+      default: d !== undefined && d !== null ? JSON.stringify(d) : filled ? JSON.stringify(skeleton, null, 2) : undefined,
     }
   }
   // string (and unknown → string)

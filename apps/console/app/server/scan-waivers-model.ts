@@ -773,7 +773,14 @@ export const SCAN_SUMMARY_ANNOTATION = 'adhar.io/scan-summary'
 export const SCAN_APPROVAL_REQUESTED_AT_ANNOTATION = 'adhar.io/scan-approval-requested-at'
 export const SCAN_APPROVAL_DEADLINE_ANNOTATION = 'adhar.io/scan-approval-deadline'
 
-const GATE_TASK = /(^|[-_])scan[-_]?(approval|gate)($|[-_])/i
+/**
+ * A pipeline task whose only job is to wait for a reviewer (`scan-approval`).
+ * NOT the platform's `scan-gate`: that task judges the scan and publishes its
+ * own state (`adhar.io/scan-gate`), and stays in `childReferences` after it
+ * finished — counting it made every unfinished app-ci run read "awaiting
+ * approval" from the scan stage on, a passed scan included (2026-12-25).
+ */
+const APPROVAL_TASK = /(^|[-_])scan[-_]?approval($|[-_])/i
 const SUMMARY_KEYS: Array<[keyof ScanSummary, RegExp]> = [
   ['critical', /^(vuln[-_])?critical([-_]count)?$/i],
   ['high', /^(vuln[-_])?high([-_]count)?$/i],
@@ -1014,7 +1021,7 @@ function appOf(run: RunLike): string | undefined {
 /**
  * The scan-gate state of one PipelineRun, from whatever the platform published:
  * the decision annotation, the gate annotation, the run's results, and — for a
- * run that is still paused — a running pipeline task named like the gate.
+ * run that is still paused and published nothing — a started approval task.
  */
 export function gateOf(run: RunLike, taskRuns: TaskRunLike[] = []): GateView {
   const ann = run.metadata?.annotations ?? {}
@@ -1041,16 +1048,19 @@ export function gateOf(run: RunLike, taskRuns: TaskRunLike[] = []): GateView {
     }
     : undefined
   const published = (ann[SCAN_GATE_ANNOTATION] ?? gate ?? '').toLowerCase()
-  const gateTaskRunning = !done && (run.status?.childReferences ?? []).some((c) => GATE_TASK.test(c.pipelineTaskName ?? ''))
+  const approvalTaskStarted = !done && (run.status?.childReferences ?? []).some((c) => APPROVAL_TASK.test(c.pipelineTaskName ?? ''))
 
+  // What the gate PUBLISHED wins over any guess from the task list: a gate
+  // that passed is passed while the run goes on to sign and attest.
   let state: GateState = 'none'
   if (decision) state = decision.value
   else if (published === 'awaiting-approval' || published === 'awaiting' || published === 'pending-approval' || published === 'pending') state = done ? 'none' : 'awaiting'
-  else if (gateTaskRunning) state = 'awaiting'
   else if (published === 'pass' || published === 'passed' || published === 'ok') state = 'passed'
   else if (published === 'fail' || published === 'failed' || published === 'blocked') state = 'failed'
   else if (published === 'warn' || published === 'warned' || published === 'warning') state = 'warned'
   else if (published === 'waived') state = 'passed'
+  // A pipeline that pauses in an approval task and publishes nothing.
+  else if (approvalTaskStarted) state = 'awaiting'
   // A run that ended without the decision while awaiting was not decided here
   // (timed out or cancelled) — report the published state, never "awaiting".
 

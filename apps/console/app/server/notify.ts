@@ -161,13 +161,18 @@ export async function emitNotificationResult(
   store: Store,
   doc: NotificationDoc,
   byUserId = 'system',
+  opts: { dedupeForever?: boolean } = {},
 ): Promise<{ id: string | null; created: boolean }> {
   try {
-    // De-dupe keyed notifications within 6 h so a re-scan doesn't spam.
+    // De-dupe keyed notifications within 6 h so a re-scan doesn't spam. A key
+    // that names ONE occurrence (an alert's fingerprint + start) is de-duped
+    // for good: the window is measured on `at`, which for an alert is when it
+    // started, so a re-delivery of an alert firing for more than 6 h used to
+    // land as a fresh copy every repeat interval.
     if (doc.key) {
       const recent = await store.query<NotificationDoc>(NOTIFICATION_KIND, {
         equals: [{ path: 'key', value: doc.key }],
-        range: { path: 'at', from: new Date(Date.now() - 6 * 60 * 60_000).toISOString() },
+        range: opts.dedupeForever ? undefined : { path: 'at', from: new Date(Date.now() - 6 * 60 * 60_000).toISOString() },
         limit: 1,
         offset: 0,
       })

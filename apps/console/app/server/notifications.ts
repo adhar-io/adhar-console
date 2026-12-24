@@ -10,14 +10,16 @@ import { aiNotConfiguredReason, getAiConfig, streamChatWithFailover } from './ai
 import { secondaryModel } from './ai/models.ts'
 import { adharAiFindings, isAdharAiConfigured } from './ai/adhar-ai.ts'
 import { type AiInventory, collectAiInventory } from './ai-inventory.ts'
+import { feedView, isFiringAlert, presentAlertEntry } from './notification-feed.ts'
 
 type Identity = NonNullable<Awaited<ReturnType<typeof resolveIdentity>>>
 
 /**
  * Notification Center API (`/api/notifications*`).
  *
- *   GET  /api/notifications?limit&offset&kind&source&unread=1&q
- *        → { items, total, unread }  (tenant feed ⋈ the caller's read/dismissed state)
+ *   GET  /api/notifications?limit&offset&kind&source&unread=1&firing=1&q
+ *        → { items, total, unread, firing }  (tenant feed ⋈ the caller's read/dismissed state;
+ *          an alert's resolution folded into its firing entry as `resolvedAt`)
  *   POST /api/notifications   { id | ids, read?, dismissed? }   → state patch
  *   POST /api/notifications   { title, ... }                    → create (audience = caller)
  *   POST /api/notifications/scan                                → run the insights scan
@@ -82,9 +84,10 @@ async function list(req: Request, auth: Auth): Promise<Response> {
   const source = (p.get('source') ?? '').trim()
   const q = (p.get('q') ?? '').trim()
   const unreadOnly = p.get('unread') === '1'
+  const firingOnly = p.get('firing') === '1'
 
   const store = await openStore(auth.activeTenant)
-  if (!store) return Response.json({ items: [], total: 0, unread: 0, persisted: false })
+  if (!store) return Response.json({ items: [], total: 0, unread: 0, firing: 0, persisted: false })
   const { getNotificationState } = await db()
   const stateRows = await getNotificationState(store.conn, auth.user.id)
   const state = new Map(stateRows.map((r) => [r.notificationId, r]))
@@ -98,16 +101,35 @@ async function list(req: Request, auth: Auth): Promise<Response> {
     limit: Math.min(1000, offset + limit * 4 + 200),
     offset: 0,
   })
-  const mine = window.items.filter((d) => !d.data.audience?.length || d.data.audience.includes(auth.user.id))
-  const visible = mine
-    .map((d) => ({ id: d.id, ...d.data, read: state.get(d.id)?.read ?? false, dismissed: state.get(d.id)?.dismissed ?? false }))
-    .filter((n) => !n.dismissed)
-  const filtered = unreadOnly ? visible.filter((n) => !n.read) : visible
-  const unread = visible.filter((n) => !n.read).length
+  const audience = (d: { data: NotificationDoc }) => !d.data.audience?.length || d.data.audience.includes(auth.user.id)
+  const withState = (d: { id: string; data: NotificationDoc }) => ({
+    ...presentAlertEntry({ ...d.data, id: d.id }),
+    read: state.get(d.id)?.read ?? false,
+    dismissed: state.get(d.id)?.dismissed ?? false,
+  })
+  const mine = window.items.filter(audience).map(withState)
+  // An alert's resolution is newer than its firing entry, so an unfiltered
+  // newest-first window already holds it. Under a kind filter or a search it
+  // may not, and the firing row would read as still firing: read them apart.
+  let resolutions: typeof mine = []
+  if ((kind && kind !== 'success') || q) {
+    if (mine.some((n) => isFiringAlert(n))) {
+      const res = await store.query<NotificationDoc>(NOTIFICATION_KIND, {
+        equals: [{ path: 'kind', value: 'success' }],
+        startsWith: [{ path: 'key', value: 'alertmanager:' }],
+        sort: { path: 'at', direction: 'desc' },
+        limit: 1000,
+        offset: 0,
+      })
+      resolutions = res.items.filter(audience).map(withState)
+    }
+  }
+  const { list: filtered, unread, firing } = feedView(mine, resolutions, { unreadOnly, firingOnly })
   return Response.json({
     items: filtered.slice(offset, offset + limit),
     total: filtered.length,
     unread,
+    firing,
     persisted: true,
   })
 }

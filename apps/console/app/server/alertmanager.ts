@@ -5,6 +5,9 @@ import { observeNotification } from './support/service.ts'
 import { namespaceOrgs } from './tenancy/namespace-orgs.ts'
 import { tenantIdOfOrg } from './tenancy/org-tenant.ts'
 import { PLATFORM_TENANT_ID } from './tenancy/org-access.ts'
+import { alertSubject, cleanAnnotation, subjectType } from './alert-subject.ts'
+
+export { alertSubject, cleanAnnotation }
 
 /**
  * `POST /api/alerts/alertmanager` — the platform's Alertmanager receiver.
@@ -118,39 +121,75 @@ export function sourceOf(a: AmAlert): NotificationDoc['source'] {
   return 'system'
 }
 
+/**
+ * `alertmanager:<fingerprint>:<start, epoch seconds>:<firing|resolved>`.
+ *
+ * The fingerprint names the alert (its label set), the start time the
+ * OCCURRENCE: Alertmanager re-delivers an occurrence with the same `startsAt`
+ * every repeat interval, and a new occurrence of the same alert starts later.
+ * Keyed by fingerprint alone, a re-fire within the de-dupe window was dropped
+ * (the feed then showed "resolved" while it was firing again), and the
+ * resolution could not be paired with the firing it ends. The status suffix
+ * keeps the two edges as two entries — the support pipeline resolves its
+ * ticket on the second — and the feed folds them back into one card
+ * (notification-feed.ts). No start time → the fingerprint-only key.
+ */
+export function alertKey(a: AmAlert): string | undefined {
+  if (!a.fingerprint) return undefined
+  const state = a.status === 'resolved' ? 'resolved' : 'firing'
+  const started = a.startsAt ? Date.parse(a.startsAt) : NaN
+  // Alertmanager's zero time for "unknown" is 0001-01-01, negative epoch.
+  return Number.isFinite(started) && started > 0
+    ? `alertmanager:${a.fingerprint}:${Math.floor(started / 1000)}:${state}`
+    : `alertmanager:${a.fingerprint}:${state}`
+}
+
 /** One notification per alert. Exported for tests; no I/O. */
 export function toNotification(a: AmAlert, externalURL?: string): NotificationDoc {
   const name = a.labels?.alertname ?? 'Alert'
   const ns = a.labels?.namespace
   const resolved = a.status === 'resolved'
   const { kind, severity } = levelOf(a)
-  const summary = a.annotations?.summary ?? a.annotations?.description ?? name
-  const title = `${resolved ? 'Resolved: ' : ''}${summary}`.slice(0, 200)
+  const description = cleanAnnotation(a.annotations?.description)
+  const summary = cleanAnnotation(a.annotations?.summary) ?? description ?? name
+  const subject = alertSubject(a.labels)
+  // The rule's summary is the same sentence for every pod it fires on
+  // ("Pod has been in a non-ready state…"), so sixty of them were sixty
+  // identical titles. When it does not already name its object, the title is
+  // the alert and the object, and the sentence moves into the body.
+  const named = !!subject && !summary.includes(subject.name)
+  const headline = named ? `${name} · ${subject.kind} ${subject.label}` : summary
+  const title = `${resolved ? 'Resolved: ' : ''}${headline}`.slice(0, 200)
   const lines: string[] = []
-  if (a.annotations?.description && a.annotations.description !== summary) lines.push(a.annotations.description)
-  if (ns) lines.push(`Namespace: ${ns}`)
+  if (named) lines.push(summary)
+  if (description && description !== summary) lines.push(description)
+  if (ns && !subject) lines.push(`Namespace: ${ns}`)
   if (a.annotations?.runbook_url) lines.push(`Runbook: ${a.annotations.runbook_url}`)
   return {
     kind,
     source: sourceOf(a),
     // The alert's own identity, for the support-ticket pipeline (which pods,
-    // which workload, which severity label). Bounded: label sets are small,
-    // but nothing here should trust that.
+    // which workload, which severity label) and the feed's alert card.
+    // Bounded: label sets are small, but nothing here should trust that.
     alert: {
       name,
       fingerprint: a.fingerprint,
+      status: resolved ? 'resolved' : 'firing',
+      startsAt: a.startsAt || undefined,
+      runbook: a.annotations?.runbook_url?.slice(0, 500) || undefined,
       labels: Object.fromEntries(Object.entries(a.labels ?? {}).slice(0, 30).map(([k, v]) => [k, String(v).slice(0, 200)])),
     },
     title,
     description: lines.join('\n').slice(0, 2000) || undefined,
     href: a.generatorURL || externalURL || undefined,
-    // Fingerprint identifies the alert instance across re-deliveries; the
-    // status suffix keeps "firing" and "resolved" as two entries, which is the
-    // timeline a person wants to see.
-    key: a.fingerprint ? `alertmanager:${a.fingerprint}:${resolved ? 'resolved' : 'firing'}` : undefined,
+    key: alertKey(a),
     severity,
     actor: { id: 'alertmanager', label: 'Alertmanager' },
-    target: ns ? { type: 'namespace', id: ns, label: ns } : { type: 'alert', id: name, label: name },
+    target: subject
+      ? { type: subjectType(subject), id: subject.label, label: subject.label }
+      : ns
+      ? { type: 'namespace', id: ns, label: ns }
+      : { type: 'alert', id: name, label: name },
     // No audience: platform alerts are for everyone in the tenant.
     at: (resolved ? a.endsAt : a.startsAt) || new Date().toISOString(),
   }
@@ -269,7 +308,7 @@ export async function handleAlertmanagerWebhook(req: Request, deps: Alertmanager
     const store = stores.get(tenant)
     if (!store) return Response.json({ ok: false, error: 'store_unavailable' }, { status: 503 })
     const doc = toNotification(a, payload.externalURL)
-    const res = await deps.emit(store, doc, 'alertmanager')
+    const res = await deps.emit(store, doc, 'alertmanager', { dedupeForever: !!doc.key && /:\d+:(firing|resolved)$/.test(doc.key) })
     if (res.id) created++
     deps.observe({ tenant, notificationId: res.id, doc, created: res.created, origin: 'alertmanager' })
   }

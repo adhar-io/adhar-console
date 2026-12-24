@@ -1,4 +1,5 @@
 import type { NotificationDoc } from '../notify.ts'
+import { alertSubject } from '../alert-subject.ts'
 import { type IncidentFamily, SEVERITY_RANK, type Severity, type SupportTicketConfig } from './config.ts'
 
 /**
@@ -136,18 +137,22 @@ export function parseRef(doc: Pick<NotificationDoc, 'key' | 'target' | 'title'> 
       return { family: 'autoscaler', source: prefix, incidentId: `node:${name}`, name, objectKind: 'Node' }
     }
     case 'alertmanager': {
-      const m = rest.match(/^([^:]+):(firing|resolved)$/)
+      // <fingerprint>[:<start>]:<state>; one incident per alert, whatever the occurrence.
+      const m = rest.match(/^([^:]+):(?:\d+:)?(firing|resolved)$/)
       if (!m) return null
       const labels = (doc.alert as { labels?: Record<string, string> } | undefined)?.labels ?? {}
       const ns = labels.namespace ?? (doc.target?.type === 'namespace' ? doc.target.id : undefined)
+      const subject = alertSubject(labels)
       return {
         family: 'alertmanager',
         source: prefix,
         incidentId: `alertmanager:${m[1]}`,
         namespace: ns,
-        name: labels.pod ?? labels.deployment ?? labels.statefulset ?? labels.job_name ?? labels.alertname,
-        objectKind: labels.pod ? 'Pod' : labels.deployment ? 'Deployment' : labels.statefulset ? 'StatefulSet' : labels.job_name ? 'Job' : undefined,
-        app: labels.app ?? labels.service ?? labels.deployment ?? labels.statefulset,
+        // The object the alert is ABOUT, not the exporter that reported it
+        // (alert-subject.ts): the ticket's logs and context are read for it.
+        name: subject?.name ?? labels.alertname,
+        objectKind: subject?.kind,
+        app: labels.app ?? labels.application ?? (subject && ['Deployment', 'StatefulSet', 'DaemonSet', 'Service'].includes(subject.kind) ? subject.name : undefined),
         extra: { ...labels },
       }
     }

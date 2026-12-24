@@ -231,12 +231,28 @@ Deno.test('alertmanager: only allowlisted severities open; the resolved alert re
   assertEquals(crit.ref.incidentId, 'alertmanager:a1b2c3d4e5f60718')
   assertEquals(crit.ref.namespace, 'dev')
   assertEquals(crit.ref.objectKind, 'Pod')
+  assertEquals(crit.ref.name, 'gateway-service-689ffd8cf6-7kj2j')
+  // A kube-state-metrics series about a Job carries the EXPORTER's pod and
+  // Service: the ticket is about the Job, and no app is guessed from them.
+  const job = classify(toNotification({
+    status: 'firing',
+    labels: { alertname: 'KubeJobFailed', severity: 'critical', namespace: 'adhar-system', job_name: 'nexus-reconcile-1', job: 'kube-state-metrics', pod: 'prometheus-kube-state-metrics-x', container: 'kube-state-metrics', service: 'prometheus-kube-state-metrics' },
+    fingerprint: 'j1',
+  }), 'alertmanager', cfg)
+  assert(job.action === 'open')
+  assertEquals([job.ref.objectKind, job.ref.name, job.ref.app], ['Job', 'nexus-reconcile-1', undefined])
   // warning → severity "high" in the feed, but alerts are filtered on their own label.
   assertEquals(classify(toNotification(alert('warning', 'firing')), 'alertmanager', cfg).action, 'ignore')
   assertEquals(classify(toNotification(alert('warning', 'firing')), 'alertmanager', mergeSupportConfig({ alertSeverities: ['critical', 'warning'] })).action, 'open')
   const res = classify(toNotification(alert('critical', 'resolved')), 'alertmanager', cfg)
   assert(res.action === 'resolve')
   assertEquals(res.ref.incidentId, crit.ref.incidentId)
+  // Keys now carry the occurrence; entries stored before that (fingerprint
+  // only) are the same incident.
+  assertEquals(toNotification(alert('critical', 'firing')).key, 'alertmanager:a1b2c3d4e5f60718:1792681200:firing')
+  const legacy = classify({ ...toNotification(alert('critical', 'resolved')), key: 'alertmanager:a1b2c3d4e5f60718:resolved' }, 'alertmanager', cfg)
+  assert(legacy.action === 'resolve')
+  assertEquals(legacy.ref.incidentId, crit.ref.incidentId)
 })
 
 Deno.test('never for successes, info, user/workspace notes; config gates apply to automatic but not manual', () => {

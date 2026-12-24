@@ -41,6 +41,12 @@ export interface Notification {
   actor?: { id: string; label: string }
   /** The Plane support ticket this notification opened, commented on or resolved. */
   ticket?: { key?: string; url?: string; state?: 'open' | 'resolved' }
+  /** Present on Alertmanager alerts: the rule, its labels and runbook. */
+  alert?: { name?: string; labels?: Record<string, string>; status?: 'firing' | 'resolved'; startsAt?: string; runbook?: string }
+  /** When the alert this entry fired for was resolved (the server folds the resolution in). */
+  resolvedAt?: string
+  /** The de-dupe key, e.g. `alertmanager:<fingerprint>:<start>:firing`. */
+  key?: string
 }
 
 export interface NotificationInput {
@@ -61,6 +67,8 @@ export interface NotificationPage {
   items: Notification[]
   total: number
   unread: number
+  /** Alerts still firing (not resolved, not dismissed). Absent from older servers. */
+  firing?: number
   persisted?: boolean
 }
 
@@ -70,6 +78,8 @@ export interface FeedParams {
   kind?: NotificationKind | ''
   source?: NotificationSource | ''
   unread?: boolean
+  /** Only alerts that are still firing. */
+  firing?: boolean
   q?: string
 }
 
@@ -93,6 +103,7 @@ function qs(p: FeedParams): string {
   if (p.kind) s.set('kind', p.kind)
   if (p.source) s.set('source', p.source)
   if (p.unread) s.set('unread', '1')
+  if (p.firing) s.set('firing', '1')
   if (p.q?.trim()) s.set('q', p.q.trim())
   const out = s.toString()
   return out ? `?${out}` : ''

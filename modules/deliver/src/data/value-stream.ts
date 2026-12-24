@@ -431,7 +431,10 @@ const COUNT_KEYS: Array<[keyof ScanCounts, RegExp]> = [
   ['unknown', /^(vuln[-_])?unknown([-_]count)?$/i],
   ['fixable', /^(vuln[-_])?fixable([-_]count)?$/i],
 ];
-const GATE_TASK = /(^|[-_])scan[-_]?(approval|gate)($|[-_])/i;
+// A task whose only job is to wait for a reviewer — not the platform's
+// `scan-gate`, which publishes its own state and stays in childReferences after
+// it finished (every unfinished run read "awaiting" from the scan on).
+const APPROVAL_TASK = /(^|[-_])scan[-_]?approval($|[-_])/i;
 const SHA = /^[0-9a-f]{7,40}$/i;
 
 /** One PipelineRun → what the flow needs: state, timing, commit, image, scan gate. */
@@ -505,16 +508,17 @@ export function readRun(obj: unknown, now = Date.now()): RunView {
     }
     : undefined;
   const published = lower(ann['adhar.io/scan-gate'] ?? gateResult);
-  const gateTaskRunning = !done &&
-    (run.status?.childReferences ?? []).some((x) => GATE_TASK.test(x.pipelineTaskName ?? ''));
+  const approvalTaskStarted = !done &&
+    (run.status?.childReferences ?? []).some((x) => APPROVAL_TASK.test(x.pipelineTaskName ?? ''));
+  // What the gate published wins over any guess from the task list.
   let gate: GateState = 'none';
   if (decision) gate = decision.value;
   else if (/^(awaiting(-approval)?|pending(-approval)?)$/.test(published)) {
     gate = done ? 'none' : 'awaiting';
-  } else if (gateTaskRunning) gate = 'awaiting';
-  else if (/^(pass|passed|ok|waived)$/.test(published)) gate = 'passed';
+  } else if (/^(pass|passed|ok|waived)$/.test(published)) gate = 'passed';
   else if (/^(fail|failed|blocked)$/.test(published)) gate = 'failed';
   else if (/^(warn|warned|warning)$/.test(published)) gate = 'warned';
+  else if (approvalTaskStarted) gate = 'awaiting';
 
   const revParam = param(run, 'revision', 'git-revision', 'commit', 'sha');
   const commit = revisionOf(obj as never) ??

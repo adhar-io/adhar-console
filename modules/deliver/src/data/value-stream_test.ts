@@ -403,6 +403,29 @@ Deno.test('readRun: awaiting approval only while the run is still going; a decis
   assertEquals(readRun(decided).gate, 'approved');
 });
 
+/*
+ * app-ci's `scan-gate` stays in childReferences after it finished; while the
+ * run goes on to sign and attest, that is NOT a pause (reactapp on Kind read
+ * "awaiting" with a passed scan and was "approved" by hand, 2026-12-23).
+ */
+Deno.test('readRun: a passed or still-evaluating scan-gate is not awaiting approval', () => {
+  const withTasks = (gate: string | undefined, tasks: string[]) => {
+    const r = run('app-ci-reactapp-5w5tt', SHA1, { state: 'Unknown', start: '2026-12-23T20:57:44Z', gate });
+    (r.status as Record<string, unknown>).childReferences = tasks.map((t) => ({ pipelineTaskName: t }));
+    return r;
+  };
+  assertEquals(readRun(withTasks('passed', ['clone', 'build', 'scan-gate', 'sign'])).gate, 'passed');
+  assertEquals(readRun(withTasks('failed', ['clone', 'build', 'scan-gate'])).gate, 'failed');
+  assertEquals(readRun(withTasks('warned', ['clone', 'build', 'scan-gate', 'sign'])).gate, 'warned');
+  // The gate is judging and has published nothing yet: not a request either.
+  assertEquals(readRun(withTasks(undefined, ['clone', 'build', 'scan-gate'])).gate, 'none');
+  // A pipeline that pauses in an approval task and publishes nothing still reads awaiting.
+  assertEquals(readRun(withTasks(undefined, ['clone', 'build', 'scan-approval'])).gate, 'awaiting');
+  assertEquals(readRun(withTasks('awaiting-approval', ['clone', 'build', 'scan-gate'])).gate, 'awaiting');
+  // Whatever the task list says, a published result wins.
+  assertEquals(readRun(withTasks('passed', ['clone', 'build', 'scan-approval', 'sign'])).gate, 'passed');
+});
+
 Deno.test('parseImageRef / imageRepoFor: Harbor repository from the warehouse first', () => {
   assertEquals(parseImageRef('harbor.x/shop/cart:abc@sha256:1'), {
     host: 'harbor.x',

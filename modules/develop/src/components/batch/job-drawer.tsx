@@ -22,7 +22,6 @@ import {
   JOB_STATUS_LABEL,
   jobOwner,
   jobProblem,
-  deferredNotes,
   lineageLabel,
   modeLabel,
   observabilityLinks,
@@ -190,7 +189,6 @@ function OverviewTab({ row, job, now }: { row: JobRow; job: BatchJobXR; now: num
     <div className='space-y-5'>
       {problem ? <Note tone='warn'>{problem}</Note> : null}
       {job.status?.message && job.status.message !== problem ? <Note>{job.status.message}</Note> : null}
-      {deferredNotes(job).map((note) => <Note key={note} tone='warn'>Not in the kit yet: {note}.</Note>)}
 
       <Section title='Schedule'>
         <Facts

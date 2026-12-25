@@ -116,3 +116,9 @@ Deno.test('unknown names resolve to undefined (callers fall back to initials)', 
   assertEquals(toolLogoKey(undefined), undefined)
   assertEquals(toolLogoKey('---'), undefined)
 })
+
+Deno.test('Temporal resolves to its own mark, not the generic Kubernetes one', () => {
+  for (const name of ['temporal', 'Temporal', 'temporal-ui', 'temporal-web', 'temporal-frontend', 'temporalio']) {
+    assertEquals(toolLogoKey(name), 'temporal', name)
+  }
+})

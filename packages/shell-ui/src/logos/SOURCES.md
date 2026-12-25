@@ -107,6 +107,7 @@ symbol (`AdharSymbol`) instead.
 | `strimzi` | `strimzi.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/strimzi/icon/color/strimzi-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |
 | `tekton` | `tekton.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/tekton/icon/color/tekton-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |
 | `tempo` | `tempo.png` | <https://raw.githubusercontent.com/grafana/tempo/HEAD/cmd/tempo/app/static/tempo-icon.png> | Project-published artwork; trademark of its owner | re-encoded; resized to ≤256 px |
+| `temporal` | `temporal.svg` | simple-icons glyph (`icons/temporal.svg`, copied from the simple-icons set bundled with mkdocs-material) | simple-icons glyph, CC0-1.0 — **fallback** (no official SVG found) | brand colour #000000 applied |
 | `tetragon` | `tetragon.png` | <https://raw.githubusercontent.com/cilium/tetragon/HEAD/docs/static/favicons/favicon-256.png> | Project-published artwork; trademark of its owner | re-encoded; resized to ≤256 px |
 | `tldraw` | `tldraw.svg` | <https://raw.githubusercontent.com/tldraw/tldraw/HEAD/apps/docs/public/favicon.svg> | Project-published artwork; trademark of its owner |  |
 | `tolgee` | `tolgee.svg` | <https://raw.githubusercontent.com/tolgee/tolgee-platform/HEAD/webapp/public/favicon.svg> | Project-published artwork; trademark of its owner |  |
@@ -129,7 +130,8 @@ No official logo could be downloaded for these, so the `simple-icons` glyph
 used, tinted with the brand colour:
 
 - `mongodb` (MongoDB), `mysql` (MySQL), `nvidia` (NVIDIA — `gpu-operator`),
-  `vault` (HashiCorp Vault; vaultproject.io served only an HTML page).
+  `vault` (HashiCorp Vault; vaultproject.io served only an HTML page),
+  `temporal` (Temporal; added 2026-12-25 from a local copy of the set).
 
 ## Mapping notes
 

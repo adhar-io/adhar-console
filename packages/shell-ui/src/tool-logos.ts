@@ -115,6 +115,7 @@ export const TOOL_LOGOS: Readonly<Record<string, ToolLogoMeta>> = {
   strimzi: svg('Strimzi', 'light'),
   tekton: svg('Tekton'),
   tempo: png('Grafana Tempo'),
+  temporal: svg('Temporal', 'light'),
   tetragon: png('Tetragon', 'light'),
   tldraw: svg('tldraw'),
   tolgee: svg('Tolgee'),
@@ -145,6 +146,11 @@ export const TOOL_LOGO_ALIASES: Readonly<Record<string, string>> = {
   'argo-workflows': 'argo',
   argorollouts: 'argo',
   argoworkflows: 'argo',
+  // Temporal: the Web UI, frontend and the org's own name for the project.
+  'temporal-ui': 'temporal',
+  'temporal-web': 'temporal',
+  'temporal-frontend': 'temporal',
+  temporalio: 'temporal',
   // Observability
   'kube-prometheus': 'prometheus',
   'kube-prometheus-stack': 'prometheus',

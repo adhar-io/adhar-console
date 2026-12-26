@@ -12,7 +12,7 @@ Deno.test('camelize turns kebab names into camelCase but keeps UUID keys', () =>
   assertEquals(out, { teamId: 1, isShared: true, data: { pagesIndex: { [P1]: { name: 'Home' } } } })
 })
 
-Deno.test('teamsFor narrows to the organisation team; staff see all', () => {
+Deno.test('teamsFor narrows to the organisation team; staff see every shared team', () => {
   const teams = [
     { id: '1', name: 'Default', isDefault: true },
     { id: '2', name: 'Acme Corp' },
@@ -21,7 +21,10 @@ Deno.test('teamsFor narrows to the organisation team; staff see all', () => {
   assertEquals(teamsFor(teams, { slug: 'acme-corp', name: 'Acme Corp' }, false).map((t) => t.id), ['2'])
   assertEquals(teamsFor(teams, { slug: 'globex', name: 'Globex Inc' }, false).map((t) => t.id), ['3'])
   assertEquals(teamsFor(teams, null, false), [])
-  assertEquals(teamsFor(teams, null, true).length, 3)
+  assertEquals(teamsFor(teams, null, true).map((t) => t.id), ['2', '3'])
+  // The console account's personal team is nobody's to join, staff included.
+  assertEquals(teamsFor(teams, { slug: 'adhar', name: 'Adhar' }, true).map((t) => t.id), ['2', '3'])
+  assertEquals(teamsFor([{ id: '1', name: 'Default', isDefault: true }, { id: '4', name: 'Default' }], null, true).map((t) => t.id), ['4'])
   assertEquals(slugify('  Acme  Corp! '), 'acme-corp')
 })
 

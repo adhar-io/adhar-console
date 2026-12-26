@@ -249,7 +249,12 @@ function Header({
         to="/"
         current={false}
         aria-label="Adhar Console — home"
-        className="group flex min-w-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        className={cn(
+          'group flex min-w-0 items-center rounded-md outline-none transition-[gap] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-brand-500/40',
+          // Collapsed, the wordmark is zero-width but a gap would still sit
+          // beside it and push the symbol 5px left of the icon column's centre.
+          collapsed ? 'gap-0' : 'gap-2.5',
+        )}
       >
         <div className="shrink-0">
           <AdharSymbol size={36} />

@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, GrafanaIcon, Modal, PageActions, Spinner, useToast, useToolPublicUrl } from '@adhar/shell-ui'
+import {
+  Button,
+  EmptyState,
+  type Facet,
+  type FacetValues,
+  FilterBar,
+  GrafanaIcon,
+  Modal,
+  PageActions,
+  Spinner,
+  useToast,
+  useToolPublicUrl,
+} from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import {
   groupLibrary,
@@ -74,7 +86,6 @@ function Library({
   const [tags, setTags] = useState<string[]>([])
   const [folder, setFolder] = useState('')
   const [starredOnly, setStarredOnly] = useState(false)
-  const [showAllTags, setShowAllTags] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const star = useStarDashboard()
@@ -83,16 +94,41 @@ function Library({
 
   const groups = useMemo(() => groupLibrary(hits, { query, tags, starredOnly, folder: folder || undefined }), [hits, query, tags, starredOnly, folder])
   const allTags = useMemo(() => tagCounts(hits), [hits])
-  const folders = useMemo(() => [...new Set(hits.map((h) => h.folderTitle || 'General'))].sort(), [hits])
   const golden = useMemo(() => hits.filter(isGoldenBoard).slice(0, 6), [hits])
+  const starredCount = useMemo(() => hits.filter((h) => h.isStarred).length, [hits])
+  // Folder and tag facets for the bar's Filters popover, each with its count.
+  const facets = useMemo<Facet[]>(() => {
+    const byFolder = new Map<string, number>()
+    for (const h of hits) {
+      const f = h.folderTitle || 'General'
+      byFolder.set(f, (byFolder.get(f) ?? 0) + 1)
+    }
+    return [
+      {
+        id: 'folder',
+        label: 'Folder',
+        kind: 'single',
+        options: [...byFolder].sort(([a], [b]) => a.localeCompare(b)).map(([value, count]) => ({ value, count })),
+      },
+      { id: 'tag', label: 'Tags', kind: 'multi', collapsible: true, options: allTags.map(([value, count]) => ({ value, count })) },
+    ]
+  }, [hits, allTags])
+  const facetValues = useMemo<FacetValues>(() => ({ folder: folder ? [folder] : [], tag: tags }), [folder, tags])
   const matchCount = groups.filter((g) => !g.folder.startsWith('★')).reduce((n, g) => n + g.items.length, 0)
   const searching = !!(query || tags.length || folder || starredOnly)
+  const clearAll = () => {
+    setQuery('')
+    setTags([])
+    setFolder('')
+    setStarredOnly(false)
+  }
 
   if (lib.isLoading) return <LoadingCard label="Loading Grafana dashboards…" />
   if (lib.isError) {
     return <SourceError tool="Grafana" error={lib.error} onRetry={() => lib.refetch()} icon={<GrafanaIcon size={20} />} />
   }
 
+  const toggleTag = (t: string) => setTags((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]))
   const toggleStar = (h: SearchHit) =>
     star.mutate(
       { uid: h.uid, star: !h.isStarred },
@@ -104,39 +140,46 @@ function Library({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: filters. The page's actions are in the header. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
-          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-content-subtle"><SearchIcon /></span>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${hits.length} dashboards, folders, tags…`}
-            className="h-8 w-full rounded-md border border-edge-default bg-surface-raised pl-8 pr-2 text-xs text-content placeholder:text-content-subtle"
-            aria-label="Search dashboards"
-          />
-        </div>
-        <select
-          value={folder}
-          onChange={(e) => setFolder(e.target.value)}
-          aria-label="Folder"
-          className="h-8 rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content"
-        >
-          <option value="">All folders</option>
-          {folders.map((f) => <option key={f} value={f}>{f}</option>)}
-        </select>
-        <button
-          type="button"
-          onClick={() => setStarredOnly((s) => !s)}
-          aria-pressed={starredOnly}
-          className={cn(
-            'inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium',
-            starredOnly ? 'border-transparent bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
-          )}
-        >
-          ★ Starred
-        </button>
-      </div>
+      {/* One bar: search, folder + tag filters (with their chips), starred,
+          and the match count. The page's actions are in the header. */}
+      {hits.length ? (
+        <FilterBar
+          search={{
+            value: query,
+            onChange: setQuery,
+            placeholder: `Search ${hits.length} dashboards by title, folder or tag…`,
+            label: 'Search dashboards',
+          }}
+          facets={facets}
+          values={facetValues}
+          onValuesChange={(v) => {
+            setFolder(v.folder?.[0] ?? '')
+            setTags(v.tag ?? [])
+          }}
+          summary={searching ? `${matchCount} of ${hits.length} dashboards` : `${hits.length} dashboards`}
+          actions={
+            <button
+              type="button"
+              onClick={() => setStarredOnly((s) => !s)}
+              aria-pressed={starredOnly}
+              title={starredOnly ? 'Show every dashboard' : 'Show only starred dashboards'}
+              className={cn(
+                'inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50',
+                starredOnly
+                  ? 'border-transparent bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+                  : 'border-edge-default bg-surface-raised text-content hover:border-edge-strong hover:bg-surface-sunken',
+              )}
+            >
+              <StarIcon filled={starredOnly} />
+              Starred
+              <span className={cn('tabular-nums text-[11px]', starredOnly ? 'text-amber-700/70 dark:text-amber-300/70' : 'text-content-subtle')}>
+                {starredCount}
+              </span>
+            </button>
+          }
+        />
+      ) : null}
       <PageActions>
         <Button variant="secondary" onClick={() => setImportOpen(true)}>Import JSON</Button>
         {grafanaBase ? (
@@ -151,52 +194,11 @@ function Library({
         ) : null}
       </PageActions>
 
-      {allTags.length ? (
-        <div className="flex flex-wrap items-center gap-1">
-          {(showAllTags ? allTags : allTags.slice(0, 14)).map(([t, n]) => {
-            const on = tags.includes(t)
-            return (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTags((cur) => (on ? cur.filter((x) => x !== t) : [...cur, t]))}
-                aria-pressed={on}
-                className={cn(
-                  'rounded-full border px-2 py-0.5 font-mono text-[10px]',
-                  on ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'border-edge-subtle bg-surface-raised text-content-muted hover:text-content',
-                )}
-              >
-                {t} <span className="text-content-subtle">{n}</span>
-              </button>
-            )
-          })}
-          {allTags.length > 14 ? (
-            <button type="button" onClick={() => setShowAllTags((s) => !s)} className="px-1 text-[10px] text-content-subtle hover:text-content">
-              {showAllTags ? 'fewer' : `+${allTags.length - 14} tags`}
-            </button>
-          ) : null}
-          {searching ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('')
-                setTags([])
-                setFolder('')
-                setStarredOnly(false)
-              }}
-              className="ml-1 text-[10px] font-medium text-brand-700 hover:underline dark:text-brand-300"
-            >
-              Clear filters
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       {!searching && golden.length ? (
         <section className="space-y-2">
           <h3 className="text-[11px] font-semibold uppercase tracking-wider text-content-subtle">Golden signals</h3>
           <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {golden.map((h) => <BoardCard key={h.uid} hit={h} onOpen={onOpen} onStar={toggleStar} emphasis />)}
+            {golden.map((h) => <BoardCard key={h.uid} hit={h} onOpen={onOpen} onStar={toggleStar} activeTags={tags} onTag={toggleTag} emphasis />)}
           </div>
         </section>
       ) : null}
@@ -209,10 +211,14 @@ function Library({
           action={<Button size="sm" variant="primary" onClick={() => setImportOpen(true)}>Import JSON</Button>}
         />
       ) : matchCount === 0 ? (
-        <EmptyState compact title="No dashboards match" description="Try a different search, folder or tag." />
+        <EmptyState
+          compact
+          title={starredOnly && !starredCount ? 'No starred dashboards yet' : 'No dashboards match'}
+          description={starredOnly && !starredCount ? 'Star a dashboard from its card to keep it here.' : 'Try a different search, folder or tag.'}
+          action={<Button size="sm" variant="secondary" onClick={clearAll}>Show all dashboards</Button>}
+        />
       ) : (
         <div className="space-y-4">
-          {searching ? <div className="text-[11px] text-content-muted">{matchCount} of {hits.length} dashboards</div> : null}
           {groups.map((g) => {
             const isCollapsed = collapsed[g.folder] ?? false
             return (
@@ -230,7 +236,7 @@ function Library({
                 </button>
                 {isCollapsed ? null : (
                   <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                    {g.items.map((h) => <BoardCard key={`${g.folder}-${h.uid}`} hit={h} onOpen={onOpen} onStar={toggleStar} />)}
+                    {g.items.map((h) => <BoardCard key={`${g.folder}-${h.uid}`} hit={h} onOpen={onOpen} onStar={toggleStar} activeTags={tags} onTag={toggleTag} />)}
                   </div>
                 )}
               </section>
@@ -251,7 +257,16 @@ interface DashSummary {
   variables: string[]
 }
 
-function BoardCard({ hit, onOpen, onStar }: { hit: SearchHit; onOpen(uid: string): void; onStar(h: SearchHit): void; emphasis?: boolean }) {
+function BoardCard({ hit, onOpen, onStar, activeTags, onTag }: {
+  hit: SearchHit
+  onOpen(uid: string): void
+  onStar(h: SearchHit): void
+  /** Tags filtering the library now: their chips on the card read as on. */
+  activeTags: string[]
+  /** A tag chip toggles that tag in the library's filter. */
+  onTag(tag: string): void
+  emphasis?: boolean
+}) {
   const qc = useQueryClient()
   const [summary, setSummary] = useState<DashSummary | null>(null)
   // Panel summary on hover — the dashboard JSON is prefetched into the same
@@ -281,7 +296,7 @@ function BoardCard({ hit, onOpen, onStar }: { hit: SearchHit; onOpen(uid: string
       onMouseEnter={prefetch}
       onFocus={prefetch}
       className={cn(
-        'group relative flex flex-col rounded-xl bg-surface-raised p-4 shadow-sm transition-colors hover:bg-surface-hover/60',
+        'group relative flex flex-col rounded-xl bg-surface-raised p-4 shadow-sm',
       )}
     >
       <button type="button" onClick={() => onOpen(hit.uid)} className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40" aria-label={`Open ${hit.title}`} />
@@ -304,9 +319,24 @@ function BoardCard({ hit, onOpen, onStar }: { hit: SearchHit; onOpen(uid: string
       </div>
       {hit.tags.length ? (
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {hit.tags.slice(0, 5).map((t) => (
-            <span key={t} className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] text-content-muted">{t}</span>
-          ))}
+          {hit.tags.slice(0, 5).map((t) => {
+            const on = activeTags.includes(t)
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => onTag(t)}
+                aria-pressed={on}
+                title={on ? `Stop filtering by ${t}` : `Show dashboards tagged ${t}`}
+                className={cn(
+                  'relative z-10 rounded-full px-2 py-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
+                  on ? 'bg-brand-600 text-white' : 'bg-surface-sunken text-content-muted hover:text-content',
+                )}
+              >
+                {t}
+              </button>
+            )
+          })}
         </div>
       ) : null}
       {summary ? (
@@ -435,11 +465,10 @@ function ImportModal({ open, onClose, onOpenBoard }: { open: boolean; onClose():
   )
 }
 
-function SearchIcon() {
+function StarIcon({ filled }: { filled: boolean }) {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
+    <svg width="14" height="14" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+      <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9L12 3Z" />
     </svg>
   )
 }

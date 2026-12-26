@@ -70,12 +70,20 @@ export interface PenpotTeam {
   isDefault?: boolean
 }
 
-/** The Penpot teams one caller may see. `all` = platform staff in the platform organisation. */
+/**
+ * The Penpot teams one caller may see. `all` = platform staff in the platform organisation.
+ *
+ * Never a personal team (`isDefault`): `get-teams` answers as the console's own
+ * Penpot account, so its personal "Default" team is that bot's private drafts,
+ * not anything an organisation shares. Listing it for staff told every admin
+ * to join it, and joining would have put them in a bot's personal space.
+ */
 export function teamsFor(teams: PenpotTeam[], org: { slug: string; name: string } | null, all: boolean): PenpotTeam[] {
-  if (all) return teams
+  const shared = teams.filter((t) => !t.isDefault)
+  if (all) return shared
   if (!org) return []
   const names = new Set([org.slug, slugify(org.name)])
-  return teams.filter((t) => !t.isDefault && names.has(slugify(t.name)))
+  return shared.filter((t) => names.has(slugify(t.name)))
 }
 
 /** Penpot's own address for a file — the workspace (edit) or the viewer (present). */

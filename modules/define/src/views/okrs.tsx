@@ -196,7 +196,7 @@ export function Okrs({ projectId }: { projectId?: string }) {
       </PageActions>
 
       {q.isLoading
-        ? <Loading label='Loading objectives…' />
+        ? <Loading variant="list" rows={5} label='Loading objectives…' />
         : q.error
         ? <SourceNote {...classifyError(q.error)} />
         : (

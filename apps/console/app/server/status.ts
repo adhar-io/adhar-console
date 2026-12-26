@@ -6,9 +6,9 @@
  *
  *   - Console version: the image tag of the `adhar-console` Deployment that is
  *     actually running, alongside `ADHAR_CONSOLE_VERSION` baked in at build.
- *   - Platform version: the image tag of `adhar-controller-manager` — the Adhar
- *     CLI installs the controller at exactly the version it was released as —
- *     plus the `AdharPlatform` resource's conditions.
+ *   - Platform version: the release the controller runs — see
+ *     `controllerVersion` for where it is read from — plus the `AdharPlatform`
+ *     resource's conditions.
  *   - Kubernetes: the API server's `/version` and node readiness.
  *   - Dependencies: API server, Postgres, Keycloak and Prometheus, each probed
  *     with its latency.
@@ -79,6 +79,8 @@ export interface StatusSnapshot {
   console: { version: string; image?: string; imageVersion?: string; startedAt: string; ready?: string; runtime: string }
   platform: {
     version?: string
+    /** Set when `version` is the running image's digest: the tag (`latest`) names no release. */
+    pinned?: 'digest'
     image?: string
     ready?: string
     name?: string
@@ -184,6 +186,52 @@ async function probePrometheus(): Promise<Dependency> {
   }
 }
 
+/* ─────────── platform version ─────────── */
+
+/** A tag that names a moving pointer, not a release. */
+const FLOATING_TAG = /^(latest|main|master|stable|edge|nightly|dev)$/i
+
+/**
+ * The release `adhar-controller-manager` runs. A release CLI installs
+ * `ghcr.io/adhar-io/adhar:<version>`, so the tag is normally the answer; a CLI
+ * built without a release version installs `:latest`, which says nothing. Then,
+ * best first:
+ *
+ *   1. the Deployment's `app.kubernetes.io/version` label,
+ *   2. a version the AdharPlatform reports in its status,
+ *   3. the digest the running pod resolved the tag to (`sha256:` + 7), which at
+ *      least pins WHICH build `latest` was when it was pulled.
+ *
+ * Only `undefined` when even the digest is unreadable; the card then says so.
+ */
+async function controllerVersion(
+  auth: Auth,
+  controller: Workload | undefined,
+  platform: { status?: { version?: string } } | undefined,
+): Promise<{ version?: string; pinned?: 'digest' }> {
+  const tag = imageVersion(controller?.image)
+  if (tag && !FLOATING_TAG.test(tag)) return { version: tag }
+  if (!controller?.namespace) return { version: platform?.status?.version || undefined }
+
+  const ns = encodeURIComponent(controller.namespace)
+  const [dep, pods] = await Promise.all([
+    kubeJson<{ metadata?: { labels?: Record<string, string> } }>(auth, `/apis/apps/v1/namespaces/${ns}/deployments/${controller.name}`).catch(() => undefined),
+    kubeJson<{ items?: Array<{ status?: { containerStatuses?: Array<{ name?: string; imageID?: string; ready?: boolean }> } }> }>(
+      auth,
+      `/api/v1/namespaces/${ns}/pods`,
+      `?labelSelector=${encodeURIComponent('app.kubernetes.io/name=adhar-controller-manager')}`,
+    ).catch(() => undefined),
+  ])
+  const label = dep?.metadata?.labels?.['app.kubernetes.io/version']
+  if (label && !FLOATING_TAG.test(label)) return { version: label }
+  if (platform?.status?.version) return { version: platform.status.version }
+
+  const statuses = (pods?.items ?? []).flatMap((p) => p.status?.containerStatuses ?? []).filter((c) => c.name === 'manager' || !c.name)
+  const imageID = (statuses.find((c) => c.ready) ?? statuses[0])?.imageID
+  const digest = imageID?.match(/sha256:([0-9a-f]{7,})/)?.[1]
+  return digest ? { version: `sha256:${digest.slice(0, 7)}`, pinned: 'digest' } : {}
+}
+
 /* ─────────── snapshot ─────────── */
 
 const history: StatusSnapshot['history']['buckets'] = []
@@ -240,7 +288,7 @@ async function compute(auth: Auth | null, readAs: StatusSnapshot['readAs']): Pro
       ? kubeJson<{ items?: Array<{ status?: { conditions?: Array<{ type: string; status: string }> } }> }>(auth, '/api/v1/nodes').catch(() => undefined)
       : undefined,
     auth
-      ? kubeJson<{ items?: Array<{ metadata?: { name?: string }; status?: { conditions?: StatusSnapshot['platform']['conditions'] } }> }>(
+      ? kubeJson<{ items?: Array<{ metadata?: { name?: string }; status?: { version?: string; conditions?: StatusSnapshot['platform']['conditions'] } }> }>(
         auth,
         '/apis/platform.adhar.io/v1alpha1/adharplatforms',
       ).catch(() => undefined)
@@ -277,6 +325,7 @@ async function compute(auth: Auth | null, readAs: StatusSnapshot['readAs']): Pro
   const controller = all.find((w) => w.name === 'adhar-controller-manager')
   const consoleWl = all.find((w) => w.kind === 'Deployment' && w.name === 'adhar-console')
   const platform = platforms?.items?.[0]
+  const platformVersion = auth ? await controllerVersion(auth, controller, platform) : {}
 
   const apiDep: Dependency = {
     id: 'apiserver',
@@ -332,7 +381,8 @@ async function compute(auth: Auth | null, readAs: StatusSnapshot['readAs']): Pro
       runtime: `Deno ${Deno.version.deno}`,
     },
     platform: {
-      version: imageVersion(controller?.image),
+      version: platformVersion.version,
+      pinned: platformVersion.pinned,
       image: controller?.image,
       ready: controller ? `${controller.ready}/${controller.desired}` : undefined,
       name: platform?.metadata?.name,

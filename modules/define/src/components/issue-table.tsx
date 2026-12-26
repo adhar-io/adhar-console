@@ -18,6 +18,7 @@ import {
   useItemEditor,
 } from './issue-fields.tsx'
 import { IconChevron, PRIORITIES, PRIORITY_LABEL, PriorityIcon, StateDot } from './work-ui.tsx'
+import { TableSkeleton } from './skeletons.tsx'
 
 /**
  * The work-item spreadsheet: sticky header, configurable columns, grouping
@@ -37,8 +38,8 @@ export const COLUMNS: Record<ColumnId, { label: string; width: string; sort?: So
   assignees: { label: 'Assignees', width: '160px' },
   labels: { label: 'Labels', width: '170px' },
   estimate: { label: 'Est.', width: '64px', sort: 'estimate' },
-  start: { label: 'Start', width: '92px', sort: 'start' },
-  due: { label: 'Due', width: '92px', sort: 'due' },
+  start: { label: 'Start', width: '120px', sort: 'start' },
+  due: { label: 'Due', width: '120px', sort: 'due' },
   sprint: { label: 'Sprint', width: '140px' },
   epic: { label: 'Epic', width: '140px' },
   release: { label: 'Release', width: '130px' },
@@ -301,8 +302,9 @@ export function IssueTable({
         </div>
 
         {loading && !rows.length ? (
-          <div className="space-y-px p-1">
-            {Array.from({ length: 10 }).map((_, i) => <div key={i} className="h-8 animate-pulse rounded bg-surface-sunken/70" />)}
+          <div role="status" aria-busy>
+            <span className="sr-only">Loading work items…</span>
+            <TableSkeleton rows={10} cols={6} bare />
           </div>
         ) : null}
 

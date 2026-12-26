@@ -28,15 +28,97 @@ import { HealthBadge, Notice } from './planning-ui.tsx'
 
 const EMOJI = ['🚀', '🛰️', '🧭', '🎯', '⚙️', '🧩', '🛠️', '📦', '🔐', '🧪', '📊', '💡', '🌐', '📱', '🖥️', '☁️', '🗂️', '📝', '💳', '🛒', '🤖', '🧠', '🎨', '📣', '🔥', '🌱', '⭐', '🏗️', '🔭', '🧱']
 
-function EmojiPicker({ value, onChange }: { value: string; onChange(v: string): void }) {
+/**
+ * The project's emoji. Each pick saves straight away (no "Save details"), and
+ * the saved project is written into the query cache so the drawer header and
+ * the project lists change at once.
+ */
+function EmojiPicker({ project }: { project: plane.Project }) {
+  const update = useUpdateProject()
+  const qc = useQueryClient()
+  const slug = usePlaneWorkspace()
+  const toast = useToast()
+  const saved = projectEmoji(project) ?? ''
+  // The glyph being saved, shown as selected until Plane answers.
+  const [pending, setPending] = useState<string | null>(null)
+  const [other, setOther] = useState('')
+  const value = pending ?? saved
+  const custom = value && !EMOJI.includes(value) ? value : ''
+
+  const pick = (glyph: string) => {
+    if (glyph === value || update.isPending) return
+    setPending(glyph)
+    update.mutate({ id: project.id, patch: emojiPatch(glyph) as Partial<plane.Project> }, {
+      onSuccess: (next) => {
+        // Plane answers with the whole project; keep anything it left out.
+        qc.setQueryData<plane.Project>(['plane', 'project', slug, project.id], (cur) => ({ ...(cur ?? project), ...(next ?? {}), emoji: next?.emoji ?? (glyph || null) }))
+        qc.invalidateQueries({ queryKey: ['plane', 'project', slug, project.id] })
+        setOther('')
+        toast.success(glyph ? `Icon set to ${glyph}` : 'Icon removed')
+      },
+      onError: (err) => toast.error(planeError(err, "Couldn't save the icon.")),
+      onSettled: () => setPending(null),
+    })
+  }
+  const commitOther = () => {
+    const g = [...other.trim()].slice(0, 4).join('')
+    if (g && !/^[\x20-\x7e]+$/.test(g)) pick(g)
+    else if (g) toast.error('Type or paste an emoji, not letters.')
+  }
+
+  const tile = 'flex h-9 w-9 items-center justify-center rounded-lg text-[18px] leading-none transition-colors disabled:cursor-wait'
   return (
-    <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Project icon">
-      <button type="button" role="radio" aria-checked={!value} onClick={() => onChange('')} className={cn('h-8 rounded-md px-2 text-[12px]', !value ? 'bg-brand-600 text-white' : 'text-content-muted hover:bg-surface-sunken')}>None</button>
-      {EMOJI.map((e) => (
-        <button key={e} type="button" role="radio" aria-checked={value === e} aria-label={e} onClick={() => onChange(e)} className={cn('flex h-8 w-8 items-center justify-center rounded-md text-[17px] leading-none', value === e ? 'bg-brand-600/15 ring-2 ring-brand-500' : 'hover:bg-surface-sunken')}>{e}</button>
-      ))}
-      <Input value={EMOJI.includes(value) ? '' : value} onChange={(e) => onChange([...e.target.value.trim()].slice(0, 4).join(''))} placeholder="Other…" aria-label="Another emoji" className="h-8 w-24 text-[14px]" />
-    </div>
+    <section className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-[14px] font-semibold text-content">Icon</h3>
+          <p className="text-[12px] text-content-muted">Shown beside the project's name across the console. Saved as soon as you pick one.</p>
+        </div>
+        <span
+          aria-hidden
+          className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-edge-subtle bg-surface-sunken text-[24px] leading-none', update.isPending && 'animate-pulse')}
+        >
+          {value || <span className="font-mono text-[14px] font-semibold text-content-muted">{project.identifier.slice(0, 1)}</span>}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Project icon" aria-busy={update.isPending}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!value}
+          disabled={update.isPending}
+          onClick={() => pick('')}
+          className={cn('h-9 rounded-lg px-3 text-[12px] font-medium transition-colors disabled:cursor-wait', !value ? 'bg-brand-50 text-brand-700 ring-2 ring-brand-500 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken')}
+        >
+          None
+        </button>
+        {EMOJI.map((e) => (
+          <button
+            key={e}
+            type="button"
+            role="radio"
+            aria-checked={value === e}
+            aria-label={e}
+            disabled={update.isPending}
+            onClick={() => pick(e)}
+            className={cn(tile, value === e ? 'bg-brand-50 ring-2 ring-brand-500 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')}
+          >
+            {e}
+          </button>
+        ))}
+        {custom ? <span role="radio" aria-checked aria-label={custom} className={cn(tile, 'bg-brand-50 ring-2 ring-brand-500 dark:bg-brand-500/15')}>{custom}</span> : null}
+        <form
+          className="ml-1 flex items-center gap-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            commitOther()
+          }}
+        >
+          <Input value={other} onChange={(e) => setOther(e.target.value)} placeholder="Other emoji" aria-label="Another emoji" className="h-9 w-28 text-[15px]" />
+          <Button type="submit" size="sm" disabled={!other.trim() || update.isPending}>Use</Button>
+        </form>
+      </div>
+    </section>
   )
 }
 
@@ -53,7 +135,6 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
   const [assignee, setAssignee] = useState(project.default_assignee ?? '')
   const [identifier, setIdentifier] = useState(project.identifier)
   const [network, setNetwork] = useState(String(project.network ?? 2))
-  const [emoji, setEmoji] = useState(projectEmoji(project) ?? '')
   useEffect(() => {
     setName(project.name)
     setDescription(project.description ?? '')
@@ -61,8 +142,7 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
     setAssignee(project.default_assignee ?? '')
     setIdentifier(project.identifier)
     setNetwork(String(project.network ?? 2))
-    setEmoji(projectEmoji(project) ?? '')
-  }, [project.id, project.name, project.description, project.project_lead, project.default_assignee, project.identifier, project.network, project.emoji])
+  }, [project.id, project.name, project.description, project.project_lead, project.default_assignee, project.identifier, project.network])
 
   const people = (members.data ?? []).map((m) => ({ value: m.id, label: m.display_name || m.email || m.id }))
   if (!people.length) {
@@ -70,59 +150,56 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
   }
   const idProblem = identifierProblem(identifier)
   const idChanged = identifier !== project.identifier
-  const emojiChanged = emoji !== (projectEmoji(project) ?? '')
-  const dirty = name !== project.name || description !== (project.description ?? '') || lead !== (project.project_lead ?? '') || assignee !== (project.default_assignee ?? '') || idChanged || network !== String(project.network ?? 2) || emojiChanged
+  const dirty = name !== project.name || description !== (project.description ?? '') || lead !== (project.project_lead ?? '') || assignee !== (project.default_assignee ?? '') || idChanged || network !== String(project.network ?? 2)
 
   return (
-    <section className="space-y-3">
-      <div>
-        <h3 className="text-[14px] font-semibold text-content">Details</h3>
-        <p className="text-[12px] text-content-muted">Stored in Plane.</p>
-      </div>
-      <form
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const patch: Partial<plane.Project> & Record<string, unknown> = { name: name.trim(), description, project_lead: lead || null, default_assignee: assignee || null }
-          if (idChanged) patch.identifier = identifier
-          if (network !== String(project.network ?? 2)) patch.network = Number(network)
-          // Plane keeps the logo in `logo_props` (newer) and `emoji` (older); send both forms.
-          if (emojiChanged) Object.assign(patch, emojiPatch(emoji))
-          update.mutate({ id: project.id, patch }, {
-            onSuccess: () => {
-              qc.invalidateQueries({ queryKey: ['plane', 'project', slug, project.id] })
-              toast.success('Project details saved')
-            },
-            onError: (err) => toast.error(planeError(err, "Couldn't save the project.")),
-          })
-        }}
-      >
-        <Field label="Name" required>
-          <Input value={name} onChange={(e) => setName(e.target.value)} required />
-        </Field>
-        <Field label="Identifier" hint={idChanged && !idProblem ? `Every key changes: ${project.identifier}-12 becomes ${identifier}-12. Links that quote old keys stop matching.` : 'Prefix of work item keys.'} error={idProblem ?? undefined}>
-          <Input value={identifier} onChange={(e) => setIdentifier(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))} className="font-mono" spellCheck={false} autoComplete="off" />
-        </Field>
-        <Field label="Icon" className="sm:col-span-2" hint="Shown beside the project's name here and in Plane.">
-          <EmojiPicker value={emoji} onChange={setEmoji} />
-        </Field>
-        <Field label="Who can find it" hint={network === '0' ? 'Only people added to the project see it.' : 'Anyone in the workspace can find and join it.'}>
-          <Select value={network} onChange={(e) => setNetwork(e.target.value)} options={[{ value: '2', label: 'Public to the workspace' }, { value: '0', label: 'Private — members only' }]} />
-        </Field>
-        <Field label="Lead">
-          <Select value={lead} onChange={(e) => setLead(e.target.value)} options={[{ value: '', label: 'No lead' }, ...people]} />
-        </Field>
-        <Field label="Default assignee" hint="New work items are assigned to this person.">
-          <Select value={assignee} onChange={(e) => setAssignee(e.target.value)} options={[{ value: '', label: 'Nobody' }, ...people]} />
-        </Field>
-        <Field label="Description" className="sm:col-span-2">
-          <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </Field>
-        <div className="flex justify-end sm:col-span-2">
-          <Button type="submit" variant="primary" size="sm" disabled={!dirty || !name.trim() || !!idProblem} loading={update.isPending}>Save details</Button>
+    <>
+      <EmojiPicker project={project} />
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-[14px] font-semibold text-content">Details</h3>
+          <p className="text-[12px] text-content-muted">Stored in Plane.</p>
         </div>
-      </form>
-    </section>
+        <form
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const patch: Partial<plane.Project> & Record<string, unknown> = { name: name.trim(), description, project_lead: lead || null, default_assignee: assignee || null }
+            if (idChanged) patch.identifier = identifier
+            if (network !== String(project.network ?? 2)) patch.network = Number(network)
+            update.mutate({ id: project.id, patch }, {
+              onSuccess: () => {
+                qc.invalidateQueries({ queryKey: ['plane', 'project', slug, project.id] })
+                toast.success('Project details saved')
+              },
+              onError: (err) => toast.error(planeError(err, "Couldn't save the project.")),
+            })
+          }}
+        >
+          <Field label="Name" required>
+            <Input value={name} onChange={(e) => setName(e.target.value)} required />
+          </Field>
+          <Field label="Identifier" hint={idChanged && !idProblem ? `Every key changes: ${project.identifier}-12 becomes ${identifier}-12. Links that quote old keys stop matching.` : 'Prefix of work item keys.'} error={idProblem ?? undefined}>
+            <Input value={identifier} onChange={(e) => setIdentifier(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))} className="font-mono" spellCheck={false} autoComplete="off" />
+          </Field>
+          <Field label="Who can find it" hint={network === '0' ? 'Only people added to the project see it.' : 'Anyone in the workspace can find and join it.'}>
+            <Select value={network} onChange={(e) => setNetwork(e.target.value)} options={[{ value: '2', label: 'Public to the workspace' }, { value: '0', label: 'Private — members only' }]} />
+          </Field>
+          <Field label="Lead">
+            <Select value={lead} onChange={(e) => setLead(e.target.value)} options={[{ value: '', label: 'No lead' }, ...people]} />
+          </Field>
+          <Field label="Default assignee" hint="New work items are assigned to this person.">
+            <Select value={assignee} onChange={(e) => setAssignee(e.target.value)} options={[{ value: '', label: 'Nobody' }, ...people]} />
+          </Field>
+          <Field label="Description" className="sm:col-span-2">
+            <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+          <div className="flex justify-end sm:col-span-2">
+            <Button type="submit" variant="primary" size="sm" disabled={!dirty || !name.trim() || !!idProblem} loading={update.isPending}>Save details</Button>
+          </div>
+        </form>
+      </section>
+    </>
   )
 }
 

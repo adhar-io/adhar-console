@@ -188,9 +188,15 @@ export function Journeys() {
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <aside className="space-y-2">
-            <SearchInput value={q} onChange={setQ} placeholder="Find a journey" shortcut={false} />
-            <nav className="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-0.5 lg:overflow-visible lg:pb-0" aria-label="Journeys">
+          <aside className="self-start rounded-xl border border-edge-default bg-surface-raised shadow-xs">
+            <div className="flex items-center gap-2 px-3 pb-2 pt-3">
+              <span className="text-[13px] font-semibold text-content">Journeys</span>
+              <span className="rounded-full bg-surface-sunken px-1.5 py-px text-[10.5px] font-medium tabular-nums text-content-muted">{items.length}</span>
+            </div>
+            <div className="px-3 pb-2">
+              <SearchInput value={q} onChange={setQ} placeholder="Find a journey" shortcut={false} />
+            </div>
+            <nav className="flex gap-1 overflow-x-auto border-t border-edge-subtle p-1.5 lg:block lg:max-h-[calc(100dvh-16rem)] lg:space-y-0.5 lg:overflow-y-auto" aria-label="Journeys">
               {visible.map((j) => {
                 const p = personas.find((x) => x.id === j.persona)
                 const on = open?.id === j.id
@@ -202,7 +208,7 @@ export function Journeys() {
                     aria-current={on ? 'page' : undefined}
                     className={cn(
                       'flex w-56 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors lg:w-full',
-                      on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-surface-sunken',
+                      on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-surface-sunken/70',
                     )}
                   >
                     {p ? (
@@ -224,7 +230,7 @@ export function Journeys() {
                   </button>
                 )
               })}
-              {visible.length === 0 ? <p className="px-2 py-3 text-xs text-content-subtle">{items.length ? 'No journeys match.' : `No journeys in ${scope.label}.`}</p> : null}
+              {visible.length === 0 ? <p className="px-2.5 py-3 text-xs text-content-subtle">{items.length ? 'No journeys match.' : `No journeys in ${scope.label}.`}</p> : null}
             </nav>
           </aside>
 
@@ -355,11 +361,20 @@ function JourneyEditor({
   return (
     <div className="min-w-0 space-y-4">
       {/* Title + actions */}
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-edge-default bg-surface-raised px-4 py-3 shadow-xs">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-200">
+          <Icon name="journey" size={18} />
+        </span>
         <div className="min-w-0 flex-1">
-          <InlineText value={j.name} onCommit={(v) => set({ name: v.trim() || j.name })} ariaLabel="Journey name" className="text-xl font-semibold tracking-tight" />
-          <div className="px-1.5 text-[11px] text-content-subtle">
-            {saving ? 'Saving…' : journey._updatedAt ? `Edited ${formatRelative(journey._updatedAt)}` : null}
+          <InlineText value={j.name} onCommit={(v) => set({ name: v.trim() || j.name })} ariaLabel="Journey name" className="text-lg font-semibold tracking-tight" />
+          <div className="flex flex-wrap items-center gap-x-2 px-1.5 text-[11px] text-content-subtle">
+            <span>{n} stage{n === 1 ? '' : 's'}</span>
+            <span aria-hidden>·</span>
+            <span>{persona ? shortPersonaName(persona.name) : 'No persona'}</span>
+            {saving || journey._updatedAt ? <span aria-hidden>·</span> : null}
+            {saving
+              ? <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />Saving…</span>
+              : journey._updatedAt ? <span>Edited {formatRelative(journey._updatedAt)}</span> : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -376,17 +391,18 @@ function JourneyEditor({
             onRestore={(text) => edit(() => ({ ...(JSON.parse(text) as Journey), id: journey.id }))}
           />
           <ExportMenu open={exportOpen} setOpen={setExportOpen} onPick={exportAs} />
-          <Button size="sm" variant="ghost" onClick={onDuplicate} leading={<IconDuplicate size={12} />}>
+          <span className="mx-0.5 h-5 w-px bg-edge-subtle" aria-hidden />
+          <Button size="sm" variant="ghost" onClick={onDuplicate} leading={<IconDuplicate size={12} />} aria-label="Duplicate journey" title="Duplicate">
             Duplicate
           </Button>
-          <Button size="sm" variant="ghost" onClick={onDelete} leading={<IconTrash size={12} />} className="hover:text-rose-600">
+          <Button size="sm" variant="ghost" onClick={onDelete} leading={<IconTrash size={12} />} aria-label="Delete journey" title="Delete" className="hover:text-rose-600">
             Delete
           </Button>
         </div>
       </div>
 
       {/* Context */}
-      <div className="grid grid-cols-1 gap-4 rounded-xl border border-edge-default bg-surface-raised p-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-4 rounded-xl border border-edge-default bg-surface-raised p-5 shadow-xs md:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
         <div className="space-y-2">
           <Mini>Persona</Mini>
           <div className="flex items-center gap-2">
@@ -423,7 +439,7 @@ function JourneyEditor({
           <Mini>Summary</Mini>
           <InlineText multiline value={j.summary} onCommit={(v) => set({ summary: v })} placeholder="Scope and scenario of this journey…" className="text-sm text-content-muted" />
         </div>
-        <div className="space-y-2 md:col-span-2">
+        <div className="space-y-2 border-t border-edge-subtle pt-4 md:col-span-2">
           <div className="flex flex-wrap items-center gap-2">
             <Mini>Evidence</Mini>
             <span className="text-[11px] text-content-subtle">PostHog funnel over the stage events{j.evidence?.cohortName ? `, narrowed to “${j.evidence.cohortName}”` : ''}</span>
@@ -458,10 +474,38 @@ function JourneyEditor({
       </div>
 
       {/* Map */}
-      <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised">
+      <div className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs">
+        <div className="flex flex-wrap items-center gap-2 border-b border-edge-default px-4 py-2.5">
+          <span className="text-[13px] font-semibold text-content">Journey map</span>
+          <span className="rounded-full bg-surface-sunken px-1.5 py-px text-[10.5px] font-medium tabular-nums text-content-muted">{n} stage{n === 1 ? '' : 's'}</span>
+          <div className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-content-subtle">
+            {LANES.map((l) => (
+              <span key={l.key} className="inline-flex items-center gap-1.5">
+                <span className={cn('h-2 w-2 rounded-full', LANE_DOT[l.key])} />
+                {l.label}
+              </span>
+            ))}
+          </div>
+        </div>
+        {n === 0 ? (
+          <EmptyState
+            bare
+            compact
+            icon={<Icon name="journey" size={20} />}
+            title="No stages yet"
+            description="Add the first stage — or let Adhar AI draft them from the persona and goal."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" variant="primary" onClick={() => insertAt(0)} leading={<IconPlus size={12} />}>Add stage</Button>
+                <AskAiButton onClick={() => setAiOpen(true)}>Draft stages</AskAiButton>
+              </div>
+            }
+          />
+        ) : (
+        <div className="overflow-x-auto">
         <div className="grid min-w-max" style={{ gridTemplateColumns: cols }}>
           {/* Stage header row */}
-          <RowLabel className="border-b border-edge-default">Stages</RowLabel>
+          <RowLabel className="border-b border-edge-default bg-surface-sunken">Stages</RowLabel>
           {j.stages.map((s, i) => (
             <div
               key={s.id}
@@ -488,7 +532,7 @@ function JourneyEditor({
                 setDragOver(null)
               }}
               className={cn(
-                'group/stage flex items-center gap-1 border-b border-l border-edge-default bg-surface-sunken/50 px-2 py-2',
+                'group/stage flex items-center gap-1 border-b border-l border-edge-default bg-surface-sunken px-2 py-2.5',
                 dragFrom === i && 'opacity-50',
                 dragOver === i && dragFrom !== i && 'bg-brand-50 ring-2 ring-inset ring-brand-400 dark:bg-brand-500/15',
               )}
@@ -509,7 +553,7 @@ function JourneyEditor({
               />
             </div>
           ))}
-          <div className="flex items-center justify-center border-b border-l border-edge-default bg-surface-sunken/50">
+          <div className="flex items-center justify-center border-b border-l border-edge-default bg-surface-sunken">
             <button
               type="button"
               onClick={() => insertAt(n)}
@@ -558,7 +602,7 @@ function JourneyEditor({
 
           {/* Lanes */}
           {LANES.map((lane) => (
-            <LaneRow key={lane.key} label={lane.label} hint={lane.hint}>
+            <LaneRow key={lane.key} label={lane.label} hint={lane.hint} dot={LANE_DOT[lane.key]}>
               {j.stages.map((s) => (
                 <div key={s.id} className="border-l border-t border-edge-subtle px-2 py-2 align-top">
                   <ListEditor
@@ -628,15 +672,9 @@ function JourneyEditor({
             <div className="border-l border-t border-edge-subtle" />
           </LaneRow>
         </div>
+        </div>
+        )}
       </div>
-      {n === 0 ? (
-        <EmptyState
-          compact
-          title="No stages"
-          description="Add the first stage of the journey."
-          action={<Button size="sm" variant="primary" onClick={() => insertAt(0)} leading={<IconPlus size={12} />}>Add stage</Button>}
-        />
-      ) : null}
       <datalist id={`ph-events-${j.id}`}>
         {(eventNames.data ?? []).slice(0, 300).map((e) => <option key={e} value={e} />)}
       </datalist>
@@ -668,19 +706,22 @@ function Mini({ children }: { children: ReactNode }) {
   return <div className="text-[11px] font-semibold uppercase tracking-wide text-content-subtle">{children}</div>
 }
 
-function RowLabel({ children, hint, className }: { children: ReactNode; hint?: string; className?: string }) {
+function RowLabel({ children, hint, dot, className }: { children: ReactNode; hint?: string; dot?: string; className?: string }) {
   return (
-    <div className={cn('sticky left-0 z-10 bg-surface-raised px-3 py-2', className)}>
-      <div className="text-xs font-semibold text-content">{children}</div>
+    <div className={cn('sticky left-0 z-10 bg-surface-raised px-3 py-2.5 shadow-[1px_0_0_var(--color-edge-default)]', className)}>
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-content">
+        {dot ? <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} /> : null}
+        {children}
+      </div>
       {hint ? <div className="text-[10px] text-content-subtle">{hint}</div> : null}
     </div>
   )
 }
 
-function LaneRow({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+function LaneRow({ label, hint, dot, children }: { label: string; hint: string; dot?: string; children: ReactNode }) {
   return (
     <>
-      <RowLabel className="border-t border-edge-subtle" hint={hint}>{label}</RowLabel>
+      <RowLabel className="border-t border-edge-subtle" hint={hint} dot={dot}>{label}</RowLabel>
       {children}
     </>
   )

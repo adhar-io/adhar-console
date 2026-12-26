@@ -38,6 +38,7 @@ export function IssueQueryBar({
   count,
   total,
   busy,
+  leading,
   trailing,
 }: {
   value: string
@@ -50,6 +51,8 @@ export function IssueQueryBar({
   count: number
   total: number
   busy?: boolean
+  /** Controls before the query field (the saved-view picker). */
+  leading?: ReactNode
   /** Page controls shown beside the query field (the board's Display menu). */
   trailing?: ReactNode
 }) {
@@ -98,6 +101,7 @@ export function IssueQueryBar({
   return (
     <div className="rounded-xl border border-edge-default bg-surface-raised">
       <div className="flex flex-wrap items-center gap-2 p-2">
+      {leading}
       <div ref={wrap} className="relative min-w-0 flex-1 basis-72">
         <div className={cn('flex h-9 items-center gap-2 rounded-lg border bg-surface-app pl-2.5 pr-1 transition-colors focus-within:bg-surface-raised focus-within:ring-2 focus-within:ring-brand-400/20', compiled.errors.length ? 'border-rose-400' : 'border-edge-default focus-within:border-brand-400')}>
           <span className="text-content-subtle"><IconSearch /></span>

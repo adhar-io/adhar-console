@@ -11,7 +11,7 @@
 
 import type { Journey, Persona, PlaneLink, Wireframe } from './types.ts'
 
-export type DraftKind = 'pain' | 'opportunity' | 'job' | 'wireframe' | 'parent'
+export type DraftKind = 'pain' | 'opportunity' | 'job' | 'wireframe' | 'parent' | 'design-file'
 
 export interface PlaneDraft {
   /** Stable identity of what the item came from (dedupe key). */
@@ -119,6 +119,23 @@ export function jobTitle(job: string): string {
 }
 
 /** One draft for a wireframe (screen) to be built. */
+/** A work item to build what a Penpot design file shows. */
+export function designFileDraft(f: { id: string; name: string; component?: { name: string; repo?: string } }, link?: string, penpotLink?: string): PlaneDraft {
+  return {
+    source: `design-file:${f.id}`,
+    kind: 'design-file',
+    name: clip(`Implement design: ${f.name}`),
+    description_html: [
+      `<p>Build the screens in the Penpot design <strong>${esc(f.name)}</strong>.</p>`,
+      f.component ? `<p>Component: ${esc(f.component.name)}${f.component.repo ? ` (${esc(f.component.repo)})` : ''}</p>` : '',
+      linkPara('Open the design in Penpot', penpotLink),
+      linkPara('Open it in Adhar Design', link),
+    ].join(''),
+    priority: 'medium',
+    context: 'Design file',
+  }
+}
+
 export function wireframeDraft(w: Wireframe, link?: string): PlaneDraft {
   return {
     source: `wireframe:${w.id}`,

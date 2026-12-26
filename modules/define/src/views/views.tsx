@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, PageActions, segmentClass, segmentedTrackClass, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useProjects, useViews } from '../data/plane.ts'
 import { KINDS, type SavedView, storeError, useCreateDoc, usePutDoc, useRemoveDoc, type ViewDefault } from '../data/work-store.ts'
@@ -11,6 +11,7 @@ import { ViewSaveModal } from '../components/view-save-modal.tsx'
 import { SearchInput } from '../components/list-toolbar.tsx'
 import { ConsoleSide, IconBoard, IconList, IconPlus, IconStar } from '../components/work-ui.tsx'
 import { confirmAction } from '../components/confirm.tsx'
+import { DefineSkeleton } from '../components/skeletons.tsx'
 
 /**
  * Saved Views — named WQL queries for Issues and Board, shared with the team
@@ -102,7 +103,7 @@ export function Views({
       ) : null}
 
       {isLoading ? (
-        <div className="flex items-center gap-2 text-sm text-content-muted"><Spinner size={14} /> Loading views…</div>
+        <DefineSkeleton variant="table" rows={5} label="Loading views…" />
       ) : isError ? (
         <EmptyState title="Saved views are unavailable" description={storeError(error)} />
       ) : !rows.length ? (

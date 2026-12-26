@@ -136,7 +136,7 @@ export function CycleDetail({ projectId, cycle, onClose }: { projectId: string; 
         </>
       }
     >
-      {data.loading ? <Loading label="Loading the sprint…" /> : data.error ? <ProblemState error={data.error} onRetry={() => data.ids.refetch()} /> : (
+      {data.loading ? <Loading variant="detail" label="Loading the sprint…" /> : data.error ? <ProblemState error={data.error} onRetry={() => data.ids.refetch()} /> : (
         <Tabs
           ariaLabel="Sprint"
           value={tab}

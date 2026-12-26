@@ -237,22 +237,6 @@ export function Issues({ projectId, appliedQuery }: Props) {
   return (
     <WorkRulesProvider value={rules}>
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <button ref={viewsBtn} type="button" onClick={() => setMenu('views')} className="inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12.5px] font-medium text-content hover:bg-surface-sunken">
-          <IconStar filled={!!view && view.data.starredBy?.includes(views.me)} />
-          <span className="truncate">{view ? view.data.name : 'All work items'}</span>
-          {dirty ? <span className="text-[11px] text-amber-600">edited</span> : null}
-          <span className="text-content-subtle">▾</span>
-        </button>
-        {view && dirty ? <Button size="sm" variant="ghost" onClick={() => setSaveOpen('update')}>Update view</Button> : null}
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <button ref={groupBtn} type="button" onClick={() => setMenu('group')} className="inline-flex h-8 items-center gap-1 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] text-content-muted hover:text-content">
-            Group: <span className="font-medium text-content">{GROUP_OPTIONS.find((g) => g.id === groupBy)?.label}</span>
-          </button>
-          <button ref={colsBtn} type="button" onClick={() => setMenu('columns')} className="inline-flex h-8 items-center gap-1 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12px] text-content-muted hover:text-content" aria-label="Columns"><IconColumns /> <span className="hidden sm:inline">Columns</span></button>
-          <Button size="sm" variant="ghost" onClick={() => setHelpOpen(true)} aria-label="Keyboard shortcuts" leading={<IconKeyboard />}><span className="hidden sm:inline">Shortcuts</span></Button>
-        </div>
-      </div>
       <PageActions>
         <Button variant="secondary" onClick={() => setArchivedOpen(true)} title="Restore work items archived from the console">Archived</Button>
         <Button variant="secondary" onClick={() => setImportOpen(true)} disabled={!(scope.primary ?? projectId)} title="Create work items from a CSV file">Import</Button>
@@ -261,7 +245,32 @@ export function Issues({ projectId, appliedQuery }: Props) {
         <Button variant="primary" leading={<IconPlus />} onClick={() => setCreateOpen(true)}>New item <Kbd>C</Kbd></Button>
       </PageActions>
 
-      <IssueQueryBar value={jql} onRun={run} ctx={scope.ctx} compiled={scope.compiled} inputRef={queryInput} quick={quick} onQuick={setQuick} count={items.length} total={scope.all.length} busy={scope.isFetching && !scope.isLoading} />
+      <IssueQueryBar value={jql} onRun={run} ctx={scope.ctx} compiled={scope.compiled} inputRef={queryInput} quick={quick} onQuick={setQuick} count={items.length} total={scope.all.length} busy={scope.isFetching && !scope.isLoading}
+        leading={
+          <div className="flex items-center gap-1">
+            <button ref={viewsBtn} type="button" onClick={() => setMenu('views')} aria-haspopup="menu" aria-expanded={menu === 'views'} className="inline-flex h-9 max-w-[15rem] items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12.5px] font-medium text-content hover:bg-surface-sunken">
+              <IconStar filled={!!view && view.data.starredBy?.includes(views.me)} />
+              <span className="truncate">{view ? view.data.name : 'All work items'}</span>
+              {dirty ? <span className="rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">edited</span> : null}
+              <span className="text-content-subtle"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg></span>
+            </button>
+            {view && dirty ? <Button size="sm" variant="ghost" onClick={() => setSaveOpen('update')}>Update</Button> : null}
+          </div>
+        }
+        trailing={
+          <div className="flex items-center gap-1">
+            <button ref={groupBtn} type="button" onClick={() => setMenu('group')} aria-haspopup="menu" aria-expanded={menu === 'group'} title="Group rows" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12.5px] text-content-muted hover:bg-surface-sunken hover:text-content">
+              <IconGroup /> <span className="hidden md:inline">Group</span>{groupBy !== 'none' ? <span className="font-medium text-content">· {GROUP_OPTIONS.find((g) => g.id === groupBy)?.label}</span> : null}
+            </button>
+            <button ref={colsBtn} type="button" onClick={() => setMenu('columns')} aria-haspopup="menu" aria-expanded={menu === 'columns'} title="Choose columns" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12.5px] text-content-muted hover:bg-surface-sunken hover:text-content" aria-label="Columns">
+              <IconColumns /> <span className="hidden md:inline">Columns</span><span className="rounded bg-surface-sunken px-1 text-[10.5px] tabular-nums text-content-subtle">{columns.length}</span>
+            </button>
+            <button type="button" onClick={() => setHelpOpen(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2 text-[12.5px] text-content-muted hover:bg-surface-sunken hover:text-content">
+              <IconKeyboard size={14} />
+            </button>
+          </div>
+        }
+      />
 
       {scope.liteProjects.length ? (
         <p className="text-[11.5px] text-content-subtle">Cross-project query: {scope.liteProjects.map((p) => scope.projectById.get(p)?.identifier ?? p).join(', ')} {scope.liteProjects.length === 1 ? 'is' : 'are'} loaded without sprint/epic membership (one Plane request per project instead of one per sprint and epic) — sprint and epic filters only match {scope.projectById.get(scope.primary ?? '')?.identifier ?? 'the primary project'}.</p>
@@ -370,6 +379,10 @@ export function Issues({ projectId, appliedQuery }: Props) {
     </WorkRulesProvider>
   )
 }
+
+const IconGroup = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="4" width="18" height="6" rx="1.5" /><path d="M7 14h14M7 18h14M3 14h.01M3 18h.01" /></svg>
+)
 
 export const SHORTCUTS: Array<[string, string]> = [
   ['C', 'Create a work item'],

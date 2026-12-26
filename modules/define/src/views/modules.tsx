@@ -61,7 +61,7 @@ export function Modules({ projectId }: { projectId?: string }) {
   const open = (q.data ?? []).find((m) => m.id === params.epic)
 
   if (!projectId) return <EmptyState icon={<EmptyIcon name="folder" />} title="Pick a project" />
-  if (q.isLoading) return <Loading label="Loading epics…" />
+  if (q.isLoading) return <Loading variant="table" label="Loading epics…" />
   if (q.isError) return <ProblemState error={q.error} onRetry={() => q.refetch()} />
 
   const f = search.trim().toLowerCase()
@@ -77,17 +77,21 @@ export function Modules({ projectId }: { projectId?: string }) {
       header: 'Epic',
       pinned: true,
       value: (m) => m.name,
+      // A table cell grows to fit its text, so `truncate` only clips inside a
+      // capped box. Without the cap a long description widened this column
+      // and squeezed every other cell onto two or three lines.
       cell: (m) => (
-        <span className="min-w-0">
-          <span className="block truncate font-medium text-content">{m.name}</span>
-          {m.description ? <span className="block truncate text-[11px] text-content-subtle">{m.description}</span> : null}
+        <span className="block min-w-48 max-w-96">
+          <span className="block truncate font-medium text-content" title={m.name}>{m.name}</span>
+          {m.description ? <span className="block truncate text-[11px] text-content-subtle" title={m.description}>{m.description}</span> : null}
         </span>
       ),
     },
-    { key: 'status', header: 'Status', value: (m) => EPIC_STATUS[m.status]?.label ?? m.status, cell: (m) => <StatusBadge kind={EPIC_STATUS[m.status]?.kind ?? 'unknown'}>{EPIC_STATUS[m.status]?.label ?? m.status}</StatusBadge> },
+    { key: 'status', header: 'Status', className: 'whitespace-nowrap', value: (m) => EPIC_STATUS[m.status]?.label ?? m.status, cell: (m) => <StatusBadge kind={EPIC_STATUS[m.status]?.kind ?? 'unknown'}>{EPIC_STATUS[m.status]?.label ?? m.status}</StatusBadge> },
     {
       key: 'progress',
       header: 'Progress',
+      className: 'whitespace-nowrap',
       value: (m) => progressOf(m).pct,
       cell: (m) => {
         const p = progressOf(m)
@@ -102,6 +106,7 @@ export function Modules({ projectId }: { projectId?: string }) {
     {
       key: 'lead',
       header: 'Lead',
+      className: 'whitespace-nowrap',
       value: (m) => people.get(m.lead ?? '')?.name ?? '',
       cell: (m) => {
         const l = people.get(m.lead ?? '')
@@ -111,6 +116,7 @@ export function Modules({ projectId }: { projectId?: string }) {
     {
       key: 'target',
       header: 'Target',
+      className: 'whitespace-nowrap',
       value: (m) => m.target_date ?? '',
       cell: (m) => {
         const late = m.target_date && (toMs(m.target_date) ?? 0) + 86_400_000 < now && m.status !== 'completed' && m.status !== 'cancelled'
@@ -119,7 +125,15 @@ export function Modules({ projectId }: { projectId?: string }) {
     },
     { key: 'items', header: 'Work items', numeric: true, value: (m) => m.total_issues ?? 0, cell: (m) => m.total_issues ?? 0 },
     { key: 'okrs', header: 'OKRs', numeric: true, value: (m) => metaBy.get(m.id)?.okrs?.length ?? 0, cell: (m) => metaBy.get(m.id)?.okrs?.length || '—' },
-    { key: 'releases', header: 'Releases', value: (m) => rel.filter((r) => r.epics?.includes(m.id)).map((r) => r.name).join(', '), cell: (m) => rel.filter((r) => r.epics?.includes(m.id)).map((r) => r.name).join(', ') || '—' },
+    {
+      key: 'releases',
+      header: 'Releases',
+      value: (m) => rel.filter((r) => r.epics?.includes(m.id)).map((r) => r.name).join(', '),
+      cell: (m) => {
+        const names = rel.filter((r) => r.epics?.includes(m.id)).map((r) => r.name).join(', ')
+        return names ? <span className="block max-w-56 truncate" title={names}>{names}</span> : '—'
+      },
+    },
   ]
 
   return (
@@ -260,7 +274,7 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
                     <span className="text-[12px] text-content-muted">{children.filter((i) => isDone(i)).length} of {children.length} done</span>
                     <Button leading={<IconPlus />} size="sm" onClick={() => setAdding(true)}>Add work items</Button>
                   </div>
-                  {ids.loading || issues.isLoading ? <Loading label="Loading work items…" /> : ids.error ? <ProblemState error={ids.error} /> : children.length
+                  {ids.loading || issues.isLoading ? <Loading variant="list" label="Loading work items…" /> : ids.error ? <ProblemState error={ids.error} /> : children.length
                     ? (
                       <ItemList
                         projectId={projectId}
@@ -367,7 +381,7 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
                   <EpicLinks projectId={projectId} epicId={epic.id} />
                   <section>
                     <SectionTitle>Burnup</SectionTitle>
-                    {ids.loading || issues.isLoading ? <Loading label="Loading…" /> : burn
+                    {ids.loading || issues.isLoading ? <Loading variant="chart" label="Loading the burnup…" /> : burn
                       ? (
                         <>
                           <DayLineChart days={burn.days} height={200} series={[{ name: 'Scope', values: burn.scope, color: color(1) }, { name: 'Completed', values: burn.completed, color: color(0) }]} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Markdown, Modal, PageActions, StatusBadge, type StatusKind, useOptionalUser, useToast, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
+import { Button, EmptyState, type Facet, FilterBar, type FacetValues, Markdown, Modal, PageActions, StatusBadge, type StatusKind, useOptionalUser, useToast, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   KIND,
@@ -37,7 +37,7 @@ import { CommitToRepoModal, ImportFromRepoModal } from '../components/git-dialog
 import { copyText, downloadText, pickTextFile } from '../components/export.ts'
 import { CollabButton } from '../components/collab-panel.tsx'
 import { useAutosave } from '../components/use-autosave.ts'
-import { Icon, Menu, SaveDot, SearchBox, TagInput, useConfirm } from '../components/ui-bits.tsx'
+import { Icon, Menu, SaveDot, TagInput, useConfirm } from '../components/ui-bits.tsx'
 import type { AdrStatus, Diagram } from '../data/types.ts'
 import { type AdrReviewer, type ReviewVerdict } from '../data/adr.ts'
 import { addReviewEntry, closeReview, inReview, type SyncRow } from '../data/adr-sync.ts'
@@ -53,7 +53,7 @@ import { ScopeChip, ScopeFields, ScopeModal } from '../components/scope-bits.tsx
 /**
  * Architecture Decision Records — MADR-style decisions with a real lifecycle.
  *
- *   • List: status chips with counts, tag filter, full-text search, sort.
+ *   • List: one FilterBar — search, status / tag / Gitea facets with counts, sort.
  *   • Document view (`?adr=<id>`): rendered MADR, lifecycle actions, the
  *     supersession chain both ways, related ADRs + backlinks, history.
  *   • Editor (`&mode=edit`): section editor with live markdown preview and
@@ -98,8 +98,7 @@ export function Adrs() {
   const me = user?.name ?? 'someone'
   const [ask, confirmDialog] = useConfirm()
 
-  const [status, setStatus] = useState<'all' | AdrStatus>('all')
-  const [tag, setTag] = useState<string | null>(null)
+  const [values, setValues] = useState<FacetValues>({})
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<SortKey>('number-desc')
   const [createOpen, setCreateOpen] = useState(false)
@@ -127,14 +126,42 @@ export function Adrs() {
   }, [scoped])
 
   const filtered = useMemo(() => {
-    const out = filterAdrs(scoped, { q: search, status, tag })
+    const statuses = values.status ?? []
+    const tags = values.tag ?? []
+    const more = values.more ?? []
+    const out = filterAdrs(scoped, { q: search }).filter((a) =>
+      (!statuses.length || statuses.includes(a.status)) &&
+      (!tags.length || tags.some((t) => (a.tags ?? []).includes(t))) &&
+      (!more.includes('review') || inReview(a)) &&
+      (!more.includes('git') || !!a.git) &&
+      (!more.includes('local') || !a.git) &&
+      (!more.includes('linked') || !!(a.entities ?? []).length)
+    )
     const cmp: Record<SortKey, (a: Doc, b: Doc) => number> = {
       'number-desc': (a, b) => b.number - a.number,
       'number-asc': (a, b) => a.number - b.number,
       updated: (a, b) => (b._updatedAt ?? b.updated_at ?? '').localeCompare(a._updatedAt ?? a.updated_at ?? ''),
     }
     return out.sort(cmp[sort])
-  }, [scoped, search, status, tag, sort])
+  }, [scoped, search, values, sort])
+
+  const facets = useMemo<Facet[]>(() => [
+    { id: 'status', label: 'Status', kind: 'multi', options: STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s], count: counts[s] ?? 0 })) },
+    {
+      id: 'more',
+      label: 'Show only',
+      kind: 'multi',
+      options: [
+        { value: 'review', label: 'In review', count: scoped.filter(inReview).length },
+        { value: 'git', label: 'Committed to Gitea', count: scoped.filter((a) => a.git).length },
+        { value: 'local', label: 'Not in Gitea yet', count: scoped.filter((a) => !a.git).length },
+        { value: 'linked', label: 'Linked to the catalog', count: scoped.filter((a) => (a.entities ?? []).length).length },
+      ],
+    },
+    ...(allTags.length
+      ? [{ id: 'tag', label: 'Tags', kind: 'multi' as const, collapsible: allTags.length > 8, options: allTags.map((t) => ({ value: t, label: `#${t}`, count: scoped.filter((a) => (a.tags ?? []).includes(t)).length })) }]
+      : []),
+  ], [counts, scoped, allTags])
 
   const lastGit = useMemo(
     () => [...adrs].filter((a) => a.git).sort((a, b) => (b.git!.at).localeCompare(a.git!.at))[0]?.git,
@@ -249,26 +276,7 @@ export function Adrs() {
   if (isLoading) return <LoadingBlock label="Loading decisions…" />
 
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap items-center gap-1">
-        {(['all', ...STATUSES] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={status === s}
-            onClick={() => setStatus(s)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition ${
-              status === s
-                ? 'border-transparent bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
-                : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content'
-            }`}
-          >
-            {s !== 'all' ? <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[s]}`} /> : null}
-            {s === 'all' ? 'All' : STATUS_LABEL[s]}
-            <span className="font-mono text-[10px] tabular-nums opacity-60">{counts[s] ?? 0}</span>
-          </button>
-        ))}
-      </div>
+    <>
       <PageActions>
         <Menu
           size="md"
@@ -312,7 +320,26 @@ export function Adrs() {
           New ADR
         </Button>
       </PageActions>
-    </div>
+    </>
+  )
+
+  const filterBar = (
+    <FilterBar<string, SortKey>
+      search={{ value: search, onChange: setSearch, placeholder: 'Search title, text, #tag, ADR number…' }}
+      facets={facets}
+      values={values}
+      onValuesChange={setValues}
+      sort={{
+        value: sort,
+        onChange: setSort,
+        options: [
+          { value: 'number-desc', label: 'Newest first' },
+          { value: 'number-asc', label: 'Oldest first' },
+          { value: 'updated', label: 'Recently updated' },
+        ],
+      }}
+      summary={filtered.length === scoped.length ? `${scoped.length} decision${scoped.length === 1 ? '' : 's'}` : `${filtered.length} of ${scoped.length}`}
+    />
   )
 
   const modals = (
@@ -433,34 +460,24 @@ export function Adrs() {
   return (
     <div className="space-y-4">
       {toolbar}
+      {filterBar}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
         <aside className={`${selected ? 'hidden lg:block' : ''} min-w-0`}>
-          <div className="mb-2 flex items-center gap-2">
-            <SearchBox value={search} onChange={setSearch} placeholder="Search title, text, #tag…" className="flex-1" />
-            <select
-              value={tag ?? ''}
-              onChange={(e) => setTag(e.target.value || null)}
-              aria-label="Filter by tag"
-              className="h-8 max-w-28 rounded-lg border border-edge-default bg-surface-raised px-2 text-[12px] text-content"
-            >
-              <option value="">All tags</option>
-              {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
-            </select>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as SortKey)}
-              aria-label="Sort"
-              className="h-8 rounded-lg border border-edge-default bg-surface-raised px-2 text-[12px] text-content"
-            >
-              <option value="number-desc">Newest #</option>
-              <option value="number-asc">Oldest #</option>
-              <option value="updated">Updated</option>
-            </select>
-          </div>
           {filtered.length === 0
-            ? <EmptyState compact title="No matches" description="Try another status, tag or search term." />
+            ? (
+              <div className="rounded-xl border border-edge-default bg-surface-raised">
+                <EmptyState
+                  bare
+                  compact
+                  icon={<Icon name="search" size={20} />}
+                  title="No decisions match"
+                  description="Try another status, tag or search term."
+                  action={<Button size="sm" onClick={() => { setSearch(''); setValues({}) }}>Clear filters</Button>}
+                />
+              </div>
+            )
             : (
-              <ul className="max-h-[calc(100dvh-15rem)] divide-y divide-edge-subtle overflow-auto rounded-xl border border-edge-default bg-surface-raised">
+              <ul className="max-h-[calc(100dvh-17rem)] divide-y divide-edge-subtle overflow-auto rounded-xl border border-edge-default bg-surface-raised">
                 {filtered.map((a) => (
                   <li key={a.id}>
                     <button
@@ -560,7 +577,7 @@ export function Adrs() {
                   />
                 )
             )
-            : <Overview adrs={adrs} onOpen={(id) => select(id)} />}
+            : <Overview adrs={scoped} onOpen={(id) => select(id)} onFilter={(st) => setValues({ ...values, status: [st] })} />}
         </section>
       </div>
       {modals}
@@ -570,58 +587,69 @@ export function Adrs() {
 
 /* ─────────── Overview (nothing selected) ─────────── */
 
-function Overview({ adrs, onOpen }: { adrs: Doc[]; onOpen(id: string): void }) {
+function Overview({ adrs, onOpen, onFilter }: { adrs: Doc[]; onOpen(id: string): void; onFilter(s: AdrStatus): void }) {
   const proposed = adrs.filter((a) => a.status === 'proposed').sort((a, b) => b.number - a.number)
-  const recent = [...adrs].sort((a, b) => (b._updatedAt ?? '').localeCompare(a._updatedAt ?? '')).slice(0, 5)
+  const recent = [...adrs].sort((a, b) => (b._updatedAt ?? b.updated_at ?? '').localeCompare(a._updatedAt ?? a.updated_at ?? '')).slice(0, 6)
+  const inGit = adrs.filter((a) => a.git).length
+  const Row = ({ a }: { a: Doc }) => (
+    <li>
+      <button type="button" onClick={() => onOpen(a.id)} className="group flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-surface-sunken">
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[a.status]}`} title={STATUS_LABEL[a.status]} />
+        <span className="w-[4.5rem] shrink-0 font-mono text-[11px] text-content-subtle">{formatAdrNumber(a.number)}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-content">{a.title}</span>
+        <span className="shrink-0 text-[11px] text-content-subtle">{formatRelative(a._updatedAt ?? a.updated_at)}</span>
+      </button>
+    </li>
+  )
   return (
-    <div className="hidden space-y-5 rounded-xl border border-dashed border-edge-default p-6 lg:block">
-      <div>
-        <div className="text-sm font-semibold text-content">Decision log</div>
-        <p className="mt-1 text-[12.5px] text-content-muted">
-          Select a decision to read it. {proposed.length
-            ? `${proposed.length} proposal${proposed.length === 1 ? ' is' : 's are'} waiting for a decision.`
-            : 'No proposals are waiting.'}
-        </p>
+    <div className="hidden overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs lg:block">
+      <div className="flex items-start gap-3 px-5 pb-4 pt-5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
+          <Icon name="decision" size={18} />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[15px] font-semibold text-content">Decision log</div>
+          <p className="mt-0.5 text-[12.5px] text-content-muted">
+            Select a decision to read it. {proposed.length
+              ? `${proposed.length} proposal${proposed.length === 1 ? ' is' : 's are'} waiting for a decision.`
+              : 'No proposals are waiting.'} {inGit ? `${inGit} of ${adrs.length} committed to Gitea.` : 'None committed to Gitea yet.'}
+          </p>
+        </div>
       </div>
-      <div className="grid grid-cols-5 gap-2">
-        {STATUSES.map((s) => (
-          <div key={s} className="rounded-lg bg-surface-sunken/60 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-content-muted">
-              <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[s]}`} />
-              {STATUS_LABEL[s]}
-            </div>
-            <div className="mt-1 text-xl font-semibold tabular-nums text-content">{adrs.filter((a) => a.status === s).length}</div>
-          </div>
-        ))}
+      <div className="grid grid-cols-5 gap-2 px-5 pb-5">
+        {STATUSES.map((s) => {
+          const n = adrs.filter((a) => a.status === s).length
+          return (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onFilter(s)}
+              title={`Show ${STATUS_LABEL[s].toLowerCase()} decisions`}
+              className="rounded-lg bg-surface-sunken/70 p-3 text-left transition-colors hover:bg-surface-sunken"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] text-content-muted">
+                <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[s]}`} />
+                {STATUS_LABEL[s]}
+              </div>
+              <div className="mt-1 text-xl font-semibold tabular-nums text-content">{n}</div>
+              <div className="mt-2 h-1 overflow-hidden rounded-full bg-edge-subtle">
+                <div className={`h-full rounded-full ${STATUS_DOT[s]}`} style={{ width: `${adrs.length ? (n / adrs.length) * 100 : 0}%` }} />
+              </div>
+            </button>
+          )
+        })}
       </div>
       {proposed.length
         ? (
-          <div>
-            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-subtle">Awaiting decision</div>
-            <ul className="space-y-1">
-              {proposed.slice(0, 5).map((a) => (
-                <li key={a.id}>
-                  <button type="button" onClick={() => onOpen(a.id)} className="text-left text-[13px] text-brand-700 hover:underline dark:text-brand-300">
-                    {formatAdrNumber(a.number)} · {a.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <div className="border-t border-edge-subtle">
+            <div className="px-5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-content-subtle">Awaiting decision</div>
+            <ul>{proposed.slice(0, 5).map((a) => <Row key={a.id} a={a} />)}</ul>
           </div>
         )
         : null}
-      <div>
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-subtle">Recently updated</div>
-        <ul className="space-y-1">
-          {recent.map((a) => (
-            <li key={a.id} className="flex items-center gap-2 text-[13px]">
-              <button type="button" onClick={() => onOpen(a.id)} className="truncate text-left text-content hover:underline">
-                {formatAdrNumber(a.number)} · {a.title}
-              </button>
-              <span className="ml-auto shrink-0 text-[11px] text-content-subtle">{formatRelative(a._updatedAt ?? a.updated_at)}</span>
-            </li>
-          ))}
-        </ul>
+      <div className="border-t border-edge-subtle pb-2">
+        <div className="px-5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-content-subtle">Recently updated</div>
+        <ul>{recent.map((a) => <Row key={a.id} a={a} />)}</ul>
       </div>
     </div>
   )
@@ -819,21 +847,34 @@ function AdrView({
         : null}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_260px]">
-        <div className="min-w-0 rounded-xl border border-edge-default bg-surface-raised p-5">
+        <div className="min-w-0 self-start rounded-xl border border-edge-default bg-surface-raised p-6 shadow-xs">
           {body.trim()
             ? <Markdown text={body} className="text-[13.5px] leading-relaxed text-content" />
             : (
               <EmptyState
+                bare
                 compact
+                icon={<Icon name="decision" size={20} />}
                 title="This decision is empty"
                 description="Add the context, the options you considered, and the outcome."
                 action={<Button size="sm" variant="primary" onClick={onEdit}>Write it</Button>}
               />
             )}
         </div>
-        <aside className="space-y-4 text-[12.5px]">
+        <aside className="self-start divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised text-[12.5px] shadow-xs">
           <Meta label="Deciders">
-            {(adr.deciders?.length ? adr.deciders : adr.authors)?.join(', ') || <span className="text-content-subtle">—</span>}
+            {(adr.deciders?.length ? adr.deciders : adr.authors)?.length
+              ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {(adr.deciders?.length ? adr.deciders : adr.authors).map((p) => (
+                    <span key={p} className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunken py-0.5 pl-0.5 pr-2 text-[11.5px] text-content">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-100 text-[9px] font-semibold uppercase text-brand-700 dark:bg-brand-500/20 dark:text-brand-200">{p.slice(0, 2)}</span>
+                      {p}
+                    </span>
+                  ))}
+                </div>
+              )
+              : <span className="text-[12px] text-content-subtle">No deciders named.</span>}
           </Meta>
           {adr.tags?.length
             ? (
@@ -851,11 +892,10 @@ function AdrView({
               </Meta>
             )
             : null}
-          <Meta label="Catalog entities">
+          <Meta label="Catalog entities" action={{ label: (adr.entities ?? []).length ? 'Edit' : 'Link', onClick: () => setEntityOpen(true) }}>
             {(adr.entities ?? []).length
               ? <EntityChips refs={adr.entities ?? []} entities={catalog.entities} loaded={catalog.settled} onChange={(entities) => void onSave({ ...adr, entities }, { action: 'Unlinked entity' })} />
-              : <span className="text-[12px] text-content-subtle">Not linked to the catalog.</span>}
-            <button type="button" onClick={() => setEntityOpen(true)} className="mt-1 block text-[11.5px] text-brand-700 hover:underline dark:text-brand-300">Link entities…</button>
+              : <span className="text-[12px] text-content-subtle">Not linked to the catalog yet.</span>}
           </Meta>
           {diagrams.length
             ? (
@@ -881,11 +921,10 @@ function AdrView({
               </Meta>
             )
             : null}
-          <Meta label="Work items">
+          <Meta label="Work items" action={{ label: 'Create', onClick: () => setWorkOpen(true) }}>
             {(adr.workItems ?? []).length
               ? <WorkItems links={adr.workItems ?? []} />
-              : <span className="text-[12px] text-content-subtle">No follow-ups tracked.</span>}
-            <button type="button" onClick={() => setWorkOpen(true)} className="mt-1 block text-[11.5px] text-brand-700 hover:underline dark:text-brand-300">Create in Plane…</button>
+              : <span className="text-[12px] text-content-subtle">No follow-ups tracked in Plane.</span>}
           </Meta>
           {adr.pr
             ? (
@@ -915,7 +954,7 @@ function AdrView({
             <ol className="relative space-y-2 border-l border-edge-default pl-3">
               {(adr.history ?? []).slice(0, 12).map((h, i) => (
                 <li key={`${h.at}-${i}`} className="relative">
-                  <span className="absolute -left-[16.5px] top-1.5 h-2 w-2 rounded-full border-2 border-surface-canvas bg-brand-500" />
+                  <span className="absolute -left-[16.5px] top-1.5 h-2 w-2 rounded-full border-2 border-surface-raised bg-brand-500" />
                   <div className="text-content">
                     <span className="font-medium">{h.action}</span>
                     {h.detail ? <span className="text-content-muted"> · {h.detail}</span> : null}
@@ -924,7 +963,7 @@ function AdrView({
                 </li>
               ))}
               <li className="relative">
-                <span className="absolute -left-[16.5px] top-1.5 h-2 w-2 rounded-full border-2 border-surface-canvas bg-content-subtle" />
+                <span className="absolute -left-[16.5px] top-1.5 h-2 w-2 rounded-full border-2 border-surface-raised bg-content-subtle" />
                 <div className="text-content-muted">Last saved</div>
                 <div className="text-[11px] text-content-subtle">
                   {adr._updatedBy ? `${adr._updatedBy} · ` : ''}{formatRelative(adr._updatedAt ?? adr.updated_at)}
@@ -1030,10 +1069,19 @@ function AdrView({
   )
 }
 
-function Meta({ label, children }: { label: string; children: React.ReactNode }) {
+function Meta({ label, action, children }: { label: string; action?: { label: string; onClick(): void }; children: React.ReactNode }) {
   return (
-    <div>
-      <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-content-subtle">{label}</div>
+    <div className="px-4 py-3">
+      <div className="mb-1.5 flex items-center gap-2">
+        <span className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-content-subtle">{label}</span>
+        {action
+          ? (
+            <button type="button" onClick={action.onClick} className="ml-auto text-[11.5px] font-medium text-brand-700 hover:underline dark:text-brand-300">
+              {action.label}
+            </button>
+          )
+          : null}
+      </div>
       <div className="text-content">{children}</div>
     </div>
   )

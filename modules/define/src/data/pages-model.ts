@@ -8,6 +8,14 @@
  * parser (it produces a block/inline AST that the view renders as React
  * elements — no HTML string is ever injected), @mention / issue-reference
  * extraction, line diffs between versions, and search.
+ *
+ * Beyond plain markdown the parser understands a few documentation blocks,
+ * all written so an exported file still reads well on any git host:
+ *   > [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]   callouts (GitHub alerts)
+ *   :::expand Title … :::                                        a collapsible section
+ *   [[toc]]       the page's table of contents
+ *   [[children]]  the page's sub-pages
+ *   ![alt](https://…)                                            an image (http(s) or in-app path only)
  */
 
 export interface PageMeta {
@@ -37,6 +45,50 @@ export interface PageMeta {
   /** Version metadata, newest last (bodies live in `define.page-version`). */
   history: Array<{ v: number; at: string; by?: string; title: string; chars: number; note?: string }>
   archived?: boolean
+  /** Lifecycle shown as a lozenge beside the title (Confluence-style page status). */
+  status?: PageStatus
+  /** Free labels, lower-case, for browsing and search. */
+  labels?: string[]
+  /** Who answers for the page's content (display name); defaults to its creator. */
+  owner?: string
+  /** Read at full width instead of the comfortable reading column. */
+  fullWidth?: boolean
+  /** `[[wiki]]` targets on the page, lower-cased — backlinks are computed from these. */
+  links?: string[]
+  /** Everyone who has saved a version, most recent last (display names). */
+  contributors?: string[]
+  /** Word count of the current body. */
+  words?: number
+}
+
+/* ───── status ───── */
+
+export type PageStatus = 'rough' | 'in-progress' | 'in-review' | 'verified' | 'outdated'
+
+export const PAGE_STATUS: Record<PageStatus, { label: string; tone: 'neutral' | 'info' | 'warn' | 'good' | 'bad'; hint: string }> = {
+  rough: { label: 'Rough draft', tone: 'neutral', hint: 'Early notes — expect gaps.' },
+  'in-progress': { label: 'In progress', tone: 'info', hint: 'Being written now.' },
+  'in-review': { label: 'In review', tone: 'warn', hint: 'Ready for comments and sign-off.' },
+  verified: { label: 'Verified', tone: 'good', hint: 'Reviewed and correct as of its last update.' },
+  outdated: { label: 'Outdated', tone: 'bad', hint: 'No longer accurate — read with care.' },
+}
+
+/** A verified page unchanged for this long is due another look. */
+export const STALE_DAYS = 90
+
+/** Why a page needs attention, or null: in review, outdated, or verified but stale. */
+export function reviewReason(p: PageMeta, now = Date.now()): string | null {
+  if (p.archived) return null
+  if (p.status === 'in-review') return 'Waiting for review'
+  if (p.status === 'outdated') return 'Marked outdated'
+  const age = (now - Date.parse(p.updatedAt)) / 86_400_000
+  if (p.status === 'verified' && age > STALE_DAYS) return `Verified, but unchanged for ${Math.floor(age)} days`
+  return null
+}
+
+/** Normalise a label: lower-case, single dashes, no punctuation. */
+export function normaliseLabel(s: string): string {
+  return s.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 32)
 }
 
 export interface PageNode {
@@ -167,6 +219,62 @@ export const TEMPLATES: PageTemplate[] = [
     body: ({ title, date }) =>
       `# Runbook: ${title}\n\n> Last reviewed ${date}\n\n## When to use this\n\n## Symptoms\n\n- \n\n## Diagnosis\n\n\`\`\`sh\n# commands to inspect the system\n\`\`\`\n\n## Remediation\n\n1. \n\n## Verification\n\n- [ ] \n\n## Escalation\n\n| Severity | Contact |\n| --- | --- |\n| SEV1 |  |\n`,
   },
+  {
+    id: 'space-home',
+    name: 'Project overview',
+    description: 'The front page of the project: purpose, people, links, where to start.',
+    icon: '🏠',
+    body: ({ title }) =>
+      `# ${title}\n\n> [!NOTE]\n> Start here. This page explains what the project is, who works on it and where everything lives.\n\n[[toc]]\n\n## What we are building\n\n## Goals this quarter\n\n- \n\n## Team\n\n| Role | Person |\n| --- | --- |\n| Lead | @ |\n| Engineering |  |\n| Design |  |\n\n## Key links\n\n- Repository: \n- Dashboard: \n- Runbooks: [[Runbooks]]\n\n## Pages in this space\n\n[[children]]\n`,
+  },
+  {
+    id: 'adr',
+    name: 'Decision record (ADR)',
+    description: 'One architectural decision: context, options, the choice and its consequences.',
+    icon: '⚖️',
+    body: ({ title, date, author }) =>
+      `# ADR: ${title}\n\n> **Date:** ${date} · **Deciders:** @${author} · **Status:** Proposed\n\n## Context\n\nWhat forces are at play? What is the problem?\n\n## Options\n\n| Option | Pros | Cons |\n| --- | --- | --- |\n| A |  |  |\n| B |  |  |\n\n## Decision\n\nWe will …\n\n## Consequences\n\n> [!IMPORTANT]\n> What becomes easier, what becomes harder, and what we must now watch.\n`,
+  },
+  {
+    id: 'postmortem',
+    name: 'Incident postmortem',
+    description: 'Blameless review: impact, timeline, root cause, follow-ups.',
+    icon: '🚨',
+    body: ({ title, date }) =>
+      `# Postmortem: ${title}\n\n> [!CAUTION]\n> Blameless — we look at systems and decisions, not people.\n\n**Date of incident:** ${date} · **Severity:** SEV- · **Duration:** \n\n## Summary\n\n## Impact\n\n- Users affected: \n- Services affected: \n\n## Timeline\n\n| Time (UTC) | Event |\n| --- | --- |\n|  | Detected |\n|  | Mitigated |\n|  | Resolved |\n\n## Root cause\n\n## What went well\n\n- \n\n## What went wrong\n\n- \n\n## Follow-up actions\n\n- [ ]  — owner: @ — issue: \n`,
+  },
+  {
+    id: 'howto',
+    name: 'How-to guide',
+    description: 'Step-by-step instructions for one task, with prerequisites.',
+    icon: '🧭',
+    body: ({ title }) =>
+      `# How to ${title.replace(/^how to\s+/i, '')}\n\n> [!TIP]\n> Takes about 10 minutes.\n\n## Before you start\n\n- [ ] \n\n## Steps\n\n1. \n2. \n3. \n\n## Check it worked\n\n## Troubleshooting\n\n:::expand Something went wrong\nDescribe the symptom and the fix.\n:::\n`,
+  },
+  {
+    id: 'release-notes',
+    name: 'Release notes',
+    description: 'What shipped, what changed, what to watch, upgrade steps.',
+    icon: '🚀',
+    body: ({ title, date }) =>
+      `# ${title}\n\n**Released:** ${date}\n\n## Highlights\n\n- \n\n## New\n\n- \n\n## Improved\n\n- \n\n## Fixed\n\n- \n\n> [!WARNING]\n> Breaking changes and the steps to upgrade.\n`,
+  },
+  {
+    id: 'onboarding',
+    name: 'Onboarding guide',
+    description: 'Everything a new teammate needs in their first week.',
+    icon: '👋',
+    body: ({ title }) =>
+      `# ${title}\n\nWelcome! This guide gets you productive in your first week.\n\n[[toc]]\n\n## Day 1\n\n- [ ] Get access to the repository\n- [ ] Run the project locally\n\n## People to meet\n\n| Who | Why |\n| --- | --- |\n| @ |  |\n\n## How we work\n\n## Glossary\n\n:::expand Terms we use\n- **Term** — meaning\n:::\n`,
+  },
+  {
+    id: 'api',
+    name: 'API reference',
+    description: 'Endpoints, parameters, responses and examples.',
+    icon: '🔌',
+    body: ({ title }) =>
+      `# ${title} API\n\n> [!NOTE]\n> Base URL: \`https://\` · Auth: bearer token\n\n[[toc]]\n\n## GET /resource\n\nReturns …\n\n| Parameter | Type | Required | Description |\n| --- | --- | --- | --- |\n|  |  |  |  |\n\n\`\`\`json\n{ }\n\`\`\`\n\n## Errors\n\n| Code | Meaning |\n| --- | --- |\n| 400 |  |\n`,
+  },
 ]
 
 /* ───── markdown → AST (safe) ───── */
@@ -181,9 +289,12 @@ export type Inline =
   | { t: 'mention'; v: string }
   | { t: 'issue'; v: string }
   | { t: 'wiki'; v: string }
+  | { t: 'img'; src: string; alt: string }
+
+export type CalloutKind = 'note' | 'tip' | 'important' | 'warning' | 'caution'
 
 export type Block =
-  | { t: 'h'; level: number; c: Inline[] }
+  | { t: 'h'; level: number; c: Inline[]; id: string }
   | { t: 'p'; c: Inline[] }
   | { t: 'ul'; items: Array<{ c: Inline[]; checked?: boolean }> }
   | { t: 'ol'; items: Array<{ c: Inline[] }> }
@@ -191,12 +302,24 @@ export type Block =
   | { t: 'code'; lang: string; v: string }
   | { t: 'table'; head: Inline[][]; rows: Inline[][][] }
   | { t: 'hr' }
+  | { t: 'callout'; kind: CalloutKind; title?: Inline[]; blocks: Block[] }
+  | { t: 'expand'; title: Inline[]; blocks: Block[] }
+  | { t: 'toc' }
+  | { t: 'children' }
 
 /** Only these URL forms become links; anything else (javascript:, data:…) is shown as text. */
 export function safeHref(href: string): string | null {
   const h = href.trim()
   if (/^(https?:|mailto:)/i.test(h)) return h
   if (/^(\/(?!\/)|#|\.\/|\.\.\/)/.test(h)) return h
+  return null
+}
+
+/** Images load only over http(s) or from the console itself — never data: or javascript:. */
+export function safeImage(src: string): string | null {
+  const h = src.trim()
+  if (/^https?:\/\//i.test(h)) return h
+  if (/^\/(?!\/)/.test(h)) return h
   return null
 }
 
@@ -229,6 +352,13 @@ export function parseInline(src: string, issueKeys?: Set<string>): Inline[] {
     if ((m = /^\[\[([^\]\n]{1,120})\]\]/.exec(rest))) {
       flush()
       out.push({ t: 'wiki', v: m[1].trim() })
+      i += m[0].length
+      continue
+    }
+    if ((m = /^!\[([^\]\n]*)\]\(([^)\s]+)\)/.exec(rest))) {
+      const src = safeImage(m[2])
+      flush()
+      out.push(src ? { t: 'img', src, alt: m[1] } : { t: 'text', v: m[1] })
       i += m[0].length
       continue
     }
@@ -291,8 +421,33 @@ export function parseInline(src: string, issueKeys?: Set<string>): Inline[] {
 
 const splitRow = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
 
+const CALLOUT_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|INFO|DANGER)\]\s*(.*)$/i
+const CALLOUT_KIND: Record<string, CalloutKind> = { note: 'note', info: 'note', tip: 'tip', important: 'important', warning: 'warning', caution: 'caution', danger: 'caution' }
+const EXPAND_OPEN = /^:::\s*expand\b\s*(.*)$/i
+const FENCE_CLOSE = /^:::\s*$/
+const MACRO = /^\s*\[\[(toc|children)\]\]\s*$/i
+/** A line that starts a block of its own (so it ends a paragraph). */
+const BLOCK_START = /^(#{1,6}\s|```|>\s?|\s*[-*+]\s+|\s*\d+[.)]\s+|:::)/
+
 export function parseMarkdown(src: string, issueKeys?: Set<string>): Block[] {
-  const lines = src.replace(/\r\n?/g, '\n').split('\n')
+  const blocks = parseBlocks(src.replace(/\r\n?/g, '\n').split('\n'), issueKeys, 0)
+  // Stable, unique anchors for headings (#getting-started, #getting-started-2).
+  const seen = new Map<string, number>()
+  const walk = (xs: Block[]) => {
+    for (const b of xs) {
+      if (b.t === 'h') {
+        const base = slugify(inlineText(b.c)) || 'section'
+        const n = (seen.get(base) ?? 0) + 1
+        seen.set(base, n)
+        b.id = n === 1 ? base : `${base}-${n}`
+      } else if (b.t === 'callout' || b.t === 'expand') walk(b.blocks)
+    }
+  }
+  walk(blocks)
+  return blocks
+}
+
+function parseBlocks(lines: string[], issueKeys: Set<string> | undefined, depth: number): Block[] {
   const out: Block[] = []
   const inl = (s: string) => parseInline(s, issueKeys)
   let i = 0
@@ -311,8 +466,25 @@ export function parseMarkdown(src: string, issueKeys?: Set<string>): Block[] {
       out.push({ t: 'code', lang: m[1], v: body.join('\n') })
       continue
     }
+    if ((m = MACRO.exec(line))) {
+      out.push({ t: m[1].toLowerCase() === 'toc' ? 'toc' : 'children' })
+      i++
+      continue
+    }
+    if ((m = EXPAND_OPEN.exec(line)) && depth < 3) {
+      const body: string[] = []
+      i++
+      let fence = false
+      while (i < lines.length && (fence || !FENCE_CLOSE.test(lines[i]))) {
+        if (/^```/.test(lines[i])) fence = !fence
+        body.push(lines[i++])
+      }
+      i++
+      out.push({ t: 'expand', title: inl(m[1].trim() || 'Details'), blocks: parseBlocks(body, issueKeys, depth + 1) })
+      continue
+    }
     if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
-      out.push({ t: 'h', level: m[1].length, c: inl(m[2].trim()) })
+      out.push({ t: 'h', level: m[1].length, c: inl(m[2].trim()), id: '' })
       i++
       continue
     }
@@ -324,7 +496,15 @@ export function parseMarkdown(src: string, issueKeys?: Set<string>): Block[] {
     if (/^>\s?/.test(line)) {
       const body: string[] = []
       while (i < lines.length && /^>\s?/.test(lines[i])) body.push(lines[i++].replace(/^>\s?/, ''))
-      out.push({ t: 'quote', c: inl(body.join(' ')) })
+      const head = CALLOUT_RE.exec(body[0] ?? '')
+      if (head && depth < 3) {
+        out.push({
+          t: 'callout',
+          kind: CALLOUT_KIND[head[1].toLowerCase()] ?? 'note',
+          title: head[2].trim() ? inl(head[2].trim()) : undefined,
+          blocks: parseBlocks(body.slice(1), issueKeys, depth + 1),
+        })
+      } else out.push({ t: 'quote', c: inl(body.join(' ')) })
       continue
     }
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
@@ -352,17 +532,51 @@ export function parseMarkdown(src: string, issueKeys?: Set<string>): Block[] {
       continue
     }
     const para: string[] = []
-    while (
-      i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|>\s?|\s*[-*+]\s+|\s*\d+[.)]\s+)/.test(lines[i]) &&
-      !/^\s*\|.*\|\s*$/.test(lines[i])
-    ) para.push(lines[i++])
+    while (i < lines.length && lines[i].trim() && !BLOCK_START.test(lines[i]) && !MACRO.test(lines[i]) && !/^\s*\|.*\|\s*$/.test(lines[i])) para.push(lines[i++])
     if (!para.length) {
-      // A line no block rule consumed (e.g. a lone table row) — keep it as text.
+      // A line no block rule consumed (e.g. a lone table row or a stray :::) — keep it as text.
       para.push(lines[i++])
     }
     out.push({ t: 'p', c: inl(para.join(' ')) })
   }
   return out
+}
+
+/** The text of inline nodes (headings → anchors and the table of contents). */
+export function inlineText(xs: Inline[]): string {
+  return xs.map((x) => x.t === 'text' || x.t === 'code' || x.t === 'mention' || x.t === 'issue' || x.t === 'wiki' ? x.v : x.t === 'img' ? x.alt : 'c' in x ? inlineText(x.c) : '').join('')
+}
+
+export interface Heading {
+  id: string
+  level: number
+  text: string
+}
+
+/** Headings for "On this page" — levels 1–3, in order, nested blocks included. */
+export function pageHeadings(md: string): Heading[] {
+  const out: Heading[] = []
+  const walk = (xs: Block[]) => {
+    for (const b of xs) {
+      if (b.t === 'h' && b.level <= 3) out.push({ id: b.id, level: b.level, text: inlineText(b.c) })
+      else if (b.t === 'callout' || b.t === 'expand') walk(b.blocks)
+    }
+  }
+  walk(parseMarkdown(md))
+  return out
+}
+
+/** Words in a body (code blocks excluded) and minutes to read it at 220 wpm. */
+export function wordCount(md: string): number {
+  const t = plainText(md)
+  return t ? t.split(/\s+/).length : 0
+}
+export const readMinutes = (words: number) => Math.max(1, Math.round(words / 220))
+
+/** Pages whose body links to `page` with `[[its title]]`. */
+export function backlinks(page: PageMeta, pages: PageMeta[]): PageMeta[] {
+  const t = page.title.toLowerCase()
+  return pages.filter((p) => p.id !== page.id && !p.archived && (p.links ?? []).includes(t))
 }
 
 /** Collect inline nodes of a kind across the document. */
@@ -374,11 +588,21 @@ function collect(blocks: Block[], kind: 'mention' | 'issue' | 'wiki'): string[] 
       if ('c' in x && Array.isArray(x.c)) walk(x.c)
     }
   }
-  for (const b of blocks) {
-    if (b.t === 'h' || b.t === 'p' || b.t === 'quote') walk(b.c)
-    else if (b.t === 'ul' || b.t === 'ol') b.items.forEach((it) => walk(it.c))
-    else if (b.t === 'table') [b.head, ...b.rows].forEach((r) => r.forEach(walk))
+  const visit = (xs: Block[]) => {
+    for (const b of xs) {
+      if (b.t === 'h' || b.t === 'p' || b.t === 'quote') walk(b.c)
+      else if (b.t === 'ul' || b.t === 'ol') b.items.forEach((it) => walk(it.c))
+      else if (b.t === 'table') [b.head, ...b.rows].forEach((r) => r.forEach(walk))
+      else if (b.t === 'callout') {
+        if (b.title) walk(b.title)
+        visit(b.blocks)
+      } else if (b.t === 'expand') {
+        walk(b.title)
+        visit(b.blocks)
+      }
+    }
   }
+  visit(blocks)
   return [...out]
 }
 
@@ -390,6 +614,9 @@ export const extractWikiLinks = (md: string) => collect(parseMarkdown(md), 'wiki
 export function plainText(md: string): string {
   return md
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^>\s?\[![A-Za-z]+\]\s*/gm, '')
+    .replace(/^:::\s*(expand\b)?/gim, '')
+    .replace(/^\s*\[\[(toc|children)\]\]\s*$/gim, '')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[\[([^\]]*)\]\]/g, '$1')
@@ -464,7 +691,7 @@ export function searchPages(pages: PageMeta[], query: string): SearchHit[] {
   const hits: SearchHit[] = []
   for (const p of pages) {
     const title = p.title.toLowerCase()
-    const body = p.excerpt.toLowerCase()
+    const body = `${p.excerpt} ${(p.labels ?? []).join(' ')}`.toLowerCase()
     let score = 0
     let ok = true
     for (const t of terms) {
@@ -514,7 +741,11 @@ export function toggleTaskAt(md: string, n: number): string {
   return lines.join('\n')
 }
 
-/** Ordinal of a task item among all task items, given its block / item position. */
+/**
+ * Ordinal of a task item among all task items, given its block / item position.
+ * Only top-level lists are counted, matching `toggleTaskAt`'s line scan for the
+ * common case; tasks inside callouts / expands render read-only.
+ */
 export function taskOrdinal(blocks: Block[], blockIndex: number, itemIndex: number): number {
   let n = 0
   for (let b = 0; b < blocks.length; b++) {

@@ -13,6 +13,7 @@ import {
 import { activeProjectIn, type PickedProject, settleProject } from './data/active-project.ts'
 import type { SavedIssueQuery } from './data/view-query.ts'
 import { ConfirmHost } from './components/confirm.tsx'
+import { DefineSkeleton, sectionSkeleton } from './components/skeletons.tsx'
 
 // One chunk per section so the remote's entry no longer ships every view
 // (~1.1 MB) to render the one the URL asked for.
@@ -183,7 +184,7 @@ export default function DefineHome({ section }: { section?: string } = {}) {
     return (
       <div className="space-y-6">
         <PageHeader title={def.label} />
-        <div className="flex items-center gap-2 text-sm text-content-muted"><Spinner size={14} /> Loading…</div>
+        <DefineSkeleton variant={sectionSkeleton(active)} label={`Loading ${def.label}…`} />
       </div>
     )
   }
@@ -248,7 +249,10 @@ export default function DefineHome({ section }: { section?: string } = {}) {
           )
         }
       />}
-      <Suspense fallback={<div className="flex justify-center py-16 text-content-subtle" aria-busy="true"><Spinner size={16} /></div>}>
+      {/* A project page before the project list arrives has no project yet:
+          show its skeleton, not a "Pick a project" empty state. */}
+      {projectScoped && !activeProjectId && projects.isLoading ? <DefineSkeleton variant={sectionSkeleton(active)} label={`Loading ${def.label}…`} /> : (
+      <Suspense fallback={<DefineSkeleton variant={sectionSkeleton(active)} label={`Loading ${def.label}…`} />}>
         {active === 'dashboard' && (
           <Dashboard projectId={activeProjectId} onOpenProject={(id) => setOpenProjectId(id)} onPickProject={setActiveProjectId} />
         )}
@@ -283,6 +287,7 @@ export default function DefineHome({ section }: { section?: string } = {}) {
         {active === 'okrs' && <Okrs projectId={activeProjectId} />}
         {active === 'releases' && <Releases projectId={activeProjectId} />}
       </Suspense>
+      )}
       <Suspense fallback={null}>
         {openProjectId ? (
           <ProjectDetail

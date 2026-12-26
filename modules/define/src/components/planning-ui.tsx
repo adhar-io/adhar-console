@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, DocStoreError, DrawerWidenButton, EmptyState, Spinner, StatusBadge, type StatusKind, useDrawerWidth, segmentClass, segmentedTrackClass, useElementWidth, useOverlayDismiss } from '@adhar/shell-ui'
+import { Button, DocStoreError, DrawerWidenButton, EmptyState, StatusBadge, type StatusKind, useDrawerWidth, segmentClass, segmentedTrackClass, useElementWidth, useOverlayDismiss } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { DefineSkeleton, type SkeletonVariant } from './skeletons.tsx'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, memberInitials, useMembers } from '../data/plane.ts'
 import { planeProblem } from '../data/planning-plane.ts'
@@ -20,12 +21,13 @@ import type { Health } from '../data/planning-model.ts'
 
 /* ───── states ───── */
 
-export function Loading({ label }: { label: string }) {
-  return (
-    <div className="flex items-center gap-2 py-6 text-sm text-content-muted">
-      <Spinner size={14} /> {label}
-    </div>
-  )
+/**
+ * A page or section loading: a skeleton shaped like what is coming (see
+ * skeletons.tsx). `label` is announced to screen readers; `progress` shows a
+ * visible line above it for long reads that count up.
+ */
+export function Loading({ label, variant = 'list', rows, progress }: { label: string; variant?: SkeletonVariant; rows?: number; progress?: boolean }) {
+  return <DefineSkeleton variant={variant} rows={rows} label={label}>{progress ? label : null}</DefineSkeleton>
 }
 
 /**
@@ -159,7 +161,7 @@ export function Meter({ value, max = 100, tone = 'brand', className, label }: { 
   )
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ value: T; label: ReactNode }>; onChange(v: T): void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ value: T; label: ReactNode; icon?: ReactNode }>; onChange(v: T): void; label: string }) {
   return (
     <div role="radiogroup" aria-label={label} className={cn(segmentedTrackClass, 'shrink-0')}>
       {options.map((o) => (
@@ -169,8 +171,9 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={segmentClass(value === o.value, { size: 'sm' })}
+          className={cn(segmentClass(value === o.value, { size: 'sm' }), o.icon && 'inline-flex items-center gap-1.5')}
         >
+          {o.icon ? <span aria-hidden className="inline-flex shrink-0">{o.icon}</span> : null}
           {o.label}
         </button>
       ))}

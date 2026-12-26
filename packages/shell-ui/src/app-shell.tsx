@@ -188,13 +188,13 @@ export function AppShell({
     // browser's address/tool bars, so a full-height page (Adhar AI) put its
     // input box below the visible area. The dynamic viewport is what is shown.
     <div className="flex h-dvh bg-surface-app text-content">
-      {/* Permanent sidebar — shown at lg and above. The wrapper is given a
-          stacking context (`relative z-30`) so the collapsed-state expand
-          pull-tab (which half-protrudes past the sidebar's right edge)
-          renders above the adjacent topbar + main content area. The topbar
-          itself uses `sticky z-40` and lives inside the sibling column —
-          which we `isolate` further down so its z-40 stays scoped there. */}
-      <div className="relative z-30 hidden lg:flex">
+      {/* Permanent sidebar — shown at lg and above. Its collapse/expand
+          control lives in the top bar, before the search box (Topbar's
+          `onToggleSidebar`), so it never moves between the two states. The
+          wrapper's stacking context (`relative z-30`) keeps the rail's
+          sideways shadow above the content column, which is `isolate`d
+          further down so the topbar's sticky z-40 stays scoped there. */}
+      <div id="adhar-primary-sidebar" className="relative z-30 hidden lg:flex">
         <Sidebar
           tenants={tenants}
           activeTenantId={activeTenantId}
@@ -280,6 +280,8 @@ export function AppShell({
           onSignOut={onSignOut}
           onOpenCommandPalette={openPalette}
           onOpenSidebar={() => setMobileOpen(true)}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
           headerControls={headerControls}
           contentClassName={contentWidth === 'bleed' ? undefined : cn('mx-auto', CONTENT_WIDTH_CLASS[contentWidth])}
         />

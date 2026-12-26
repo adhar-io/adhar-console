@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, PageActions, SearchInput, Select, StatusBadge, useToast, IconPlus } from '@adhar/shell-ui'
+import { Button, EmptyState, IconPlus, PageActions, SearchInput, Select, StatusBadge, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useArchivedCycles, useCycleLifecycle, useCycles, useProject } from '../data/plane.ts'
@@ -12,6 +12,7 @@ import { usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts
 import { ArchivedSection } from '../components/archived-section.tsx'
 import { CycleDetail, ItemList, SPRINT_STATUS } from '../components/cycle-detail.tsx'
 import { CreateCycleModal } from '../components/create-forms.tsx'
+import { IconBars, IconColumns, IconSprint } from '../components/work-ui.tsx'
 import { DayLineChart, fmtRange, GroupedBars, IDEAL_COLOR, Loading, Meter, Notice, ProblemState, SectionTitle, Segmented, Stat, usePeople, useSeriesColor } from '../components/planning-ui.tsx'
 
 /**
@@ -35,7 +36,7 @@ export function Cycles({ projectId }: { projectId?: string }) {
   const open = (q.data ?? []).find((c) => c.id === params.sprint)
 
   if (!projectId) return <EmptyState icon={<EmptyIcon name="folder" />} title="Pick a project" />
-  if (q.isLoading) return <Loading label="Loading sprints…" />
+  if (q.isLoading) return <Loading variant="detail" label="Loading sprints…" />
   if (q.isError) return <ProblemState error={q.error} onRetry={() => q.refetch()} />
 
   return (
@@ -45,7 +46,11 @@ export function Cycles({ projectId }: { projectId?: string }) {
           label="Sprint view"
           value={view}
           onChange={(v) => setParams({ tab: v === 'list' ? undefined : v })}
-          options={[{ value: 'list', label: 'Sprints' }, { value: 'planning', label: 'Planning' }, { value: 'velocity', label: 'Velocity' }]}
+          options={[
+            { value: 'list', label: 'Sprints', icon: <IconSprint /> },
+            { value: 'planning', label: 'Planning', icon: <IconColumns size={13} /> },
+            { value: 'velocity', label: 'Velocity', icon: <IconBars /> },
+          ]}
         />
       </div>
       <PageActions>
@@ -154,7 +159,7 @@ function ActiveSprint({ projectId, cycle, goal, onOpen }: { projectId: string; c
               ]}
             />
           )
-          : data.loading ? <Loading label="Loading burndown…" /> : null}
+          : data.loading ? <Loading variant="chart" label="Loading burndown…" /> : null}
       </div>
     </section>
   )
@@ -232,7 +237,7 @@ function PlanningBoard({ projectId, cycles }: { projectId: string; cycles: plane
     .sort((a, b) => PRI[a.priority] - PRI[b.priority] || (a.sequence_id ?? 0) - (b.sequence_id ?? 0))
 
   if (!plannable.length) return <EmptyState icon={<EmptyIcon name="sprint" />} title="No sprint to plan" description="Create a sprint first; completed sprints cannot take new work." />
-  if (issues.isLoading || membership.loading) return <Loading label="Loading backlog…" />
+  if (issues.isLoading || membership.loading) return <Loading variant="backlog" label="Loading backlog…" />
   if (issues.isError) return <ProblemState error={issues.error} onRetry={() => issues.refetch()} />
 
   const metric: Metric = data.metric
@@ -330,7 +335,7 @@ function PlanningBoard({ projectId, cycles }: { projectId: string; cycles: plane
             ? <p className="text-[11px] text-content-subtle">Set capacity on the sprint's Capacity tab, or finish a sprint to get a velocity.</p>
             : null}
         </div>
-        {data.loading ? <Loading label="Loading sprint…" /> : data.plan.length
+        {data.loading ? <Loading variant="list" label="Loading sprint…" /> : data.plan.length
           ? (
             <ItemList
               projectId={projectId}
@@ -359,7 +364,7 @@ function VelocityView({ projectId, cycles }: { projectId: string; cycles: plane.
   const issues = usePlanIssues(projectId)
   const hasPoints = (issues.data ?? []).some((i) => pointsOf(toWorkItem(i), pts.points) !== null)
   const unit = metric === 'points' ? ' pts' : ''
-  if (vel.loading) return <Loading label="Loading finished sprints…" />
+  if (vel.loading) return <Loading variant="chart" label="Loading finished sprints…" />
   if (vel.error) return <ProblemState error={vel.error} />
   const v = vel.velocity
   return (

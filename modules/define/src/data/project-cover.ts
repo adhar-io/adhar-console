@@ -14,6 +14,12 @@
  * The emoji lives in `logo_props.emoji.value` (newer) or `emoji` (older), both
  * as decimal code points joined with "-" (e.g. "128640", "9917-65039").
  *
+ * Plane's public API — the one the console writes through — accepts `emoji`
+ * but silently drops `logo_props` (read-only there), and every project it
+ * creates gets a random `{ in_use: 'icon' }` logo nobody chose. So an `emoji`
+ * value beats an icon-mode `logo_props`; only an emoji-mode `logo_props` (set
+ * in Plane's own UI) beats `emoji`.
+ *
  * Deliberately no imports: the test loads this file on its own.
  */
 
@@ -50,14 +56,14 @@ export function projectEmoji(p: unknown): string | undefined {
   const v = p as PlaneProjectVisual | null | undefined
   if (!v) return undefined
   const lp = v.logo_props
-  if (lp && lp.in_use === 'icon') return undefined
-  return decodeEmoji(lp?.emoji?.value) ?? decodeEmoji(v.emoji)
+  const fromLogo = lp?.in_use === 'icon' ? undefined : decodeEmoji(lp?.emoji?.value)
+  return fromLogo ?? decodeEmoji(v.emoji)
 }
 
 /** The colour Plane gives a project's material icon, when it uses one. */
 export function projectIconColor(p: unknown): string | undefined {
   const lp = (p as PlaneProjectVisual | null | undefined)?.logo_props
-  if (!lp || lp.in_use !== 'icon') return undefined
+  if (!lp || lp.in_use !== 'icon' || projectEmoji(p)) return undefined
   const c = lp.icon?.color ?? ''
   return /^#[0-9a-f]{3,8}$/i.test(c) ? c : undefined
 }
@@ -91,7 +97,11 @@ export function encodeEmoji(glyph: string): string {
   return [...glyph].map((c) => c.codePointAt(0)!).join('-')
 }
 
-/** The project patch that sets (or clears) the emoji logo, in both the forms Plane has used. */
+/**
+ * The project patch that sets (or clears) the emoji logo, in both the forms
+ * Plane has used. `emoji` is what the public API actually stores; `logo_props`
+ * rides along for a Plane that accepts it.
+ */
 export function emojiPatch(glyph: string): { emoji: string | null; logo_props: Record<string, unknown> } {
   const g = glyph.trim()
   if (!g) return { emoji: null, logo_props: {} }

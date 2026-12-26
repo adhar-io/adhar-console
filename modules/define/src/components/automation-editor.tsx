@@ -99,7 +99,7 @@ export function AutomationEditor({ projectId, page = false }: { projectId: strin
     { label: 'Done → clear the due date', rule: () => rule('Done → clear the due date', { kind: 'entered-group', group: 'completed' }, [{ kind: 'clear-target' }]) },
   ]
 
-  if (doc.isLoading || states.isLoading) return <Loading label="Loading automation…" />
+  if (doc.isLoading || states.isLoading) return <Loading variant="list" rows={5} label="Loading automation…" />
   if (doc.isError) return <Notice tone="warn">{storeError(doc.error)}</Notice>
 
   const runSync = () =>

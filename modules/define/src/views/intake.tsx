@@ -197,7 +197,7 @@ export function Intake({ projectId }: { projectId?: string }) {
 
       {breached.length ? <Notice tone="warn">{breached.length} pending request{breached.length === 1 ? ' is' : 's are'} past the triage SLA.</Notice> : null}
 
-      {all.isLoading ? <Loading label="Loading intake…" /> : all.isError ? <ProblemState error={all.error} onRetry={() => all.refetch()} /> : inTab.length > 0 && shown.length === 0
+      {all.isLoading ? <Loading variant="table" label="Loading intake…" /> : all.isError ? <ProblemState error={all.error} onRetry={() => all.refetch()} /> : inTab.length > 0 && shown.length === 0
         ? <EmptyState compact title="No requests match" description="Nothing in this tab matches the search or priority." action={<Button size="sm" onClick={() => { setSearch(''); setPrio('') }}>Clear filters</Button>} />
         : shown.length === 0
         ? (

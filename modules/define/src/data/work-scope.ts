@@ -19,6 +19,10 @@ export interface WorkScope {
   projectIds: string[]
   liteProjects: string[]
   isLoading: boolean
+  /** Workflow states for the scope are still loading (a board has no columns yet). */
+  metaLoading: boolean
+  /** Sprints for the scope are still loading (the backlog has no sprint panels yet). */
+  cyclesLoading: boolean
   isFetching: boolean
   errors: Array<{ projectId: string; error: unknown }>
   states: plane.State[]
@@ -83,6 +87,8 @@ export function useWorkScope(projectId: string | undefined, jql: string, default
       projectIds,
       liteProjects: loaded.liteProjects,
       isLoading: loaded.isLoading || projects.isLoading,
+      metaLoading: meta.isLoading,
+      cyclesLoading: meta.cyclesLoading,
       isFetching: loaded.isFetching,
       errors: loaded.errors,
       states: meta.states,

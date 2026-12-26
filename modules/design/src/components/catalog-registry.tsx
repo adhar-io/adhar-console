@@ -12,7 +12,12 @@ import {
   DataTable,
   DonutGauge,
   EmptyState,
+  type FacetValues,
   Field,
+  FilterBar,
+  HeatMap,
+  Markdown,
+  RefreshButton,
   Input,
   Kbd,
   LegendDot,
@@ -29,6 +34,7 @@ import {
   Textarea,
   TimeSeriesChart,
   useToast,
+  VIEW_ICONS,
   IconPlus,
 } from '@adhar/shell-ui'
 
@@ -149,6 +155,48 @@ function ToastDemo() {
       </Button>
     </div>
   )
+}
+
+const MARKDOWN_SAMPLE = [
+  '### Rollout plan',
+  '',
+  'Ship behind the `checkout-v2` flag, then:',
+  '',
+  '- Enable for **5%** of traffic',
+  '- Watch error rate for 24h',
+  '- Go to 100%',
+  '',
+  '| Stage | Traffic |',
+  '| --- | --- |',
+  '| Canary | 5% |',
+  '| Full | 100% |',
+].join('\n')
+
+function FilterBarDemo() {
+  const [q, setQ] = useState('')
+  const [values, setValues] = useState<FacetValues>({})
+  const [view, setView] = useState('grid')
+  return (
+    <div className="w-full max-w-3xl">
+      <FilterBar
+        search={{ value: q, onChange: setQ, placeholder: 'Search services…' }}
+        facets={[
+          { id: 'status', label: 'Status', kind: 'multi', options: [{ value: 'healthy', label: 'Healthy', count: 12 }, { value: 'degraded', label: 'Degraded', count: 2 }] },
+          { id: 'owner', label: 'Owner', kind: 'single', options: [{ value: 'payments', label: 'Payments', count: 5 }, { value: 'core', label: 'Core', count: 9 }] },
+        ]}
+        values={values}
+        onValuesChange={setValues}
+        view={{ value: view, onChange: setView, options: [{ value: 'grid', label: 'Cards', icon: VIEW_ICONS.grid }, { value: 'list', label: 'List', icon: VIEW_ICONS.list }] }}
+        sort={{ value: 'updated', onChange: () => {}, options: [{ value: 'updated', label: 'Recently updated' }, { value: 'name', label: 'Name' }] }}
+        summary="14 services"
+      />
+    </div>
+  )
+}
+
+function RefreshDemo() {
+  const [busy, setBusy] = useState(false)
+  return <RefreshButton busy={busy} onClick={() => { setBusy(true); setTimeout(() => setBusy(false), 1200) }} />
 }
 
 function SearchDemo() {
@@ -882,5 +930,100 @@ toast.promise(deploy(), { loading: 'Deploying…', success: 'Deployed' })`,
     ),
     code: (v) => `<DonutGauge value={${v.value}}${v.size !== 120 ? ` size={${v.size}}` : ''}${v.thickness !== 12 ? ` thickness={${v.thickness}}` : ''} label="${v.value}%" caption="CPU quota" />`,
     examples: [],
+  },
+  {
+    id: 'filter-bar',
+    name: 'FilterBar',
+    category: 'Data display',
+    description: 'The one bar above every list: search, facet filters in a popover, view switch, sort and a count — so every page filters the same way.',
+    imports: ['FilterBar', 'VIEW_ICONS'],
+    props: [
+      { name: 'search', type: '{ value, onChange, placeholder }', description: 'Free-text search, focused with “/”.' },
+      { name: 'facets', type: 'Facet[]', description: 'Filter groups — `multi` or `single`, with option counts.' },
+      { name: 'values / onValuesChange', type: 'FacetValues', description: 'Selected options per facet (controlled).' },
+      { name: 'view', type: '{ value, onChange, options }', description: 'Cards / list switch; persist the choice per page.' },
+      { name: 'sort', type: '{ value, onChange, options }', description: 'Sort order menu.' },
+      { name: 'summary', type: 'ReactNode', description: '“12 of 48” style count, right-aligned.' },
+      { name: 'actions', type: 'ReactNode', description: 'Extra controls at the end of the bar (rare — page actions go in the header).' },
+    ],
+    examples: [
+      {
+        title: 'Search, facets, view and sort',
+        render: () => <FilterBarDemo />,
+        code: `<FilterBar
+  search={{ value: q, onChange: setQ, placeholder: 'Search services…' }}
+  facets={facets}
+  values={values}
+  onValuesChange={setValues}
+  view={{ value: view, onChange: setView, options: [{ value: 'grid', label: 'Cards', icon: VIEW_ICONS.grid }, { value: 'list', label: 'List', icon: VIEW_ICONS.list }] }}
+  sort={{ value: sort, onChange: setSort, options: SORTS }}
+  summary={\`\${shown.length} of \${all.length}\`}
+/>`,
+      },
+    ],
+    guidance: [
+      'Use one FilterBar per list, directly above it, holding search and every filter.',
+      'Show the count in `summary`; offer “Clear filters” in the no-match empty state.',
+      'Never add a separate search box or a row of filter chips next to it.',
+      'Don’t put page actions (New, Import) in the bar — they belong in the page header.',
+    ],
+  },
+  {
+    id: 'markdown',
+    name: 'Markdown',
+    category: 'Data display',
+    description: 'Renders Markdown — headings, lists, tables, code and links — in the console’s type scale. Used by Adhar AI replies, ADRs and descriptions.',
+    imports: ['Markdown'],
+    props: [
+      { name: 'text', type: 'string', description: 'Markdown source.' },
+      { name: 'images', type: 'boolean', description: 'Render images (off by default).' },
+      { name: 'resolveSrc', type: '(src: string) => string', description: 'Rewrite relative image/link targets.' },
+      { name: 'className', type: 'string', description: 'Wrapper classes.' },
+    ],
+    examples: [
+      {
+        title: 'Mixed content',
+        render: () => (
+          <div className="w-full max-w-lg text-left text-sm">
+            <Markdown text={MARKDOWN_SAMPLE} />
+          </div>
+        ),
+        code: `<Markdown text={doc.body} />`,
+      },
+    ],
+  },
+  {
+    id: 'refresh-button',
+    name: 'RefreshButton',
+    category: 'Actions',
+    description: 'Re-reads live data. Spins while a refresh is in flight and keeps its width so the header does not jump.',
+    imports: ['RefreshButton'],
+    props: [
+      { name: 'onClick', type: '() => void', description: 'Start the refresh.' },
+      { name: 'busy', type: 'boolean', default: 'false', description: 'A refresh is in flight.' },
+      { name: 'label', type: 'ReactNode', default: "'Refresh'", description: 'Button text.' },
+      { name: 'size', type: 'ButtonSize', description: 'Button size.' },
+    ],
+    examples: [{ title: 'Click to refresh', render: () => <RefreshDemo />, code: `<RefreshButton busy={q.isFetching} onClick={() => void q.refetch()} />` }],
+  },
+  {
+    id: 'heat-map',
+    name: 'HeatMap',
+    category: 'Charts',
+    description: 'A calendar grid of daily values — deploy frequency, commits, incidents per day.',
+    imports: ['HeatMap'],
+    props: [
+      { name: 'cells', type: 'number[]', description: 'One value per day, oldest first (weeks × 7).' },
+      { name: 'weeks', type: 'number', description: 'Columns to draw.' },
+      { name: 'color', type: 'string', default: 'brand-500', description: 'Fill colour; intensity follows the value.' },
+      { name: 'cellSize / gap', type: 'number', default: '11 / 2', description: 'Geometry in px.' },
+    ],
+    examples: [
+      {
+        title: 'Deploys per day, last 12 weeks',
+        render: () => <HeatMap weeks={12} cells={Array.from({ length: 84 }, (_, i) => ((i * 7) % 11) % 5)} />,
+        code: `<HeatMap weeks={12} cells={deploysPerDay} />`,
+      },
+    ],
   },
 ]

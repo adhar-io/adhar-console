@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { Select, Spinner, StatusBadge } from '@adhar/shell-ui'
+import { Select, StatusBadge } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { DefineSkeleton, type SkeletonVariant } from './skeletons.tsx'
 import { type ErrorKind } from '../data/insights-data.ts'
 import { type Group, GROUP_LABEL, isOverdue, type WorkItem } from '../data/insights-math.ts'
 import { MUTED, useSeriesColor } from './insights-viz.tsx'
@@ -61,12 +62,9 @@ export function Stat({ label, value, hint, onClick, tone }: { label: string; val
     : <div className="rounded-lg border border-edge-subtle bg-surface-sunken/40 p-3">{body}</div>
 }
 
-export function Loading({ label = 'Loading…' }: { label?: string }) {
-  return (
-    <div className="flex items-center gap-2 py-3 text-[12px] text-content-muted">
-      <Spinner size={12} /> {label}
-    </div>
-  )
+/** A widget or report section loading: a compact skeleton (see skeletons.tsx). */
+export function Loading({ label = 'Loading…', variant = 'widget', rows, progress }: { label?: string; variant?: SkeletonVariant; rows?: number; progress?: boolean }) {
+  return <DefineSkeleton variant={variant} rows={rows} label={label} className="py-1">{progress ? label : null}</DefineSkeleton>
 }
 
 const KIND_TITLE: Record<ErrorKind, string> = {

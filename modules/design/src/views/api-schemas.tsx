@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, interactiveCardClass, Markdown, Modal, PageActions, StatusBadge, TabPanel, tabClass, tabIconFor, tabRowClass, useGiteaOrg, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, type Facet, type FacetValues, FilterBar, interactiveCardClass, Markdown, Modal, PageActions, StatusBadge, TabPanel, tabClass, tabIconFor, tabIconsFor, tabListClass, tabRowClass, useGiteaOrg, VIEW_ICONS, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useUpdate } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
@@ -124,6 +124,37 @@ function analyse(text: string) {
 
 /* ─────────────────────────── page ─────────────────────────── */
 
+const SPEC_TONE: Partial<Record<SpecKind, string>> = {
+  openapi: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+  swagger: 'bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300',
+  asyncapi: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
+  jsonschema: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+}
+
+function SpecGlyph({ kind }: { kind: SpecKind }) {
+  return (
+    <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${SPEC_TONE[kind] ?? SPEC_TONE.openapi}`} aria-hidden>
+      <Icon name={kind === 'jsonschema' ? 'layers' : 'api'} size={17} />
+    </span>
+  )
+}
+
+type SpecSummary = { kind: SpecKind; ops: number; schemas: number; errors: number; warnings: number; label: string }
+
+function specCounts(sum: SpecSummary) {
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+  const schemas = plural(sum.schemas, sum.kind === 'jsonschema' ? 'definition' : 'schema')
+  return sum.kind === 'jsonschema' ? schemas : `${plural(sum.ops, sum.kind === 'asyncapi' ? 'operation' : 'endpoint')} · ${schemas}`
+}
+
+function SpecHealth({ sum }: { sum: SpecSummary }) {
+  return (
+    <StatusBadge kind={sum.errors ? 'failed' : sum.warnings ? 'degraded' : 'healthy'}>
+      {sum.errors ? `${sum.errors} error${sum.errors === 1 ? '' : 's'}` : sum.warnings ? `${sum.warnings} warning${sum.warnings === 1 ? '' : 's'}` : 'Valid'}
+    </StatusBadge>
+  )
+}
+
 export function ApiSchemas() {
   const { items: list, isLoading, error, refetch } = useCollection<SpecDoc>(KIND.apiSpec)
   const createSpec = useCreate<SpecDoc>(KIND.apiSpec)
@@ -135,7 +166,15 @@ export function ApiSchemas() {
   const [ask, confirmDialog] = useConfirm()
 
   const [search, setSearch] = useState('')
-  const [kindFilter, setKindFilter] = useState<'all' | SpecKind>('all')
+  const [values, setValues] = useState<FacetValues>({})
+  const [sort, setSort] = useState<'updated' | 'name' | 'ops'>('updated')
+  const [view, setView] = useState<'grid' | 'list'>(() => {
+    try {
+      return localStorage.getItem('adhar.design.apis.view') === 'list' ? 'list' : 'grid'
+    } catch {
+      return 'grid'
+    }
+  })
   const [newOpen, setNewOpen] = useState(false)
   const [urlOpen, setUrlOpen] = useState(false)
   const [repoOpen, setRepoOpen] = useState(false)
@@ -228,7 +267,7 @@ export function ApiSchemas() {
   }
 
   const summaries = useMemo(() => {
-    const m = new Map<string, { kind: SpecKind; ops: number; schemas: number; errors: number; warnings: number; label: string }>()
+    const m = new Map<string, SpecSummary>()
     for (const s of list) {
       const a = analyse(s.document)
       m.set(s.id, {
@@ -243,13 +282,70 @@ export function ApiSchemas() {
     return m
   }, [list])
 
+  const health = (id: string) => {
+    const sum = summaries.get(id)
+    return !sum ? 'valid' : sum.errors ? 'errors' : sum.warnings ? 'warnings' : 'valid'
+  }
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return scoped
-      .filter((s) => kindFilter === 'all' || summaries.get(s.id)?.kind === kindFilter)
+    const pick = (id: string) => values[id] ?? []
+    const want = { format: pick('format'), health: pick('health'), more: pick('more') }
+    const out = scoped
+      .filter((s) => !want.format.length || want.format.includes(summaries.get(s.id)?.kind ?? ''))
+      .filter((s) => !want.health.length || want.health.includes(health(s.id)))
+      .filter((s) =>
+        want.more.every((m) =>
+          m === 'catalog' ? !!s.entity : m === 'git' ? !!s.git : m === 'versions' ? !!s.versions?.length : true
+        )
+      )
       .filter((s) => !q || [s.name, s.description, s.version].join(' ').toLowerCase().includes(q))
-      .sort((a, b) => (b._updatedAt ?? b.updated_at ?? '').localeCompare(a._updatedAt ?? a.updated_at ?? ''))
-  }, [scoped, search, kindFilter, summaries])
+    const edited = (s: Listed<SpecDoc>) => s._updatedAt ?? s.updated_at ?? ''
+    return out.sort((a, b) =>
+      sort === 'name'
+        ? a.name.localeCompare(b.name)
+        : sort === 'ops'
+        ? (summaries.get(b.id)?.ops ?? 0) - (summaries.get(a.id)?.ops ?? 0)
+        : edited(b).localeCompare(edited(a))
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scoped, search, values, sort, summaries])
+
+  const totals = useMemo(() => ({ errors: scoped.filter((s) => (summaries.get(s.id)?.errors ?? 0) > 0).length }), [scoped, summaries])
+
+  const facets = useMemo<Facet[]>(() => {
+    const count = (fn: (s: SpecDoc) => boolean) => scoped.filter(fn).length
+    const kinds = (['openapi', 'swagger', 'asyncapi', 'jsonschema'] as SpecKind[]).filter((k) => [...summaries.values()].some((s) => s.kind === k))
+    return [
+      {
+        id: 'format',
+        label: 'Format',
+        kind: 'multi',
+        options: kinds.map((k) => ({ value: k, label: KIND_LABEL[k], count: count((s) => summaries.get(s.id)?.kind === k) })),
+      },
+      {
+        id: 'health',
+        label: 'Validation',
+        kind: 'multi',
+        options: [
+          { value: 'valid', label: 'Valid', count: count((s) => health(s.id) === 'valid') },
+          { value: 'warnings', label: 'Has warnings', count: count((s) => health(s.id) === 'warnings') },
+          { value: 'errors', label: 'Has errors', count: count((s) => health(s.id) === 'errors') },
+        ],
+      },
+      {
+        id: 'more',
+        label: 'Show only',
+        kind: 'multi',
+        options: [
+          { value: 'catalog', label: 'Linked to the catalog', count: count((s) => !!s.entity) },
+          { value: 'git', label: 'Backed by a repository', count: count((s) => !!s.git) },
+          { value: 'versions', label: 'With saved versions', count: count((s) => !!s.versions?.length) },
+        ],
+      },
+    ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scoped, summaries])
 
   if (error) return <ErrorBlock error={error} onRetry={refetch} />
   if (isLoading) return <LoadingBlock label="Loading API specs…" />
@@ -293,8 +389,6 @@ export function ApiSchemas() {
     )
   }
 
-  const kinds = (['openapi', 'swagger', 'asyncapi', 'jsonschema'] as SpecKind[]).filter((k) => [...summaries.values()].some((s) => s.kind === k))
-
   const listTabs = (
     <div className={tabRowClass} role="tablist">
       {([['specs', 'Specs', scoped.length], ['catalog', 'Catalog APIs', catalog.entities.filter((e) => e.kind === 'API').length]] as const).map(([id, label, n]) => (
@@ -334,31 +428,35 @@ export function ApiSchemas() {
     <div className="space-y-4">
       {listTabs}
       <TabPanel className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1">
-          {(['all', ...kinds] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={kindFilter === k}
-              onClick={() => setKindFilter(k)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition ${
-                kindFilter === k
-                  ? 'border-transparent bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
-                  : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content'
-              }`}
-            >
-              {k === 'all' ? 'All' : KIND_LABEL[k]}
-              <span className="font-mono text-[10px] opacity-60">
-                {k === 'all' ? scoped.length : scoped.filter((s) => summaries.get(s.id)?.kind === k).length}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search specs…" className="w-56" />
-        </div>
-      </div>
+      <FilterBar
+        search={{ value: search, onChange: setSearch, placeholder: 'Search specs by name, version or description…' }}
+        facets={facets}
+        values={values}
+        onValuesChange={setValues}
+        view={{
+          value: view,
+          onChange: (v) => {
+            setView(v)
+            try {
+              localStorage.setItem('adhar.design.apis.view', v)
+            } catch {
+              // Private mode: the choice lasts for this visit.
+            }
+          },
+          options: [{ value: 'grid', label: 'Cards', icon: VIEW_ICONS.grid }, { value: 'list', label: 'List', icon: VIEW_ICONS.list }],
+        }}
+        sort={{
+          value: sort,
+          onChange: (v) => setSort(v as typeof sort),
+          options: [{ value: 'updated', label: 'Recently edited' }, { value: 'name', label: 'Name' }, { value: 'ops', label: 'Most endpoints' }],
+        }}
+        summary={
+          <span>
+            {filtered.length} of {scoped.length} spec{scoped.length === 1 ? '' : 's'}
+            {totals.errors ? <> · <span className="text-rose-600 dark:text-rose-400">{totals.errors} with errors</span></> : null}
+          </span>
+        }
+      />
       <PageActions>
         <Menu
           size="md"
@@ -392,7 +490,56 @@ export function ApiSchemas() {
           />
         )
         : filtered.length === 0
-        ? <EmptyState compact title="No matches" description="Try a different search or kind." />
+        ? (
+          <EmptyState
+            compact
+            icon={<Icon name="search" size={20} />}
+            title="No specs match"
+            description="Try a different search, or clear the filters."
+            action={<Button size="sm" onClick={() => (setSearch(''), setValues({}))}>Clear filters</Button>}
+          />
+        )
+        : view === 'list'
+        ? (
+          <div className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs">
+            <div className="grid grid-cols-[minmax(0,1fr)_7rem_9rem_7rem_6rem] items-center gap-3 border-b border-edge-subtle bg-surface-sunken/60 px-4 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-content-subtle max-md:hidden">
+              <span>Spec</span>
+              <span>Format</span>
+              <span>Contents</span>
+              <span>Validation</span>
+              <span className="text-right">Edited</span>
+            </div>
+            <ul className="divide-y divide-edge-subtle">
+              {filtered.map((s) => {
+                const sum = summaries.get(s.id)!
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => open(s.id)}
+                      className="grid w-full grid-cols-[minmax(0,1fr)_7rem_9rem_7rem_6rem] items-center gap-3 px-4 py-2.5 text-left transition hover:bg-surface-sunken/60 max-md:grid-cols-[minmax(0,1fr)_auto]"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <SpecGlyph kind={sum.kind} />
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-[13px] font-semibold text-content">{s.name}</span>
+                            <span className="shrink-0 font-mono text-[10.5px] text-content-subtle">v{s.version}</span>
+                          </span>
+                          <span className="block truncate text-[11.5px] text-content-muted">{s.description || 'No description'}</span>
+                        </span>
+                      </span>
+                      <span className="text-[12px] text-content-muted max-md:hidden">{sum.label}</span>
+                      <span className="text-[12px] text-content-muted max-md:hidden">{specCounts(sum)}</span>
+                      <span className="max-md:hidden"><SpecHealth sum={sum} /></span>
+                      <span className="text-right text-[11.5px] text-content-subtle">{formatRelative(s._updatedAt ?? s.updated_at)}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )
         : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {filtered.map((s) => {
@@ -402,35 +549,33 @@ export function ApiSchemas() {
                   key={s.id}
                   type="button"
                   onClick={() => open(s.id)}
-                  className={`group rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm ${interactiveCardClass}`}
+                  className={`group flex flex-col rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-xs ${interactiveCardClass}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-wider text-content-subtle">
+                  <div className="flex items-start gap-3">
+                    <SpecGlyph kind={sum.kind} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-[14px] font-semibold text-content">{s.name}</h3>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-content-subtle">
                         <span>{sum.label}</span>
-                        <span className="font-mono normal-case">v{s.version}</span>
+                        <span aria-hidden>·</span>
+                        <span className="font-mono">v{s.version}</span>
                       </div>
-                      <h3 className="mt-1 truncate text-sm font-semibold text-content">{s.name}</h3>
                     </div>
-                    <StatusBadge kind={sum.errors ? 'failed' : sum.warnings ? 'degraded' : 'healthy'}>
-                      {sum.errors ? `${sum.errors} error${sum.errors === 1 ? '' : 's'}` : sum.warnings ? `${sum.warnings} warning${sum.warnings === 1 ? '' : 's'}` : 'valid'}
-                    </StatusBadge>
+                    <SpecHealth sum={sum} />
                   </div>
-                  <p className="mt-1.5 line-clamp-2 min-h-8 text-[12px] leading-relaxed text-content-muted">{s.description || '—'}</p>
+                  <p className="mt-3 line-clamp-2 min-h-[2.6em] text-[12.5px] leading-relaxed text-content-muted">{s.description || 'No description yet.'}</p>
                   {s.entity || s.team || s.project
                     ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-1">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1">
                         {s.entity ? <EntityChip entityRef={s.entity} entity={catalog.entities.find((e) => `${e.kind.toLowerCase()}:${e.namespace}/${e.name}` === s.entity)} /> : null}
                         <ScopeChip item={s} scope={scope} />
                       </div>
                     )
                     : null}
-                  <div className="mt-3 flex items-center gap-3 text-[11px] text-content-muted">
-                    {sum.kind !== 'jsonschema'
-                      ? <span><span className="font-semibold text-content">{sum.ops}</span> {sum.kind === 'asyncapi' ? 'operation' : 'endpoint'}{sum.ops === 1 ? '' : 's'}</span>
-                      : null}
-                    <span><span className="font-semibold text-content">{sum.schemas}</span> {sum.kind === 'jsonschema' ? 'definition' : 'schema'}{sum.schemas === 1 ? '' : 's'}</span>
-                    {s.versions?.length ? <span>{s.versions.length} versions</span> : null}
+                  <span className="flex-1" aria-hidden />
+                  <div className="mt-3.5 flex items-center gap-3 border-t border-edge-subtle pt-3 text-[11.5px] text-content-muted">
+                    <span>{specCounts(sum)}</span>
+                    {s.versions?.length ? <span>{s.versions.length} version{s.versions.length === 1 ? '' : 's'}</span> : null}
                     <span className="ml-auto text-content-subtle">{formatRelative(s._updatedAt ?? s.updated_at)}</span>
                   </div>
                 </button>
@@ -727,32 +872,64 @@ function SpecEditor({
     setReveal({ line, nonce: Date.now() })
   }
 
+  const paneTabs = [
+    ['explorer', kind === 'jsonschema' ? 'Schema' : kind === 'asyncapi' ? 'Operations' : 'Endpoints', kind === 'jsonschema' ? null : ops.length],
+    ['schemas', kind === 'jsonschema' ? 'Definitions & test' : 'Schemas', Object.keys(componentSchemas(doc)).length],
+    ['problems', 'Problems', issues.length],
+    ['changes', 'Changes', draft.versions.length],
+    ['platform', 'Repo & catalog', null],
+    ['client', 'Client', null],
+  ] as [Tab, string, number | null][]
+  const paneIcons = tabIconsFor(paneTabs.map(([id, label]) => ({ id, label })))
+
   return (
     <div className="flex h-[calc(100dvh-11rem)] min-h-[560px] flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={onBack} leading={<Icon name="back" />}>API specs</Button>
-        <input
-          value={draft.name}
-          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-          aria-label="Spec name"
-          className="min-w-40 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-base font-semibold tracking-tight text-content hover:border-edge-default focus:border-edge-default focus:outline-none focus:ring-2 focus:ring-brand-400/20"
-        />
-        <input
-          value={draft.version}
-          onChange={(e) => setDraft((d) => ({ ...d, version: e.target.value }))}
-          aria-label="Version"
-          className="w-24 rounded-md border border-edge-default bg-surface-raised px-2 py-1 font-mono text-[12px] text-content"
-        />
-        <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-content-muted">{specVersionLabel(doc)}</span>
-        <SaveDot state={autosave.state} />
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised px-2 py-1.5 shadow-xs">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to API specs"
+          title="Back to API specs"
+          className="grid size-8 place-items-center rounded-md text-content-muted transition hover:bg-surface-sunken hover:text-content"
+        >
+          <Icon name="back" />
+        </button>
+        <span className="h-6 w-px bg-edge-subtle" aria-hidden />
+        <SpecGlyph kind={kind} />
+        <div className="min-w-60 flex-1">
+          <input
+            value={draft.name}
+            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()}
+            aria-label="Spec name"
+            className="h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-[15px] font-semibold tracking-tight text-content hover:border-edge-default focus:border-edge-default focus:outline-none focus:ring-2 focus:ring-brand-400/20"
+          />
+          <div className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap px-1.5 text-[11.5px] text-content-subtle">
+            <label className="inline-flex items-center rounded border border-transparent font-mono hover:border-edge-default focus-within:border-edge-strong" title="Version">
+              <span className="pl-1">v</span>
+              <input
+                value={draft.version}
+                onChange={(e) => setDraft((d) => ({ ...d, version: e.target.value }))}
+                aria-label="Version"
+                size={Math.max(3, draft.version.length)}
+                className="bg-transparent pr-1 text-content-muted focus:text-content focus:outline-none"
+              />
+            </label>
+            <span aria-hidden>·</span>
+            <span>{specVersionLabel(doc)}</span>
+            <span aria-hidden>·</span>
+            <span>{ops.length} {kind === 'asyncapi' ? 'operation' : 'endpoint'}{ops.length === 1 ? '' : 's'}</span>
+            <SaveDot state={autosave.state} />
+          </div>
+        </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Segmented<Layout>
             value={layout}
             onChange={setLayout}
             options={[
-              { id: 'code', label: <Icon name="code" />, title: 'Source only' },
-              { id: 'split', label: <Icon name="split" />, title: 'Split' },
-              { id: 'docs', label: <Icon name="eye" />, title: 'Explorer only' },
+              { id: 'code', label: <span className="inline-flex items-center gap-1.5"><Icon name="code" />Source</span>, title: 'Source only' },
+              { id: 'split', label: <span className="inline-flex items-center gap-1.5"><Icon name="split" />Split</span>, title: 'Source and explorer side by side' },
+              { id: 'docs', label: <span className="inline-flex items-center gap-1.5"><Icon name="eye" />Explorer</span>, title: 'Explorer only' },
             ]}
           />
           <CollabButton type="api-spec" id={spec.id} title={`${draft.name} ${draft.version}`} noun="API spec" href={designHref('api-schemas', { spec: spec.id })} anchors={ops.slice(0, 200).map((o) => o.key)} />
@@ -831,25 +1008,23 @@ function SpecEditor({
         {layout !== 'code'
           ? (
             <div className="flex min-h-[300px] flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
-              <div className={`${tabRowClass} px-2 pt-1.5`}>
-                {([
-                  ['explorer', kind === 'jsonschema' ? 'Schema' : kind === 'asyncapi' ? 'Operations' : 'Endpoints', kind === 'jsonschema' ? null : ops.length],
-                  ['schemas', kind === 'jsonschema' ? 'Definitions & test' : 'Schemas', Object.keys(componentSchemas(doc)).length],
-                  ['problems', 'Problems', issues.length],
-                  ['changes', 'Changes', draft.versions.length],
-                  ['platform', 'Repo & catalog', null],
-                  ['client', 'Client', null],
-                ] as [Tab, string, number | null][]).map(([id, label, n]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setTab(id)}
-                    className={tabClass(tab === id, { className: 'px-2.5 text-[12.5px]' })}
-                  >
-                    {label}
-                    {n !== null ? <span className={`ml-1.5 rounded-full px-1.5 font-mono text-[10px] ${id === 'problems' && errors ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' : 'bg-surface-sunken text-content-subtle'}`}>{n}</span> : null}
-                  </button>
-                ))}
+              <div className="border-b border-edge-subtle p-2">
+                <div className={tabListClass} role="tablist" aria-label="Spec views">
+                  {paneTabs.map(([id, label, n]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === id}
+                      onClick={() => setTab(id)}
+                      className={tabClass(tab === id, { className: 'h-7 px-2.5 text-[12.5px]' })}
+                    >
+                      {paneIcons.get(id)}
+                      {label}
+                      {n !== null ? <span className={`rounded-full px-1.5 font-mono text-[10px] ${id === 'problems' && errors ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' : 'bg-surface-sunken text-content-subtle'}`}>{n}</span> : null}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="min-h-0 flex-1 overflow-auto p-3">
                 {!doc && tab !== 'problems' && tab !== 'changes' && tab !== 'platform'

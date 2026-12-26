@@ -113,6 +113,8 @@ export interface ProjectData {
   items: WorkItem[]
   states: plane.State[]
   labels: plane.Label[]
+  /** Labels were asked for and are still loading (a label-based widget must not call them missing yet). */
+  labelsLoading: boolean
   isLoading: boolean
   isFetching: boolean
   errors: unknown[]
@@ -179,13 +181,14 @@ export function useProjectsData(projects: plane.Project[], opts: { labels?: bool
       items,
       states: states.flatMap((q) => q.data ?? []),
       labels: labels.flatMap((q) => q.data ?? []),
+      labelsLoading: !!opts.labels && labels.some((q) => q.isLoading),
       isLoading: issues.some((q) => q.isLoading) || states.some((q) => q.isLoading),
       isFetching: issues.some((q) => q.isFetching),
       errors: [...issues, ...states].map((q) => q.error).filter(Boolean),
       updatedAt: Math.max(0, ...issues.map((q) => q.dataUpdatedAt)),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stamp, labels.map((q) => q.dataUpdatedAt).join(','), ids.join(',')])
+  }, [stamp, labels.map((q) => `${q.dataUpdatedAt}:${q.status}`).join(','), ids.join(',')])
   useSnapshotRecorder(opts.snapshot === false ? [] : projects, result.items, !result.isLoading)
   return result
 }

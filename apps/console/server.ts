@@ -14,6 +14,7 @@
  * the process; `/healthz` is dependency-free; `/readyz` reports (but does not
  * hard-fail on) optional dependencies; SIGTERM/SIGINT drain gracefully.
  */
+import { handlePenpot } from './app/server/design-penpot.ts'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { env } from '@adhar/utils'
@@ -416,6 +417,11 @@ async function route(req: Request): Promise<Response> {
   if (path === '/api/coder/identity') return handleCoderIdentity(req)
   if (path === '/api/coder/ide-session') return handleCoderIdeSession(req)
   if (path === '/api/coder/external-auth') return handleCoderExternalAuth(req)
+
+  // Design → Design Files: the organisation's Penpot teams, projects and files
+  // (install-wide token, narrowed to the caller's organisation server-side).
+  const penpot = path.match(/^\/api\/design\/penpot(?:\/(.*))?$/)
+  if (penpot) return handlePenpot(req, penpot[1] ?? '')
 
   // Backing-tool proxy: /api/svc/<tool>/<upstream path...>
   const svc = path.match(/^\/api\/svc\/([^/]+)(?:\/(.*))?$/)

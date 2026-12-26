@@ -261,9 +261,21 @@ export function PublishHistory({ scopeId, onPublish }: { scopeId: string; onPubl
         </div>
       </div>
       {list.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
-          Not published yet. Publishing opens a pull request with tokens.json, tokens.css and Tailwind theme files in a repository you choose.
-        </p>
+        <div className="flex items-center gap-3 rounded-xl border border-edge-default bg-surface-raised px-4 py-3 shadow-xs">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-sunken text-content-muted" aria-hidden>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="6" cy="6" r="2.5" />
+              <circle cx="6" cy="18" r="2.5" />
+              <circle cx="18" cy="18" r="2.5" />
+              <path d="M6 8.5v7M18 15.5V11a4 4 0 0 0-4-4h-3" />
+              <path d="m13 4.5-2.5 2.5L13 9.5" />
+            </svg>
+          </span>
+          <div className="min-w-0 text-xs">
+            <div className="font-medium text-content">Not published yet</div>
+            <div className="text-content-muted">Publishing opens a pull request with tokens.json, tokens.css and Tailwind theme files in a repository you choose.</div>
+          </div>
+        </div>
       ) : (
         <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
           {list.map((r) => (

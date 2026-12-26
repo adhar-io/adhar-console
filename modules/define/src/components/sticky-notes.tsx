@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Card, CardBody, CardHeader, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, Card, CardBody, CardHeader, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useStickies, useStickyMutations } from '../data/plane.ts'
 import { classifyError } from '../data/insights-data.ts'
 import { SourceNote } from './insights-ui.tsx'
 import { confirmAction } from './confirm.tsx'
+import { DefineSkeleton } from './skeletons.tsx'
 
 /**
  * Team notes — Plane's workspace stickies, on the Define dashboard.
@@ -67,7 +68,7 @@ export function StickyNotes() {
         {err ? (
           <SourceNote kind={err.kind} message={err.kind === 'other' && (q.error as { status?: number })?.status === 404 ? 'This Plane build does not expose stickies through its API.' : err.message} />
         ) : q.isLoading ? (
-          <div className="flex items-center gap-2 text-[12px] text-content-muted"><Spinner size={12} /> Loading notes…</div>
+          <DefineSkeleton variant="widget" rows={3} label="Loading notes…" />
         ) : notes.length === 0 ? (
           <p className="text-[12px] text-content-subtle">{f ? 'No note matches that filter.' : "No notes yet — add a release checklist, this cycle's focus, or anything the team should see."}</p>
         ) : (

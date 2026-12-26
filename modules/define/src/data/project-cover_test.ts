@@ -10,11 +10,20 @@ Deno.test('decodeEmoji reads Plane code points and passes glyphs through', () =>
   assertEquals(decodeEmoji(null), undefined)
 })
 
-Deno.test('projectEmoji prefers logo_props, honours icon mode', () => {
+Deno.test('projectEmoji prefers an emoji-mode logo_props, else the emoji field', () => {
   assertEquals(projectEmoji({ logo_props: { in_use: 'emoji', emoji: { value: '127775' } }, emoji: '128640' }), '🌟')
   assertEquals(projectEmoji({ emoji: '128640' }), '🚀')
-  assertEquals(projectEmoji({ logo_props: { in_use: 'icon', icon: { name: 'home', color: '#6d28d9' } }, emoji: '128640' }), undefined)
+  assertEquals(projectEmoji({ logo_props: { in_use: 'icon', icon: { name: 'home', color: '#6d28d9' } } }), undefined)
   assertEquals(projectIconColor({ logo_props: { in_use: 'icon', icon: { name: 'home', color: '#6d28d9' } } }), '#6d28d9')
+})
+
+Deno.test('an emoji saved through the public API survives the icon logo Plane assigned at create', () => {
+  // The public API drops logo_props on PATCH, so after saving 🚀 Plane returns
+  // the new `emoji` beside the random icon it gave the project when created.
+  const saved = { emoji: '🚀', logo_props: { in_use: 'icon', icon: { name: 'home', color: '#6d28d9' } } }
+  assertEquals(projectEmoji(saved), '🚀')
+  assertEquals(projectIconColor(saved), undefined)
+  assertEquals(projectEmoji({ ...saved, emoji: null }), undefined)
   assertEquals(projectIconColor({ logo_props: { in_use: 'icon', icon: { color: 'red;background:url(x)' } } }), undefined)
 })
 

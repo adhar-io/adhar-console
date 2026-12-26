@@ -12,6 +12,7 @@ const Whiteboard = lazy(() => import('./views/whiteboard.tsx').then((m) => ({ de
 const Personas = lazy(() => import('./views/personas.tsx').then((m) => ({ default: m.Personas })))
 const Journeys = lazy(() => import('./views/journeys.tsx').then((m) => ({ default: m.Journeys })))
 const Wireframes = lazy(() => import('./views/wireframes.tsx').then((m) => ({ default: m.Wireframes })))
+const DesignFiles = lazy(() => import('./views/design-files.tsx').then((m) => ({ default: m.DesignFiles })))
 const Tokens = lazy(() => import('./views/tokens.tsx').then((m) => ({ default: m.Tokens })))
 const ApiSchemas = lazy(() => import('./views/api-schemas.tsx').then((m) => ({ default: m.ApiSchemas })))
 const Specs = lazy(() => import('./views/specs.tsx').then((m) => ({ default: m.Specs })))
@@ -19,7 +20,7 @@ const Catalog = lazy(() => import('./views/catalog.tsx').then((m) => ({ default:
 const Builder = lazy(() => import('./views/builder.tsx').then((m) => ({ default: m.Builder })))
 
 /** Sections narrowed by the project scope (Org → Team → Project) — they show the picker. */
-const PROJECT_SCOPED = new Set<string>(['dashboard', 'personas', 'journeys', 'wireframes', 'tokens', 'catalog'])
+const PROJECT_SCOPED = new Set<string>(['dashboard', 'personas', 'journeys', 'wireframes', 'files', 'tokens', 'catalog'])
 
 type Section =
   | 'dashboard'
@@ -29,6 +30,7 @@ type Section =
   | 'personas'
   | 'journeys'
   | 'wireframes'
+  | 'files'
   | 'tokens'
   | 'api-schemas'
   | 'specs'
@@ -63,6 +65,10 @@ const SECTIONS: Record<Section, { label: string; description: string }> = {
   wireframes: {
     label: 'Wireframes',
     description: 'Screen wireframes and flow diagrams for prototyping experiences.',
+  },
+  files: {
+    label: 'Design Files',
+    description: 'High-fidelity designs in Penpot — pages and boards, review, handoff and the work they lead to.',
   },
   tokens: {
     label: 'Design Tokens',
@@ -105,6 +111,7 @@ export default function DesignHome({ section }: { section?: string } = {}) {
         {active === 'personas' && <Personas />}
         {active === 'journeys' && <Journeys />}
         {active === 'wireframes' && <Wireframes />}
+        {active === 'files' && <DesignFiles />}
         {active === 'tokens' && <Tokens />}
         {active === 'api-schemas' && <ApiSchemas />}
         {active === 'specs' && <Specs />}

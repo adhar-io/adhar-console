@@ -165,8 +165,10 @@ export function Sidebar({
         collapsed ? 'w-16' : 'w-64',
       )}
     >
+      {/* The collapse/expand control is in the top bar (before the search
+          box), the same place in both states. Only the phone sheet keeps a
+          close button of its own here. */}
       <Header collapsed={collapsed} onToggle={toggleCollapsed} sheet={sheet} />
-      {collapsed ? <ExpandRow onToggle={toggleCollapsed} /> : null}
 
       {/* The nav hides its scrollbar, so a column taller than the window used
           to end on a guillotined row — half of "Projects" and no sign that
@@ -264,46 +266,17 @@ function Header({
           <AdharWordmarkStack fontSize={23} tracking={0.09} subtitle="Console" />
         </div>
       </NavLink>
-      {collapsed ? null : (
+      {sheet && !collapsed ? (
         <button
           type="button"
           onClick={onToggle}
-          aria-label={sheet ? 'Close navigation' : 'Collapse sidebar'}
-          title={sheet ? 'Close (Esc)' : 'Collapse sidebar (⌘B)'}
+          aria-label="Close navigation"
+          title="Close (Esc)"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-content-muted transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
         >
-          {sheet ? <IconClose /> : <IconSidebarCollapse />}
+          <IconClose />
         </button>
-      )}
-    </div>
-  )
-}
-
-/**
- * The expand control for the collapsed rail.
- *
- * It used to be a pill floating half outside the sidebar's right edge, level
- * with the topbar — which put a stray button in the seam between two
- * surfaces, crowding the search field and reading as part of neither. It now
- * sits INSIDE the rail as the first row under the logo, styled like every
- * other icon in the column, so the rail is a self-contained strip and the
- * toggle is where the eye looks for it: opposite where it was when open.
- */
-function ExpandRow({ onToggle }: { onToggle(): void }) {
-  return (
-    <div className="flex shrink-0 justify-center px-2 py-1.5">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-label="Expand sidebar"
-        title="Expand sidebar (⌘B)"
-        className={cn(
-          'flex h-8 w-9 items-center justify-center rounded-lg text-content-subtle transition-colors',
-          'hover:bg-surface-hover hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
-        )}
-      >
-        <IconChevronsRight />
-      </button>
+      ) : null}
     </div>
   )
 }
@@ -401,26 +374,6 @@ function Footer({
   )
 }
 
-function IconSidebarCollapse() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.97"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16" />
-      <path d="m14 10-2 2 2 2" />
-    </svg>
-  )
-}
-
 function IconClose() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -429,24 +382,4 @@ function IconClose() {
     </svg>
   )
 }
-
-function IconChevronsRight() {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.42"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="m6 17 5-5-5-5" />
-      <path d="m13 17 5-5-5-5" />
-    </svg>
-  )
-}
-
 

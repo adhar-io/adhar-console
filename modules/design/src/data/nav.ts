@@ -27,6 +27,7 @@ export type DesignSection =
   | 'personas'
   | 'journeys'
   | 'wireframes'
+  | 'files'
   | 'tokens'
   | 'api-schemas'
   | 'specs'
@@ -60,6 +61,8 @@ export interface DesignParams {
   doc?: string
   /** Tenancy scope: the Adhar project (slug) the Design pages are narrowed to. */
   project?: string
+  /** Design Files: the open Penpot file. */
+  file?: string
   /** Visual Designer: repository / branch to open, and the wireframe to start from. */
   repo?: string
   branch?: string
@@ -81,6 +84,7 @@ const KEYS = [
   'page',
   'wireframe',
   'doc',
+  'file',
   'project',
   'repo',
   'branch',

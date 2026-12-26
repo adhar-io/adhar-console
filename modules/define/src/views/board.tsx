@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { Button, EmptyState, PageActions, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
+import { DefineSkeleton } from '../components/skeletons.tsx'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue } from '../data/plane.ts'
@@ -333,8 +334,8 @@ export function Board({ projectId }: { projectId?: string }) {
       {wip.isError && wipEdit ? <p className="text-[12px] text-rose-700 dark:text-rose-300">{storeError(wip.error)}</p> : null}
 
       {selection.ids.size ? <IssueBulkBar selected={scope.items.filter((i) => selection.ids.has(i.id))} scope={scope} onClear={selection.clear} onExport={exportCsv} /> : null}
-      {firstError && !scope.all.length ? <PlaneErrorState error={firstError.error} /> : scope.isLoading && !scope.all.length ? (
-        <div className="flex gap-3 overflow-hidden">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-96 w-72 shrink-0 animate-pulse rounded-xl bg-surface-sunken/70" />)}</div>
+      {firstError && !scope.all.length ? <PlaneErrorState error={firstError.error} /> : (scope.isLoading && !scope.all.length) || (scope.metaLoading && !columns.length) ? (
+        <DefineSkeleton variant="board" rows={5} label="Loading the board…" />
       ) : !columns.length ? (
         byStatus && showEmpty
           ? <EmptyState icon={<EmptyIcon name="board" />} title="No workflow states" description="This project has no states in Plane yet — add them in the project's settings." />

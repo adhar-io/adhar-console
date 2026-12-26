@@ -1,6 +1,7 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { createContext, type MutableRefObject, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, PageActions, Tabs, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { useProject } from '../data/plane.ts'
@@ -49,6 +50,9 @@ import {
 import { cfd, timelineFromDays } from '../data/insights-snapshot.ts'
 import { defineLink, OPEN_CATEGORIES, useDefineParams, useSetDefineParams } from '../data/insights-nav.ts'
 import { ItemRow, Loading, MiniSelect, Provenance, SourceNote, Stat, StateChip, useGroupColor } from '../components/insights-ui.tsx'
+import { downloadXlsx } from '../data/export-xlsx.ts'
+import { ActionMenu } from '../components/pages-ui.tsx'
+import { IconBars, IconDownload, IconLink, IconPeople, IconSprint, Popover } from '../components/work-ui.tsx'
 import { fmtDay, GroupedBars, LineChart, Meter, MUTED, RankBars, Scatter, StackedArea, useSeriesColor } from '../components/insights-viz.tsx'
 
 /**
@@ -67,21 +71,37 @@ import { fmtDay, GroupedBars, LineChart, Meter, MUTED, RankBars, Scatter, Stacke
 
 type ReportId = 'burndown' | 'burnup' | 'velocity' | 'cfd' | 'control' | 'created' | 'age' | 'status' | 'workload' | 'sprint' | 'epic' | 'worklog' | 'custom'
 
-const REPORTS: Array<{ id: ReportId; label: string; description: string }> = [
-  { id: 'burndown', label: 'Burndown', description: 'Remaining sprint work vs the ideal line' },
-  { id: 'burnup', label: 'Burnup', description: 'Completed vs total scope' },
-  { id: 'velocity', label: 'Velocity', description: 'Committed vs completed per sprint' },
-  { id: 'cfd', label: 'Cumulative flow', description: 'Work in each state over time' },
-  { id: 'control', label: 'Control chart', description: 'Cycle / lead time per item' },
-  { id: 'created', label: 'Created vs resolved', description: 'Inflow against outflow' },
-  { id: 'age', label: 'Average age', description: 'How old open work is' },
-  { id: 'status', label: 'Time in status', description: 'Where work waits' },
-  { id: 'workload', label: 'Workload', description: 'Open work per person' },
-  { id: 'sprint', label: 'Sprint report', description: 'What a sprint finished' },
-  { id: 'epic', label: 'Epic report', description: 'Progress and forecast of an epic' },
-  { id: 'worklog', label: 'Time logged', description: 'Hours logged per person, item and day' },
-  { id: 'custom', label: 'Custom', description: 'Any field against any other, by count or points' },
+type ReportGroup = 'Sprints' | 'Flow' | 'Work' | 'Explore'
+const REPORTS: Array<{ id: ReportId; label: string; description: string; group: ReportGroup }> = [
+  { id: 'burndown', label: 'Burndown', description: 'Remaining sprint work vs the ideal line', group: 'Sprints' },
+  { id: 'burnup', label: 'Burnup', description: 'Completed vs total scope', group: 'Sprints' },
+  { id: 'velocity', label: 'Velocity', description: 'Committed vs completed per sprint', group: 'Sprints' },
+  { id: 'sprint', label: 'Sprint report', description: 'What a sprint finished', group: 'Sprints' },
+  { id: 'cfd', label: 'Cumulative flow', description: 'Work in each state over time', group: 'Flow' },
+  { id: 'control', label: 'Control chart', description: 'Cycle / lead time per item', group: 'Flow' },
+  { id: 'status', label: 'Time in status', description: 'Where work waits', group: 'Flow' },
+  { id: 'created', label: 'Created vs resolved', description: 'Inflow against outflow', group: 'Flow' },
+  { id: 'age', label: 'Average age', description: 'How old open work is', group: 'Work' },
+  { id: 'workload', label: 'Workload', description: 'Open work per person', group: 'Work' },
+  { id: 'epic', label: 'Epic report', description: 'Progress and forecast of an epic', group: 'Work' },
+  { id: 'worklog', label: 'Time logged', description: 'Hours logged per person, item and day', group: 'Work' },
+  { id: 'custom', label: 'Custom', description: 'Any field against any other, by count or points', group: 'Explore' },
 ]
+const GROUP_ICON: Record<ReportGroup, ReactNode> = {
+  Sprints: <IconSprint />,
+  Flow: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 17c3 0 4-4 7-4s4 3 7 3 3-2 4-2" /><path d="M3 11c3 0 4-5 7-5s4 4 7 4 3-2 4-2" /></svg>,
+  Work: <IconPeople />,
+  Explore: <IconBars />,
+}
+
+/** What the shown report hands the shared bar: its controls (portalled into the bar) and its export rows. */
+interface ReportExport {
+  title: string
+  subtitle?: string
+  name: string
+  rows?(): Array<Record<string, unknown>>
+}
+const ReportBarContext = createContext<{ slot: HTMLElement | null; current: MutableRefObject<ReportExport | null> } | null>(null)
 
 const RANGES = [
   { value: '14', label: 'Last 14 days' },
@@ -106,6 +126,9 @@ export function Reports({ projectId }: { projectId?: string }) {
   const cycles = useCyclesFor(projectId ? [projectId] : [])[0]
   const modules = useModulesFor(projectId ? [projectId] : [])[0]
   const [filters, setFilters] = useState<Filters>({ assignee: '', label: '', priority: '' })
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const current = useRef<ReportExport | null>(null)
+  const memberName = useMemberNames()
   const now = useMemo(() => Date.now(), [data.updatedAt])
   const days = Number(params.range ?? '30') || 30
   const from = startOfDay(now - (days - 1) * DAY)
@@ -118,6 +141,11 @@ export function Reports({ projectId }: { projectId?: string }) {
     (!filters.priority || i.priority === filters.priority)
   )
   const filtered = !!(filters.assignee || filters.label || filters.priority)
+  const filtersLabel = [
+    filters.assignee ? `assignee ${filters.assignee === '-' ? 'unassigned' : memberName(filters.assignee)}` : '',
+    filters.label ? `label ${data.labels.find((l) => l.id === filters.label)?.name ?? ''}` : '',
+    filters.priority ? `priority ${filters.priority}` : '',
+  ].filter(Boolean).join(', ')
   const err = data.errors[0] ? classifyError(data.errors[0]) : null
   const ctx: Ctx = {
     projectId,
@@ -135,40 +163,168 @@ export function Reports({ projectId }: { projectId?: string }) {
     filtered,
   }
 
+  const meta = REPORTS.find((r) => r.id === report)!
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <FilterRow data={data} filters={filters} onChange={setFilters} />
-      </div>
-      {err ? <SourceNote kind={err.kind} message={err.message} /> : null}
-      <Tabs
-        orientation="vertical"
-        ariaLabel="Reports"
-        tabs={REPORTS}
-        value={report}
-        onChange={(r) => setParams({ report: r })}
-      >
-        {(id) =>
-          data.isLoading && !data.items.length ? <Loading label="Loading project data…" /> : (
-            <div className="space-y-3">
-              {id === 'burndown' || id === 'burnup' ? <BurnReport ctx={ctx} kind={id} /> : null}
-              {id === 'velocity' ? <VelocityReport ctx={ctx} /> : null}
-              {id === 'cfd' ? <CfdReport ctx={ctx} /> : null}
-              {id === 'control' ? <ControlReport ctx={ctx} /> : null}
-              {id === 'created' ? <CreatedReport ctx={ctx} /> : null}
-              {id === 'age' ? <AgeReport ctx={ctx} /> : null}
-              {id === 'status' ? <StatusReport ctx={ctx} /> : null}
-              {id === 'workload' ? <WorkloadReport ctx={ctx} /> : null}
-              {id === 'sprint' ? <SprintReportView ctx={ctx} /> : null}
-              {id === 'epic' ? <EpicReport ctx={ctx} /> : null}
-              {id === 'worklog' ? <WorklogReportView ctx={ctx} /> : null}
-              {id === 'custom' ? <CustomReportView ctx={ctx} /> : null}
+    <ReportBarContext.Provider value={{ slot, current }}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised p-2" data-print-hide>
+          <ReportPicker value={report} onChange={(r) => setParams({ report: r })} />
+          <span aria-hidden className="hidden h-6 w-px bg-edge-subtle sm:block" />
+          <div ref={setSlot} className="flex flex-wrap items-center gap-2 empty:hidden" />
+          <span aria-hidden className="hidden h-6 w-px bg-edge-subtle sm:block" />
+          <FilterRow data={data} filters={filters} onChange={setFilters} />
+          <div className="ml-auto flex items-center gap-1.5">
+            <ExportMenu project={project.data?.name} items={items} states={data.states} filters={filtersLabel} />
+          </div>
+        </div>
+        {err ? <SourceNote kind={err.kind} message={err.message} /> : null}
+        <div className="adhar-print-root min-w-0 space-y-4">
+          <div className="hidden print:block">
+            <div className="text-[11px] uppercase tracking-wider text-content-subtle">{project.data?.name ?? 'Project'} · Define report</div>
+            <div className="text-[11px] text-content-subtle">Printed {new Date().toLocaleString()}{filtersLabel ? ` · Filters: ${filtersLabel}` : ''}</div>
+          </div>
+          <p className="sr-only">{meta.description}</p>
+          {data.isLoading && !data.items.length ? <Loading variant="chart" label="Loading project data…" /> : (
+            <div key={report} className="space-y-4 motion-safe:animate-[adhar-fade-in_200ms_ease-out]">
+              {report === 'burndown' || report === 'burnup' ? <BurnReport ctx={ctx} kind={report} /> : null}
+              {report === 'velocity' ? <VelocityReport ctx={ctx} /> : null}
+              {report === 'cfd' ? <CfdReport ctx={ctx} /> : null}
+              {report === 'control' ? <ControlReport ctx={ctx} /> : null}
+              {report === 'created' ? <CreatedReport ctx={ctx} /> : null}
+              {report === 'age' ? <AgeReport ctx={ctx} /> : null}
+              {report === 'status' ? <StatusReport ctx={ctx} /> : null}
+              {report === 'workload' ? <WorkloadReport ctx={ctx} /> : null}
+              {report === 'sprint' ? <SprintReportView ctx={ctx} /> : null}
+              {report === 'epic' ? <EpicReport ctx={ctx} /> : null}
+              {report === 'worklog' ? <WorklogReportView ctx={ctx} /> : null}
+              {report === 'custom' ? <CustomReportView ctx={ctx} /> : null}
             </div>
           )}
-      </Tabs>
-    </div>
+        </div>
+      </div>
+    </ReportBarContext.Provider>
   )
 }
+
+function ReportPicker({ value, onChange }: { value: ReportId; onChange(r: ReportId): void }) {
+  const anchor = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const cur = REPORTS.find((r) => r.id === value)!
+  const groups: ReportGroup[] = ['Sprints', 'Flow', 'Work', 'Explore']
+  return (
+    <>
+      <button ref={anchor} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} className="inline-flex h-8 items-center gap-2 rounded-lg bg-surface-sunken px-2.5 text-[13px] font-semibold text-content hover:bg-surface-sunken/70">
+        <span className="text-brand-600 dark:text-brand-300">{GROUP_ICON[cur.group]}</span>
+        {cur.label}
+        <span className="text-content-subtle"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={cn('transition-transform', open && 'rotate-180')}><path d="m6 9 6 6 6-6" /></svg></span>
+      </button>
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} width={560}>
+        <div className="grid grid-cols-1 gap-x-2 gap-y-3 overflow-auto p-3 sm:grid-cols-2">
+          {groups.map((g) => (
+            <section key={g}>
+              <div className="mb-1 flex items-center gap-1.5 px-2 text-[10.5px] font-semibold uppercase tracking-wider text-content-subtle">{GROUP_ICON[g]} {g}</div>
+              <ul>
+                {REPORTS.filter((r) => r.group === g).map((r) => (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={r.id === value}
+                      onClick={() => {
+                        setOpen(false)
+                        onChange(r.id)
+                      }}
+                      className={cn('block w-full rounded-lg px-2 py-1.5 text-left hover:bg-surface-sunken', r.id === value && 'bg-surface-sunken')}
+                    >
+                      <span className={cn('block text-[13px]', r.id === value ? 'font-semibold text-content' : 'text-content')}>{r.label}</span>
+                      <span className="block text-[11px] text-content-subtle">{r.description}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Popover>
+    </>
+  )
+}
+
+const slugName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report'
+
+/** Print just the report (see the print rules in the console stylesheet) — the browser's "Save as PDF". */
+function printReport() {
+  document.body.classList.add('adhar-printing')
+  const done = () => {
+    document.body.classList.remove('adhar-printing')
+    globalThis.removeEventListener('afterprint', done)
+  }
+  globalThis.addEventListener('afterprint', done)
+  globalThis.print()
+}
+
+function ExportMenu({ project, items, states, filters }: { project?: string; items: WorkItem[]; states: plane.State[]; filters: string }) {
+  const bar = useContext(ReportBarContext)
+  const toast = useToast()
+  const name = useMemberNames()
+  const day = new Date().toISOString().slice(0, 10)
+  const report = () => bar?.current.current
+  const file = (ext: string) => `${slugName(project ?? 'project')}-${report()?.name ?? 'report'}-${day}.${ext}`
+  const itemRows = () => {
+    const stateName = new Map(states.map((s) => [s.id, s.name]))
+    return items.map((i) => ({
+      key: i.key ?? '',
+      title: i.name,
+      state: stateName.get(i.state) ?? '',
+      group: GROUP_LABEL[i.group] ?? i.group,
+      priority: i.priority ?? '',
+      assignees: i.assignees.map((a) => name(a)).join('; '),
+      points: i.points ?? '',
+      created: new Date(i.createdAt).toISOString().slice(0, 10),
+      completed: i.completedAt ? new Date(i.completedAt).toISOString().slice(0, 10) : '',
+    }))
+  }
+  return (
+    <ActionMenu
+      label="Export report"
+      trigger={<span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12.5px] font-medium text-content hover:bg-surface-sunken"><IconDownload /> Export</span>}
+      items={[
+        {
+          id: 'xlsx',
+          label: 'Excel workbook (.xlsx)',
+          icon: <XlsIcon />,
+          run: () => {
+            const r = report()
+            const rows = r?.rows?.() ?? []
+            const about = [{ field: 'Project', value: project ?? '' }, { field: 'Report', value: r?.title ?? '' }, { field: 'Summary', value: r?.subtitle ?? '' }, { field: 'Filters', value: filters || 'None' }, { field: 'Exported', value: new Date().toISOString() }]
+            downloadXlsx(file('xlsx'), [...(rows.length ? [{ name: r?.title ?? 'Report', rows }] : []), { name: 'Work items', rows: itemRows() }, { name: 'About', rows: about }])
+            toast.success('Excel workbook downloaded', { description: rows.length ? `${rows.length} report rows and ${items.length} work items` : `${items.length} work items` })
+          },
+        },
+        {
+          id: 'csv',
+          label: 'CSV (report data)',
+          icon: <IconDownload />,
+          run: () => {
+            const rows = report()?.rows?.() ?? []
+            if (!rows.length) return toast.info('This report has no table to export — try Excel for the work items')
+            downloadText(file('csv'), toCsv(rows))
+          },
+        },
+        { id: 'pdf', label: 'PDF / Print', icon: <PrintIcon />, run: printReport },
+        'divider',
+        { id: 'link', label: 'Copy link to this report', icon: <IconLink />, run: () => void navigator.clipboard?.writeText(defineLink({})).then(() => toast.success('Link copied')) },
+      ]}
+    />
+  )
+}
+
+const XlsIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M9 3v18" /></svg>
+)
+const PrintIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9V3h12v6" /><rect x="3" y="9" width="18" height="8" rx="2" /><path d="M7 14h10v7H7z" /></svg>
+)
 
 interface Ctx {
   projectId: string
@@ -199,46 +355,42 @@ function FilterRow({ data, filters, onChange }: { data: ReturnType<typeof usePro
   )
 }
 
-/** Report header: title and controls. The shown report's CSV + link actions go to the page header. */
+/** Report heading. Its controls render in the shared bar above; its rows feed the Export menu. */
 function ReportHead({ title, subtitle, controls, csv, csvName }: { title: string; subtitle?: ReactNode; controls?: ReactNode; csv?(): Array<Record<string, unknown>>; csvName?: string }) {
-  const toast = useToast()
+  const bar = useContext(ReportBarContext)
+  useEffect(() => {
+    if (!bar) return
+    bar.current.current = { title, subtitle: typeof subtitle === 'string' ? subtitle : undefined, name: csvName ?? slugName(title), rows: csv }
+  })
+  useEffect(() => () => {
+    if (bar) bar.current.current = null
+  }, [bar])
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold text-content">{title}</h2>
-        {subtitle ? <p className="mt-0.5 text-[12px] text-content-muted">{subtitle}</p> : null}
-      </div>
-      {controls ? <div className="flex flex-wrap items-center gap-2">{controls}</div> : null}
-      <PageActions>
-        {csv
-          ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                const rows = csv()
-                if (!rows.length) return toast.info('Nothing to export')
-                downloadText(`${csvName ?? 'report'}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows))
-              }}
-            >
-              Export CSV
-            </Button>
-          )
-          : null}
-        <Button
-          variant="ghost"
-          onClick={() => {
-            void navigator.clipboard?.writeText(defineLink({})).then(() => toast.success('Link copied'))
-          }}
-        >
-          Copy link
-        </Button>
-      </PageActions>
+    <div className="min-w-0">
+      <h2 className="text-[18px] font-semibold tracking-tight text-content">{title}</h2>
+      {subtitle ? <p className="mt-0.5 text-[13px] text-content-muted">{subtitle}</p> : null}
+      {controls && bar?.slot ? createPortal(controls, bar.slot) : controls && !bar ? <div className="mt-2 flex flex-wrap items-center gap-2">{controls}</div> : null}
+    </div>
+  )
+}
+
+/** Headline figures above a chart: flat tiles, one row. */
+function Kpis({ items }: { items: Array<{ label: string; value: ReactNode; hint?: ReactNode; tone?: 'warn' | 'bad' }> }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {items.map((k) => (
+        <div key={k.label} className="rounded-xl border border-edge-default bg-surface-raised px-4 py-3 break-inside-avoid">
+          <div className="text-[11px] font-medium text-content-muted">{k.label}</div>
+          <div className={cn('mt-0.5 text-[22px] font-semibold tabular-nums tracking-tight text-content', k.tone === 'warn' && 'text-amber-700 dark:text-amber-300', k.tone === 'bad' && 'text-rose-700 dark:text-rose-300')}>{k.value}</div>
+          {k.hint ? <div className="truncate text-[11px] text-content-subtle">{k.hint}</div> : null}
+        </div>
+      ))}
     </div>
   )
 }
 
 function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm', className)}>{children}</div>
+  return <div className={cn('rounded-xl border border-edge-default bg-surface-raised p-5 break-inside-avoid', className)}>{children}</div>
 }
 
 function RangeSelect() {
@@ -313,12 +465,32 @@ function BurnReport({ ctx, kind }: { ctx: Ctx; kind: 'burndown' | 'burnup' }) {
         csvName={kind}
         csv={() => b.points.map((p) => ({ date: new Date(p.t).toISOString().slice(0, 10), remaining: p.remaining ?? '', ideal: Math.round(p.ideal * 10) / 10, completed: p.completed ?? '', scope: p.scope ?? '' }))}
       />
+      {cycle && !members.isLoading
+        ? (() => {
+          const last = b.points.filter((p) => p.remaining !== undefined).at(-1)
+          const remaining = last?.remaining ?? b.total
+          const done = Math.max(0, b.total - remaining)
+          const ideal = b.points.filter((p) => p.t <= ctx.now).at(-1)?.ideal
+          const behind = ideal != null && remaining > ideal + 0.5
+          const left = Math.max(0, Math.ceil((end - ctx.now) / DAY))
+          return (
+            <Kpis
+              items={[
+                { label: 'In scope', value: b.total, hint: unit },
+                { label: 'Done', value: done, hint: b.total ? `${Math.round((done / b.total) * 100)}% complete` : undefined },
+                { label: 'Remaining', value: remaining, hint: ideal != null ? `${behind ? 'behind' : 'on'} the ideal line (${Math.round(ideal)})` : undefined, tone: behind ? 'warn' : undefined },
+                { label: 'Days left', value: end > ctx.now ? left : 'Ended', hint: `ends ${fmtDay(end)}` },
+              ]}
+            />
+          )
+        })()
+        : null}
       <Card>
         {ctx.cyclesLoading || members.isLoading ? <Loading /> : members.error ? <SourceNote {...classifyError(members.error)} /> : !cycle
           ? <p className="text-[12px] text-content-subtle">This project has no cycles with dates. Create one under Cycles.</p>
           : noPoints
           ? <p className="text-[12px] text-content-subtle">No item in this sprint has an estimate. Switch to issue count, or estimate the work.</p>
-          : <LineChart series={series} height={260} domain={[startOfDay(start), startOfDay(end)]} formatY={(v) => (Number.isInteger(v) ? String(v) : v.toFixed(1))} emptyLabel="No work in this sprint yet." />}
+          : <LineChart series={series} height={300} domain={[startOfDay(start), startOfDay(end)]} formatY={(v) => (Number.isInteger(v) ? String(v) : v.toFixed(1))} emptyLabel="No work in this sprint yet." />}
         <Provenance>
           Built from the issues currently in the sprint and their completion dates (Plane's <code>completed_at</code>). Cancelled work is out of scope. Plane's API does not record when an
           issue joined a cycle, so work moved in mid-sprint counts from its creation date{kind === 'burnup' ? ' — scope steps up on that day' : ''}.
@@ -355,6 +527,27 @@ function VelocityReport({ ctx }: { ctx: Ctx }) {
         csvName="velocity"
         csv={() => v.rows.map((r) => ({ sprint: r.name, ended: new Date(r.end).toISOString().slice(0, 10), committed: r.committed, completed: r.completed, committed_points: r.committedPts ?? '', completed_points: r.completedPts ?? '' }))}
       />
+      {v.rows.length
+        ? (() => {
+          const val = (r: (typeof v.rows)[number], k: 'committed' | 'completed') => (pts ? (k === 'committed' ? r.committedPts : r.completedPts) ?? 0 : r[k])
+          const last = v.rows.at(-1)!
+          const committed = v.rows.reduce((a, r) => a + val(r, 'committed'), 0)
+          const completed = v.rows.reduce((a, r) => a + val(r, 'completed'), 0)
+          const best = v.rows.reduce((a, r) => (val(r, 'completed') > val(a, 'completed') ? r : a))
+          const rate = committed ? Math.round((completed / committed) * 100) : 0
+          const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+          return (
+            <Kpis
+              items={[
+                { label: 'Average velocity', value: fmt(pts ? v.averagePts ?? 0 : v.average), hint: `${pts ? 'points' : 'issues'} · last ${Math.min(3, v.rows.length)} sprints` },
+                { label: 'Last sprint', value: fmt(val(last, 'completed')), hint: `${last.name} · of ${fmt(val(last, 'committed'))} committed` },
+                { label: 'Say / do ratio', value: `${rate}%`, hint: 'completed ÷ committed, all shown', tone: rate < 70 ? 'warn' : undefined },
+                { label: 'Best sprint', value: fmt(val(best, 'completed')), hint: best.name },
+              ]}
+            />
+          )
+        })()
+        : null}
       <Card>
         {ctx.cyclesLoading || loadingPts ? <Loading /> : (
           <GroupedBars
@@ -363,7 +556,7 @@ function VelocityReport({ ctx }: { ctx: Ctx }) {
               { name: 'Committed', color: c(1), values: v.rows.map((r) => (pts ? r.committedPts ?? 0 : r.committed)) },
               { name: 'Completed', color: c(0), values: v.rows.map((r) => (pts ? r.completedPts ?? 0 : r.completed)) },
             ]}
-            height={240}
+            height={300}
             emptyLabel="No finished sprints yet."
           />
         )}
@@ -461,7 +654,7 @@ function SourcePicker({ value, onChange, allowLead }: { value: HistorySource; on
 
 function HistoryGate({ source, hist, onLoad, count }: { source: HistorySource; hist: ReturnType<typeof useIssueHistories>; onLoad(): void; count: number }) {
   if (source !== 'plane') return null
-  if (hist.isFetching) return <Loading label={`Reading Plane activity… ${hist.progress}/${hist.total}`} />
+  if (hist.isFetching) return <Loading variant="chart" progress label={`Reading Plane activity… ${hist.progress}/${hist.total}`} />
   if (hist.error) return <SourceNote {...classifyError(hist.error)} />
   if (hist.data) return null
   return (
@@ -586,6 +779,18 @@ function CreatedReport({ ctx }: { ctx: Ctx }) {
         csvName="created-vs-resolved"
         csv={() => b.map((x) => ({ from: new Date(x.t).toISOString().slice(0, 10), created: x.created, resolved: x.resolved, cumulative_created: x.cumCreated, cumulative_resolved: x.cumResolved }))}
       />
+      {last
+        ? (
+          <Kpis
+            items={[
+              { label: 'Created', value: last.cumCreated, hint: `in the last ${ctx.days} days` },
+              { label: 'Resolved', value: last.cumResolved, hint: last.cumCreated ? `${Math.round((last.cumResolved / last.cumCreated) * 100)}% of created` : undefined },
+              { label: 'Net change', value: `${last.cumCreated - last.cumResolved >= 0 ? '+' : ''}${last.cumCreated - last.cumResolved}`, hint: last.cumCreated > last.cumResolved ? 'backlog growing' : last.cumCreated < last.cumResolved ? 'backlog shrinking' : 'no change', tone: last.cumCreated - last.cumResolved > 5 ? 'warn' : undefined },
+              { label: `Per ${bucket}`, value: (last.cumResolved / Math.max(1, b.length)).toFixed(1), hint: 'resolved on average' },
+            ]}
+          />
+        )
+        : null}
       <Card>
         <LineChart
           height={260}
@@ -829,7 +1034,7 @@ function WorklogReportView({ ctx }: { ctx: Ctx }) {
       csv={() => r.rows.map((x) => ({ date: x.date, key: byId.get(x.issueId)?.key ?? '', item: byId.get(x.issueId)?.name ?? '', person: x.name, minutes: x.minutes, hours: Math.round((x.minutes / 60) * 100) / 100, note: x.note }))}
     />
   )
-  if (docs.isLoading) return <>{head}<Loading label="Loading logged time…" /></>
+  if (docs.isLoading) return <>{head}<Loading variant="table" label="Loading logged time…" /></>
   if (docs.error) return <>{head}<SourceNote kind="other" title="Logged time could not be read" message={(docs.error as Error).message} /></>
   if (!r.total) {
     return (

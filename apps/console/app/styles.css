@@ -1189,3 +1189,33 @@ body {
   border-color: transparent;
   background-color: var(--color-brand-700);
 }
+
+/*
+ * Print / Save as PDF for documents (Define Pages). The view marks the
+ * document with .adhar-print-root and sets body.adhar-printing just before
+ * window.print(); everything else is hidden so the PDF is the page alone.
+ */
+@media print {
+  body.adhar-printing * {
+    visibility: hidden;
+  }
+  body.adhar-printing .adhar-print-root,
+  body.adhar-printing .adhar-print-root * {
+    visibility: visible;
+  }
+  body.adhar-printing .adhar-print-root {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    color: #111;
+    background: #fff;
+  }
+  body.adhar-printing .adhar-print-root [data-print-hide] {
+    display: none !important;
+  }
+  body.adhar-printing .adhar-print-root details > *:not(summary) {
+    display: block;
+  }
+}

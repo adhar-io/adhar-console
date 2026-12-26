@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, DrawerWidenButton, Input, Textarea, useDrawerWidth, useOverlayDismiss, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
-import type { DesignReview, ReviewState, Wireframe } from '../data/types.ts'
+import type { DesignFileMeta, DesignReview, ReviewState, Wireframe } from '../data/types.ts'
+import { KIND, useCollection } from '../data/store.ts'
 import type { Listed as ListedT } from '../data/store.ts'
 import type { DesignScope } from '../data/design-scope.ts'
 import { designHref, useGoDesign } from '../data/nav.ts'
@@ -42,6 +43,7 @@ export function FrameDetails({
   const go = useGoDesign()
   const me = useMe()
   const repos = useDesignerRepos()
+  const designFiles = useCollection<DesignFileMeta>(KIND.designFile).items.filter((f) => f.wireframes?.includes(frame.id))
   const [planeOpen, setPlaneOpen] = useState(false)
   const [note, setNote] = useState(frame.review?.note ?? '')
   const [busy, setBusy] = useState<string | null>(null)
@@ -128,6 +130,25 @@ export function FrameDetails({
               </div>
             </div>
             <p className="text-[11px] text-content-subtle">Opens the Visual Designer on the repository with this frame as a new page; Review &amp; commit opens a pull request, which shows here.</p>
+          </section>
+
+          <section className="space-y-2">
+            <PanelLabel action={<Button size="xs" variant="ghost" onClick={() => go('files', { new: '1' })}>New design file</Button>}>High-fidelity design</PanelLabel>
+            {designFiles.length ? (
+              <ul className="space-y-1">
+                {designFiles.map((f) => (
+                  <li key={f.id}>
+                    <button type="button" onClick={() => go('files', { file: f.id })} className="flex w-full items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 py-1.5 text-left text-xs hover:bg-surface-sunken">
+                      <span className="min-w-0 flex-1 truncate font-medium text-content">{f.name}</span>
+                      {f.handoff ? <span className="rounded-full bg-sky-50 px-1.5 py-px text-[10px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">Ready for dev</span> : null}
+                      <ReviewBadge review={f.review} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-content-muted">No Penpot design realises this screen yet. Link one from Design Files.</p>
+            )}
           </section>
 
           <section className="space-y-2">
@@ -219,7 +240,7 @@ export function FrameDetails({
 }
 
 /** Search Plane for an existing work item to link. */
-function LinkExisting({ scope, onPick }: { scope: { slug?: string; name?: string } | undefined; onPick(hit: { id: string; name: string; sequence_id: number; project_id: string; project__identifier: string }): void }) {
+export function LinkExisting({ scope, onPick }: { scope: { slug?: string; name?: string } | undefined; onPick(hit: { id: string; name: string; sequence_id: number; project_id: string; project__identifier: string }): void }) {
   const target = usePlaneTarget(scope)
   const [q, setQ] = useState('')
   const search = usePlaneSearch(q, target.projectId)

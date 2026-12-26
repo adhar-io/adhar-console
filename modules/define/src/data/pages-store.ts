@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { docStore, type StoredDoc, useOptionalUser } from '@adhar/shell-ui'
-import { extractIssueRefs, extractMentions, type PageMeta, plainText } from './pages-model.ts'
+import { extractIssueRefs, extractMentions, extractWikiLinks, type PageMeta, type PageStatus, plainText, wordCount } from './pages-model.ts'
 
 /**
  * Define Pages persistence — console-side, because Plane 1.4's public API has
@@ -88,8 +88,14 @@ function metaFor(body: string, issueKeys?: Set<string>) {
     excerpt: plainText(body).slice(0, EXCERPT_CHARS),
     mentions: extractMentions(body),
     issueRefs: extractIssueRefs(body, issueKeys),
+    links: extractWikiLinks(body).map((t) => t.toLowerCase()),
+    words: wordCount(body),
   }
 }
+
+/** Contributors, most recent last, without repeats (capped). */
+const withContributor = (list: string[] | undefined, name: string | undefined) =>
+  name ? [...(list ?? []).filter((n) => n !== name), name].slice(-24) : list ?? []
 
 export function usePageMutations() {
   const qc = useQueryClient()
@@ -103,7 +109,7 @@ export function usePageMutations() {
 
   return {
     create: useMutation({
-      mutationFn: async (v: { project: string; parent: string | null; title: string; body: string; template?: string; order: number; published?: boolean }) => {
+      mutationFn: async (v: { project: string; parent: string | null; title: string; body: string; template?: string; order: number; published?: boolean; status?: PageStatus; labels?: string[]; icon?: string }) => {
         const now = new Date().toISOString()
         const data: PageData = {
           project: v.project,
@@ -113,6 +119,11 @@ export function usePageMutations() {
           version: 1,
           template: v.template,
           published: v.published ?? true,
+          status: v.status ?? 'in-progress',
+          labels: v.labels ?? [],
+          icon: v.icon,
+          owner: by,
+          contributors: by ? [by] : [],
           updatedByName: by,
           history: [{ v: 1, at: now, by, title: v.title, chars: v.body.length, note: 'Created' }],
           ...metaFor(v.body),
@@ -147,6 +158,7 @@ export function usePageMutations() {
           title: v.title,
           version: next,
           updatedByName: by,
+          contributors: withContributor(latest.contributors, by),
           history: [...latest.history, { v: next, at, by, title: v.title, chars: v.body.length, note: v.note }].slice(-HISTORY_CAP),
           ...metaFor(v.body, v.issueKeys),
         }
@@ -159,7 +171,7 @@ export function usePageMutations() {
       },
     }),
 
-    /** Metadata-only change: rename, move, reorder, lock, publish, archive. */
+    /** Metadata-only change: rename, move, reorder, lock, publish, archive, status, labels, owner, icon, width. */
     update: useMutation({
       mutationFn: async (v: { page: PageMeta; patch: Partial<PageData> }) => {
         const fresh = await docStore.get<PageData>(PAGE_KIND, v.page.id)

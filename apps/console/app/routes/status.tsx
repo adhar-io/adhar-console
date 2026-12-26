@@ -274,6 +274,7 @@ function Versions({ d, now }: { d: StatusSnapshot; now: number }) {
         version={d.platform.version}
         missing="Controller not found"
         rows={[
+          ...(d.platform.pinned === 'digest' ? [['Release', 'Not published · build digest shown'] as [string, string]] : []),
           ['Controller', d.platform.ready ? `${d.platform.ready} ready` : '—'],
           ['Resource', d.platform.name ? `AdharPlatform/${d.platform.name}` : '—'],
           ['Conditions', d.platform.conditions.length ? (notReady.length ? `${notReady.length} not ready` : `${d.platform.conditions.length} all true`) : '—'],

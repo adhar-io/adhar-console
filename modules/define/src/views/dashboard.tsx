@@ -58,6 +58,7 @@ import { StickyNotes } from '../components/sticky-notes.tsx'
 import { ProjectPicker } from '../components/project-picker.tsx'
 import { SortableGrid } from '../components/dashboard-grid.tsx'
 import { WidgetPicker } from '../components/widget-picker.tsx'
+import { usePlanRelations } from '../data/planning-plane.ts'
 
 /**
  * Define dashboard — a configurable widget grid over live Plane data.
@@ -164,7 +165,7 @@ export function Dashboard({
       {me.unmatched && me.user ? <SourceNote kind="other" title="You aren’t a Plane member yet" message={`No Plane member has your console email (${me.user.email}), so the "assigned to me" widgets are empty. Open Plane once and sign in with Keycloak — that adds you to the workspace.`} /> : null}
 
       {!scope.ready
-        ? <Loading label="Loading projects…" />
+        ? <Loading variant="dashboard" label="Loading projects…" />
         : !scope.projects.length
         ? (
           <EmptyState
@@ -543,16 +544,53 @@ function CycleTime({ ctx }: { ctx: WidgetCtx }) {
   )
 }
 
+/** "Blocked", "Blocker", "Blocking" — not "Unblocked". */
+const BLOCKED_NAME = /(?<!un)block(ed|er|ing)?\b/i
+/**
+ * Relations cost one Plane call per item (one shared, rate-limited key), so
+ * only the most recently updated open items are checked; cached 5 minutes.
+ */
+const BLOCKED_RELATION_CAP = 25
+
+/**
+ * Open work that is blocked, by any of the three ways Plane can say so:
+ *   • a "Blocked by" relation to an item that is still open (Plane's own
+ *     blocking — previously ignored, so blocked work went missing here);
+ *   • a workflow state named like "Blocked";
+ *   • a label named like "Blocked".
+ */
 function Blocked({ ctx }: { ctx: WidgetCtx }) {
   const d = useDrill(ctx.projects)
-  const blockedStates = new Set(ctx.data.states.filter((s) => /block/i.test(s.name)).map((s) => s.id))
-  const blockedLabels = new Set(ctx.data.labels.filter((l) => /block/i.test(l.name)).map((l) => l.id))
-  const rows = ctx.data.items.filter((i) => isOpen(i) && (blockedStates.has(i.state) || i.labels.some((l) => blockedLabels.has(l))))
-  if (!blockedStates.size && !blockedLabels.size) {
-    return <p className="text-[12px] text-content-subtle">No state or label named “Blocked” in this scope. Add one to the workflow to track blocked work.</p>
-  }
+  const blockedStates = new Set(ctx.data.states.filter((s) => BLOCKED_NAME.test(s.name)).map((s) => s.id))
+  const blockedLabels = new Set(ctx.data.labels.filter((l) => BLOCKED_NAME.test(l.name)).map((l) => l.id))
+  const open = useMemo(() => ctx.data.items.filter(isOpen), [ctx.data.items])
+  const candidates = useMemo(() => [...open].sort((a, b) => b.updatedAt - a.updatedAt), [open])
+  const rel = usePlanRelations(candidates, candidates.length > 0, BLOCKED_RELATION_CAP)
+
+  const rows = useMemo(() => {
+    // A blocker we know is finished no longer blocks; one outside the loaded
+    // projects is unknown, so it still counts.
+    const closed = new Set(ctx.data.items.filter((i) => !isOpen(i)).map((i) => i.id))
+    return open.filter((i) =>
+      blockedStates.has(i.state) ||
+      i.labels.some((l) => blockedLabels.has(l)) ||
+      (rel.relations.get(i.id)?.blocked_by ?? []).some((b) => !closed.has(b))
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, rel.relations, ctx.data.items, [...blockedStates].join(), [...blockedLabels].join()])
+
+  if (!rows.length && (ctx.data.labelsLoading || rel.loading)) return <Loading label="Looking for blocked work…" />
   const stateName = ctx.data.states.find((s) => blockedStates.has(s.id))?.name
-  return <ItemList ctx={ctx} items={rows} empty="Nothing is blocked." more={() => d.issues(stateName ? { state: stateName } : { label: 'blocked' })} />
+  const labelName = ctx.data.labels.find((l) => blockedLabels.has(l.id))?.name
+  const drill = stateName ? { state: stateName } : labelName ? { label: labelName } : undefined
+  return (
+    <div className="space-y-1.5">
+      <ItemList ctx={ctx} items={rows} empty="Nothing is blocked." more={drill ? () => d.issues(drill) : undefined} />
+      {!rows.length && !stateName && !labelName
+        ? <p className="text-[11px] text-content-subtle">Blocked work shows here when an item has an open “Blocked by” relation, or a state or label named Blocked.</p>
+        : null}
+    </div>
+  )
 }
 
 function IntakeQueue({ ctx }: { ctx: WidgetCtx }) {

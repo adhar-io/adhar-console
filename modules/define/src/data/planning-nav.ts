@@ -34,12 +34,15 @@ export interface PlanningParams {
   /** Roadmap zoom / grouping. */
   zoom?: string
   group?: string
-  /** Projects layout (cards | table) and health filter. */
+  /** Projects layout (cards | list | board | table), health filter (comma list), sort, lead filter, "show only" toggles. */
   layout?: string
   health?: string
+  psort?: string
+  lead?: string
+  show?: string
 }
 
-const KEYS = ['tab', 'pd', 'ptab', 'sprint', 'stab', 'epic', 'release', 'zoom', 'group', 'layout', 'health'] as const
+const KEYS = ['tab', 'pd', 'ptab', 'sprint', 'stab', 'epic', 'release', 'zoom', 'group', 'layout', 'health', 'psort', 'lead', 'show'] as const
 
 function clean(o: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}

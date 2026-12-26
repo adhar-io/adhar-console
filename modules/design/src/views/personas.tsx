@@ -6,10 +6,12 @@ import {
   Card,
   DrawerWidenButton,
   EmptyState,
+  type Facet,
+  type FacetValues,
+  FilterBar,
   Modal,
   PageActions,
-  SearchInput,
-  Select,
+  VIEW_ICONS,
   useDrawerWidth,
   useOverlayDismiss,
   useToast,
@@ -54,14 +56,12 @@ import {
   IconCopy,
   IconDownload,
   IconDuplicate,
-  IconGridView,
   IconPlus,
   IconTrash,
   IconX,
   InlineText,
   ListEditor,
   PersonaAvatar,
-  Segmented,
   useDraft,
 } from '../components/ux-kit.tsx'
 
@@ -93,7 +93,7 @@ export function Personas() {
   const setParams = useSetDesignParams()
 
   const [q, setQ] = useState(params.q ?? '')
-  const [tag, setTag] = useState<string | null>(null)
+  const [values, setValues] = useState<FacetValues>({})
   const [sort, setSort] = useState<Sort>('name')
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
@@ -120,14 +120,54 @@ export function Personas() {
     return m
   }, [journeys])
 
+  const facets = useMemo<Facet[]>(() => {
+    const count = (f: (p: Persona) => boolean) => items.filter(f).length
+    return [
+      ...(tags.length
+        ? [{ id: 'tag', label: 'Segments', kind: 'multi' as const, collapsible: tags.length > 10, options: tags.map((t) => ({ value: t, label: t, count: count((p) => (p.tags ?? []).includes(t)) })) }]
+        : []),
+      {
+        id: 'profile',
+        label: 'Profile',
+        kind: 'single',
+        options: [
+          { value: 'complete', label: 'Complete (80%+)', count: count((p) => personaCompleteness(p) >= 0.8) },
+          { value: 'draft', label: 'Still a draft', count: count((p) => personaCompleteness(p) < 0.8) },
+        ],
+      },
+      {
+        id: 'more',
+        label: 'Show only',
+        kind: 'multi',
+        options: [
+          { value: 'journey', label: 'Has a journey map', count: count((p) => (journeyCount.get(p.id) ?? 0) > 0) },
+          { value: 'no-journey', label: 'No journey yet', count: count((p) => !journeyCount.get(p.id)) },
+          { value: 'plane', label: 'Work items in Plane', count: count((p) => !!p.planeLinks?.length) },
+          { value: 'evidence', label: 'Backed by analytics', count: count((p) => !!p.evidence?.cohortName) },
+        ],
+      },
+    ]
+  }, [items, tags, journeyCount])
+
   const visible = useMemo(() => {
-    const list = items.filter((p) => personaMatches(p, q) && (!tag || (p.tags ?? []).includes(tag)))
+    const segs = values.tag ?? []
+    const profile = values.profile?.[0]
+    const more = values.more ?? []
+    const list = items.filter((p) =>
+      personaMatches(p, q) &&
+      (!segs.length || segs.some((t) => (p.tags ?? []).includes(t))) &&
+      (!profile || (profile === 'complete' ? personaCompleteness(p) >= 0.8 : personaCompleteness(p) < 0.8)) &&
+      (!more.includes('journey') || (journeyCount.get(p.id) ?? 0) > 0) &&
+      (!more.includes('no-journey') || !journeyCount.get(p.id)) &&
+      (!more.includes('plane') || !!p.planeLinks?.length) &&
+      (!more.includes('evidence') || !!p.evidence?.cohortName)
+    )
     return list.sort((a, b) => {
       if (sort === 'updated') return (b._updatedAt ?? '').localeCompare(a._updatedAt ?? '')
       if (sort === 'complete') return personaCompleteness(b) - personaCompleteness(a)
       return a.name.localeCompare(b.name)
     })
-  }, [items, q, tag, sort])
+  }, [items, q, values, sort, journeyCount])
 
   // A deep link may name a persona outside the scope — still open it.
   const open = all.items.find((p) => p.id === params.persona) ?? null
@@ -193,36 +233,38 @@ export function Personas() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput value={q} onChange={setQ} placeholder="Search personas, goals, pains…" className="h-8 w-full sm:w-72" />
-        <Select
-          aria-label="Sort personas"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as Sort)}
-          className="h-8 py-1 text-xs"
-          options={[
-            { value: 'name', label: 'Sort: Name' },
-            { value: 'updated', label: 'Sort: Recently edited' },
-            { value: 'complete', label: 'Sort: Most complete' },
-          ]}
+      {items.length ? (
+        <FilterBar<'grid' | 'compare', Sort>
+          search={{ value: q, onChange: setQ, placeholder: 'Search personas, goals, pains, jobs…' }}
+          facets={facets}
+          values={values}
+          onValuesChange={setValues}
+          view={{
+            value: view,
+            onChange: (v) => setParams({ tab: v === 'compare' ? 'compare' : undefined }),
+            options: [
+              { value: 'grid', label: 'Cards', icon: VIEW_ICONS.grid },
+              { value: 'compare', label: compareIds.length ? `Compare (${compareIds.length})` : 'Compare', icon: <IconColumns size={14} /> },
+            ],
+          }}
+          sort={{
+            value: sort,
+            onChange: setSort,
+            options: [
+              { value: 'name', label: 'Name' },
+              { value: 'updated', label: 'Recently edited' },
+              { value: 'complete', label: 'Most complete' },
+            ],
+          }}
+          summary={
+            view === 'compare'
+              ? `${compared.length} of ${MAX_COMPARE} compared`
+              : visible.length === items.length
+              ? `${items.length} persona${items.length === 1 ? '' : 's'}`
+              : `${visible.length} of ${items.length}`
+          }
         />
-        <Segmented<'grid' | 'compare'>
-          ariaLabel="View"
-          value={view}
-          onChange={(v) => setParams({ tab: v === 'compare' ? 'compare' : undefined })}
-          options={[
-            { value: 'grid', label: <><IconGridView size={12} /> Cards</> },
-            {
-              value: 'compare',
-              label: (
-                <>
-                  <IconColumns size={12} /> Compare{compareIds.length ? ` (${compareIds.length})` : ''}
-                </>
-              ),
-            },
-          ]}
-        />
-      </div>
+      ) : null}
       <PageActions>
         <TransferMenu
           kinds={['persona', 'journey']}
@@ -235,18 +277,6 @@ export function Personas() {
           New persona
         </Button>
       </PageActions>
-
-      {tags.length ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-content-subtle">Segments</span>
-          <Chip active={!tag} onClick={() => setTag(null)}>All</Chip>
-          {tags.map((t) => (
-            <Chip key={t} active={tag === t} onClick={() => setTag(tag === t ? null : t)}>
-              {t}
-            </Chip>
-          ))}
-        </div>
-      ) : null}
 
       {items.length === 0 ? (
         <EmptyState
@@ -271,9 +301,10 @@ export function Personas() {
         <EmptyState
           compact
           title="No personas match"
-          description="Try a different search or segment."
+          icon={<Icon name="search" size={20} />}
+          description="Try a different search, segment or filter."
           action={
-            <Button size="sm" onClick={() => { setQ(''); setTag(null) }}>
+            <Button size="sm" onClick={() => { setQ(''); setValues({}) }}>
               Clear filters
             </Button>
           }

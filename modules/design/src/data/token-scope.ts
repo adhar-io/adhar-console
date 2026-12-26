@@ -46,7 +46,7 @@ export function useEffectiveTokens(project?: string): EffectiveTokens {
 }
 
 /**
- * Save a token document by id (the workspace set or `project:<slug>`
+ * Save a token document by id (the workspace set or `project.<slug>`
  * overrides). The id travels with the data, so a save flushed while the
  * scope is switching still lands on the document it was edited in.
  */

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Button, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { planeError } from '../data/plane.ts'
+import { DefineSkeleton } from './skeletons.tsx'
 
 /**
  * A collapsed "Archived" section under a list of cycles or modules. Nothing
@@ -29,7 +30,7 @@ export function ArchivedSection({ noun, open, onToggle, loading, items, onRestor
       </button>
       {open ? (
         loading ? (
-          <div className="mt-3 flex items-center gap-2 text-[12px] text-content-muted"><Spinner size={12} /> Loading…</div>
+          <DefineSkeleton variant="widget" rows={2} label="Loading archived items…" className="mt-3" />
         ) : items.length === 0 ? (
           <p className="mt-3 text-[12px] text-content-subtle">Nothing archived. Archiving hides a finished {noun} without losing its history.</p>
         ) : (

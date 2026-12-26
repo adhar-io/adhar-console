@@ -36,13 +36,20 @@ export const KIND = {
   tokenSnapshot: 'design.token-snapshot',
   /** Where the token set was published to code (one doc per scope). */
   tokenPublish: 'design.token-publish',
+  /** Adhar's record of a Penpot design file — links, review, handoff (id = Penpot file id). */
+  designFile: 'design.penpot-file',
   /** Per-scope Design settings — e.g. the Plane project (id = project slug or `workspace`). */
   settings: 'design.settings',
 } as const
 
-/** Token-set document id for a scope: the workspace set, or a project's overrides. */
+/**
+ * Token-set document id for a scope: the workspace set, or a project's overrides
+ * (`project.<slug>`). The separator is a dot because `/api/store` takes ids of
+ * `[A-Za-z0-9._-]` only: the former `project:<slug>` was refused with
+ * `invalid_id`, so a project's overrides could never be saved.
+ */
 export function tokenSetId(project?: string): string {
-  return project ? `project:${project}` : TOKEN_SET_ID
+  return project ? `project.${project}` : TOKEN_SET_ID
 }
 
 /** Well-known id for the single, workspace-wide design-token document. */

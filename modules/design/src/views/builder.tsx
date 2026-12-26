@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, PageHeader, SearchInput, Select, Skeleton, Spinner, useGiteaOrg, useToast, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
+import { Button, EmptyState, type Facet, type FacetValues, FilterBar, PageHeader, Select, Skeleton, Spinner, useGiteaOrg, useToast, VIEW_ICONS } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { BuilderApp, defaultProjectFor, normalizeProject, type BuilderController, type BuilderSaveEvent, type ThemePreset } from '@adhar/builder'
 import type { BuilderProject } from '@adhar/builder/project'
 import { familyOf, isEditable, loadCanvasCss, loadParser, openRepo, plainCanvasCss, previewFile, SUPPORTED_FRAMEWORKS, type ParseFn } from '@adhar/builder/code'
 import { KIND, useCollection, useUpdate } from '../data/store.ts'
-import type { Wireframe } from '../data/types.ts'
+import type { DesignFileMeta, Wireframe } from '../data/types.ts'
 import { addWireframePage, projectToBlocks, wireframeToProject } from '../data/wireframe-builder.ts'
 import { useEffectiveTokens } from '../data/token-scope.ts'
 import { useDesignScope } from '../data/design-scope.ts'
@@ -17,6 +17,7 @@ import { matchApps, repoApi, useCatalogApps, useDesignerRepos, useLastCommit, us
 import { isUiRepo, judgeRepos, notEditableReason, type CatalogApp } from '../data/designer-catalog.ts'
 import { ErrorBlock } from '../components/async-states.tsx'
 import { Icon } from '../components/ui-bits.tsx'
+import { Panel, PanelList } from '../components/panel.tsx'
 import { ReviewChanges } from '../components/review-changes.tsx'
 
 /**
@@ -67,7 +68,7 @@ export function Builder() {
       />
     )
   }
-  return <RepoLibrary onOpen={(repo, branch) => setParams({ repo, branch, page: undefined })} />
+  return <RepoLibrary onOpen={(repo, branch, from) => setParams({ repo, branch, page: undefined, from })} />
 }
 
 /**
@@ -87,38 +88,88 @@ function useWorkspaceTheme(project?: string): ThemePreset | null {
 
 /* ───────────────────────────── library ───────────────────────────── */
 
-function RepoLibrary({ onOpen }: { onOpen(fullName: string, branch?: string): void }) {
+type InboxRepo = { repo: { name: string; full_name: string; default_branch: string }; apps: CatalogApp[] }
+type LibView = 'list' | 'grid'
+const LIB_VIEW_KEY = 'adhar.design.builder.view'
+
+function RepoLibrary({ onOpen }: { onOpen(fullName: string, branch?: string, from?: string): void }) {
   const repos = useDesignerRepos()
   const apps = useCatalogApps()
   const [query, setQuery] = useState('')
-  const [scope, setScope] = useState<'apps' | 'all'>('all')
-  // Only UI applications by default: the designer edits pages, so services,
-  // functions, workers and data/AI apps are noise here.
-  const [showAll, setShowAll] = useState(false)
+  const [values, setValues] = useState<FacetValues>({})
+  const [view, setViewState] = useState<LibView>(() => {
+    try {
+      return localStorage.getItem(LIB_VIEW_KEY) === 'grid' ? 'grid' : 'list'
+    } catch {
+      return 'list'
+    }
+  })
+  const setView = (v: LibView) => {
+    setViewState(v)
+    try {
+      localStorage.setItem(LIB_VIEW_KEY, v)
+    } catch { /* private mode */ }
+  }
   // Opening reads the repo tree and parses pages — give the click instant feedback.
   const [opening, setOpening] = useState<string | null>(null)
+  const start = (fullName: string, branch?: string, from?: string) => {
+    if (opening) return
+    setOpening(fullName)
+    // Paint the pending state before the editor takes over.
+    requestAnimationFrame(() => onOpen(fullName, branch, from))
+  }
 
   // Mirrors, archived / empty repos and the platform's own repositories are
-  // never listed, not even under "Show all": a change made there is refused
-  // or overwritten (designer-catalog.ts `notEditableReason`).
+  // never listed, not even with "Include every repository": a change made there
+  // is refused or overwritten (designer-catalog.ts `notEditableReason`).
   const judged = useMemo(() => judgeRepos(repos.data ?? [], apps.data ?? []), [repos.data, apps.data])
   const frameworks = useRepoFrameworks(judged.filter((x) => x.verdict === 'check').map((x) => x.repo))
-  const isUi = (x: (typeof judged)[number]) => isUiRepo(x.verdict, frameworks.get(x.repo.name))
+  type Judged = (typeof judged)[number]
+  const isUi = (x: Judged) => isUiRepo(x.verdict, frameworks.get(x.repo.name))
   const hiddenCount = judged.filter((x) => !isUi(x)).length
-
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return judged
-      .filter((x) => showAll || isUi(x))
-      .filter((x) => scope === 'all' || x.apps.length > 0)
-      .filter((x) => !q || [x.repo.name, x.repo.description ?? '', ...x.apps.flatMap((a) => [a.name, a.team ?? '', a.project ?? ''])].join(' ').toLowerCase().includes(q))
-      .sort((a, b) => (b.apps.length - a.apps.length) || b.repo.updated_at.localeCompare(a.repo.updated_at))
-  }, [judged, frameworks, query, scope, showAll])
   const anyApps = (apps.data ?? []).length > 0
 
+  const more = values.more ?? []
+  const teams = values.team ?? []
+  const projects = values.project ?? []
+  const base = judged.filter((x) => more.includes('all') || isUi(x))
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return base
+      .filter((x) => !more.includes('apps') || x.apps.length > 0)
+      .filter((x) => !teams.length || x.apps.some((a) => a.team && teams.includes(a.team)))
+      .filter((x) => !projects.length || x.apps.some((a) => a.project && projects.includes(a.project)))
+      .filter((x) => !q || [x.repo.name, x.repo.description ?? '', ...x.apps.flatMap((a) => [a.name, a.team ?? '', a.project ?? ''])].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => (b.apps.length - a.apps.length) || b.repo.updated_at.localeCompare(a.repo.updated_at))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, query, values])
+
+  const facets = useMemo<Facet[]>(() => {
+    const count = (fn: (x: Judged) => boolean) => base.filter(fn).length
+    const teamSet = [...new Set(base.flatMap((x) => x.apps.map((a) => a.team).filter(Boolean) as string[]))].sort()
+    const projectSet = [...new Set(base.flatMap((x) => x.apps.map((a) => a.project).filter(Boolean) as string[]))].sort()
+    const out: Facet[] = []
+    if (projectSet.length) out.push({ id: 'project', label: 'Project', kind: 'multi', options: projectSet.map((p) => ({ value: p, label: p, count: count((x) => x.apps.some((a) => a.project === p)) })) })
+    if (teamSet.length) out.push({ id: 'team', label: 'Team', kind: 'multi', options: teamSet.map((t) => ({ value: t, label: t, count: count((x) => x.apps.some((a) => a.team === t)) })) })
+    out.push({
+      id: 'more',
+      label: 'Show',
+      kind: 'multi',
+      options: [
+        ...(anyApps ? [{ value: 'apps', label: 'Platform apps only', count: count((x) => x.apps.length > 0) }] : []),
+        ...(hiddenCount ? [{ value: 'all', label: `Include every repository (${hiddenCount} more)`, count: hiddenCount }] : []),
+      ],
+    })
+    return out.filter((f) => f.options.length)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, anyApps, hiddenCount])
+
   return (
-    <div className='space-y-6'>
-      <PageHeader title='Visual Designer' />
+    <div className='space-y-5'>
+      <PageHeader
+        title='Visual Designer'
+        actions={<Button variant='secondary' leading={<Icon name='refresh' />} onClick={() => void repos.refetch()} loading={repos.isFetching && !repos.isLoading}>Refresh</Button>}
+      />
       {repos.error ? (
         <ErrorBlock title='Couldn’t list repositories' error={repos.error as Error} onRetry={() => void repos.refetch()} />
       ) : repos.isLoading ? (
@@ -127,56 +178,192 @@ function RepoLibrary({ onOpen }: { onOpen(fullName: string, branch?: string): vo
         <EmptyState icon={<Icon name='git' size={22} />} title='No repositories yet' description={`The Visual Designer edits the web apps in your Gitea repositories — ${SUPPORTED_FRAMEWORKS}. Create or import a repository in Develop → Repositories, then open it here.`} />
       ) : (
         <>
-          <div className='flex flex-wrap items-center gap-3'>
-            <SearchInput value={query} onChange={setQuery} placeholder='Search apps and repositories…' block={false} className='w-full sm:w-80' />
-            {anyApps && (
-              <div className={segmentedTrackClass}>
-                {(['all', 'apps'] as const).map((k) => (
-                  <button key={k} type='button' onClick={() => setScope(k)}
-                    className={segmentClass(scope === k, { size: 'sm' })}>
-                    {k === 'all' ? 'All repositories' : 'Platform apps'}
-                  </button>
-                ))}
-              </div>
-            )}
-            <span className='text-xs text-content-muted'>
-              {rows.length} {showAll ? 'repositories' : rows.length === 1 ? 'UI app' : 'UI apps'}
-            </span>
-            {hiddenCount > 0 ? (
-              <button type='button' onClick={() => setShowAll((v) => !v)} className='text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>
-                {showAll ? 'Show UI apps only' : `Show all repositories (${hiddenCount} hidden)`}
-              </button>
-            ) : null}
-          </div>
+          <DesignInbox judged={judged} onStart={start} opening={opening} />
+          <FilterBar
+            search={{ value: query, onChange: setQuery, placeholder: 'Search apps, repositories, teams and projects…' }}
+            facets={facets}
+            values={values}
+            onValuesChange={setValues}
+            view={{ value: view, onChange: (v) => setView(v as LibView), options: [{ value: 'list', label: 'List', icon: VIEW_ICONS.list }, { value: 'grid', label: 'Cards', icon: VIEW_ICONS.grid }] }}
+            summary={<span>{rows.length} {more.includes('all') ? 'repositor' + (rows.length === 1 ? 'y' : 'ies') : rows.length === 1 ? 'UI app' : 'UI apps'}</span>}
+          />
           {rows.length === 0 ? (
             <EmptyState
               compact
-              title={query || scope === 'apps' ? 'Nothing matches' : 'No UI applications yet'}
-              description={query || scope === 'apps'
+              icon={<Icon name='search' size={20} />}
+              title={query || teams.length || projects.length || more.includes('apps') ? 'Nothing matches' : 'No UI applications yet'}
+              description={query || teams.length || projects.length || more.includes('apps')
                 ? 'Try another name, team or project.'
-                : `The Visual Designer edits ${SUPPORTED_FRAMEWORKS} apps. Create one from a golden path in Service Catalog → Create New${hiddenCount > 0 ? ', or show all repositories' : ''}.`}
+                : `The Visual Designer edits ${SUPPORTED_FRAMEWORKS} apps. Create one from a golden path in Service Catalog → Create New${hiddenCount > 0 ? ', or include every repository' : ''}.`}
+              action={query || teams.length || projects.length || more.length ? <Button size='sm' onClick={() => (setQuery(''), setValues({}))}>Clear filters</Button> : undefined}
             />
-          ) : (
-            <ul className='divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised'>
+          ) : view === 'grid' ? (
+            <div className='grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3'>
               {rows.map(({ repo, apps }) => (
-                <RepoRow
-                  key={repo.full_name}
-                  repo={repo}
-                  apps={apps}
-                  opening={opening === repo.full_name}
-                  onOpen={() => {
-                    if (opening) return
-                    setOpening(repo.full_name)
-                    // Paint the pending state before the editor takes over.
-                    requestAnimationFrame(() => onOpen(repo.full_name, repo.default_branch))
-                  }}
-                />
+                <RepoCard key={repo.full_name} repo={repo} apps={apps} opening={opening === repo.full_name} onOpen={() => start(repo.full_name, repo.default_branch)} />
+              ))}
+            </div>
+          ) : (
+            <ul className='divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs'>
+              {rows.map(({ repo, apps }) => (
+                <RepoRow key={repo.full_name} repo={repo} apps={apps} opening={opening === repo.full_name} onOpen={() => start(repo.full_name, repo.default_branch)} />
               ))}
             </ul>
           )}
         </>
       )}
     </div>
+  )
+}
+
+/* ───────────────────────────── design inbox ───────────────────────────── */
+
+interface Draft {
+  repo: string
+  branch: string
+  wireframe?: string
+  at: number
+  pages: number
+}
+
+/** Unsaved Visual Designer sessions kept in this browser (builder-app.tsx drafts). */
+function readDrafts(): Draft[] {
+  const out: Draft[] = []
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? ''
+      if (!key.startsWith('adhar.builder.draft:repo.')) continue
+      const v = JSON.parse(localStorage.getItem(key) ?? 'null') as { at?: number; project?: { source?: { repo?: string; branch?: string }; files?: unknown[]; pages?: unknown[] } } | null
+      const src = v?.project?.source
+      if (!src?.repo || !src.branch) continue
+      const wf = /\.wf-([A-Za-z0-9_-]+)$/.exec(key)?.[1]
+      out.push({ repo: src.repo, branch: src.branch, wireframe: wf, at: v?.at ?? 0, pages: (v?.project?.pages ?? v?.project?.files ?? []).length })
+    }
+  } catch { /* storage blocked */ }
+  return out.sort((a, b) => b.at - a.at).slice(0, 6)
+}
+
+/** Forget every unsaved Visual Designer session kept in this browser. */
+function discardDrafts() {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i) ?? ''
+      if (k.startsWith('adhar.builder.draft:repo.')) localStorage.removeItem(k)
+    }
+  } catch { /* storage blocked */ }
+}
+
+/**
+ * What the design phase has handed to this one: approved wireframes and Penpot
+ * designs marked ready for development, on an application with a repository
+ * — and the sessions left unsaved here. Implementation starts from design.
+ */
+function DesignInbox({ judged, onStart, opening }: { judged: InboxRepo[]; onStart(repo: string, branch?: string, from?: string): void; opening: string | null }) {
+  const wireframes = useCollection<Wireframe>(KIND.wireframe)
+  const files = useCollection<DesignFileMeta>(KIND.designFile)
+  const [drafts, setDrafts] = useState<Draft[]>(() => readDrafts())
+  const byRepo = (repo?: string) => {
+    if (!repo) return undefined
+    const name = repo.split('/').pop()?.toLowerCase()
+    return judged.find((x) => x.repo.full_name.toLowerCase() === repo.toLowerCase() || x.repo.name.toLowerCase() === name)?.repo
+  }
+  const ready = [
+    ...wireframes.items
+      .filter((w) => w.review?.state === 'approved' && w.component?.repo && !(w.prs?.length))
+      .map((w) => ({ key: `wf:${w.id}`, kind: 'Wireframe' as const, name: `${w.flow} / ${w.name}`, at: w.review?.decidedAt ?? w._updatedAt, repo: byRepo(w.component?.repo), app: w.component!.name, from: w.id })),
+    ...files.items
+      .filter((f) => f.handoff && f.component?.repo)
+      .map((f) => ({ key: `pf:${f.id}`, kind: 'Penpot design' as const, name: f.name, at: f.handoff!.at, repo: byRepo(f.component?.repo), app: f.component!.name, from: undefined, file: f.id })),
+  ].filter((x) => x.repo).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 6)
+
+  if (!ready.length && !drafts.length) return null
+  return (
+    <div className={cn('grid gap-4', ready.length && drafts.length ? 'lg:grid-cols-2' : '')}>
+      {ready.length ? (
+        <Panel title='Ready to build' count={ready.length} icon={<Icon name='check' />}>
+          <PanelList>
+            {ready.map((r) => (
+              <li key={r.key} className='flex items-center gap-3 px-4 py-2.5'>
+                <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', r.kind === 'Wireframe' ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300')} aria-hidden>
+                  <Icon name={r.kind === 'Wireframe' ? 'frame' : 'pen'} size={14} />
+                </span>
+                <div className='min-w-0 flex-1'>
+                  <div className='truncate text-[13px] font-medium text-content'>{r.name}</div>
+                  <div className='truncate text-[11.5px] text-content-subtle'>{r.kind} · {r.app} · {r.at ? formatRelative(r.at) : ''}</div>
+                </div>
+                <Button
+                  size='sm'
+                  variant='primary'
+                  loading={opening === r.repo!.full_name}
+                  onClick={() => onStart(r.repo!.full_name, r.repo!.default_branch, r.from)}
+                  title={r.from ? 'Open the repository with this wireframe added as a new page' : 'Open the repository to build this design'}
+                >
+                  {r.from ? 'Implement' : 'Build'}
+                </Button>
+              </li>
+            ))}
+          </PanelList>
+        </Panel>
+      ) : null}
+      {drafts.length ? (
+        <Panel
+          title='Continue editing'
+          count={drafts.length}
+          icon={<Icon name='history' />}
+          action={{ label: 'Discard all', onClick: () => (discardDrafts(), setDrafts([])) }}
+        >
+          <PanelList>
+            {drafts.map((d) => (
+              <li key={`${d.repo}@${d.branch}@${d.wireframe ?? ''}`} className='flex items-center gap-3 px-4 py-2.5'>
+                <span className='grid size-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' aria-hidden>
+                  <Icon name='edit' size={14} />
+                </span>
+                <div className='min-w-0 flex-1'>
+                  <div className='truncate text-[13px] font-medium text-content'>{d.repo.split('/').pop()}</div>
+                  <div className='truncate text-[11.5px] text-content-subtle'>
+                    Unsaved changes on <span className='font-mono'>{d.branch}</span>{d.wireframe ? ' · from a wireframe' : ''} · {d.at ? formatRelative(new Date(d.at).toISOString()) : ''}
+                  </div>
+                </div>
+                <Button size='sm' loading={opening === d.repo} onClick={() => onStart(d.repo, d.branch, d.wireframe)}>Continue</Button>
+              </li>
+            ))}
+          </PanelList>
+        </Panel>
+      ) : null}
+    </div>
+  )
+}
+
+function RepoCard({ repo, apps, onOpen, opening = false }: {
+  repo: { name: string; full_name: string; description?: string; default_branch: string; updated_at: string }
+  apps: CatalogApp[]
+  onOpen(): void
+  opening?: boolean
+}) {
+  const fw = useRepoFramework(repo.name, repo.default_branch)
+  const editable = fw.data ? isEditable(fw.data) : null
+  return (
+    <button type='button' onClick={onOpen} disabled={opening} className='card-hover group flex flex-col rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-xs'>
+      <div className='flex items-start gap-3'>
+        <span className='grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300' aria-hidden>
+          <Icon name='component' size={16} />
+        </span>
+        <div className='min-w-0 flex-1'>
+          <div className='truncate text-[14px] font-semibold text-content'>{apps[0]?.name ?? repo.name}</div>
+          <div className='truncate font-mono text-[11px] text-content-subtle'>{repo.full_name}</div>
+        </div>
+        {opening ? <Spinner size={14} /> : null}
+      </div>
+      <p className='mt-3 line-clamp-2 min-h-[2.6em] text-[12.5px] leading-relaxed text-content-muted'>{repo.description || apps[0]?.description || 'No description.'}</p>
+      <span className='flex-1' aria-hidden />
+      <div className='mt-3 flex flex-wrap items-center gap-1.5 border-t border-edge-subtle pt-3'>
+        {fw.isLoading ? <Skeleton width={84} height={20} rounded='full' /> : fw.data ? (
+          <Chip tone={editable ? 'brand' : 'slate'}>{fw.data.label}{fw.data.tailwind ? ' · Tailwind' : ''}</Chip>
+        ) : <Chip tone='slate'>No web app found</Chip>}
+        {apps[0] && (apps[0].team || apps[0].project) ? <Chip tone='slate'>{[apps[0].team, apps[0].project].filter(Boolean).join(' · ')}</Chip> : null}
+        <span className='ml-auto text-[11px] text-content-subtle'>{formatRelative(repo.updated_at)}</span>
+      </div>
+    </button>
   )
 }
 
@@ -201,10 +388,13 @@ function RepoRow({ repo, apps, onOpen, opening = false }: {
   const editable = fw.data ? isEditable(fw.data) : null
 
   return (
-    <li ref={ref} className='flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-surface-hover'>
+    <li ref={ref} className='flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-sunken/50'>
+      <span className='grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300' aria-hidden>
+        <Icon name='component' size={16} />
+      </span>
       <button type='button' onClick={onOpen} className='min-w-0 flex-1 text-left focus-visible:outline-none'>
         <div className='flex flex-wrap items-center gap-2'>
-          <span className='truncate text-sm font-semibold text-content'>{apps[0]?.name ?? repo.name}</span>
+          <span className='truncate text-[13.5px] font-semibold text-content'>{apps[0]?.name ?? repo.name}</span>
           {apps[0] && apps[0].name !== repo.name && <span className='font-mono text-xs text-content-muted'>{repo.name}</span>}
           {apps.slice(0, 1).map((a) => (
             <span key={a.name} className='text-xs text-content-muted'>{[a.team, a.project].filter(Boolean).join(' · ')}</span>
@@ -218,7 +408,7 @@ function RepoRow({ repo, apps, onOpen, opening = false }: {
         {fw.isLoading || !visible ? <Skeleton width={84} height={20} rounded='full' /> : fw.data ? (
           <Chip tone={editable ? 'brand' : 'slate'}>{fw.data.label}{fw.data.tailwind ? ' · Tailwind' : ''}</Chip>
         ) : <Chip tone='slate'>No web app found</Chip>}
-        <span className='hidden font-mono text-xs text-content-muted sm:inline'>{repo.default_branch}</span>
+        <span className='hidden rounded bg-surface-sunken px-1.5 font-mono text-[11px] text-content-muted sm:inline'>{repo.default_branch}</span>
         <Button size='sm' variant='primary' onClick={onOpen} loading={opening} disabled={opening}>{opening ? 'Opening…' : 'Open'}</Button>
       </div>
     </li>

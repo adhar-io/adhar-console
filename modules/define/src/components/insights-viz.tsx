@@ -50,6 +50,15 @@ export interface Series {
 export const fmtDay = (t: number) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const fmtNum = (v: number) => (Math.abs(v) >= 10 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(1))
 
+/** A bar with a 4px rounded data end and a square baseline (the mark spec). */
+function barPath(x: number, y: number, w: number, h: number, r = 4): string {
+  if (h <= 0 || w <= 0) return ''
+  const rr = Math.min(r, w / 2, h)
+  return `M${x},${y + h}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h}Z`
+}
+
+let gradientSeq = 0
+
 function niceMax(v: number): number {
   if (!(v > 0)) return 2
   const p = 10 ** Math.floor(Math.log10(v))
@@ -175,6 +184,8 @@ export function LineChart({
   const y = (v: number) => f.pad.t + plotH - (Math.min(v, top) / top) * plotH
   const times = useMemo(() => [...new Set(pts.map((p) => p[0]))].sort((a, b) => a - b), [pts])
   const hoverT = hover == null || !times.length ? null : times.reduce((b, t) => (Math.abs(x(t) - hover) < Math.abs(x(b) - hover) ? t : b), times[0])
+  const gid = useMemo(() => `adhar-area-${++gradientSeq}`, [])
+  const lead = series.find((s) => !s.dashed && s.points.length > 1)
   return (
     <div className="space-y-2">
       {showLegend ? <Legend items={series} /> : null}
@@ -182,7 +193,24 @@ export function LineChart({
         {!hasData ? <ChartEmpty height={height} label={emptyLabel} /> : width > 0
           ? (
             <svg width={width} height={height} className="block" role="img" aria-label={ariaLabel} onMouseMove={(e) => setHover(e.clientX - e.currentTarget.getBoundingClientRect().left)} onMouseLeave={() => setHover(null)}>
+              <defs>
+                {lead
+                  ? (
+                    <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor={lead.color} stopOpacity="0.16" />
+                      <stop offset="100%" stopColor={lead.color} stopOpacity="0" />
+                    </linearGradient>
+                  )
+                  : null}
+              </defs>
               <Axes f={f} top={top} x0={x0} x1={x1} formatY={formatY} formatX={formatX} />
+              {lead && series.filter((s) => !s.dashed).length <= 2
+                ? (() => {
+                  const p = [...lead.points].sort((a, b) => a[0] - b[0])
+                  const d = `M${x(p[0][0]).toFixed(1)},${(f.pad.t + plotH).toFixed(1)} ${p.map(([t, v]) => `L${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} L${x(p[p.length - 1][0]).toFixed(1)},${(f.pad.t + plotH).toFixed(1)}Z`
+                  return <path d={d} fill={`url(#${gid})`} stroke="none" />
+                })()
+                : null}
               {refLines.map((r) => (
                 <g key={r.label}>
                   <line x1={f.pad.l} x2={width - f.pad.r} y1={y(r.value)} y2={y(r.value)} stroke="var(--color-content-subtle)" strokeDasharray="4 3" strokeWidth="1" />
@@ -195,6 +223,17 @@ export function LineChart({
                 if (p.length === 1) return <circle key={s.name} cx={x(p[0][0])} cy={y(p[0][1])} r="3" fill={s.color} />
                 return <path key={s.name} d={p.map(([t, v], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} fill="none" stroke={s.color} strokeWidth="2" strokeDasharray={s.dashed ? '5 4' : undefined} strokeLinejoin="round" strokeLinecap="round" />
               })}
+              {hoverT == null
+                ? series.filter((s) => !s.dashed && s.points.length).slice(0, 3).map((s) => {
+                  const last = s.points.reduce((a, b) => (b[0] > a[0] ? b : a))
+                  return (
+                    <g key={`end-${s.name}`}>
+                      <circle cx={x(last[0])} cy={y(last[1])} r="3.5" fill={s.color} stroke="var(--color-surface-raised)" strokeWidth="2" />
+                      <text x={Math.min(x(last[0]) - 6, width - f.pad.r - 4)} y={y(last[1]) - 8} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--color-content)">{formatY(last[1])}</text>
+                    </g>
+                  )
+                })
+                : null}
               {hoverT != null
                 ? (
                   <g>
@@ -276,7 +315,7 @@ export function ColumnChart({
                       const h = Math.max(1, y(v))
                       base -= h
                       const isTop = series.slice(si + 1).every((o) => valueAt(o, t) <= 0)
-                      return <rect key={s.name} x={cx - barW / 2} y={base} width={barW} height={Math.max(1, h - (isTop ? 0 : 2))} rx={isTop ? Math.min(2, barW / 2) : 0} fill={s.color} />
+                      return isTop ? <path key={s.name} d={barPath(cx - barW / 2, base, barW, Math.max(1, h))} fill={s.color} /> : <rect key={s.name} x={cx - barW / 2} y={base} width={barW} height={Math.max(1, h - 2)} fill={s.color} />
                     })}
                   </g>
                 )
@@ -317,13 +356,15 @@ export function GroupedBars({
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(0, ...series.flatMap((s) => s.values))
   const top = niceMax(max * 1.05)
-  const f: Frame = { width, height, pad: { l: 36, r: 6, t: 8, b: 22 } }
+  const f: Frame = { width, height, pad: { l: 36, r: 6, t: 16, b: 22 } }
   const plotW = Math.max(1, width - f.pad.l - f.pad.r)
   const plotH = height - f.pad.t - f.pad.b
   const slot = plotW / Math.max(1, categories.length)
-  const inner = Math.min(slot * 0.75, series.length * 22)
+  const inner = Math.min(slot * 0.62, series.length * 44)
   const bw = Math.max(2, inner / Math.max(1, series.length) - 2)
   const yv = (v: number) => f.pad.t + plotH - (v / top) * plotH
+  // Values on the bars only while they stay legible.
+  const labels = bw >= 18 && categories.length <= 12
   return (
     <div className="space-y-2">
       <Legend items={series.map((s) => ({ name: s.name, color: s.color, swatch: 'box' as const }))} />
@@ -345,7 +386,13 @@ export function GroupedBars({
                     {series.map((s, si) => {
                       const v = s.values[i] ?? 0
                       const h = Math.max(v > 0 ? 1 : 0, (v / top) * plotH)
-                      return <rect key={s.name} x={x0 + si * (bw + 2)} y={f.pad.t + plotH - h} width={bw} height={h} rx={Math.min(2, bw / 2)} fill={s.color} />
+                      const bx = x0 + si * (bw + 2)
+                      return (
+                        <g key={s.name}>
+                          <path d={barPath(bx, f.pad.t + plotH - h, bw, h)} fill={s.color} />
+                          {labels && v > 0 ? <text x={bx + bw / 2} y={f.pad.t + plotH - h - 4} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--color-content-muted)">{formatY(v)}</text> : null}
+                        </g>
+                      )
                     })}
                     {slot > 36
                       ? (

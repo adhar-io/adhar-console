@@ -99,7 +99,7 @@ export function Menu({
   label?: React.ReactNode
   items: (MenuItem | 'separator')[]
   align?: 'left' | 'right'
-  variant?: 'secondary' | 'ghost'
+  variant?: 'secondary' | 'ghost' | 'primary'
   /** `md` when the menu is a page action in the page header. */
   size?: 'sm' | 'md'
   icon?: React.ReactNode
@@ -162,8 +162,8 @@ export function Menu({
                     }`}
                   >
                     {it.icon ? <span className="w-4 text-content-subtle">{it.icon}</span> : null}
-                    <span className="flex-1">{it.label}</span>
-                    {it.hint ? <span className="font-mono text-[10px] text-content-subtle">{it.hint}</span> : null}
+                    <span className="flex-1 whitespace-nowrap">{it.label}</span>
+                    {it.hint ? <span className="ml-3 shrink-0 whitespace-nowrap font-mono text-[10px] text-content-subtle">{it.hint}</span> : null}
                   </button>
                 )
             )}
@@ -347,6 +347,7 @@ export type IconName =
   | 'edit' | 'check' | 'template' | 'code' | 'split' | 'history' | 'undo' | 'redo' | 'image' | 'search'
   // Section glyphs — the illustration on each section's empty state.
   | 'decision' | 'diagram' | 'board' | 'persona' | 'journey' | 'frame' | 'palette' | 'api' | 'component' | 'layers'
+  | 'pen' | 'external' | 'refresh' | 'play' | 'folder'
 
 const ICONS: Record<IconName, React.ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -519,4 +520,27 @@ const ICONS: Record<IconName, React.ReactNode> = {
       <path d="m2 17 10 5 10-5M2 12l10 5 10-5" />
     </>
   ),
+  pen: (
+    <>
+      <path d="M12 19 19 12l3 3-7 7Z" />
+      <path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18Z" />
+      <path d="m2 2 7.586 7.586" />
+      <circle cx="11" cy="11" r="2" />
+    </>
+  ),
+  external: (
+    <>
+      <path d="M15 3h6v6M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+      <path d="M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16" />
+      <path d="M8 16H3v5" />
+    </>
+  ),
+  play: <path d="m6 4 14 8-14 8Z" />,
+  folder: <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />,
 }

@@ -213,23 +213,108 @@ export function EstimateField({ item, edit }: { item: WorkItem; edit: ReturnType
   )
 }
 
+/** A whole `yyyy-mm-dd` date — not the half-typed value a date input reports mid-entry. */
+const FULL_DATE = /^(19|20|21)\d{2}-\d{2}-\d{2}$/
+
+/**
+ * Start / due date cell. A click opens the browser's date picker.
+ *
+ * This used to lay a transparent `<input type=date>` over the label. A click
+ * on a date input's text only focuses its (invisible) month/day/year
+ * segments — Chrome opens the calendar from the input's own icon alone — so
+ * clicking the cell appeared to do nothing and the date could not be changed.
+ * Now the cell is a button that calls `showPicker()`, the input is kept
+ * hidden under it only to anchor the calendar, and a change is saved once it
+ * is a whole date that keeps start ≤ due (Plane rejects the reverse).
+ */
 export function DateField({ item, field, edit, groupOf }: { item: WorkItem; field: 'start_date' | 'target_date'; edit: ReturnType<typeof useItemEditor>; groupOf?: string }) {
   const ref = useRef<HTMLInputElement>(null)
+  const toast = useToast()
   const v = item[field]?.slice(0, 10) ?? ''
+  const label = field === 'target_date' ? 'Due date' : 'Start date'
   const overdue = field === 'target_date' && isOverdue(v, groupOf)
+
+  const open = () => {
+    const el = ref.current
+    if (!el) return
+    try {
+      el.showPicker()
+    } catch {
+      // Older browsers: focusing the input is the best they offer.
+      el.focus()
+      el.click()
+    }
+  }
+  const save = (next: string) => {
+    if (next === v) return
+    if (next && !FULL_DATE.test(next)) return
+    const start = field === 'start_date' ? next : item.start_date?.slice(0, 10)
+    const due = field === 'target_date' ? next : item.target_date?.slice(0, 10)
+    if (start && due && start > due) {
+      toast.error(field === 'target_date' ? 'The due date is before the start date.' : 'The start date is after the due date.', {
+        description: `Start ${fmtDay(start)} · due ${fmtDay(due)}. Change the other date first.`,
+      })
+      return
+    }
+    edit.patch(item, { [field]: next || null })
+  }
+
   return (
-    <label className={cn(cell, 'relative cursor-pointer')} title={field === 'target_date' ? 'Due date' : 'Start date'} onClick={(e) => e.stopPropagation()}>
-      <span className={cn('truncate tabular-nums', !v ? 'text-content-subtle' : overdue ? 'font-medium text-rose-600 dark:text-rose-400' : '')}>
-        {v ? new Date(`${v}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}
-      </span>
+    <span className="group/date relative flex w-full items-center" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={open}
+        title={v ? `${label}: ${fmtDay(v)} — click to change` : `Set ${label.toLowerCase()}`}
+        aria-label={v ? `${label}, ${fmtDay(v)}. Change` : `Set ${label.toLowerCase()}`}
+        className={cn(cell, 'min-w-0')}
+      >
+        <IconCalendarSmall className={cn('shrink-0', v ? (overdue ? 'text-rose-500' : 'text-content-subtle') : 'text-content-subtle/70')} />
+        <span className={cn('truncate tabular-nums', !v ? 'text-content-subtle' : overdue ? 'font-medium text-rose-600 dark:text-rose-400' : '')}>
+          {v ? fmtDay(v) : '—'}
+        </span>
+      </button>
+      {v
+        ? (
+          <button
+            type="button"
+            onClick={() => save('')}
+            aria-label={`Clear ${label.toLowerCase()}`}
+            title={`Clear ${label.toLowerCase()}`}
+            className="absolute right-1 flex h-5 w-5 items-center justify-center rounded bg-surface-sunken text-content-subtle opacity-0 transition-opacity hover:bg-surface-hover hover:text-content focus-visible:opacity-100 group-hover/date:opacity-100"
+          >
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        )
+        : null}
+      {/* Anchors the picker under the cell; never clicked or tabbed to directly. */}
       <input
         ref={ref}
         type="date"
+        tabIndex={-1}
+        aria-hidden
         value={v}
-        onChange={(e) => edit.patch(item, { [field]: e.target.value || null })}
-        className="absolute inset-0 cursor-pointer opacity-0"
-        aria-label={field === 'target_date' ? 'Due date' : 'Start date'}
+        min={field === 'target_date' ? item.start_date?.slice(0, 10) || undefined : undefined}
+        max={field === 'start_date' ? item.target_date?.slice(0, 10) || undefined : undefined}
+        onChange={(e) => save(e.target.value)}
+        className="pointer-events-none absolute bottom-0 left-0 h-0 w-full opacity-0"
       />
-    </label>
+    </span>
+  )
+}
+
+function fmtDay(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return iso
+  // The year only when it is not obvious: more than ~6 months from today.
+  const near = Math.abs(d.getTime() - Date.now()) < 183 * 86_400_000
+  return d.toLocaleDateString(undefined, near ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function IconCalendarSmall({ className }: { className?: string }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M16 3v4M8 3v4M3 11h18" />
+    </svg>
   )
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { Button, Checkbox, EmptyState, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { IconBoard, IconCalendar, IconChevron, IconPeople, IconSearch, Popover } from '../components/work-ui.tsx'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useProjects } from '../data/plane.ts'
@@ -43,8 +44,36 @@ interface Row {
   undated?: boolean
 }
 
-const ROW_H = 30
-const LABEL_W = 220
+const ROW_H = 32
+const LABEL_W = 280
+/** Two-tier time axis: period labels on top, ticks below. */
+const AXIS_H = 48
+
+/** Period bands for the axis' top tier: months (week / month zoom) or quarters. */
+function periods(range: { start: number; end: number }, zoom: Zoom): Array<{ t: number; label: string }> {
+  const out: Array<{ t: number; label: string }> = []
+  const d0 = new Date(range.start)
+  let y = d0.getUTCFullYear()
+  let m = zoom === 'quarter' ? Math.floor(d0.getUTCMonth() / 3) * 3 : d0.getUTCMonth()
+  for (let i = 0; i < 120; i++) {
+    const t = Date.UTC(y, m, 1)
+    if (t > range.end) break
+    out.push({ t: Math.max(t, range.start), label: zoom === 'quarter' ? `Q${m / 3 + 1} ${y}` : new Date(t).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }) })
+    m += zoom === 'quarter' ? 3 : 1
+    if (m > 11) {
+      m -= 12
+      y++
+    }
+  }
+  return out
+}
+
+const IconTimeline = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 6h9M8 12h12M6 18h8" /></svg>
+)
+const IconLayers = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></svg>
+)
 
 export function Roadmap({ projectId }: { projectId?: string }) {
   const params = usePlanningParams()
@@ -58,6 +87,14 @@ export function Roadmap({ projectId }: { projectId?: string }) {
   const [deps, setDeps] = useState(false)
   const [critical, setCritical] = useState(false)
   const [openIssue, setOpenIssue] = useState<{ project: string; id: string } | null>(null)
+  const [query, setQuery] = useState('')
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [hoverRow, setHoverRow] = useState<string | null>(null)
+  // Horizontal scroll, so a bar that starts off-screen keeps its label in view.
+  const [scrollX, setScrollX] = useState(0)
+  const scrollFrame = useRef(0)
+  const [showMenu, setShowMenu] = useState(false)
+  const showBtn = useRef<HTMLButtonElement>(null)
 
   const projects = useProjects()
   const metas = useProjectMetas()
@@ -158,6 +195,72 @@ export function Roadmap({ projectId }: { projectId?: string }) {
     return { rows: out, undated }
   }, [group, projectId, portfolio.issues, portfolio.modules, epicMembership.ids, showItems, showUndated, ids, metas.data, ws.data, organisation, projectName])
 
+  // Search narrows rows (headers stay above their matches); collapsed headers hide their rows.
+  const { shownRows, childCount } = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    let searched = rows
+    if (q) {
+      searched = []
+      let groupRow: Row | null = null
+      let epicRow: Row | null = null
+      const hit = (r: Row) => r.label.toLowerCase().includes(q) || (r.sub ?? '').toLowerCase().includes(q)
+      for (const r of rows) {
+        if (r.kind === 'group') {
+          groupRow = r
+          epicRow = null
+          if (hit(r)) {
+            searched.push(r)
+            groupRow = null
+          }
+          continue
+        }
+        if (r.kind === 'epic') epicRow = r
+        if (hit(r)) {
+          if (groupRow) {
+            searched.push(groupRow)
+            groupRow = null
+          }
+          if (r.kind === 'issue' && epicRow && !searched.includes(epicRow)) searched.push(epicRow)
+          if (!searched.includes(r)) searched.push(r)
+        }
+      }
+    }
+    const count = new Map<string, number>()
+    const out: Row[] = []
+    let header: Row | null = null
+    let epicHeader: Row | null = null
+    let hideGroup = false
+    let hideEpic = false
+    for (const r of searched) {
+      if (r.kind === 'group') {
+        header = r
+        epicHeader = null
+        hideGroup = collapsed.has(r.key)
+        hideEpic = false
+        out.push(r)
+        continue
+      }
+      if (header) count.set(header.key, (count.get(header.key) ?? 0) + 1)
+      if (r.kind === 'epic' && group === 'epic') {
+        epicHeader = r
+        hideEpic = collapsed.has(r.key)
+        out.push(r)
+        continue
+      }
+      if (epicHeader && r.kind === 'issue') count.set(epicHeader.key, (count.get(epicHeader.key) ?? 0) + 1)
+      if (hideGroup || hideEpic) continue
+      out.push(r)
+    }
+    return { shownRows: out, childCount: count }
+  }, [rows, query, collapsed, group])
+  const toggleCollapse = (key: string) =>
+    setCollapsed((c) => {
+      const n = new Set(c)
+      if (n.has(key)) n.delete(key)
+      else n.add(key)
+      return n
+    })
+
   // Milestones from releases in scope.
   const milestones = useMemo(
     () => toReleases(releases.data).filter((r) => ids.includes(r.project) && r.release_date && r.status !== 'archived').map((r) => ({ id: r.id, name: r.name, t: startOfDay(toMs(r.release_date)!), released: r.status === 'released' })),
@@ -240,40 +343,50 @@ export function Roadmap({ projectId }: { projectId?: string }) {
   }
 
   if (scope === 'project' && !projectId) return <EmptyState icon={<EmptyIcon name="folder" />} title="Pick a project" />
-  if (projects.isLoading || (portfolio.loading && !rows.length)) return <Loading label="Loading the roadmap…" />
+  if (projects.isLoading || (portfolio.loading && !rows.length)) return <Loading variant="chart" label="Loading the roadmap…" />
   if (portfolio.error && !rows.length) return <ProblemState error={portfolio.error} />
 
-  const yOf = new Map(rows.map((r, k) => [r.id, k * ROW_H + ROW_H / 2]))
+  const monthBands = periods(range, zoom)
+  const activeOptions = [showItems, showUndated, deps, deps && critical].filter(Boolean).length
+  const yOf = new Map(shownRows.map((r, k) => [r.id, k * ROW_H + ROW_H / 2]))
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented label="View" value={calendar ? 'calendar' : 'timeline'} onChange={(v) => setParams({ layout: v === 'calendar' ? 'calendar' : undefined })} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'calendar', label: 'Calendar' }]} />
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised p-2">
+        <Segmented label="View" value={calendar ? 'calendar' : 'timeline'} onChange={(v) => setParams({ layout: v === 'calendar' ? 'calendar' : undefined })} options={[{ value: 'timeline', label: 'Timeline', icon: <IconTimeline /> }, { value: 'calendar', label: 'Calendar', icon: <IconCalendar size={13} /> }]} />
         <Segmented<Scope> label="Scope" value={scope} onChange={setScope} options={[{ value: 'project', label: 'This project' }, { value: 'all', label: 'All projects' }]} />
         {calendar ? null : (
           <>
-        <Segmented
-          label="Group by"
-          value={group}
-          onChange={(g) => setParams({ group: g === 'project' ? undefined : g })}
-          options={[{ value: 'project', label: 'Project' }, ...(scope === 'project' ? [{ value: 'epic' as const, label: 'Epic' }] : []), { value: 'team', label: 'Team' }]}
-        />
-        <Segmented label="Zoom" value={zoom} onChange={(z) => setParams({ zoom: z === 'month' ? undefined : z })} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }]} />
-        <div className="flex flex-wrap items-center gap-3">
-          <Checkbox label="Work items" checked={showItems} onChange={(e) => setShowItems(e.target.checked)} />
-          <Checkbox label="Unscheduled" checked={showUndated} onChange={(e) => setShowUndated(e.target.checked)} />
-          <Checkbox label="Dependencies" checked={deps} onChange={(e) => setDeps(e.target.checked)} />
-          {deps ? <Checkbox label="Critical path" checked={critical} onChange={(e) => setCritical(e.target.checked)} /> : null}
-        </div>
-        <Button
-          size="sm"
-          className="ml-auto"
-          onClick={() => {
-            toToday(scroller.current)
-          }}
-        >
-          Today
-        </Button>
+            <span aria-hidden className="hidden h-6 w-px bg-edge-subtle md:block" />
+            <Segmented
+              label="Group by"
+              value={group}
+              onChange={(g) => setParams({ group: g === 'project' ? undefined : g })}
+              options={[{ value: 'project', label: 'Project', icon: <IconBoard size={13} /> }, ...(scope === 'project' ? [{ value: 'epic' as const, label: 'Epic', icon: <IconLayers /> }] : []), { value: 'team', label: 'Team', icon: <IconPeople /> }]}
+            />
+            <Segmented label="Zoom" value={zoom} onChange={(z) => setParams({ zoom: z === 'month' ? undefined : z })} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }]} />
+            <button ref={showBtn} type="button" onClick={() => setShowMenu((o) => !o)} aria-haspopup="dialog" aria-expanded={showMenu} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[12.5px] text-content-muted hover:bg-surface-sunken hover:text-content">
+              Show
+              <span className="rounded bg-surface-sunken px-1 text-[10.5px] tabular-nums text-content-subtle">{activeOptions}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            <Popover anchor={showBtn} open={showMenu} onClose={() => setShowMenu(false)} width={260}>
+              <div className="space-y-2.5 p-3">
+                <Checkbox label="Work items" checked={showItems} onChange={(e) => setShowItems(e.target.checked)} />
+                <Checkbox label={`Unscheduled${undated ? ` (${undated})` : ''}`} checked={showUndated} onChange={(e) => setShowUndated(e.target.checked)} />
+                <Checkbox label="Dependencies" checked={deps} onChange={(e) => setDeps(e.target.checked)} />
+                <Checkbox label="Critical path" checked={critical} disabled={!deps} onChange={(e) => setCritical(e.target.checked)} />
+              </div>
+              <div className="border-t border-edge-subtle px-3 py-2 text-[11px] text-content-subtle">Dependencies read one Plane request per work item (first 40 in view).</div>
+            </Popover>
+            <div className="relative min-w-40 flex-1 basis-44 md:max-w-64">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-content-subtle"><IconSearch /></span>
+              <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} placeholder="Filter rows…" aria-label="Filter roadmap rows" className="h-8 w-full rounded-lg border border-edge-default bg-surface-app pl-8 pr-2 text-[12.5px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20" />
+            </div>
+            <div className="ml-auto flex items-center gap-1.5">
+              {collapsed.size ? <Button size="sm" variant="ghost" onClick={() => setCollapsed(new Set())}>Expand all</Button> : null}
+              <Button size="sm" onClick={() => toToday(scroller.current)}>Today</Button>
+            </div>
           </>
         )}
       </div>
@@ -307,12 +420,34 @@ export function Roadmap({ projectId }: { projectId?: string }) {
 
       {rows.length === 0
         ? <EmptyState icon={<EmptyIcon name="roadmap" />} title="Nothing on the roadmap yet" description="Give epics or work items start and due dates and they appear here." />
+        : shownRows.length === 0
+        ? <EmptyState icon={<EmptyIcon name="roadmap" />} title="No rows match" description={`Nothing on the roadmap matches “${query}”.`} action={<Button size="sm" onClick={() => setQuery('')}>Clear filter</Button>} />
         : (
           <div className="flex overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
             <div className="shrink-0 border-r border-edge-default" style={{ width: `min(${LABEL_W}px, 40vw)` }}>
-              <div className="h-9 border-b border-edge-default" />
-              {rows.map((r) => (
-                <div key={r.key} className={cn('flex items-center gap-1.5 truncate border-b border-edge-subtle px-3 text-[12px]', r.kind === 'group' && 'bg-surface-sunken font-semibold text-content', r.kind === 'epic' && 'font-medium text-content', r.kind === 'issue' && 'pl-5 text-content-muted')} style={{ height: ROW_H }}>
+              <div className="flex items-end justify-between border-b border-edge-default px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-content-subtle" style={{ height: AXIS_H }}>
+                <span>{group === 'epic' ? 'Epics & work items' : group === 'team' ? 'Teams' : 'Projects'}</span>
+                <span className="font-normal normal-case tracking-normal tabular-nums">{shownRows.filter((r) => r.kind !== 'group').length} rows</span>
+              </div>
+              {shownRows.map((r) => {
+                const collapsible = r.kind === 'group' || (r.kind === 'epic' && group === 'epic')
+                return (
+                <div
+                  key={r.key}
+                  onMouseEnter={() => setHoverRow(r.key)}
+                  onMouseLeave={() => setHoverRow((h) => (h === r.key ? null : h))}
+                  className={cn('flex items-center gap-1.5 truncate border-b border-edge-subtle px-3 text-[12.5px]', r.kind === 'group' && 'bg-surface-sunken/70 font-semibold text-content', r.kind === 'epic' && 'font-medium text-content', r.kind === 'issue' && (group === 'epic' ? 'pl-9 text-content-muted' : 'pl-6 text-content-muted'), hoverRow === r.key && r.kind !== 'group' && 'bg-surface-sunken/40')}
+                  style={{ height: ROW_H }}
+                >
+                  {collapsible
+                    ? (
+                      <button type="button" onClick={() => toggleCollapse(r.key)} aria-expanded={!collapsed.has(r.key)} aria-label={`${collapsed.has(r.key) ? 'Expand' : 'Collapse'} ${r.label}`} className="-ml-1 grid size-5 shrink-0 place-items-center rounded text-content-subtle hover:bg-surface-sunken hover:text-content">
+                        <IconChevron open={!collapsed.has(r.key)} size={11} />
+                      </button>
+                    )
+                    : r.kind === 'epic'
+                    ? <span aria-hidden className="size-2 shrink-0 rounded-sm bg-brand-600" />
+                    : <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: r.color ?? 'var(--color-edge-strong)' }} />}
                   {r.undated && !r.done ? <span className="shrink-0 rounded bg-surface-sunken px-1 text-[9px] font-medium uppercase tracking-wide text-content-subtle">No dates</span> : null}
                   {r.kind === 'issue'
                     ? (
@@ -323,35 +458,55 @@ export function Roadmap({ projectId }: { projectId?: string }) {
                     : r.kind === 'epic'
                     ? <AppLink href={planningHref('modules', { epic: r.id, project: r.project })} className="truncate hover:underline" title={r.label}>{r.label}</AppLink>
                     : <span className="truncate">{r.label}</span>}
+                  {collapsible && childCount.get(r.key) ? <span className="ml-auto shrink-0 rounded-full bg-surface-raised px-1.5 text-[10.5px] font-normal tabular-nums text-content-subtle">{childCount.get(r.key)}</span> : null}
                 </div>
-              ))}
+                )
+              })}
             </div>
-            <div ref={mountScroller} className="min-w-0 flex-1 overflow-x-auto">
-              <div className="relative" style={{ width, height: 36 + rows.length * ROW_H }}>
-                {/* axis */}
-                <div className="sticky top-0 h-9 border-b border-edge-default">
+            <div
+              ref={mountScroller}
+              className="min-w-0 flex-1 overflow-x-auto"
+              onScroll={(e) => {
+                const x = e.currentTarget.scrollLeft
+                cancelAnimationFrame(scrollFrame.current)
+                scrollFrame.current = requestAnimationFrame(() => setScrollX(x))
+              }}
+            >
+              <div className="relative" style={{ width, height: AXIS_H + shownRows.length * ROW_H }}>
+                {/* axis: periods on top, ticks below; today and releases marked */}
+                <div className="sticky top-0 border-b border-edge-default bg-surface-raised" style={{ height: AXIS_H }}>
+                  {monthBands.map((b, i) => (
+                    <span key={b.t} className={cn('absolute top-0 flex h-6 items-center truncate pl-2 text-[11px] font-semibold text-content', i > 0 && 'border-l border-edge-subtle')} style={{ left: ((b.t - range.start) / DAY_MS) * ppd, width: (((monthBands[i + 1]?.t ?? range.end) - b.t) / DAY_MS) * ppd }}>
+                      {b.label}
+                    </span>
+                  ))}
                   {tickList.map((t) => (
-                    <span key={t.t} className={cn('absolute top-0 flex h-9 items-end pb-1 pl-1 text-[10px]', t.major ? 'text-content-muted' : 'text-content-subtle')} style={{ left: ((t.t - range.start) / DAY_MS) * ppd }}>
+                    <span key={t.t} className={cn('absolute bottom-0 flex h-6 items-center pl-1 text-[10px] tabular-nums', t.major ? 'text-content-muted' : 'text-content-subtle')} style={{ left: ((t.t - range.start) / DAY_MS) * ppd }}>
                       {t.label}
                     </span>
                   ))}
+                  <span className="absolute bottom-0.5 z-10 -translate-x-1/2 rounded-full bg-amber-500 px-1.5 py-px text-[9.5px] font-semibold text-white" style={{ left: todayX }}>Today</span>
                   {milestones.map((m) => (
-                    <span key={m.id} title={`${m.name} · ${fmtDate(new Date(m.t).toISOString())}`} className="absolute top-0.5 -translate-x-1/2 truncate text-[10px] font-medium text-content" style={{ left: ((m.t - range.start) / DAY_MS) * ppd + ppd / 2, maxWidth: 120 }}>
+                    <span key={m.id} title={`${m.name} · ${fmtDate(new Date(m.t).toISOString())}`} className={cn('absolute top-1 z-10 -translate-x-1/2 truncate rounded-full px-1.5 py-px text-[10px] font-medium', m.released ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200' : 'bg-surface-sunken text-content')} style={{ left: ((m.t - range.start) / DAY_MS) * ppd + ppd / 2, maxWidth: 140 }}>
                       ◆ {m.name}
                     </span>
                   ))}
                 </div>
-                <svg className="absolute left-0 top-9" width={width} height={rows.length * ROW_H} aria-hidden>
-                  {tickList.filter((t) => t.major).map((t) => <line key={t.t} x1={((t.t - range.start) / DAY_MS) * ppd} x2={((t.t - range.start) / DAY_MS) * ppd} y1={0} y2={rows.length * ROW_H} stroke="var(--color-edge-subtle)" />)}
-                  {rows.map((r, k) => (r.kind === 'group' ? <rect key={r.key} x={0} y={k * ROW_H} width={width} height={ROW_H} fill="var(--color-surface-sunken)" /> : null))}
+                <svg className="absolute left-0" style={{ top: AXIS_H }} width={width} height={shownRows.length * ROW_H} aria-hidden>
+                  {zoom === 'week'
+                    ? tickList.filter((t) => [0, 6].includes(new Date(t.t).getUTCDay())).map((t) => <rect key={`we${t.t}`} x={((t.t - range.start) / DAY_MS) * ppd} y={0} width={ppd} height={shownRows.length * ROW_H} fill="var(--color-surface-sunken)" opacity="0.5" />)
+                    : null}
+                  {shownRows.map((r, k) => <line key={`rl${r.key}`} x1={0} x2={width} y1={(k + 1) * ROW_H - 0.5} y2={(k + 1) * ROW_H - 0.5} stroke="var(--color-edge-subtle)" />)}
+                  {tickList.filter((t) => t.major).map((t) => <line key={t.t} x1={((t.t - range.start) / DAY_MS) * ppd} x2={((t.t - range.start) / DAY_MS) * ppd} y1={0} y2={shownRows.length * ROW_H} stroke="var(--color-edge-subtle)" />)}
+                  {shownRows.map((r, k) => (r.kind === 'group' ? <rect key={r.key} x={0} y={k * ROW_H} width={width} height={ROW_H} fill="var(--color-surface-sunken)" opacity="0.7" /> : hoverRow === r.key ? <rect key={r.key} x={0} y={k * ROW_H} width={width} height={ROW_H} fill="var(--color-surface-sunken)" opacity="0.4" /> : null))}
                   {milestones.map((m) => {
                     const x = ((m.t - range.start) / DAY_MS) * ppd + ppd / 2
-                    return <line key={m.id} x1={x} x2={x} y1={0} y2={rows.length * ROW_H} stroke={m.released ? 'var(--color-emerald-500, #10b981)' : 'var(--color-content-muted)'} strokeDasharray="2 3" />
+                    return <line key={m.id} x1={x} x2={x} y1={0} y2={shownRows.length * ROW_H} stroke={m.released ? 'var(--color-emerald-500, #10b981)' : 'var(--color-content-muted)'} strokeDasharray="2 3" />
                   })}
-                  <line x1={todayX} x2={todayX} y1={0} y2={rows.length * ROW_H} stroke="var(--color-amber-500, #f59e0b)" strokeWidth="1.5" />
+                  <line x1={todayX} x2={todayX} y1={0} y2={shownRows.length * ROW_H} stroke="#f59e0b" strokeWidth="1.5" />
                   {edges.map((e) => {
-                    const a = rows.find((r) => r.id === e.from)
-                    const b = rows.find((r) => r.id === e.to)
+                    const a = shownRows.find((r) => r.id === e.from)
+                    const b = shownRows.find((r) => r.id === e.to)
                     const ba = a?.span ? barFor(a.span, range, ppd) : null
                     const bb = b?.span ? barFor(b.span, range, ppd) : null
                     if (!ba || !bb) return null
@@ -376,8 +531,8 @@ export function Roadmap({ projectId }: { projectId?: string }) {
                   </defs>
                 </svg>
                 {/* bars */}
-                <div ref={barsRef} className="absolute left-0 top-9" style={{ width, height: rows.length * ROW_H }}>
-                  {rows.map((r, k) => {
+                <div ref={barsRef} className="absolute left-0" style={{ top: AXIS_H, width, height: shownRows.length * ROW_H }}>
+                  {shownRows.map((r, k) => {
                     if (!r.undated || r.done || !r.span) return null
                     const p = place && place.row.key === r.key ? place : null
                     const preview = p ? barFor({ id: r.id, ...(() => { const d = placeDates(range, ppd, p.x0, p.x1, defaultDays(r)); return { start: d.start_date, end: d.target_date } })() }, range, ppd) : null
@@ -414,7 +569,7 @@ export function Roadmap({ projectId }: { projectId?: string }) {
                       </div>
                     )
                   })}
-                  {rows.map((r, k) => {
+                  {shownRows.map((r, k) => {
                     if (!r.span) return null
                     const live = drag && drag.row.key === r.key ? shiftDates(r.span, dragDays, drag.mode) : null
                     const b = barFor(live ? { id: r.id, start: live.start_date, end: live.target_date } : r.span, range, ppd)
@@ -451,22 +606,33 @@ export function Roadmap({ projectId }: { projectId?: string }) {
                             commit(r, e.shiftKey ? 'end' : 'move', e.key === 'ArrowRight' ? 1 : -1)
                           }
                         }}
+                        onMouseEnter={() => setHoverRow(r.key)}
+                        onMouseLeave={() => setHoverRow((h) => (h === r.key ? null : h))}
                         className={cn(
-                          'absolute flex cursor-grab touch-none items-center overflow-hidden rounded-md px-1.5 text-[10px] font-medium shadow-sm select-none active:cursor-grabbing',
-                          r.kind === 'epic' ? 'bg-brand-600 text-white' : 'bg-surface-sunken text-content ring-1 ring-inset ring-edge-default',
+                          'group/bar absolute flex cursor-grab touch-none items-center gap-1.5 overflow-hidden px-2 text-[11px] font-medium select-none active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60',
+                          r.kind === 'epic' ? 'rounded-md bg-brand-600 text-white' : 'rounded-full text-content',
                           r.done && 'opacity-50',
                           b.partial && 'border border-dashed border-content-subtle',
                           hot && 'ring-2 ring-brand-400 ring-offset-1 ring-offset-surface-raised',
                           drag?.row.key === r.key && 'opacity-80',
                         )}
-                        style={{ left: b.x, width: b.w, top: k * ROW_H + 6, height: ROW_H - 12, borderLeft: r.kind === 'issue' ? `3px solid ${r.color ?? 'var(--color-edge-strong)'}` : undefined }}
+                        style={{
+                          left: b.x,
+                          width: b.w,
+                          top: k * ROW_H + (r.kind === 'epic' ? 6 : 7),
+                          height: ROW_H - (r.kind === 'epic' ? 12 : 14),
+                          background: r.kind === 'issue' ? `color-mix(in oklab, ${r.color ?? '#94a3b8'} 24%, var(--color-surface-raised))` : undefined,
+                        }}
                       >
-                        <span className="truncate">{b.w > 60 ? r.label : ''}</span>
+                        {r.kind === 'issue' ? <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: r.color ?? 'var(--color-edge-strong)' }} /> : null}
+                        <span className="truncate" style={scrollX > b.x && b.w > 60 ? { marginLeft: Math.min(scrollX - b.x, Math.max(0, b.w - 120)) } : undefined}>{b.w > 60 ? r.label : ''}</span>
+                        <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize" />
+                        <span aria-hidden className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize" />
                       </div>
                     )
                   })}
                   {deps
-                    ? rows.map((r, k) => {
+                    ? shownRows.map((r, k) => {
                       if (r.kind !== 'issue' || !r.span || r.done) return null
                       const b = barFor(r.span, range, ppd)
                       if (!b) return null
@@ -496,14 +662,21 @@ export function Roadmap({ projectId }: { projectId?: string }) {
                     : null}
                 </div>
                 {drag && dragDays
-                  ? <div className="pointer-events-none absolute right-2 top-1 rounded bg-surface-raised px-2 py-0.5 text-[11px] text-content shadow">{dragDays > 0 ? '+' : ''}{dragDays}d</div>
+                  ? <div className="pointer-events-none absolute right-2 top-1 z-20 rounded-md bg-content px-2 py-0.5 text-[11px] font-medium text-surface-raised">{dragDays > 0 ? '+' : ''}{dragDays} day{Math.abs(dragDays) === 1 ? '' : 's'}</div>
                   : null}
               </div>
             </div>
           </div>
         )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-content-muted">
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-5 rounded bg-brand-600" /> Epic</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-5 rounded-full bg-sky-200 dark:bg-sky-500/30" /> Work item, tinted by its state</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-3 w-0.5 bg-amber-500" /> Today</span>
+        <span>◆ Release</span>
+      </div>
       <p className="text-[11px] text-content-subtle">
-        Drag a bar to move it, its edges to change start or end; arrow keys move a focused bar a day (Shift: its end). The amber line is today; ◆ marks releases.{showUndated ? ' Rows without dates: click a day, or drag across days, to schedule.' : ''}{deps ? ' Drag the dot at the end of a bar onto another bar to draw a dependency (dependencies are removed in Plane itself — its API has no call for it). Red arrows: the blocker finishes after the blocked item starts.' : ''}
+        Drag a bar
+ to move it, its edges to change start or end; arrow keys move a focused bar a day (Shift: its end). The amber line is today; ◆ marks releases.{showUndated ? ' Rows without dates: click a day, or drag across days, to schedule.' : ''}{deps ? ' Drag the dot at the end of a bar onto another bar to draw a dependency (dependencies are removed in Plane itself — its API has no call for it). Red arrows: the blocker finishes after the blocked item starts.' : ''}
       </p>
         </>
       )}

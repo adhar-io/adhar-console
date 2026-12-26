@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, Card, CardBody, CardHeader, EmptyState, Field, Input, Modal, PageActions, segmentClass, segmentedTrackClass, StatusBadge, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, Card, CardBody, CardHeader, EmptyState, type Facet, type FacetValues, Field, FilterBar, Input, Modal, PageActions, segmentClass, segmentedTrackClass, Textarea, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { defaultProjectFor, extractFence, htmlToNodes, PAGE_INSTRUCTIONS } from '@adhar/builder'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useRestoreDocs, useUpdate } from '../data/store.ts'
@@ -18,6 +18,7 @@ import { AskAiButton, ComponentSelect, type PickableApp, PrBadge, ReviewBadge, S
 import { FrameDetails } from '../components/wireframe-integrations.tsx'
 import { SharedChip } from '../components/scope-picker.tsx'
 import { Icon } from '../components/ui-bits.tsx'
+import { PlayGlyph, PrototypePlayer } from '../components/wireframe-prototype.tsx'
 
 const FLOW_LABEL: Record<string, string> = {
   onboarding: 'Onboarding flow',
@@ -58,7 +59,11 @@ export function Wireframes() {
   const editingId = docParam ?? null
   const setEditingId = (id: string | null) => setDocParam(id ?? undefined, { replace: id === null })
   const [createOpen, setCreateOpen] = useState(false)
+  const [createFlow, setCreateFlow] = useState<string | undefined>(undefined)
   const [aiCreate, setAiCreate] = useState(false)
+  const [q, setQ] = useState('')
+  const [values, setValues] = useState<FacetValues>({})
+  const [player, setPlayer] = useState<{ flow: string; start?: string } | null>(null)
   // `?new=1` (from the Design dashboard's "New" menu) opens the create flow once.
   const [newParam, setNewParam] = useUrlParam('new')
   useEffect(() => {
@@ -70,12 +75,62 @@ export function Wireframes() {
   const editing = useMemo(() => all.items.find((f) => f.id === editingId) ?? null, [all.items, editingId])
   const details = useMemo(() => all.items.find((f) => f.id === detailParam) ?? null, [all.items, detailParam])
 
+  const filtered = useMemo(() => {
+    const n = q.trim().toLowerCase()
+    const flowsSel = values.flow ?? []
+    const review = values.review ?? []
+    const comps = values.component ?? []
+    const more = values.more ?? []
+    return list.filter((f) =>
+      (!n || `${f.name} ${f.notes ?? ''} ${f.flow} ${FLOW_LABEL[f.flow] ?? ''} ${f.component?.name ?? ''}`.toLowerCase().includes(n)) &&
+      (!flowsSel.length || flowsSel.includes(f.flow)) &&
+      (!review.length || review.includes(f.review?.state ?? 'draft')) &&
+      (!comps.length || comps.includes(f.component?.name ?? '__none')) &&
+      (!more.includes('plane') || !!f.planeLinks?.length) &&
+      (!more.includes('pr') || !!f.prs?.length) &&
+      (!more.includes('designed') || !!f.builder)
+    )
+  }, [list, q, values])
+
+  const facets = useMemo<Facet[]>(() => {
+    const count = (fn: (f: Wireframe) => boolean) => list.filter(fn).length
+    const flowNames = Array.from(new Set(list.map((f) => f.flow))).sort()
+    const compNames = Array.from(new Set(list.map((f) => f.component?.name).filter(Boolean) as string[])).sort()
+    return [
+      { id: 'flow', label: 'Flow', kind: 'multi', collapsible: flowNames.length > 8, options: flowNames.map((fl) => ({ value: fl, label: FLOW_LABEL[fl] ?? fl, count: count((f) => f.flow === fl) })) },
+      {
+        id: 'review',
+        label: 'Review',
+        kind: 'multi',
+        options: [
+          { value: 'draft', label: 'Draft', count: count((f) => (f.review?.state ?? 'draft') === 'draft') },
+          { value: 'in-review', label: 'In review', count: count((f) => f.review?.state === 'in-review') },
+          { value: 'changes-requested', label: 'Changes requested', count: count((f) => f.review?.state === 'changes-requested') },
+          { value: 'approved', label: 'Approved', count: count((f) => f.review?.state === 'approved') },
+        ],
+      },
+      ...(compNames.length
+        ? [{ id: 'component', label: 'Component', kind: 'multi' as const, options: [...compNames.map((c) => ({ value: c, label: c, count: count((f) => f.component?.name === c) })), { value: '__none', label: 'No component', count: count((f) => !f.component) }] }]
+        : []),
+      {
+        id: 'more',
+        label: 'Show only',
+        kind: 'multi',
+        options: [
+          { value: 'designed', label: 'Designed in the Visual Designer', count: count((f) => !!f.builder) },
+          { value: 'plane', label: 'Work items in Plane', count: count((f) => !!f.planeLinks?.length) },
+          { value: 'pr', label: 'Has a pull request', count: count((f) => !!f.prs?.length) },
+        ],
+      },
+    ]
+  }, [list])
+
   const flows = useMemo(() => {
     const grouped: Record<string, Listed<Wireframe>[]> = {}
-    for (const f of list) (grouped[f.flow] ??= []).push(f)
+    for (const f of filtered) (grouped[f.flow] ??= []).push(f)
     for (const k of Object.keys(grouped)) grouped[k].sort((a, b) => a.order - b.order)
     return grouped
-  }, [list])
+  }, [filtered])
   const flowKeys = Object.keys(flows).sort()
   const inReview = list.filter((f) => f.review?.state === 'in-review').length
 
@@ -85,7 +140,11 @@ export function Wireframes() {
         title={`${editing.name} · ${FLOW_LABEL[editing.flow] ?? editing.flow} · step ${editing.order}`}
         doc={editing}
         onBack={() => setEditingId(null)}
-        onSave={(next) => updateWf.mutateAsync(next)}
+        onSave={(next) => {
+          // Keep prototype links across a Visual Designer save (blocks are re-derived from the page).
+          const links = new Map(editing.blocks.filter((b) => b.to).map((b) => [`${b.type}:${b.label ?? ''}`, b.to]))
+          return updateWf.mutateAsync(links.size ? { ...next, blocks: next.blocks.map((b) => (links.has(`${b.type}:${b.label ?? ''}`) ? { ...b, to: links.get(`${b.type}:${b.label ?? ''}`) } : b)) } : next)
+        }}
       />
     )
   }
@@ -114,13 +173,20 @@ export function Wireframes() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="text-[11px] text-content-muted">
-          {list.length} screen{list.length === 1 ? '' : 's'} across {flowKeys.length} flow{flowKeys.length === 1 ? '' : 's'}
-          {inReview ? ` · ${inReview} in review` : ''}
-          {all.items.length > list.length ? ` · ${all.items.length - list.length} outside ${scope.label}` : ''}
-        </div>
-      </div>
+      {list.length ? (
+        <FilterBar
+          search={{ value: q, onChange: setQ, placeholder: 'Search screens, notes, flows, components…' }}
+          facets={facets}
+          values={values}
+          onValuesChange={setValues}
+          summary={
+            <>
+              {filtered.length === list.length ? `${list.length} screen${list.length === 1 ? '' : 's'}` : `${filtered.length} of ${list.length}`} · {flowKeys.length} flow{flowKeys.length === 1 ? '' : 's'}
+              {inReview ? ` · ${inReview} in review` : ''}
+            </>
+          }
+        />
+      ) : null}
       <PageActions>
         <TransferMenu kinds={['wireframe']} importOnly="wireframe" fileName="wireframes" scope={scope.tag()} />
         <AskAiButton size="md" onClick={() => { setAiCreate(true); setCreateOpen(true) }}>Describe a screen</AskAiButton>
@@ -138,6 +204,14 @@ export function Wireframes() {
             <Button size="sm" onClick={() => setCreateOpen(true)} leading={<IconPlus />}>New frame</Button>
           }
         />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          compact
+          icon={<Icon name="search" size={20} />}
+          title="No screens match"
+          description="Try another search, flow or review state."
+          action={<Button size="sm" onClick={() => { setQ(''); setValues({}) }}>Clear filters</Button>}
+        />
       ) : (
         <div className="space-y-8">
           {flowKeys.map((flowKey) => (
@@ -146,6 +220,8 @@ export function Wireframes() {
               flowKey={flowKey}
               frames={flows[flowKey]}
               sharedLabel={!!scope.project}
+              onPreview={(start) => setPlayer({ flow: flowKey, start })}
+              onAdd={() => { setAiCreate(false); setCreateFlow(flowKey); setCreateOpen(true) }}
               onOpen={(id) => setDetailParam(id)}
               onEdit={(id) => setEditingId(id)}
               onMove={(id, delta) => {
@@ -180,7 +256,8 @@ export function Wireframes() {
       <CreateFrameModal
         open={createOpen}
         ai={aiCreate}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => { setCreateOpen(false); setCreateFlow(undefined) }}
+        initialFlow={createFlow}
         apps={apps}
         existingFlows={Array.from(new Set(list.map((f) => f.flow)))}
         onCreate={({ name, flow, notes, templateId, component, builder, blocks }) => {
@@ -198,6 +275,22 @@ export function Wireframes() {
           })
         }}
       />
+
+      {player && (flows[player.flow] ?? []).length ? (
+        <PrototypePlayer
+          title={FLOW_LABEL[player.flow] ?? player.flow}
+          frames={list.filter((f) => f.flow === player.flow).sort((a, b) => a.order - b.order)}
+          startId={player.start}
+          onClose={() => setPlayer(null)}
+          onEdit={(f) => { setPlayer(null); setEditingId(f.id) }}
+          onSaveBlocks={(f, blocks) => {
+            const full = list.find((x) => x.id === f.id)
+            return full
+              ? updateWf.mutateAsync({ ...full, blocks }).catch((e: Error) => toast.error('Could not save the link', { description: e.message }))
+              : Promise.resolve()
+          }}
+        />
+      ) : null}
 
       {details ? (
         <FrameDetails
@@ -223,6 +316,8 @@ function FlowSection({
   flowKey,
   frames,
   sharedLabel,
+  onPreview,
+  onAdd,
   onOpen,
   onEdit,
   onMove,
@@ -232,6 +327,8 @@ function FlowSection({
   flowKey: string
   frames: Listed<Wireframe>[]
   sharedLabel: boolean
+  onPreview(startId?: string): void
+  onAdd(): void
   onOpen(id: string): void
   onEdit(id: string): void
   onMove(id: string, delta: -1 | 1): void
@@ -240,11 +337,23 @@ function FlowSection({
 }) {
   return (
     <section>
-      <div className="mb-3 flex items-baseline gap-3">
-        <h2 className="text-base font-semibold tracking-tight text-content">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200">
+          <Icon name="frame" size={15} />
+        </span>
+        <h2 className="text-[15px] font-semibold tracking-tight text-content">
           {FLOW_LABEL[flowKey] ?? flowKey}
         </h2>
-        <StatusBadge kind="info">{frames.length} screens</StatusBadge>
+        <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] font-medium tabular-nums text-content-muted ring-1 ring-inset ring-edge-default">
+          {frames.length} screen{frames.length === 1 ? '' : 's'}
+        </span>
+        {frames.some((f) => f.review?.state === 'in-review')
+          ? <span className="text-[11px] text-content-subtle">{frames.filter((f) => f.review?.state === 'in-review').length} in review</span>
+          : null}
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button size="sm" variant="ghost" onClick={onAdd} leading={<IconPlus />}>Add screen</Button>
+          <Button size="sm" onClick={() => onPreview()} leading={<PlayGlyph />}>Preview flow</Button>
+        </div>
       </div>
       <div className="overflow-x-auto pb-2">
         <div className="flex items-stretch gap-4">
@@ -255,6 +364,7 @@ function FlowSection({
                 shared={sharedLabel && !f.project}
                 onOpen={() => onOpen(f.id)}
                 onEdit={() => onEdit(f.id)}
+                onPreview={() => onPreview(f.id)}
                 onMoveLeft={i > 0 ? () => onMove(f.id, -1) : undefined}
                 onMoveRight={i < frames.length - 1 ? () => onMove(f.id, 1) : undefined}
                 onDuplicate={() => onDuplicate(f.id)}
@@ -274,6 +384,7 @@ function FrameCard({
   shared,
   onOpen,
   onEdit,
+  onPreview,
   onMoveLeft,
   onMoveRight,
   onDuplicate,
@@ -283,6 +394,7 @@ function FrameCard({
   shared: boolean
   onOpen(): void
   onEdit(): void
+  onPreview(): void
   onMoveLeft?(): void
   onMoveRight?(): void
   onDuplicate(): void
@@ -291,7 +403,7 @@ function FrameCard({
   const items = (frame.planeLinks ?? []).length
   const lastPr = frame.prs?.[0]
   return (
-    <Card className="group relative w-[min(21rem,calc(100vw-3rem))] shrink-0">
+    <Card className="card-hover group relative flex w-[min(21rem,calc(100vw-3rem))] shrink-0 flex-col">
       <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Open ${frame.name}`}>
         <CardHeader className="py-3!">
           <div className="flex items-center justify-between gap-2">
@@ -323,11 +435,13 @@ function FrameCard({
           </div>
         </CardBody>
       </button>
-      {lastPr ? (
-        <div className="flex items-center gap-1.5 border-t border-edge-subtle px-3 py-1.5 text-[11px] text-content-subtle">
-          Pull request <PrBadge pr={lastPr} />
+      <div className="mt-auto flex items-center gap-1.5 border-t border-edge-subtle px-3 py-2">
+        {lastPr ? <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-content-subtle">PR <PrBadge pr={lastPr} /></span> : null}
+        <div className="ml-auto flex items-center gap-1">
+          <Button size="xs" variant="ghost" onClick={onPreview} leading={<PlayGlyph size={10} />}>Preview</Button>
+          <Button size="xs" onClick={onEdit} leading={<IconBuilder />}>Edit design</Button>
         </div>
-      ) : null}
+      </div>
       <div className="absolute right-2 top-2 flex items-center gap-0.5 rounded-lg border border-edge-default bg-surface-raised/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         <ActionBtn onClick={onEdit} label="Edit design">
           <IconBuilder />
@@ -521,6 +635,7 @@ function CreateFrameModal({
   onClose,
   apps,
   existingFlows,
+  initialFlow,
   onCreate,
 }: {
   open: boolean
@@ -528,6 +643,7 @@ function CreateFrameModal({
   onClose(): void
   apps: PickableApp[]
   existingFlows: string[]
+  initialFlow?: string
   onCreate(input: CreateInput): void
 }) {
   const toast = useToast()
@@ -548,9 +664,9 @@ function CreateFrameModal({
     setTemplateId('blank')
     setComponent(undefined)
     setMode(ai ? 'ai' : 'template')
-    setFlow(existingFlows[0] ?? 'onboarding')
+    setFlow(initialFlow ?? existingFlows[0] ?? 'onboarding')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, ai])
+  }, [open, ai, initialFlow])
 
   const submit = async () => {
     if (!name.trim()) return

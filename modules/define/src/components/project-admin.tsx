@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, Checkbox, EmptyState, Field, Input, Modal, Select, Spinner, StatusBadge, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { Button, Checkbox, EmptyState, Field, Input, Modal, Select, StatusBadge, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import {
@@ -25,6 +25,7 @@ import { membershipId, storeError, useMemberships, usePatchWorkflowRules, useWor
 import { EMPTY_RULES, pruneRules, type WorkflowRules } from '../data/planning-workflow.ts'
 import { Notice } from './planning-ui.tsx'
 import { confirmAction } from './confirm.tsx'
+import { DefineSkeleton } from './skeletons.tsx'
 
 /**
  * The project's administration, inside the project drawer: members, the
@@ -53,7 +54,7 @@ export function ProjectMembersTab({ projectId }: { projectId: string }) {
   const candidates = (workspace.data ?? []).filter((m) => !inProject.has(m.member?.id ?? m.id))
   const pkOf = useMemo(() => new Map((recorded.data ?? []).filter((d) => d.data.project === projectId).map((d) => [d.data.member, d.data.pk] as const)), [recorded.data, projectId])
 
-  if (members.isLoading) return <div className="flex items-center gap-2 text-sm text-content-muted"><Spinner size={12} /> Loading members…</div>
+  if (members.isLoading) return <DefineSkeleton variant="list" rows={4} label="Loading members…" />
   if (members.isError) return <EmptyState compact title="Couldn't load project members" description={planeError(members.error)} />
 
   return (
@@ -210,7 +211,7 @@ function StatesEditor({ projectId }: { projectId: string }) {
     }
   }
 
-  if (states.isLoading) return <div className="flex items-center gap-2 text-sm text-content-muted"><Spinner size={12} /> Loading states…</div>
+  if (states.isLoading) return <DefineSkeleton variant="list" rows={5} label="Loading states…" />
   if (states.isError) return <EmptyState compact title="Couldn't load states" description={planeError(states.error)} />
 
   return (
@@ -459,7 +460,7 @@ function LabelsEditor({ projectId }: { projectId: string }) {
             />
           )
           : null}
-        {labels.isLoading ? <li className="px-4 py-3 text-[12px] text-content-muted"><Spinner size={12} /></li> : labels.isError ? <li className="px-4 py-3 text-[12px] text-content-muted">{planeError(labels.error)}</li> : list.length === 0 && adding === null
+        {labels.isLoading ? <li className="px-4 py-2"><DefineSkeleton variant="widget" rows={3} label="Loading labels…" /></li> : labels.isError ? <li className="px-4 py-3 text-[12px] text-content-muted">{planeError(labels.error)}</li> : list.length === 0 && adding === null
           ? <li className="px-4 py-3 text-[12px] text-content-subtle">No labels yet.</li>
           : roots.flatMap((r) => [row(r, 0), ...children(r.id).map((c) => row(c, 1))])}
       </ul>

@@ -205,21 +205,27 @@ export function Tokens() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="text-xs text-content-muted">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-edge-default bg-surface-raised shadow-xs px-3 py-2 shadow-xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-300" aria-hidden>
+          <Icon name="palette" size={17} />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[14px] font-semibold text-content">{project ? (scope.activeProject?.name ?? project) : 'Workspace token set'}</div>
+        <div className="text-[11.5px] text-content-muted">
           {project ? (
             <span title="The project's tokens are the workspace set plus the tokens changed or added here.">
-              Project <span className="font-medium text-content">{scope.activeProject?.name ?? project}</span> ·{' '}
+              Project set ·{' '}
               {overrideN ? `${overrideN} override${overrideN === 1 ? '' : 's'} on the workspace set` : 'same as the workspace set'} ·{' '}
             </span>
           ) : (
-            <span>Workspace set · </span>
+            <span>Shared by every project · </span>
           )}
           {countTokens(tokens)} tokens
           {saving ? <span className="text-content-subtle"> · saving…</span> : null}
           {dropped.length ? (
             <span className="text-amber-700 dark:text-amber-300" title={dropped.join(', ')}> · {dropped.length} removed here still apply from the workspace set</span>
           ) : null}
+        </div>
         </div>
         <LatestPublishBadge scopeId={project || 'workspace'} />
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -473,7 +479,7 @@ function ColorsTab({ tokens, mode, setCat }: { tokens: TokenSet; mode: Mode; set
         {tokens.color.length === 0 ? (
           <EmptyState compact title="No colour tokens" description="Add a colour to start your palette." />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised">
+          <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-xs">
             <table className="w-full min-w-190 text-sm">
               <thead>
                 <tr className="border-b border-edge-default text-left text-[11px] font-semibold uppercase tracking-wide text-content-subtle">
@@ -554,7 +560,7 @@ function SwatchInput({ value, onChange, placeholder }: { value: string; onChange
 
 function ContrastMatrix({ colors, mode }: { colors: ColorToken[]; mode: Mode }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised p-2">
+    <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-xs p-2">
       <table className="text-[11px]">
         <thead>
           <tr>
@@ -635,7 +641,7 @@ function TypographyTab({ tokens, setCat, withUndo }: { tokens: TokenSet; setCat:
             </Button>
           }
         />
-        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised">
+        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised shadow-xs">
           {fonts.map(([t, i]) => (
             <div key={`${t.name}-${i}`} className="group grid grid-cols-1 items-center gap-2 px-4 py-3 md:grid-cols-[220px_minmax(0,1fr)_minmax(0,1.2fr)_32px]">
               <NameField name={t.name} taken={ops.taken} onRename={(name) => ops.patch(i, { name })} />
@@ -668,7 +674,7 @@ function TypographyTab({ tokens, setCat, withUndo }: { tokens: TokenSet; setCat:
             </div>
           }
         />
-        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised">
+        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised shadow-xs">
           {sizes.map(([t, i]) => {
             const p = parseTypeValue(t.value)
             return (
@@ -712,7 +718,7 @@ function SpacingTab({ tokens, setCat }: { tokens: TokenSet; setCat: SetCat }) {
           sub="Layout rhythm — padding, gaps and margins."
           actions={<Button size="sm" leading={<IconPlus size={12} />} onClick={() => sp.add({ name: sp.uniqueName(CATEGORY_PREFIX.spacing), value: '20px' })}>Add</Button>}
         />
-        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised">
+        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised shadow-xs">
           {tokens.spacing.map((t, i) => (
             <div key={`${t.name}-${i}`} className="group grid grid-cols-[150px_80px_minmax(0,1fr)_32px] items-center gap-2 px-4 py-2">
               <NameField name={t.name} taken={sp.taken} onRename={(name) => sp.patch(i, { name })} />
@@ -731,7 +737,7 @@ function SpacingTab({ tokens, setCat }: { tokens: TokenSet; setCat: SetCat }) {
         />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {tokens.radius.map((t, i) => (
-            <div key={`${t.name}-${i}`} className="group rounded-xl border border-edge-default bg-surface-raised p-3">
+            <div key={`${t.name}-${i}`} className="group rounded-xl border border-edge-default bg-surface-raised shadow-xs p-3">
               <div className="flex items-start justify-between">
                 <div className="h-14 w-14 border-2 border-brand-500 bg-brand-500/10" style={{ borderRadius: t.value }} />
                 <RemoveBtn label={`Remove ${t.name}`} onClick={() => rd.remove(i)} />
@@ -763,11 +769,13 @@ function EffectsTab({ tokens, setCat }: { tokens: TokenSet; setCat: SetCat }) {
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {tokens.elevation.map((t, i) => (
-            <div key={`${t.name}-${i}`} className="group rounded-xl border border-edge-default bg-surface-sunken/50 p-4">
-              <div className="flex h-20 items-center justify-center rounded-lg bg-white text-xs text-slate-500" style={{ boxShadow: t.value }}>
-                {shortName(t.name)}
+            <div key={`${t.name}-${i}`} className="group overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs">
+              <div className="grid h-28 place-items-center border-b border-edge-subtle bg-slate-50 dark:bg-slate-100">
+                <div className="flex h-14 w-3/5 items-center justify-center rounded-lg bg-white text-xs font-medium text-slate-500" style={{ boxShadow: t.value }}>
+                  {shortName(t.name)}
+                </div>
               </div>
-              <div className="mt-3 flex items-start gap-1">
+              <div className="flex items-start gap-1 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <NameField name={t.name} taken={sh.taken} onRename={(name) => sh.patch(i, { name })} />
                   <ValueField value={t.value} onChange={(value) => sh.patch(i, { value })} />
@@ -784,7 +792,7 @@ function EffectsTab({ tokens, setCat }: { tokens: TokenSet; setCat: SetCat }) {
           sub="Durations and easing curves. Hover a row to play it."
           actions={<Button size="sm" leading={<IconPlus size={12} />} onClick={() => mo.add({ name: mo.uniqueName(CATEGORY_PREFIX.motion), value: '240ms', curve: 'ease-in-out' })}>Add</Button>}
         />
-        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised">
+        <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised shadow-xs">
           {tokens.motion.map((t, i) => (
             <MotionRow key={`${t.name}-${i}`} t={t} taken={mo.taken} onPatch={(p) => mo.patch(i, p)} onRemove={() => mo.remove(i)} />
           ))}
@@ -829,7 +837,7 @@ function BreakpointsTab({ tokens, setCat }: { tokens: TokenSet; setCat: SetCat }
         sub="Min-widths where layouts change."
         actions={<Button size="sm" leading={<IconPlus size={12} />} onClick={() => ops.add({ name: ops.uniqueName(CATEGORY_PREFIX.breakpoint), value: '1920px', label: 'New breakpoint' })}>Add</Button>}
       />
-      <div className="rounded-xl border border-edge-default bg-surface-raised p-4">
+      <div className="rounded-xl border border-edge-default bg-surface-raised shadow-xs p-4">
         <div className="relative h-16">
           <div className="absolute inset-x-0 top-7 h-px bg-edge-default" />
           {sorted.map(([b]) => (
@@ -841,7 +849,7 @@ function BreakpointsTab({ tokens, setCat }: { tokens: TokenSet; setCat: SetCat }
           ))}
         </div>
       </div>
-      <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised">
+      <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised shadow-xs">
         {sorted.map(([b, i]) => (
           <div key={`${b.name}-${i}`} className="group grid grid-cols-[160px_100px_minmax(0,1fr)_32px] items-center gap-2 px-4 py-2">
             <NameField name={b.name} taken={ops.taken} onRename={(name) => ops.patch(i, { name })} />
@@ -1060,7 +1068,7 @@ function HistoryTab({
     )
   }
   return (
-    <div className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+    <div className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs">
       {list.map((s) => {
         const d = diffTokenSets(mergeDefaults(s.tokens), tokens)
         const same = !d.added.length && !d.removed.length && !d.changed.length

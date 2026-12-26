@@ -56,7 +56,7 @@ export function Releases({ projectId }: { projectId?: string }) {
   }, [all, items, notify])
 
   if (!projectId) return <EmptyState icon={<EmptyIcon name="folder" />} title="Pick a project" />
-  if (docs.isLoading) return <Loading label="Loading releases…" />
+  if (docs.isLoading) return <Loading variant="table" label="Loading releases…" />
   if (docs.isError) return <ProblemState error={docs.error} onRetry={() => docs.refetch()} />
 
   const needle = search.trim().toLowerCase()

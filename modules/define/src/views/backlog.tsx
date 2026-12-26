@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { Button, EmptyState, Modal, PageActions, useToast } from '@adhar/shell-ui'
+import { DefineSkeleton } from '../components/skeletons.tsx'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useCreateIssue } from '../data/plane.ts'
@@ -157,8 +158,8 @@ export function Backlog({ projectId }: { projectId?: string }) {
 
       {selection.ids.size ? <IssueBulkBar selected={items.filter((i) => selection.ids.has(i.id))} scope={scope} onClear={selection.clear} onExport={exportCsv} /> : null}
 
-      {firstError && !scope.all.length ? <PlaneErrorState error={firstError.error} /> : scope.isLoading && !scope.all.length ? (
-        <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-40 animate-pulse rounded-xl bg-surface-sunken/70" />)}</div>
+      {firstError && !scope.all.length ? <PlaneErrorState error={firstError.error} /> : (scope.isLoading && !scope.all.length) || (scope.cyclesLoading && !cycles.length) ? (
+        <DefineSkeleton variant="backlog" rows={3} label="Loading the backlog…" />
       ) : (
         <div className="space-y-3">
           {lists.map((l) => {

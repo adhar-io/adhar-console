@@ -95,7 +95,8 @@ export function useScopeMeta(projectIds: string[]) {
   const cycles = useQueries({ queries: ids.map((p) => ({ queryKey: ['plane', 'cycles', slug, p], queryFn: () => planeClient.listCycles(slug, p), staleTime: STALE })) })
   const modules = useQueries({ queries: ids.map((p) => ({ queryKey: ['plane', 'modules', slug, p], queryFn: () => planeClient.listModules(slug, p), staleTime: STALE })) })
   const flat = <T,>(qs: Array<{ data?: T[] }>) => qs.flatMap((q) => q.data ?? [])
-  const deps = [...states, ...labels, ...cycles, ...modules].map((q) => q.dataUpdatedAt).join(',')
+  // `status` too: a read that fails never changes dataUpdatedAt, and isLoading must still clear.
+  const deps = [...states, ...labels, ...cycles, ...modules].map((q) => `${q.dataUpdatedAt}:${q.status}`).join(',')
   return useMemo(
     () => ({
       states: flat<plane.State>(states),
@@ -103,6 +104,7 @@ export function useScopeMeta(projectIds: string[]) {
       cycles: flat<plane.Cycle>(cycles),
       modules: flat<plane.Module>(modules),
       isLoading: states.some((q) => q.isLoading),
+      cyclesLoading: cycles.some((q) => q.isLoading),
     }),
     [deps], // eslint-disable-line react-hooks/exhaustive-deps
   )

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Modal, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, newId, useCollection, useCreate, useRemove, useUpdate } from '../data/store.ts'
 import {
@@ -1080,112 +1080,124 @@ function BoardCanvas({
 
   return (
     <div className="space-y-2">
-      {/* header */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* page actions — top right, beside the page title */}
+      <PageActions>
+        <CollabButton
+          size="md"
+          type="board"
+          id={board.id}
+          title={name || 'Untitled board'}
+          noun="whiteboard"
+          href={designHref('whiteboard', { board: board.id })}
+          snapshot={() => JSON.stringify({ name, elements }, null, 1)}
+          onRestore={(text) => {
+            const saved = JSON.parse(text) as { elements?: BoardEl[] }
+            if (!Array.isArray(saved.elements)) throw new Error('This version has no board content.')
+            // Through the undo history, so a restore can itself be undone.
+            commit(saved.elements)
+          }}
+        />
         <Menu
-          label={<span className="max-w-48 truncate">{boards.length} board{boards.length === 1 ? '' : 's'}</span>}
-          align="left"
+          size="md"
+          label="Export"
+          icon={<Icon name="download" />}
           items={[
-            ...boards.map((b) => ({
-              label: `${b.id === board.id ? '● ' : ''}${b.name}`,
-              hint: formatRelative(b._updatedAt ?? b.updated_at),
-              onSelect: () => onSwitch(b.id),
-            })),
-            'separator' as const,
-            { label: 'New board…', onSelect: onNew },
+            { label: 'PNG image (2×)', icon: <Icon name="image" />, onSelect: doExportPng },
+            {
+              label: 'SVG image',
+              icon: <Icon name="code" />,
+              onSelect: () => {
+                const svg = exportSvg()
+                svg ? downloadText(svg, `${fileBase}.svg`, 'image/svg+xml') : toast.info('Nothing to export')
+              },
+            },
+            { label: 'Board JSON', icon: <Icon name="download" />, onSelect: () => downloadText(JSON.stringify({ name, elements }, null, 2), `${fileBase}.board.json`, 'application/json') },
+            'separator',
+            {
+              label: 'Copy link',
+              icon: <Icon name="link" />,
+              onSelect: async () => ((await copyText(designLink({ board: board.id }))) ? toast.success('Link copied') : toast.error('Clipboard unavailable')),
+            },
           ]}
         />
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          aria-label="Board name"
-          className="min-w-40 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-base font-semibold tracking-tight text-content hover:border-edge-default focus:border-edge-default focus:outline-none focus:ring-2 focus:ring-brand-400/20"
+        <Menu
+          size="md"
+          ariaLabel="Board actions"
+          icon={<Icon name="more" />}
+          items={[
+            { label: 'Project & owner…', onSelect: () => setScopeOpen(true) },
+            { label: 'Embed catalog entity…', onSelect: () => setEntityOpen(true) },
+            { label: 'Embed diagram…', onSelect: () => setDiagramOpen(true) },
+            { label: selected.size ? 'Refresh selected snapshots' : 'Refresh all snapshots', onSelect: refreshEmbeds },
+            {
+              label: `Create Plane work items from ${workStickies.length || 'selected'} stick${workStickies.length === 1 ? 'y' : 'ies'}…`,
+              onSelect: () => setWorkOpen(true),
+              disabled: !workStickies.length,
+            },
+            'separator',
+            { label: 'Duplicate board', icon: <Icon name="copy" />, onSelect: () => onDuplicate({ ...board, name }, elements) },
+            {
+              label: 'Import board JSON…',
+              icon: <Icon name="upload" />,
+              onSelect: async () => {
+                const f = await pickTextFile('.json,application/json')
+                if (!f) return
+                try {
+                  const parsed = JSON.parse(f.text) as { name?: string; elements?: BoardEl[] }
+                  if (!Array.isArray(parsed.elements)) throw new Error('No "elements" array found.')
+                  onImport(parsed.name ?? f.name.replace(/\.board\.json$|\.json$/, ''), parsed.elements)
+                } catch (err) {
+                  toast.error('Import failed', { description: (err as Error).message })
+                }
+              },
+            },
+            {
+              label: snapOn ? 'Disable snap to grid' : 'Enable snap to grid',
+              hint: 'G',
+              onSelect: () => setSnapOn((s) => !s),
+            },
+            'separator',
+            { label: 'Clear board', onSelect: () => elements.length && commit([]), disabled: !elements.length },
+            { label: 'Delete board', icon: <Icon name="trash" />, onSelect: () => onDelete(board), danger: true },
+          ]}
         />
-        <SaveDot state={autosave.state} />
-        <ScopeChip item={scopeV} scope={scope} />
-        <span className="text-[11px] text-content-subtle" title={board._updatedAt}>
-          Edited {formatRelative(board._updatedAt ?? board.updated_at)}{lastEditor ? ` by ${lastEditor}` : ''}
-        </span>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="flex items-center">
-            <IconBtn label="Undo (⌘Z)" onClick={doUndo} disabled={!history.past.length}><Icon name="undo" /></IconBtn>
-            <IconBtn label="Redo (⇧⌘Z)" onClick={doRedo} disabled={!history.future.length}><Icon name="redo" /></IconBtn>
-          </div>
-          <CollabButton
-            type="board"
-            id={board.id}
-            title={name || 'Untitled board'}
-            noun="whiteboard"
-            href={designHref('whiteboard', { board: board.id })}
-            snapshot={() => JSON.stringify({ name, elements }, null, 1)}
-            onRestore={(text) => {
-              const saved = JSON.parse(text) as { elements?: BoardEl[] }
-              if (!Array.isArray(saved.elements)) throw new Error('This version has no board content.')
-              // Through the undo history, so a restore can itself be undone.
-              commit(saved.elements)
+        <Button leading={<SparkIcon />} onClick={() => setAiOpen(true)}>Ask Adhar AI</Button>
+        <Button variant="primary" leading={<Icon name="plus" />} onClick={onNew}>New board</Button>
+      </PageActions>
+
+      {/* board bar — which board, its name, save state and history */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge-default bg-surface-raised px-2 py-1.5 shadow-xs">
+        <BoardSwitcher boards={boards} current={board.id} onSwitch={onSwitch} onNew={onNew} />
+        <span className="h-6 w-px bg-edge-subtle" aria-hidden />
+        <label className="group relative flex min-w-48 flex-1 items-center">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur()
             }}
+            placeholder="Untitled board"
+            aria-label="Board name"
+            className="h-9 w-full rounded-lg border border-transparent bg-transparent pl-2.5 pr-8 text-[15px] font-semibold tracking-tight text-content placeholder:text-content-subtle hover:bg-surface-sunken/60 focus:border-brand-400 focus:bg-surface-raised focus:outline-none focus:ring-[3px] focus:ring-brand-500/15"
           />
-          <Menu
-            label="Export"
-            icon={<Icon name="download" />}
-            items={[
-              { label: 'PNG image (2×)', onSelect: doExportPng },
-              {
-                label: 'SVG image',
-                onSelect: () => {
-                  const svg = exportSvg()
-                  svg ? downloadText(svg, `${fileBase}.svg`, 'image/svg+xml') : toast.info('Nothing to export')
-                },
-              },
-              { label: 'Board JSON', onSelect: () => downloadText(JSON.stringify({ name, elements }, null, 2), `${fileBase}.board.json`, 'application/json') },
-              'separator',
-              {
-                label: 'Copy link',
-                onSelect: async () => ((await copyText(designLink({ board: board.id }))) ? toast.success('Link copied') : toast.error('Clipboard unavailable')),
-              },
-            ]}
-          />
-          <Menu
-            ariaLabel="Board actions"
-            icon={<Icon name="more" />}
-            items={[
-              { label: 'Project & owner…', onSelect: () => setScopeOpen(true) },
-              { label: 'Embed catalog entity…', onSelect: () => setEntityOpen(true) },
-              { label: 'Embed diagram…', onSelect: () => setDiagramOpen(true) },
-              { label: selected.size ? 'Refresh selected snapshots' : 'Refresh all snapshots', onSelect: refreshEmbeds },
-              {
-                label: `Create Plane work items from ${workStickies.length || 'selected'} stick${workStickies.length === 1 ? 'y' : 'ies'}…`,
-                onSelect: () => setWorkOpen(true),
-                disabled: !workStickies.length,
-              },
-              'separator',
-              { label: 'Duplicate board', onSelect: () => onDuplicate({ ...board, name }, elements) },
-              {
-                label: 'Import board JSON…',
-                onSelect: async () => {
-                  const f = await pickTextFile('.json,application/json')
-                  if (!f) return
-                  try {
-                    const parsed = JSON.parse(f.text) as { name?: string; elements?: BoardEl[] }
-                    if (!Array.isArray(parsed.elements)) throw new Error('No "elements" array found.')
-                    onImport(parsed.name ?? f.name.replace(/\.board\.json$|\.json$/, ''), parsed.elements)
-                  } catch (err) {
-                    toast.error('Import failed', { description: (err as Error).message })
-                  }
-                },
-              },
-              {
-                label: snapOn ? 'Disable snap to grid' : 'Enable snap to grid',
-                hint: 'G',
-                onSelect: () => setSnapOn((s) => !s),
-              },
-              'separator',
-              { label: 'Clear board', onSelect: () => elements.length && commit([]), disabled: !elements.length },
-              { label: 'Delete board', onSelect: () => onDelete(board), danger: true },
-            ]}
-          />
-          <Button size="sm" leading={<SparkIcon />} onClick={() => setAiOpen(true)}>Ask Adhar AI</Button>
-          <Button size="sm" variant="primary" leading={<Icon name="plus" />} onClick={onNew}>New board</Button>
+          <span className="pointer-events-none absolute right-2.5 text-content-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-0">
+            <Icon name="edit" size={13} />
+          </span>
+        </label>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
+          <SaveDot state={autosave.state} />
+          <ScopeChip item={scopeV} scope={scope} />
+          <span className="hidden text-[11px] text-content-subtle md:inline" title={board._updatedAt ? new Date(board._updatedAt).toLocaleString() : undefined}>
+            Edited {formatRelative(board._updatedAt ?? board.updated_at)}{lastEditor ? ` by ${lastEditor}` : ''}
+          </span>
+          <span className="hidden text-[11px] tabular-nums text-content-subtle lg:inline">
+            {elements.length} element{elements.length === 1 ? '' : 's'}
+          </span>
+        </div>
+        <span className="h-6 w-px bg-edge-subtle" aria-hidden />
+        <div className="flex items-center gap-0.5">
+          <IconBtn label="Undo (⌘Z)" onClick={doUndo} disabled={!history.past.length}><Icon name="undo" /></IconBtn>
+          <IconBtn label="Redo (⇧⌘Z)" onClick={doRedo} disabled={!history.future.length}><Icon name="redo" /></IconBtn>
         </div>
       </div>
       {changedElsewhere
@@ -1213,7 +1225,7 @@ function BoardCanvas({
           e.currentTarget.scrollLeft = 0
         }}
         aria-label="Whiteboard canvas"
-        className="relative h-[calc(100dvh-12.5rem)] min-h-[520px] overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-content outline-none focus-visible:ring-2 focus-visible:ring-brand-400/30"
+        className="relative h-[calc(100dvh-13.25rem)] min-h-[520px] overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-content outline-none focus-visible:ring-2 focus-visible:ring-brand-400/30"
       >
         <svg
           ref={svgRef}
@@ -1787,6 +1799,46 @@ function TextEditor({
 }
 
 /* ───────── toolbars ───────── */
+
+/** Board picker: a tinted board glyph + count; the menu lists every board with when it was last edited. */
+function BoardSwitcher({
+  boards,
+  current,
+  onSwitch,
+  onNew,
+}: {
+  boards: Listed<BoardDoc>[]
+  current: string
+  onSwitch(id: string): void
+  onNew(): void
+}) {
+  return (
+    <Menu
+      variant="ghost"
+      align="left"
+      label={
+        <span className="inline-flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-200">
+            <Icon name="board" size={13} />
+          </span>
+          <span className="text-[12.5px] text-content-muted">
+            {boards.length} board{boards.length === 1 ? '' : 's'}
+          </span>
+        </span>
+      }
+      items={[
+        ...boards.map((b) => ({
+          label: b.name || 'Untitled board',
+          hint: formatRelative(b._updatedAt ?? b.updated_at),
+          icon: b.id === current ? <Icon name="check" size={13} /> : <span />,
+          onSelect: () => onSwitch(b.id),
+        })),
+        'separator' as const,
+        { label: 'New board…', icon: <Icon name="plus" size={13} />, onSelect: onNew },
+      ]}
+    />
+  )
+}
 
 function IconBtn({ label, onClick, disabled, children }: { label: string; onClick(): void; disabled?: boolean; children: React.ReactNode }) {
   return (

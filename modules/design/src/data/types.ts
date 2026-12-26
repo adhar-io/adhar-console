@@ -146,6 +146,11 @@ export interface WireframeBlock {
   w: number
   h: number
   label?: string
+  /**
+   * Prototype link for interactive blocks: `next`, `prev`, a frame id in the
+   * same flow, or `none`. Unset → buttons and links go to the next screen.
+   */
+  to?: string
 }
 
 export interface Wireframe {
@@ -365,4 +370,26 @@ export interface TokenPublishDoc {
 export interface DesignSettings {
   /** Plane project work items are created in. */
   planeProjectId?: string
+}
+
+/**
+ * What Adhar knows about a Penpot design file (kind `design.penpot-file`, id =
+ * the Penpot file id): its project, the application it designs, the wireframes
+ * and Plane work it relates to, and its design review. The file itself — its
+ * pages, boards and thumbnail — stays in Penpot and is read live.
+ */
+export interface DesignFileMeta {
+  id: string
+  /** Name when last seen in Penpot (the live name wins). */
+  name: string
+  project?: string
+  team?: string
+  component?: ComponentLink
+  /** Wireframe ids this design realises. */
+  wireframes?: string[]
+  planeLinks?: PlaneLink[]
+  review?: DesignReview
+  /** The board names handed off to development, once marked ready. */
+  handoff?: { at: string; by?: string | null; note?: string }
+  tags?: string[]
 }

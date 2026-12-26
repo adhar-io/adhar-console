@@ -17,6 +17,13 @@ import {
   safeHref,
   searchPages,
   taskOrdinal,
+  backlinks,
+  normaliseLabel,
+  pageHeadings,
+  readMinutes,
+  reviewReason,
+  safeImage,
+  wordCount,
   TEMPLATES,
   toggleTaskAt,
 } from './pages-model.ts'
@@ -98,7 +105,13 @@ Deno.test('templates render with context', () => {
   const prd = TEMPLATES.find((t) => t.id === 'prd')!.body({ title: 'Search', date: '2026-10-21', author: 'ada' })
   assertEquals(prd.startsWith('# Search'), true)
   assertEquals(extractMentions(prd), ['ada'])
-  assertEquals(TEMPLATES.map((t) => t.id), ['blank', 'prd', 'rfc', 'retro', 'meeting', 'runbook'])
+  assertEquals(TEMPLATES.map((t) => t.id), ['blank', 'prd', 'rfc', 'retro', 'meeting', 'runbook', 'space-home', 'adr', 'postmortem', 'howto', 'release-notes', 'onboarding', 'api'])
+  // Every template renders and parses without leaving raw macro text behind.
+  for (const t of TEMPLATES) {
+    const md = t.body({ title: 'X', date: '2026-12-26', author: 'ada' })
+    assertEquals(md.startsWith('# '), true, t.id)
+    assertEquals(plainText(md).includes('[[toc]]') || plainText(md).includes(':::'), false, t.id)
+  }
 })
 
 Deno.test('task toggles map rendered checkboxes back to source lines', () => {
@@ -109,4 +122,82 @@ Deno.test('task toggles map rendered checkboxes back to source lines', () => {
   const lastBlock = blocks.findLastIndex((b) => b.t === 'ul')
   assertEquals(toggleTaskAt(md, taskOrdinal(blocks, lastBlock, 0)).split('\n').at(-1), '- [x] c')
   assertEquals(toggleTaskAt(md, 0).split('\n')[0], '- [x] a')
+})
+
+Deno.test('documentation blocks: callouts, expands, toc and children macros', () => {
+  const md = [
+    '# Guide',
+    '',
+    '[[toc]]',
+    '',
+    '> [!WARNING] Read first',
+    '> Back up the **database**.',
+    '>',
+    '> - step one',
+    '',
+    ':::expand Troubleshooting',
+    '## Logs',
+    'Check `kubectl logs`.',
+    ':::',
+    '',
+    '> plain quote',
+    '',
+    '[[children]]',
+  ].join('\n')
+  const blocks = parseMarkdown(md)
+  assertEquals(blocks.map((b) => b.t), ['h', 'toc', 'callout', 'expand', 'quote', 'children'])
+  const callout = blocks[2] as Extract<(typeof blocks)[number], { t: 'callout' }>
+  assertEquals(callout.kind, 'warning')
+  assertEquals(callout.blocks.map((b) => b.t), ['p', 'ul'])
+  const expand = blocks[3] as Extract<(typeof blocks)[number], { t: 'expand' }>
+  assertEquals(expand.blocks.map((b) => b.t), ['h', 'p'])
+  // GitHub alert aliases map onto the five kinds.
+  assertEquals((parseMarkdown('> [!INFO]\n> x')[0] as { kind: string }).kind, 'note')
+  assertEquals((parseMarkdown('> [!DANGER]\n> x')[0] as { kind: string }).kind, 'caution')
+  // An unclosed expand swallows the rest instead of crashing.
+  assertEquals(parseMarkdown(':::expand Open\ntext').map((b) => b.t), ['expand'])
+  // Mentions and issue keys inside nested blocks are still found.
+  assertEquals(extractMentions('> [!NOTE]\n> ask @ada'), ['ada'])
+  assertEquals(extractWikiLinks(':::expand More\nsee [[Runbook]]\n:::'), ['Runbook'])
+})
+
+Deno.test('headings get unique anchors and feed the table of contents', () => {
+  const md = '# Setup\n\n## Install\n\n## Install\n\n#### Too deep\n\n> [!TIP]\n> ### Inside a callout'
+  assertEquals(pageHeadings(md), [
+    { id: 'setup', level: 1, text: 'Setup' },
+    { id: 'install', level: 2, text: 'Install' },
+    { id: 'install-2', level: 2, text: 'Install' },
+    { id: 'inside-a-callout', level: 3, text: 'Inside a callout' },
+  ])
+})
+
+Deno.test('images are limited to http(s) and in-app paths', () => {
+  assertEquals(safeImage('https://x.io/a.png'), 'https://x.io/a.png')
+  assertEquals(safeImage('/api/svc/gitea/raw/x.png'), '/api/svc/gitea/raw/x.png')
+  assertEquals(safeImage('javascript:alert(1)'), null)
+  assertEquals(safeImage('data:image/svg+xml,<svg onload=alert(1)>'), null)
+  assertEquals(parseInline('![diagram](https://x.io/d.png)')[0], { t: 'img', src: 'https://x.io/d.png', alt: 'diagram' })
+  assertEquals(parseInline('![x](javascript:alert(1))')[0], { t: 'text', v: 'x' })
+})
+
+Deno.test('word count, reading time, labels, backlinks and review reasons', () => {
+  assertEquals(wordCount('# Title\n\nOne two three.\n\n```\nignored code words\n```'), 4)
+  assertEquals(readMinutes(10), 1)
+  assertEquals(readMinutes(1100), 5)
+  assertEquals(normaliseLabel('  Run Books!! '), 'run-books')
+  assertEquals(normaliseLabel('API_v2'), 'api-v2')
+  const target = { ...page('t', null, 'Runbook'), links: [] }
+  const linking = { ...page('a', null, 'Ops'), links: ['runbook'] }
+  const archived = { ...page('b', null, 'Old'), links: ['runbook'], archived: true }
+  assertEquals(backlinks(target, [target, linking, archived]).map((p) => p.id), ['a'])
+  const now = Date.parse('2026-12-26')
+  assertEquals(reviewReason({ ...page('r', null), status: 'in-review' }, now), 'Waiting for review')
+  assertEquals(reviewReason({ ...page('r', null), status: 'verified', updatedAt: '2026-12-01' }, now), null)
+  assertEquals(reviewReason({ ...page('r', null), status: 'verified', updatedAt: '2026-06-01' }, now)?.startsWith('Verified, but unchanged'), true)
+  assertEquals(reviewReason({ ...page('r', null), status: 'outdated', archived: true }, now), null)
+})
+
+Deno.test('search matches labels too', () => {
+  const pages = [{ ...page('a', null, 'Rotate keys', 0, 'how to rotate'), labels: ['security'] }, page('b', null, 'Other')]
+  assertEquals(searchPages(pages, 'security').map((h) => h.page.id), ['a'])
 })

@@ -3,9 +3,10 @@ import { Button, EmptyState, PageActions } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { KIND, type Listed, useCollection } from '../data/store.ts'
 import { ErrorBlock, LoadingBlock } from '../components/async-states.tsx'
-import type { Adr, ApiSpec, Diagram, Journey, Persona, PlaneLink, ScopeTag, TokenPublishDoc, TokenSet, WhiteboardBoard, Wireframe } from '../data/types.ts'
+import type { Adr, ApiSpec, DesignFileMeta, Diagram, Journey, Persona, PlaneLink, ScopeTag, TokenPublishDoc, TokenSet, WhiteboardBoard, Wireframe } from '../data/types.ts'
 import { type DesignParams, type DesignSection, useGoDesign } from '../data/nav.ts'
 import { countTokens } from '../data/tokens-lib.ts'
+import { TYPE_LABEL } from '../data/diagram-templates.ts'
 import { useDesignScope } from '../data/design-scope.ts'
 import { useEffectiveTokens } from '../data/token-scope.ts'
 import { overrideCount } from '../data/token-publish.ts'
@@ -16,12 +17,14 @@ import { type IssueStatus, statusCounts } from '../data/plane-map.ts'
 import { IssueStateChip, PrBadge, ReviewBadge } from '../components/integrations.tsx'
 import { coverageHints, shortPersonaName } from '../data/ux-lib.ts'
 import { IconArrowRight, IconInfo, IconPlus, IconWarning } from '../components/ux-kit.tsx'
-import { Icon } from '../components/ui-bits.tsx'
+import { Icon, type IconName, Menu } from '../components/ui-bits.tsx'
+import { EmptyNote, Panel, PanelList } from '../components/panel.tsx'
 import { TransferMenu } from '../components/import-dialogs.tsx'
 import { useCollabIndex } from '../data/collab-store.ts'
 import type { CollabType } from '../data/collab.ts'
 import { BUNDLE_KINDS } from '../data/interchange.ts'
 import type { SpecDocument } from '../data/spec-docs.ts'
+import { flattenLibrary, usePenpotLibrary, usePenpotStatus } from '../data/penpot.ts'
 
 type Kind = 'adr' | 'diagram' | 'board' | 'persona' | 'journey' | 'wireframe' | 'spec'
 
@@ -95,6 +98,7 @@ export function Dashboard() {
   const go = useGoDesign()
   const collab = useCollabIndex()
   const docsQ = useCollection<SpecDocument>(KIND.doc)
+  const filesQ = useCollection<DesignFileMeta>(KIND.designFile)
 
   const [kindFilter, setKindFilter] = useState<Kind | null>(null)
 
@@ -109,13 +113,20 @@ export function Dashboard() {
   const journeys = scoped(journeysQ)
   const wireframes = scoped(wireframesQ)
   const specs = scoped(specsQ)
+  const designFiles = scoped(filesQ)
+  // Penpot files are org-scoped, not project-tagged: count the whole library
+  // when no project is picked, otherwise only files tagged to that project.
+  const penpotStatus = usePenpotStatus()
+  const penpotLib = usePenpotLibrary(!!penpotStatus.data?.authenticated && !scope.project)
+  const fileCount = scope.project ? designFiles.length : Math.max(designFiles.length, flattenLibrary(penpotLib.data).length)
+  const docs = scope.pick(docsQ.items as Listed<SpecDocument & ScopeTag>[])
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = []
     const push = (kind: Kind, id: string, title: string, subtitle: string, ts: string | undefined, by: string | null | undefined, extra = '') =>
       out.push({ key: `${kind}:${id}`, kind, id, title: title || 'Untitled', subtitle, ts, by, hay: `${title} ${subtitle} ${extra}`.toLowerCase() })
     for (const a of adrs) push('adr', a.id, a.title, `ADR-${String(a.number).padStart(4, '0')} · ${a.status}`, a._updatedAt ?? a.updated_at, a._updatedBy, [...(a.tags ?? []), ...(a.authors ?? [])].join(' '))
-    for (const d of diagrams) push('diagram', d.id, d.title, d.type, d._updatedAt ?? d.updated_at, d._updatedBy, (d.tags ?? []).join(' '))
+    for (const d of diagrams) push('diagram', d.id, d.title, TYPE_LABEL[d.type] ?? d.type, d._updatedAt ?? d.updated_at, d._updatedBy, (d.tags ?? []).join(' '))
     for (const b of boards) push('board', b.id, b.name, `${b.notes?.length ?? 0} notes`, b._updatedAt ?? b.updated_at, b._updatedBy)
     for (const p of personas) push('persona', p.id, p.name, p.role, p._updatedAt, p._updatedBy, (p.tags ?? []).join(' '))
     for (const j of journeys) {
@@ -192,88 +203,137 @@ export function Dashboard() {
     // Its artefact was deleted, or is outside the scope in view.
     .filter((e): e is typeof e & { title: string } => !!e.title)
     .sort((a, b) => (b.requestedAt ?? '').localeCompare(a.requestedAt ?? ''))
-  const reviewCount = inReview.length + collabReviews.length
+  const filesInReview = designFiles.filter((f) => f.review?.state === 'in-review')
+  const reviewCount = inReview.length + collabReviews.length + filesInReview.length
+
+  const kindCount = (k: Kind) => rows.reduce((n, r) => n + (r.kind === k ? 1 : 0), 0)
 
   return (
     <div className="space-y-6">
       <PageActions>
         <TransferMenu kinds={[...BUNDLE_KINDS]} fileName="design-workspace" scope={scope.tag()} />
+        <Menu
+          size="md"
+          variant="primary"
+          label="New"
+          icon={<IconPlus size={14} />}
+          items={[
+            { label: 'Architecture decision', icon: <Icon name="decision" />, onSelect: () => go('adrs', { new: '1' }) },
+            { label: 'Diagram', icon: <Icon name="diagram" />, onSelect: () => go('diagrams', { new: '1' }) },
+            { label: 'Whiteboard', icon: <Icon name="board" />, onSelect: () => go('whiteboard', { new: '1' }) },
+            { label: 'API spec', icon: <Icon name="api" />, onSelect: () => go('api-schemas', { new: '1' }) },
+            'separator',
+            { label: 'Persona', icon: <Icon name="persona" />, onSelect: () => go('personas', { new: '1' }) },
+            { label: 'Journey map', icon: <Icon name="journey" />, onSelect: () => go('journeys', { new: '1' }) },
+            { label: 'Spec document', icon: <Icon name="layers" />, onSelect: () => go('specs', { new: '1' }) },
+            'separator',
+            { label: 'Wireframe', icon: <Icon name="frame" />, onSelect: () => go('wireframes', { new: '1' }) },
+            { label: 'Design file (Penpot)', icon: <Icon name="pen" />, onSelect: () => go('files', { new: '1' }) },
+          ]}
+        />
       </PageActions>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Tile label="ADRs" value={adrs.length} hint={adrs.length ? `${adrs.filter((a) => a.status === 'accepted').length} accepted · ${proposed.length} proposed` : 'Record decisions'} dot={KIND_META.adr.dot} onClick={() => go('adrs')} />
-        <Tile label="Diagrams" value={diagrams.length} hint={diagrams.length ? `${new Set(diagrams.map((d) => d.type)).size} diagram types` : 'Draw the system'} dot={KIND_META.diagram.dot} onClick={() => go('diagrams')} />
-        <Tile label="Whiteboards" value={boards.length} hint={`${notes} sticky notes`} dot={KIND_META.board.dot} onClick={() => go('whiteboard')} />
-        <Tile label="API specs" value={specs.length} hint={specs.length ? 'OpenAPI documents' : 'Design an API'} dot={KIND_META.spec.dot} onClick={() => go('api-schemas')} />
-        <Tile label="Personas" value={personas.length} hint={personas.length ? `${personas.filter((p) => journeys.some((j) => j.persona === p.id)).length} with a journey` : 'Who you build for'} dot={KIND_META.persona.dot} onClick={() => go('personas')} />
-        <Tile label="Journey maps" value={journeys.length} hint={`${stages} stages mapped`} dot={KIND_META.journey.dot} onClick={() => go('journeys')} />
-        <Tile label="Wireframes" value={wireframes.length} hint={`${flows} flow${flows === 1 ? '' : 's'}${inReview.length ? ` · ${inReview.length} in review` : ''}`} dot={KIND_META.wireframe.dot} onClick={() => go('wireframes')} />
-        <Tile label="Design tokens" value={tokenCount} hint={!tokensSet ? 'Not set up yet' : scope.project ? (eff.overrideCount ? `${eff.overrideCount} project overrides` : 'Workspace set') : 'Workspace token set'} dot="bg-content-subtle" onClick={() => go('tokens')} />
+      <DesignProcess
+        go={go}
+        stages={[
+          { id: 'research', label: 'Research', section: 'personas', count: personas.length + journeys.length, detail: personas.length || journeys.length ? `${personas.length} persona${personas.length === 1 ? '' : 's'} · ${journeys.length} journey${journeys.length === 1 ? '' : 's'}` : 'Who you build for, and their journey', next: 'Add a persona' },
+          { id: 'define', label: 'Define', section: 'specs', count: docs.length + adrs.length + specs.length, detail: docs.length + adrs.length + specs.length ? `${docs.length} spec${docs.length === 1 ? '' : 's'} · ${adrs.length} ADR${adrs.length === 1 ? '' : 's'} · ${specs.length} API${specs.length === 1 ? '' : 's'}` : 'Requirements, decisions and contracts', next: 'Write a spec' },
+          { id: 'explore', label: 'Explore', section: 'wireframes', count: boards.length + diagrams.length + wireframes.length, detail: boards.length + diagrams.length + wireframes.length ? `${boards.length} board${boards.length === 1 ? '' : 's'} · ${diagrams.length} diagram${diagrams.length === 1 ? '' : 's'} · ${wireframes.length} wireframe${wireframes.length === 1 ? '' : 's'}` : 'Ideas, system diagrams and wireframes', next: 'Sketch a wireframe' },
+          { id: 'design', label: 'Design', section: 'files', count: fileCount + (tokensSet ? 1 : 0), detail: fileCount || tokensSet ? `${fileCount} design file${fileCount === 1 ? '' : 's'} · ${tokensSet ? `${tokenCount} tokens` : 'no tokens'}` : 'High-fidelity screens and tokens', next: 'Create a design file' },
+          {
+            id: 'build',
+            label: 'Build',
+            section: 'builder',
+            count: designPrs.length + designFiles.filter((f) => f.handoff).length,
+            detail: (() => {
+              const ready = designFiles.filter((f) => f.handoff).length + wireframes.filter((w) => w.review?.state === 'approved' && !w.prs?.length).length
+              return ready || designPrs.length ? `${ready} ready to build · ${designPrs.length} pull request${designPrs.length === 1 ? '' : 's'}` : 'Approved designs become pull requests'
+            })(),
+            next: 'Open the Visual Designer',
+          },
+        ]}
+      />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <Tile label="ADRs" icon="decision" value={adrs.length} hint={adrs.length ? `${adrs.filter((a) => a.status === 'accepted').length} accepted · ${proposed.length} proposed` : 'Record decisions'} tone={KIND_META.adr.tone} onClick={() => go('adrs')} />
+        <Tile label="Diagrams" icon="diagram" value={diagrams.length} hint={diagrams.length ? `${new Set(diagrams.map((d) => d.type)).size} diagram type${new Set(diagrams.map((d) => d.type)).size === 1 ? '' : 's'}` : 'Draw the system'} tone={KIND_META.diagram.tone} onClick={() => go('diagrams')} />
+        <Tile label="Whiteboards" icon="board" value={boards.length} hint={boards.length ? `${notes} sticky note${notes === 1 ? '' : 's'}` : 'Think out loud'} tone={KIND_META.board.tone} onClick={() => go('whiteboard')} />
+        <Tile label="API specs" icon="api" value={specs.length} hint={specs.length ? 'OpenAPI documents' : 'Design an API'} tone={KIND_META.spec.tone} onClick={() => go('api-schemas')} />
+        <Tile label="Personas" icon="persona" value={personas.length} hint={personas.length ? `${personas.filter((p) => journeys.some((j) => j.persona === p.id)).length} with a journey` : 'Who you build for'} tone={KIND_META.persona.tone} onClick={() => go('personas')} />
+        <Tile label="Journey maps" icon="journey" value={journeys.length} hint={journeys.length ? `${stages} stage${stages === 1 ? '' : 's'} mapped` : 'Map the experience'} tone={KIND_META.journey.tone} onClick={() => go('journeys')} />
+        <Tile label="Wireframes" icon="frame" value={wireframes.length} hint={wireframes.length ? `${flows} flow${flows === 1 ? '' : 's'}${inReview.length ? ` · ${inReview.length} in review` : ''}` : 'Sketch the screens'} tone={KIND_META.wireframe.tone} onClick={() => go('wireframes')} />
+        <Tile label="Design files" icon="pen" value={fileCount} hint={fileCount ? `${designFiles.filter((f) => f.handoff).length} ready for dev${filesInReview.length ? ` · ${filesInReview.length} in review` : ''}` : 'Penpot designs'} tone="bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-200" onClick={() => go('files')} />
+        <Tile label="Specs" icon="layers" value={docs.length} hint={docs.length ? 'Requirements & designs' : 'Write the requirements'} tone="bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200" onClick={() => go('specs')} />
+        <Tile label="Design tokens" icon="palette" value={tokenCount} hint={!tokensSet ? 'Not set up yet' : scope.project ? (eff.overrideCount ? `${eff.overrideCount} project overrides` : 'Workspace set') : 'Workspace token set'} tone="bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-200" onClick={() => go('tokens')} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-        <AppCoverageTable rows={coverage} loading={catalog.isLoading} scopeLabel={scope.label} personas={personas} go={go} />
-        <section className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-content">Recently edited</h2>
-            <span className="text-xs text-content-subtle">{kindFilter ? `${listed.length} of ${total}` : `${total} artifacts`}</span>
-            <div className="ml-auto flex flex-wrap gap-1">
-              <FilterChip on={!kindFilter} onClick={() => setKindFilter(null)}>All</FilterChip>
-              {(Object.keys(KIND_META) as Kind[]).map((k) => (
-                <FilterChip key={k} on={kindFilter === k} onClick={() => setKindFilter(kindFilter === k ? null : k)}>
-                  <span className={cn('h-1.5 w-1.5 rounded-full', KIND_META[k].dot)} />
-                  {KIND_META[k].label}
-                </FilterChip>
-              ))}
-            </div>
-          </div>
-          {total === 0 ? (
-            <EmptyState
-              icon={<Icon name="layers" size={22} />}
-              title="Your design workspace is empty"
-              description="Start with who you're building for, then map their journey — or record the first architecture decision."
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  <Button size="sm" variant="primary" onClick={() => go('personas', { new: '1' })} leading={<IconPlus size={12} />}>New persona</Button>
-                  <Button size="sm" onClick={() => go('adrs')}>Open ADRs</Button>
-                </div>
-              }
-            />
-          ) : listed.length === 0 ? (
-            <EmptyState compact title="Nothing matches" description="Try another word or clear the type filter." />
-          ) : (
-            <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
-              {listed.map((r) => (
-                <li key={r.key}>
-                  <button type="button" onClick={() => open(r)} className="group flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-sunken">
-                    <span className={cn('w-20 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide', KIND_META[r.kind].tone)}>
-                      {KIND_META[r.kind].label}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-content">{r.title}</span>
-                      <span className="block truncate text-[11px] text-content-subtle">{r.subtitle}</span>
-                    </span>
-                    <span className="shrink-0 text-[11px] text-content-subtle" title={r.ts ? new Date(r.ts).toLocaleString() : undefined}>
-                      {r.ts ? formatRelative(r.ts) : '—'}
-                    </span>
-                    <IconArrowRight size={12} className="shrink-0 text-content-subtle opacity-0 transition-opacity group-hover:opacity-100" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          <AppCoverageTable rows={coverage} loading={catalog.isLoading} scopeLabel={scope.label} personas={personas} go={go} />
+          <Panel
+            title="Recently edited"
+            count={kindFilter ? listed.length : total}
+            icon={<Icon name="history" />}
+            action={total ? (
+              <>
+                <FilterChip on={!kindFilter} onClick={() => setKindFilter(null)}>All</FilterChip>
+                {(Object.keys(KIND_META) as Kind[]).filter((k) => kindCount(k)).map((k) => (
+                  <FilterChip key={k} on={kindFilter === k} onClick={() => setKindFilter(kindFilter === k ? null : k)}>
+                    <span className={cn('h-1.5 w-1.5 rounded-full', KIND_META[k].dot)} />
+                    {KIND_META[k].label}
+                    <span className="tabular-nums opacity-60">{kindCount(k)}</span>
+                  </FilterChip>
+                ))}
+              </>
+            ) : undefined}
+          >
+            {total === 0 ? (
+              <EmptyState
+                bare
+                className="border-t border-edge-subtle"
+                icon={<Icon name="layers" size={22} />}
+                title="Your design workspace is empty"
+                description="Start with who you're building for, then map their journey — or record the first architecture decision."
+                action={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button size="sm" variant="primary" onClick={() => go('personas', { new: '1' })} leading={<IconPlus size={12} />}>New persona</Button>
+                    <Button size="sm" onClick={() => go('adrs', { new: '1' })} leading={<Icon name="decision" />}>New ADR</Button>
+                  </div>
+                }
+              />
+            ) : listed.length === 0 ? (
+              <EmptyNote icon={<Icon name="search" />} title="Nothing of this type yet" />
+            ) : (
+              <PanelList>
+                {listed.map((r) => (
+                  <li key={r.key}>
+                    <button type="button" onClick={() => open(r)} className="group flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-sunken">
+                      <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', KIND_META[r.kind].tone)} title={KIND_META[r.kind].label}>
+                        <Icon name={KIND_ICON[r.kind]} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-content">{r.title}</span>
+                        <span className="block truncate text-[11px] text-content-subtle">{KIND_META[r.kind].label} · {r.subtitle}</span>
+                      </span>
+                      {r.by ? <Avatar name={r.by} /> : null}
+                      <span className="w-20 shrink-0 text-right text-[11px] text-content-subtle" title={r.ts ? new Date(r.ts).toLocaleString() : undefined}>
+                        {r.ts ? formatRelative(r.ts) : '—'}
+                      </span>
+                      <IconArrowRight size={12} className="shrink-0 text-content-subtle opacity-0 transition-opacity group-hover:opacity-100" />
+                    </button>
+                  </li>
+                ))}
+              </PanelList>
+            )}
+          </Panel>
         </div>
 
-        <div className="space-y-6">
-          <section>
-            <PanelTitle title="Design reviews" count={reviewCount} action={wireframes.length ? { label: 'Wireframes', onClick: () => go('wireframes') } : undefined} />
+        <div className="space-y-4">
+          <Panel title="Design reviews" count={reviewCount} icon={<Icon name="eye" />} action={wireframes.length ? { label: 'Wireframes', onClick: () => go('wireframes') } : undefined}>
             {reviewCount === 0 ? (
-              <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
-                {total ? 'Nothing is waiting for review.' : 'Anything sent for review — from its Collaborate panel — shows up here.'}
-              </p>
+              <EmptyNote icon={<Icon name="eye" />} title={total ? 'Nothing waiting for review' : 'No reviews yet'}>
+                Anything sent for review from its Collaborate panel shows up here.
+              </EmptyNote>
             ) : (
-              <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+              <PanelList>
                 {inReview.slice(0, 6).map((w) => (
                   <li key={w.id}>
                     <button type="button" onClick={() => go('wireframes', { wireframe: w.id })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-sunken">
@@ -284,6 +344,19 @@ export function Dashboard() {
                         </span>
                       </span>
                       <ReviewBadge review={w.review} />
+                    </button>
+                  </li>
+                ))}
+                {filesInReview.slice(0, 6).map((f) => (
+                  <li key={`pf.${f.id}`}>
+                    <button type="button" onClick={() => go('files', { file: f.id })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-sunken">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm text-content">{f.name}</span>
+                        <span className="block truncate text-[11px] text-content-subtle">
+                          Penpot design{f.review?.requestedBy ? ` · ${f.review.requestedBy}` : ''}{f.review?.requestedAt ? ` · ${formatRelative(f.review.requestedAt)}` : ''}
+                        </span>
+                      </span>
+                      <ReviewBadge review={f.review} />
                     </button>
                   </li>
                 ))}
@@ -300,57 +373,21 @@ export function Dashboard() {
                     </button>
                   </li>
                 ))}
-              </ul>
+              </PanelList>
             )}
-          </section>
+          </Panel>
 
-          <WorkItemsPanel links={planeLinks} go={go} />
-
-          <section>
-            <PanelTitle title="Pull requests from design" count={designPrs.length} />
-            {designPrs.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
-                Pull requests opened from wireframes (Implement in repo) and token publishes show here with their live state.
-              </p>
-            ) : (
-              <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
-                {designPrs.slice(0, 6).map((d) => (
-                  <li key={`${d.pr.repo}#${d.pr.number}`} className="flex items-center gap-2 px-4 py-2 text-xs">
-                    <button type="button" onClick={d.open} className="min-w-0 flex-1 truncate text-left text-content hover:underline">{d.label}</button>
-                    <PrBadge pr={d.pr} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section>
-            <PanelTitle title="Recent activity" count={activity.length} />
-            {activity.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">No edits in the last 14 days{scope.inScope ? ` in ${scope.label}` : ''}.</p>
-            ) : (
-              <ul className="space-y-1.5" title="Last editor of each artifact, last 14 days">
-                {activity.slice(0, 6).map((a) => (
-                  <li key={a.user} className="flex items-center gap-2 text-xs">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-[10px] font-semibold uppercase text-content-muted">{a.user.slice(0, 2)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-content">{a.user}</span>
-                      <span className="block truncate text-[11px] text-content-subtle">{a.count} artifact{a.count === 1 ? '' : 's'} · last “{a.lastTitle}” {formatRelative(a.last)}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section>
-            <PanelTitle title="Awaiting decision" count={proposed.length} action={adrs.length ? { label: 'All ADRs', onClick: () => go('adrs') } : undefined} />
+          <Panel title="Awaiting decision" count={proposed.length} icon={<Icon name="decision" />} action={adrs.length ? { label: 'All ADRs', onClick: () => go('adrs') } : undefined}>
             {proposed.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
-                {adrs.length ? 'No proposed ADRs — every decision is settled.' : 'No ADRs yet. Architecture decisions recorded here show up while they await a decision.'}
-              </p>
+              <EmptyNote
+                icon={<Icon name="decision" />}
+                title={adrs.length ? 'Every decision is settled' : 'No decisions recorded'}
+                action={adrs.length ? undefined : <Button size="sm" leading={<IconPlus size={12} />} onClick={() => go('adrs', { new: '1' })}>New ADR</Button>}
+              >
+                {adrs.length ? 'No proposed ADRs are waiting.' : 'Proposed ADRs show here while they wait for a decision.'}
+              </EmptyNote>
             ) : (
-              <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+              <PanelList>
                 {proposed.slice(0, 6).map((a) => (
                   <li key={a.id}>
                     <button type="button" onClick={() => go('adrs', { adr: a.id })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-sunken">
@@ -360,34 +397,62 @@ export function Dashboard() {
                     </button>
                   </li>
                 ))}
-              </ul>
+              </PanelList>
             )}
-          </section>
+            {adrs.length ? <DecisionBar adrs={adrs} /> : null}
+          </Panel>
 
-          {adrs.length ? (
-            <section>
-              <PanelTitle title="Decision status" />
-              <DecisionBar adrs={adrs} />
-            </section>
-          ) : null}
+          <WorkItemsPanel links={planeLinks} go={go} />
 
-          <section>
-            <PanelTitle title="Gaps worth closing" count={hints.length} />
-            {hints.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
-                {personas.length || journeys.length
-                  ? 'No gaps found: every journey has a persona, every persona a journey, and body text passes WCAG AA.'
-                  : 'Coverage checks appear once you add personas and journey maps.'}
-              </p>
+          <Panel title="Pull requests from design" count={designPrs.length} icon={<Icon name="git" />}>
+            {designPrs.length === 0 ? (
+              <EmptyNote icon={<Icon name="git" />} title="No pull requests yet">
+                PRs opened from wireframes (Implement in repo) and token publishes show here with their live state.
+              </EmptyNote>
             ) : (
-              <ul className="space-y-1.5">
+              <PanelList>
+                {designPrs.slice(0, 6).map((d) => (
+                  <li key={`${d.pr.repo}#${d.pr.number}`} className="flex items-center gap-2 px-4 py-2.5 text-xs">
+                    <button type="button" onClick={d.open} className="min-w-0 flex-1 truncate text-left text-content hover:underline">{d.label}</button>
+                    <PrBadge pr={d.pr} />
+                  </li>
+                ))}
+              </PanelList>
+            )}
+          </Panel>
+
+          <Panel title="Recent activity" count={activity.length} icon={<Icon name="history" />}>
+            {activity.length === 0 ? (
+              <EmptyNote icon={<Icon name="history" />} title="Quiet fortnight">
+                No edits in the last 14 days{scope.inScope ? ` in ${scope.label}` : ''}.
+              </EmptyNote>
+            ) : (
+              <PanelList>
+                {activity.slice(0, 6).map((a) => (
+                  <li key={a.user} className="flex items-center gap-2.5 px-4 py-2.5 text-xs" title="Last editor of each artifact, last 14 days">
+                    <Avatar name={a.user} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-content">{a.user}</span>
+                      <span className="block truncate text-[11px] text-content-subtle">{a.count} artifact{a.count === 1 ? '' : 's'} · last “{a.lastTitle}” {formatRelative(a.last)}</span>
+                    </span>
+                  </li>
+                ))}
+              </PanelList>
+            )}
+          </Panel>
+
+          <Panel title="Gaps worth closing" count={hints.length} icon={<IconWarning size={14} />}>
+            {hints.length === 0 ? (
+              <EmptyNote icon={<IconInfo size={14} />} title={personas.length || journeys.length ? 'No gaps found' : 'Nothing to check yet'}>
+                {personas.length || journeys.length
+                  ? 'Every journey has a persona, every persona a journey, and body text passes WCAG AA.'
+                  : 'Coverage checks appear once you add personas and journey maps.'}
+              </EmptyNote>
+            ) : (
+              <PanelList>
                 {hints.slice(0, 8).map((h) => (
                   <li key={h.id}>
-                    <button
-                      type="button"
-                      onClick={() => go(h.section, h.params)}
-                      className="flex w-full items-start gap-2.5 rounded-lg border border-edge-default bg-surface-raised px-3 py-2 text-left hover:border-edge-strong"
-                    >
+                    <button type="button" onClick={() => go(h.section, h.params)} className="flex w-full items-start gap-2.5 px-4 py-2.5 text-left hover:bg-surface-sunken">
                       <span className={cn('mt-0.5 shrink-0', h.tone === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400')}>
                         {h.tone === 'warning' ? <IconWarning size={13} /> : <IconInfo size={13} />}
                       </span>
@@ -398,30 +463,101 @@ export function Dashboard() {
                     </button>
                   </li>
                 ))}
-                {hints.length > 8 ? <li className="px-1 text-[11px] text-content-subtle">+{hints.length - 8} more</li> : null}
-              </ul>
+                {hints.length > 8 ? <li className="px-4 py-2 text-[11px] text-content-subtle">+{hints.length - 8} more</li> : null}
+              </PanelList>
             )}
-          </section>
+          </Panel>
         </div>
       </div>
     </div>
   )
 }
 
-function Tile({ label, value, hint, dot, onClick }: { label: string; value: number; hint: string; dot: string; onClick(): void }) {
+const KIND_ICON: Record<Kind, IconName> = {
+  adr: 'decision',
+  diagram: 'diagram',
+  board: 'board',
+  persona: 'persona',
+  journey: 'journey',
+  wireframe: 'frame',
+  spec: 'api',
+}
+
+interface Stage {
+  id: string
+  label: string
+  section: DesignSection
+  count: number
+  detail: string
+  next: string
+}
+
+/**
+ * The design process as one strip: Research → Define → Explore → Design →
+ * Build, each with what exists in this scope. The first empty stage is where
+ * to go next — so the phase reads as a path, not a pile of tools.
+ */
+function DesignProcess({ stages, go }: { stages: Stage[]; go(section: DesignSection, params?: DesignParams): void }) {
+  const nextIdx = stages.findIndex((s) => s.count === 0)
+  return (
+    <ol className="grid grid-cols-1 overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs sm:grid-cols-5" aria-label="Design process">
+      {stages.map((s, i) => {
+        const done = s.count > 0
+        const isNext = i === nextIdx
+        return (
+          <li key={s.id} className={cn('relative min-w-0 border-edge-subtle max-sm:border-b sm:border-r last:border-0')}>
+            <button type="button" onClick={() => go(s.section)} className="group flex h-full w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-sunken/50">
+              <span
+                className={cn(
+                  'grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-semibold',
+                  done ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : isNext ? 'bg-brand-600 text-white' : 'bg-surface-sunken text-content-subtle',
+                )}
+                aria-hidden
+              >
+                {done ? '✓' : i + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-content">
+                  {s.label}
+                  {isNext ? <span className="rounded-full bg-brand-50 px-1.5 py-px text-[10px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">Next</span> : null}
+                </span>
+                <span className="mt-0.5 block text-[11.5px] leading-snug text-content-muted">{s.detail}</span>
+                {isNext ? <span className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-medium text-brand-700 dark:text-brand-300">{s.next} <IconArrowRight size={10} /></span> : null}
+              </span>
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function Avatar({ name }: { name: string }) {
+  return (
+    <span title={name} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-[10px] font-semibold uppercase text-content-muted">
+      {name.slice(0, 2)}
+    </span>
+  )
+}
+
+function Tile({ label, icon, value, hint, tone, onClick }: { label: string; icon: IconName; value: number; hint: string; tone: string; onClick(): void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm transition-colors hover:border-edge-strong"
+      className="card-hover group flex items-start gap-3 rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-xs"
     >
-      <div className="flex items-center gap-2 text-xs font-medium text-content-muted">
-        <span className={cn('h-2 w-2 rounded-full', dot)} />
-        {label}
-        <IconArrowRight size={11} className="ml-auto text-content-subtle opacity-0 transition-opacity group-hover:opacity-100" />
-      </div>
-      <div className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-content">{value}</div>
-      <div className="mt-0.5 truncate text-[11px] text-content-subtle">{hint}</div>
+      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', tone)}>
+        <Icon name={icon} size={16} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-xs font-medium text-content-muted">
+          {label}
+          <IconArrowRight size={11} className="ml-auto text-content-subtle opacity-0 transition-opacity group-hover:opacity-100" />
+        </span>
+        <span className="mt-0.5 block text-2xl font-semibold tabular-nums tracking-tight text-content">{value}</span>
+        <span className="mt-0.5 block truncate text-[11px] text-content-subtle">{hint}</span>
+      </span>
     </button>
   )
 }
@@ -433,26 +569,12 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick(): void; c
       onClick={onClick}
       aria-pressed={on}
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition-colors',
-        on ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted ring-edge-default hover:text-content',
+        'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors',
+        on ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
       )}
     >
       {children}
     </button>
-  )
-}
-
-function PanelTitle({ title, count, action }: { title: string; count?: number; action?: { label: string; onClick(): void } }) {
-  return (
-    <div className="mb-2 flex items-center gap-2">
-      <h2 className="text-sm font-semibold text-content">{title}</h2>
-      {count !== undefined ? <span className="text-xs tabular-nums text-content-subtle">{count}</span> : null}
-      {action ? (
-        <button type="button" onClick={action.onClick} className="ml-auto text-xs text-brand-700 hover:underline dark:text-brand-300">
-          {action.label}
-        </button>
-      ) : null}
-    </div>
   )
 }
 
@@ -461,21 +583,21 @@ function DecisionBar({ adrs }: { adrs: Listed<Adr>[] }) {
   const total = adrs.length
   const buckets = ADR_STATUS.map((b) => ({ ...b, n: adrs.filter((a) => a.status === b.status).length }))
   return (
-    <div className="rounded-xl border border-edge-default bg-surface-raised p-4">
-      <div className="relative">
-        <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-sunken">
-          {buckets.map((b) =>
-            b.n ? (
-              <div
-                key={b.status}
-                onMouseEnter={() => setHover(b.status)}
-                onMouseLeave={() => setHover(null)}
-                className={cn('h-full transition-opacity', hover && hover !== b.status && 'opacity-40')}
-                style={{ width: `${(b.n / total) * 100}%`, background: b.color }}
-              />
-            ) : null
-          )}
-        </div>
+    <div className="border-t border-edge-subtle px-4 py-3.5">
+      <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-content-subtle">Decision status</div>
+      <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-sunken" role="img" aria-label="ADRs by status">
+        {buckets.map((b) =>
+          b.n ? (
+            <div
+              key={b.status}
+              title={`${b.label}: ${b.n}`}
+              onMouseEnter={() => setHover(b.status)}
+              onMouseLeave={() => setHover(null)}
+              className={cn('h-full transition-opacity first:rounded-l-full last:rounded-r-full', hover && hover !== b.status && 'opacity-40')}
+              style={{ width: `${(b.n / total) * 100}%`, background: b.color }}
+            />
+          ) : null
+        )}
       </div>
       <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1">
         {buckets.map((b) => (
@@ -483,7 +605,7 @@ function DecisionBar({ adrs }: { adrs: Listed<Adr>[] }) {
             key={b.status}
             onMouseEnter={() => setHover(b.status)}
             onMouseLeave={() => setHover(null)}
-            className={cn('flex items-center gap-1.5 text-[11px] text-content-muted', hover === b.status && 'text-content')}
+            className={cn('flex items-center gap-1.5 text-[11px] text-content-muted', hover === b.status && 'text-content', !b.n && 'opacity-60')}
           >
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: b.color }} />
             {b.label}
@@ -543,19 +665,20 @@ function AppCoverageTable({
     }
   }
   return (
-    <section className="min-w-0">
-      <PanelTitle title="Design coverage by application" count={rows.length} />
+    <Panel title="Design coverage by application" count={rows.length} icon={<Icon name="layers" />}>
       {loading ? (
-        <div className="h-24 animate-pulse rounded-xl border border-edge-default bg-surface-raised" />
+        <div className="space-y-2 border-t border-edge-subtle p-4">
+          {[0, 1, 2].map((i) => <div key={i} className="h-6 animate-pulse rounded bg-surface-sunken" />)}
+        </div>
       ) : rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
-          No catalog applications in {scopeLabel}. Applications deployed from the Service Catalog appear here with the personas, journeys, wireframes, designs and tokens linked to them.
-        </p>
+        <EmptyNote icon={<Icon name="component" />} title={scopeLabel === 'all projects' ? 'No catalog applications yet' : `No catalog applications in ${scopeLabel}`}>
+          Applications deployed from the Service Catalog appear here with the personas, journeys, wireframes, designs and tokens linked to them.
+        </EmptyNote>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised">
+        <div className="overflow-x-auto border-t border-edge-subtle">
           <table className="w-full min-w-[560px] text-sm">
             <thead>
-              <tr className="border-b border-edge-default text-left text-[11px] font-semibold uppercase tracking-wide text-content-subtle">
+              <tr className="border-b border-edge-subtle bg-surface-sunken/50 text-left text-[11px] font-semibold uppercase tracking-wide text-content-subtle">
                 <th className="px-4 py-2">Application</th>
                 {COVER_COLS.map((c) => (
                   <th key={c.key} className="px-3 py-2 text-right" title={c.hint}>{c.label}</th>
@@ -564,7 +687,7 @@ function AppCoverageTable({
             </thead>
             <tbody className="divide-y divide-edge-subtle">
               {rows.slice(0, 12).map((r) => (
-                <tr key={`${r.app.project ?? ''}:${r.app.name}`}>
+                <tr key={`${r.app.project ?? ''}:${r.app.name}`} className="hover:bg-surface-sunken/50">
                   <td className="px-4 py-2">
                     <div className="flex items-center gap-2">
                       <CoverageDots score={r.score} />
@@ -588,7 +711,7 @@ function AppCoverageTable({
           {rows.length > 12 ? <div className="border-t border-edge-subtle px-4 py-1.5 text-[11px] text-content-subtle">Least covered first · {rows.length - 12} more</div> : null}
         </div>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -636,50 +759,51 @@ function WorkItemsPanel({
   }
   const recent = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6)
   return (
-    <section>
-      <PanelTitle title="Work items from design" count={items.length} />
+    <Panel title="Work items from design" count={items.length} icon={<Icon name="check" />}>
       {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-edge-strong px-4 py-3 text-xs text-content-muted">
+        <EmptyNote icon={<Icon name="check" />} title="No work items from design">
           Create Plane work items from journey pain points, persona jobs or wireframes — they show here with their live state.
-        </p>
+        </EmptyNote>
       ) : (
-        <div className="space-y-2 rounded-xl border border-edge-default bg-surface-raised p-4">
-          {error ? (
-            <p className="text-[11px] text-amber-700 dark:text-amber-300">Plane state unavailable: {error.message}</p>
-          ) : loading ? (
-            <p className="text-[11px] text-content-subtle">Reading state from Plane…</p>
-          ) : total ? (
-            <>
-              <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-sunken" role="img" aria-label="Work items by state">
-                {STATUS_BAR.map((b) => counts[b.key] ? (
-                  <div
-                    key={b.key}
-                    title={`${b.label}: ${counts[b.key]}`}
-                    onMouseEnter={() => setHover(b.key)}
-                    onMouseLeave={() => setHover(null)}
-                    className={cn('h-full transition-opacity', hover && hover !== b.key && 'opacity-40')}
-                    style={{ width: `${(counts[b.key] / total) * 100}%`, background: b.color }}
-                  />
-                ) : null)}
-              </div>
-              <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5">
-                {STATUS_BAR.filter((b) => counts[b.key]).map((b) => (
-                  <li key={b.key} onMouseEnter={() => setHover(b.key)} onMouseLeave={() => setHover(null)} className={cn('flex items-center gap-1.5 text-[11px] text-content-muted', hover === b.key && 'text-content')}>
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: b.color }} />
-                    {b.label}
-                    <span className="ml-auto tabular-nums text-content">{counts[b.key]}</span>
-                  </li>
-                ))}
-              </ul>
-              {items.length > total ? <p className="text-[11px] text-content-subtle">{items.length - total} not found in Plane.</p> : null}
-            </>
-          ) : null}
-          <ul className="divide-y divide-edge-subtle border-t border-edge-subtle pt-1">
+        <>
+          <div className="space-y-2 border-t border-edge-subtle px-4 py-3">
+            {error ? (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">Plane state unavailable: {error.message}</p>
+            ) : loading ? (
+              <p className="text-[11px] text-content-subtle">Reading state from Plane…</p>
+            ) : total ? (
+              <>
+                <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-sunken" role="img" aria-label="Work items by state">
+                  {STATUS_BAR.map((b) => counts[b.key] ? (
+                    <div
+                      key={b.key}
+                      title={`${b.label}: ${counts[b.key]}`}
+                      onMouseEnter={() => setHover(b.key)}
+                      onMouseLeave={() => setHover(null)}
+                      className={cn('h-full transition-opacity', hover && hover !== b.key && 'opacity-40')}
+                      style={{ width: `${(counts[b.key] / total) * 100}%`, background: b.color }}
+                    />
+                  ) : null)}
+                </div>
+                <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5">
+                  {STATUS_BAR.filter((b) => counts[b.key]).map((b) => (
+                    <li key={b.key} onMouseEnter={() => setHover(b.key)} onMouseLeave={() => setHover(null)} className={cn('flex items-center gap-1.5 text-[11px] text-content-muted', hover === b.key && 'text-content')}>
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: b.color }} />
+                      {b.label}
+                      <span className="ml-auto tabular-nums text-content">{counts[b.key]}</span>
+                    </li>
+                  ))}
+                </ul>
+                {items.length > total ? <p className="text-[11px] text-content-subtle">{items.length - total} not found in Plane.</p> : null}
+              </>
+            ) : null}
+          </div>
+          <PanelList>
             {recent.map((l) => {
               const info = index.get(l.issueId)
               const href = url(l)
               return (
-                <li key={`${l.projectId}:${l.issueId}`} className="flex items-center gap-2 py-1.5 text-xs">
+                <li key={`${l.projectId}:${l.issueId}`} className="flex items-center gap-2 px-4 py-2 text-xs">
                   <span className="w-14 shrink-0 font-mono text-[10px] text-content-subtle">{info?.key ?? l.key ?? '—'}</span>
                   <span className="min-w-0 flex-1">
                     {href ? <a href={href} target="_blank" rel="noreferrer" className="block truncate text-content hover:underline">{info?.name ?? l.name}</a> : <span className="block truncate text-content">{info?.name ?? l.name}</span>}
@@ -689,9 +813,9 @@ function WorkItemsPanel({
                 </li>
               )
             })}
-          </ul>
-        </div>
+          </PanelList>
+        </>
       )}
-    </section>
+    </Panel>
   )
 }

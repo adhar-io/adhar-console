@@ -13,6 +13,7 @@ import { useAllPages } from '../data/pages-store.ts'
 import { EmptyIcon, type EmptyGlyph } from '../components/empty-icon.tsx'
 import { SearchInput } from '../components/list-toolbar.tsx'
 import { ConsoleSideBadge, Loading, PriorityMark, SourceNote } from '../components/insights-ui.tsx'
+import { IconList } from '../components/work-ui.tsx'
 
 /**
  * My Work — a personal inbox across every project (capped), matched to the
@@ -172,9 +173,16 @@ export function MyWork() {
 
   return (
     <div className="space-y-5">
+      {/* Header actions: the primary one last, on the far right. */}
       <PageActions>
-        {mine.length ? <Button variant="secondary" onClick={() => drill.issues({ assignee: 'me', statusCategory: OPEN_CATEGORIES })}>Open in Issues</Button> : null}
         <RefreshButton onClick={refresh} busy={data.isFetching} />
+        {mine.length
+          ? (
+            <Button variant="primary" leading={<IconList size={14} />} onClick={() => drill.issues({ assignee: 'me', statusCategory: OPEN_CATEGORIES })}>
+              Open in Issues
+            </Button>
+          )
+          : null}
       </PageActions>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -224,7 +232,7 @@ export function MyWork() {
                     />
                   )
                   : mentions.isFetching
-                  ? <Loading label={`Scanning comments… ${mentions.scanned}/${mentions.candidates}`} />
+                  ? <Loading progress label={`Scanning comments… ${mentions.scanned}/${mentions.candidates}`} />
                   : mentions.error
                   ? <EmptyState tone="error" title="Couldn’t scan comments" description={classifyError(mentions.error).message} />
                   : !mentions.data?.length

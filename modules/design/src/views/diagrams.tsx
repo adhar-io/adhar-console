@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Modal, PageActions, Select, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, type Facet, type FacetValues, FilterBar, Modal, PageActions, useOptionalUser, useToast, VIEW_ICONS } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   KIND,
@@ -27,7 +27,7 @@ import { SourceEditor } from '../components/source-editor.tsx'
 import { PanZoom } from '../components/pan-zoom.tsx'
 import { copyText, downloadBlob, downloadText, svgToPng } from '../components/export.ts'
 import { useAutosave } from '../components/use-autosave.ts'
-import { Icon, Menu, SaveDot, SearchBox, Segmented, TagInput, useConfirm } from '../components/ui-bits.tsx'
+import { Icon, Menu, SaveDot, Segmented, TagInput, useConfirm } from '../components/ui-bits.tsx'
 import { type DesignScope, useNotifyOrg, usePlatformCatalog, usePlatformSnapshot, useDesignScope } from '../data/platform.ts'
 import { generateDiagram, type GeneratorInfo, type GeneratorKind, type GeneratorParams, GENERATOR_LABEL, lineDiff } from '../data/platform-model.ts'
 import { scopeFilter, type Scoped } from '../data/scope.ts'
@@ -106,8 +106,15 @@ export function Diagrams() {
   const [ask, confirmDialog] = useConfirm()
 
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<'all' | DiagramType>('all')
+  const [values, setValues] = useState<FacetValues>({})
   const [sort, setSort] = useState<SortKey>('updated')
+  const [layout, setLayout] = useState<'grid' | 'list'>(() => (globalThis.localStorage?.getItem('adhar.design.diagrams.layout') === 'list' ? 'list' : 'grid'))
+  const changeLayout = (v: 'grid' | 'list') => {
+    setLayout(v)
+    try {
+      globalThis.localStorage?.setItem('adhar.design.diagrams.layout', v)
+    } catch { /* private mode */ }
+  }
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [generateOpen, setGenerateOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
@@ -198,8 +205,18 @@ export function Diagrams() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
+    const types = values.type ?? []
+    const tags = values.tag ?? []
+    const more = values.more ?? []
     const out = scoped
-      .filter((d) => filter === 'all' || d.type === filter)
+      .filter((d) => !types.length || types.includes(d.type))
+      .filter((d) => !tags.length || tags.some((t) => d.tags.includes(t)))
+      .filter((d) =>
+        (!more.includes('generated') || !!d.generator) &&
+        (!more.includes('adr') || !!(d.adrs ?? []).length) &&
+        (!more.includes('entities') || !!(d.entities ?? []).length) &&
+        (!more.includes('git') || !!d.git)
+      )
       .filter(
         (d) =>
           !q ||
@@ -214,13 +231,41 @@ export function Diagrams() {
       title: (a, b) => a.title.localeCompare(b.title),
     }
     return out.sort(by[sort])
-  }, [scoped, search, filter, sort])
+  }, [scoped, search, values, sort])
 
   const counts = useMemo(() => {
     const out: Partial<Record<DiagramType, number>> = {}
     for (const d of scoped) out[d.type] = (out[d.type] ?? 0) + 1
     return out
   }, [scoped])
+
+  const facets = useMemo<Facet[]>(() => {
+    const tags = Array.from(new Set(scoped.flatMap((d) => d.tags))).sort()
+    return [
+      {
+        id: 'type',
+        label: 'Type',
+        kind: 'multi',
+        options: (Object.keys(counts) as DiagramType[])
+          .sort((a, b) => (TYPE_LABEL[a] ?? a).localeCompare(TYPE_LABEL[b] ?? b))
+          .map((t) => ({ value: t, label: TYPE_LABEL[t] ?? t, count: counts[t] ?? 0 })),
+      },
+      {
+        id: 'more',
+        label: 'Show only',
+        kind: 'multi',
+        options: [
+          { value: 'generated', label: 'Generated from platform', count: scoped.filter((d) => d.generator).length },
+          { value: 'adr', label: 'Linked to an ADR', count: scoped.filter((d) => (d.adrs ?? []).length).length },
+          { value: 'entities', label: 'Linked to the catalog', count: scoped.filter((d) => (d.entities ?? []).length).length },
+          { value: 'git', label: 'Published to a repository', count: scoped.filter((d) => d.git).length },
+        ],
+      },
+      ...(tags.length
+        ? [{ id: 'tag', label: 'Tags', kind: 'multi' as const, collapsible: tags.length > 8, options: tags.map((t) => ({ value: t, label: `#${t}`, count: scoped.filter((d) => d.tags.includes(t)).length })) }]
+        : []),
+    ]
+  }, [scoped, counts])
 
   const aiContext = [
     {
@@ -259,32 +304,39 @@ export function Diagrams() {
     )
   }
 
-  const types = (Object.keys(TYPE_LABEL) as DiagramType[]).filter((t) => counts[t])
+  const copyLink = async (d: DiagramDoc) => {
+    const ok = await copyText(designLink({ diagram: d.id }))
+    ok ? toast.success('Link copied') : toast.error('Clipboard unavailable')
+  }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-center gap-1">
-          <FilterChip on={filter === 'all'} onClick={() => setFilter('all')} label="All" count={scoped.length} />
-          {types.map((t) => (
-            <FilterChip key={t} on={filter === t} onClick={() => setFilter(t)} label={TYPE_LABEL[t]} count={counts[t] ?? 0} />
-          ))}
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search diagrams…" className="w-full sm:w-56" />
-          <Select
-            aria-label="Sort diagrams"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
-            className="h-8 py-1 text-xs"
-            options={[
+      {list.length ? (
+        <FilterBar<'grid' | 'list', SortKey>
+          search={{ value: search, onChange: setSearch, placeholder: 'Search title, description, #tag or source…' }}
+          facets={facets}
+          values={values}
+          onValuesChange={setValues}
+          view={{
+            value: layout,
+            onChange: changeLayout,
+            options: [
+              { value: 'grid', label: 'Gallery', icon: VIEW_ICONS.grid },
+              { value: 'list', label: 'List', icon: VIEW_ICONS.list },
+            ],
+          }}
+          sort={{
+            value: sort,
+            onChange: setSort,
+            options: [
               { value: 'updated', label: 'Recently updated' },
               { value: 'created', label: 'Recently created' },
               { value: 'title', label: 'Title A–Z' },
-            ]}
-          />
-        </div>
-      </div>
+            ],
+          }}
+          summary={filtered.length === scoped.length ? `${scoped.length} diagram${scoped.length === 1 ? '' : 's'}` : `${filtered.length} of ${scoped.length}`}
+        />
+      ) : null}
       <PageActions>
         <Menu
           label="Import"
@@ -334,7 +386,32 @@ export function Diagrams() {
           />
         )
         : filtered.length === 0
-        ? <EmptyState compact title="No matches" description="Try a different type filter or search term." />
+        ? (
+          <EmptyState
+            compact
+            icon={<Icon name="search" size={20} />}
+            title="No diagrams match"
+            description="Try a different type, tag or search term."
+            action={<Button size="sm" onClick={() => { setSearch(''); setValues({}) }}>Clear filters</Button>}
+          />
+        )
+        : layout === 'list'
+        ? (
+          <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs">
+            {filtered.map((d) => (
+              <DiagramRow
+                key={d.id}
+                d={d}
+                scope={scope}
+                marks={<CollabMarks type="diagram" id={d.id} index={collabIndex} />}
+                onOpen={() => open(d.id)}
+                onDuplicate={() => duplicate(d)}
+                onDelete={() => remove(d)}
+                onCopyLink={() => void copyLink(d)}
+              />
+            ))}
+          </ul>
+        )
         : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {filtered.map((d) => (
@@ -346,10 +423,7 @@ export function Diagrams() {
                 onOpen={() => open(d.id)}
                 onDuplicate={() => duplicate(d)}
                 onDelete={() => remove(d)}
-                onCopyLink={async () => {
-                  const ok = await copyText(designLink({ diagram: d.id }))
-                  ok ? toast.success('Link copied') : toast.error('Clipboard unavailable')
-                }}
+                onCopyLink={() => void copyLink(d)}
               />
             ))}
           </div>
@@ -500,7 +574,7 @@ function DiagramCard({
   return (
     <div
       ref={ref}
-      className="group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm transition-colors hover:border-edge-strong"
+      className="card-hover group relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs"
     >
       <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Open ${d.title}`}>
         {/* White paper in both themes: Mermaid renders a fixed light theme. */}
@@ -557,6 +631,72 @@ function DiagramCard({
         />
       </div>
     </div>
+  )
+}
+
+function DiagramRow({
+  d,
+  scope,
+  marks,
+  onOpen,
+  onDuplicate,
+  onDelete,
+  onCopyLink,
+}: {
+  d: Listed<DiagramDoc>
+  scope: DesignScope
+  marks?: React.ReactNode
+  onOpen(): void
+  onDuplicate(): void
+  onDelete(): void
+  onCopyLink(): void
+}) {
+  const [ref, inView] = useInView<HTMLLIElement>()
+  return (
+    <li ref={ref} className="group flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-sunken/60">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Open ${d.title}`}>
+        <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md border border-edge-subtle" style={PAPER_BG}>
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center p-1">
+            {inView
+              ? <MermaidPreview source={d.source} quietErrors className="flex h-full w-full items-center justify-center [&_svg]:!h-full [&_svg]:!w-full [&_svg]:!max-w-none" fallback="" />
+              : null}
+          </span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-semibold text-content">{d.title}</span>
+            <TypePill d={d} />
+            {d.generator ? <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">generated</span> : null}
+          </span>
+          <span className="mt-0.5 block truncate text-[12px] text-content-muted">{d.description || `${d.source.split('\n').length} lines of Mermaid`}</span>
+        </span>
+        <span className="hidden shrink-0 flex-wrap items-center justify-end gap-1.5 md:flex">
+          <ScopeChip item={d} scope={scope} />
+          {marks}
+          {d.tags.slice(0, 3).map((t) => (
+            <span key={t} className="rounded-full bg-surface-sunken px-1.5 py-0.5 text-[10px] text-content-muted">#{t}</span>
+          ))}
+        </span>
+        <span className="w-36 shrink-0 text-right text-[11px] text-content-subtle">
+          {formatRelative(d.updated_at)}
+          {d.updated_by || d._updatedBy ? <span className="block truncate">by {d.updated_by ?? d._updatedBy}</span> : null}
+        </span>
+      </button>
+      <span className="opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100">
+        <Menu
+          variant="ghost"
+          ariaLabel="Diagram actions"
+          icon={<Icon name="more" />}
+          items={[
+            { label: 'Open', onSelect: onOpen },
+            { label: 'Duplicate', onSelect: onDuplicate },
+            { label: 'Copy link', onSelect: onCopyLink },
+            'separator',
+            { label: 'Delete', onSelect: onDelete, danger: true },
+          ]}
+        />
+      </span>
+    </li>
   )
 }
 

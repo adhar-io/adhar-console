@@ -27,6 +27,12 @@ interface Props {
   contentClassName?: string
   /** Triggers the slide-over sidebar on mobile. Hidden at lg+. */
   onOpenSidebar?(): void
+  /**
+   * The permanent sidebar's state and its toggle (lg+). The control sits first
+   * in the bar, before the search box, in the same place open or collapsed.
+   */
+  sidebarCollapsed?: boolean
+  onToggleSidebar?(): void
   /** Optional controls rendered in the top bar's left cluster (e.g. the
    *  platform Cluster + Namespace pickers). */
   headerControls?: ReactNode
@@ -38,6 +44,8 @@ export function Topbar({
   onSignOut,
   onOpenCommandPalette,
   onOpenSidebar,
+  sidebarCollapsed = false,
+  onToggleSidebar,
   headerControls,
   contentClassName,
 }: Props) {
@@ -72,6 +80,26 @@ export function Topbar({
             >
               <IconMenu />
             </button>
+          ) : null}
+          {onToggleSidebar ? (
+            <>
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!sidebarCollapsed}
+                aria-controls="adhar-primary-sidebar"
+                title={`${sidebarCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘B)`}
+                className={cn(
+                  'group hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-content-muted transition-colors duration-150 lg:flex',
+                  'hover:bg-surface-hover hover:text-content active:scale-95',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
+                )}
+              >
+                <IconSidebarToggle collapsed={sidebarCollapsed} />
+              </button>
+              <span aria-hidden className="mx-0.5 hidden h-5 w-px shrink-0 bg-edge-subtle lg:block" />
+            </>
           ) : null}
           {onOpenCommandPalette ? (
             <>
@@ -655,6 +683,34 @@ function IconChevronDown() {
   return (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.62" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-content-subtle">
       <path d="m6 9 6 6 6-6" />
+    </svg>
+  )
+}
+
+/**
+ * A window with its left rail: filled while the sidebar is open, an outline
+ * when it is collapsed, with the arrow pointing the way a click will move it.
+ */
+function IconSidebarToggle({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <rect
+        x="3"
+        y="4"
+        width="6"
+        height="16"
+        rx="2.5"
+        stroke="none"
+        fill="currentColor"
+        className={cn('transition-opacity duration-200', collapsed ? 'opacity-0' : 'opacity-25')}
+      />
+      <path d="M9 4v16" />
+      <path
+        d="m16 9.5-2.5 2.5 2.5 2.5"
+        className="transition-transform duration-300 ease-out"
+        style={{ transformOrigin: '14.75px 12px', transform: collapsed ? 'rotate(180deg)' : 'none' }}
+      />
     </svg>
   )
 }

@@ -462,10 +462,12 @@ export function Adrs() {
       {toolbar}
       {filterBar}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
-        <aside className={`${selected ? 'hidden lg:block' : ''} min-w-0`}>
+        {/* The list column fills the viewport below the filter bar and stays put
+            while a long decision scrolls; the list scrolls inside it. */}
+        <aside className={`${selected ? 'hidden lg:block' : ''} min-w-0 lg:sticky lg:top-4 lg:h-[calc(100dvh-17rem)] lg:self-start`}>
           {filtered.length === 0
             ? (
-              <div className="rounded-xl border border-edge-default bg-surface-raised">
+              <div className="rounded-xl border border-edge-default bg-surface-raised lg:h-full">
                 <EmptyState
                   bare
                   compact
@@ -477,7 +479,7 @@ export function Adrs() {
               </div>
             )
             : (
-              <ul className="max-h-[calc(100dvh-17rem)] divide-y divide-edge-subtle overflow-auto rounded-xl border border-edge-default bg-surface-raised">
+              <ul className="max-h-[calc(100dvh-17rem)] divide-y divide-edge-subtle overflow-auto rounded-xl border border-edge-default bg-surface-raised lg:h-full lg:max-h-none">
                 {filtered.map((a) => (
                   <li key={a.id}>
                     <button

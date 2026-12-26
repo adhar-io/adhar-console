@@ -9,7 +9,7 @@ import { defineHref, navigateTo } from '../data/work-nav.ts'
 import { readIssueQuery, type SavedIssueQuery } from '../data/view-query.ts'
 import { ViewSaveModal } from '../components/view-save-modal.tsx'
 import { SearchInput } from '../components/list-toolbar.tsx'
-import { ConsoleSide, IconBoard, IconList, IconPlus, IconStar } from '../components/work-ui.tsx'
+import { ConsoleSide, IconBoard, IconList, IconOverview, IconPeople, IconPerson, IconPlus, IconStar } from '../components/work-ui.tsx'
 import { confirmAction } from '../components/confirm.tsx'
 import { DefineSkeleton } from '../components/skeletons.tsx'
 
@@ -19,6 +19,13 @@ import { DefineSkeleton } from '../components/skeletons.tsx'
  * (`define.view`): Plane's public API has no views endpoint. Opening a view
  * deep-links to `?section=issues&view=<id>` (or the board).
  */
+const VIEW_TABS = [
+  { id: 'all', label: 'All', icon: <IconOverview size={12} /> },
+  { id: 'starred', label: 'Starred', icon: <IconStar size={12} /> },
+  { id: 'mine', label: 'Mine', icon: <IconPerson size={12} /> },
+  { id: 'shared', label: 'Shared', icon: <IconPeople size={12} /> },
+] as const
+
 export function Views({
   projectId,
 }: {
@@ -82,8 +89,11 @@ export function Views({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <div role="tablist" className={segmentedTrackClass}>
-          {(['all', 'starred', 'mine', 'shared'] as const).map((t) => (
-            <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={segmentClass(tab === t, { size: 'sm', className: 'capitalize' })}>{t}</button>
+          {VIEW_TABS.map((t) => (
+            <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={segmentClass(tab === t.id, { size: 'sm', className: 'inline-flex items-center gap-1.5' })}>
+              <span aria-hidden className="inline-flex">{t.icon}</span>
+              {t.label}
+            </button>
           ))}
         </div>
         <ConsoleSide title="Plane's public API has no views — saved by the console" />

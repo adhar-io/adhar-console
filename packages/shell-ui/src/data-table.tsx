@@ -115,6 +115,12 @@ interface Props<T> {
   dense?: boolean
   /** Custom chrome rendered above the column headers. */
   toolbar?: ReactNode
+  /**
+   * Render `empty` inside the table body, keeping the toolbar and column
+   * headers. Use when the view filters `rows` itself (its search / filter
+   * controls in `toolbar`), so a filter that matches nothing can be undone.
+   */
+  emptyInline?: boolean
   className?: string
   /**
    * Stable identity for this table. Enables column reordering and persists
@@ -235,6 +241,7 @@ export function DataTable<T>({
   striped = false,
   dense = false,
   toolbar,
+  emptyInline = false,
   className,
   tableId,
   features,
@@ -494,7 +501,7 @@ export function DataTable<T>({
   // Nothing to show and the view supplied its own empty state — defer to it,
   // but only when the emptiness isn't something the user filtered into.
   const filteredToNothing = processed.length === 0 && rows.length > 0
-  if (!loading && rows.length === 0 && empty) return <>{empty}</>
+  if (!loading && rows.length === 0 && empty && !emptyInline) return <>{empty}</>
 
   return (
     <div data-table-frame="" className={cn('overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm', className)}>
@@ -736,7 +743,11 @@ export function DataTable<T>({
                   })}
                 </tr>
               ))}
-            {!loading && rows.length === 0 ? (
+            {!loading && rows.length === 0 && empty && emptyInline ? (
+              <tr>
+                <td colSpan={visible.length} className="px-4 py-6">{empty}</td>
+              </tr>
+            ) : !loading && rows.length === 0 ? (
               // No `empty` from the view: still say so, rather than leaving a
               // header row over nothing that reads as "still loading".
               <tr>

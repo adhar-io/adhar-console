@@ -26,6 +26,7 @@ import { BACKING_TOOLS, type ServiceHealth } from '@adhar/platform-info'
 import { apiServerFetch, type K8sIdentity, resolveIdentity } from './k8s/gateway.ts'
 import { getK8sServiceToken, getToolRegistry } from './tool-registry.ts'
 import { foldHealth, imageVersion, matchWorkloads, type Workload } from '../data/backing-match.ts'
+import { releaseForDigest } from './registry-tags.ts'
 import { withDeadline } from './http-hardening.ts'
 import { UserTtlCache } from './user-cache.ts'
 import { isPlatformAdmin } from './tenancy/org-access.ts'
@@ -79,8 +80,16 @@ export interface StatusSnapshot {
   console: { version: string; image?: string; imageVersion?: string; startedAt: string; ready?: string; runtime: string }
   platform: {
     version?: string
-    /** Set when `version` is the running image's digest: the tag (`latest`) names no release. */
-    pinned?: 'digest'
+    /**
+     * How `version` was found when the image tag (`latest`) names no release:
+     * `registry` — the registry tag whose manifest is the running digest;
+     * `digest` — the registry could not say, so `version` is the digest itself.
+     */
+    pinned?: 'digest' | 'registry'
+    /** The tag the controller image was pulled as, when it is a floating one (`latest`). */
+    floatingTag?: string
+    /** The newest release tag in the image's repository, when the registry could be read. */
+    latestRelease?: string
     image?: string
     ready?: string
     name?: string
@@ -199,8 +208,9 @@ const FLOATING_TAG = /^(latest|main|master|stable|edge|nightly|dev)$/i
  *
  *   1. the Deployment's `app.kubernetes.io/version` label,
  *   2. a version the AdharPlatform reports in its status,
- *   3. the digest the running pod resolved the tag to (`sha256:` + 7), which at
- *      least pins WHICH build `latest` was when it was pulled.
+ *   3. the registry tag whose manifest is the digest the running pod pulled
+ *      (see registry-tags.ts) — the release `latest` was when it was pulled,
+ *   4. the digest itself (`sha256:` + 7), when the registry can't be read.
  *
  * Only `undefined` when even the digest is unreadable; the card then says so.
  */
@@ -208,7 +218,7 @@ async function controllerVersion(
   auth: Auth,
   controller: Workload | undefined,
   platform: { status?: { version?: string } } | undefined,
-): Promise<{ version?: string; pinned?: 'digest' }> {
+): Promise<{ version?: string; pinned?: 'digest' | 'registry'; floatingTag?: string; latestRelease?: string }> {
   const tag = imageVersion(controller?.image)
   if (tag && !FLOATING_TAG.test(tag)) return { version: tag }
   if (!controller?.namespace) return { version: platform?.status?.version || undefined }
@@ -229,7 +239,11 @@ async function controllerVersion(
   const statuses = (pods?.items ?? []).flatMap((p) => p.status?.containerStatuses ?? []).filter((c) => c.name === 'manager' || !c.name)
   const imageID = (statuses.find((c) => c.ready) ?? statuses[0])?.imageID
   const digest = imageID?.match(/sha256:([0-9a-f]{7,})/)?.[1]
-  return digest ? { version: `sha256:${digest.slice(0, 7)}`, pinned: 'digest' } : {}
+  if (!digest) return {}
+  const floatingTag = tag && FLOATING_TAG.test(tag) ? tag : undefined
+  const release = await releaseForDigest(controller.image, `sha256:${digest}`)
+  if (release.version) return { version: release.version.replace(/^v/, ''), pinned: 'registry', floatingTag, latestRelease: release.latest?.replace(/^v/, '') }
+  return { version: `sha256:${digest.slice(0, 7)}`, pinned: 'digest', floatingTag, latestRelease: release.latest?.replace(/^v/, '') }
 }
 
 /* ─────────── snapshot ─────────── */
@@ -383,6 +397,8 @@ async function compute(auth: Auth | null, readAs: StatusSnapshot['readAs']): Pro
     platform: {
       version: platformVersion.version,
       pinned: platformVersion.pinned,
+      floatingTag: platformVersion.floatingTag,
+      latestRelease: platformVersion.latestRelease,
       image: controller?.image,
       ready: controller ? `${controller.ready}/${controller.desired}` : undefined,
       name: platform?.metadata?.name,

@@ -271,17 +271,21 @@ export function IssueTable({
     onSelect(next)
   }
 
+  // The border and radius live on a clipping frame OUTSIDE the scroller: a
+  // rounded scroller lets its scrollbar paint over the corners, and Chrome
+  // lets a backdrop-filtered sticky header escape a rounded overflow clip.
   return (
+    <div className="overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
     <div
       ref={box}
       onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-      className="relative max-h-[calc(100dvh-20rem)] overflow-auto rounded-xl border border-edge-default bg-surface-raised"
+      className="relative max-h-[calc(100dvh-20rem)] overflow-auto"
       role="grid"
       aria-rowcount={rows.length}
       aria-busy={loading}
     >
       <div style={{ minWidth }}>
-        <div role="row" className="sticky top-0 z-10 grid h-[34px] items-center border-b border-edge-default bg-surface-sunken/95 text-[11.5px] font-semibold text-content-muted backdrop-blur" style={{ gridTemplateColumns: template }}>
+        <div role="row" className="sticky top-0 z-10 grid h-[34px] items-center border-b border-edge-default bg-surface-sunken text-[11.5px] font-semibold text-content-muted" style={{ gridTemplateColumns: template }}>
           <span className="flex justify-center">
             <input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => onSelect(allOn ? new Set() : new Set(visibleIds))} className="h-3.5 w-3.5 accent-brand-600" />
           </span>
@@ -413,6 +417,7 @@ export function IssueTable({
           })}
         </div>
       </div>
+    </div>
     </div>
   )
 }

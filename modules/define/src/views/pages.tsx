@@ -1,7 +1,7 @@
 import { type DragEvent, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { AiDraftModal, SparkIcon } from '../components/ai-assist.tsx'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, docStore, EmptyState, Field, IconPlus, Input, Modal, PageActions, Select, StatusBadge, Textarea, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, docStore, EmptyState, Field, IconPlus, Input, Modal, PageActions, SearchInput, Select, StatusBadge, Textarea, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { useProject, useProjects } from '../data/plane.ts'
@@ -35,7 +35,7 @@ import { type IssueChipInfo, type MarkdownHooks, PageMarkdown } from '../compone
 import { clearPageDraft, PageEditor } from '../components/page-editor.tsx'
 import { type ActionItem, ActionMenu, Highlight, IconPicker, LabelChip, LabelEditor, OnThisPage, StatusLozenge, StatusMenu } from '../components/pages-ui.tsx'
 import { FavStar, useFavourites } from '../components/favourites.tsx'
-import { IconArchive, IconClock, IconColumns, IconCopy, IconDownload, IconEye, IconFlow, IconLink, IconPeople, IconPr, IconSearch, IconTrash } from '../components/work-ui.tsx'
+import { IconArchive, IconClock, IconColumns, IconCopy, IconDownload, IconEye, IconFlow, IconLink, IconPeople, IconPr, IconTrash } from '../components/work-ui.tsx'
 import { confirmAction } from '../components/confirm.tsx'
 
 /**
@@ -121,16 +121,15 @@ export function Pages({ projectId }: { projectId?: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" className="lg:hidden" onClick={() => setTreeOpen((o) => !o)}>{treeOpen ? 'Hide pages' : `Pages (${live.length})`}</Button>
-        <div className="relative w-full max-w-xs">
-          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-content-subtle"><IconSearch /></span>
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} placeholder="Search pages and labels…" aria-label="Search pages" className="h-8 pl-8 text-[13px]" />
+        <div className="w-full max-w-xs">
+          <SearchInput value={query} onChange={setQuery} placeholder="Search pages and labels…" label="Search pages" />
         </div>
         <Select
           aria-label="Filter by status"
           value={status}
           onChange={(e) => setStatus(e.target.value as PageStatus | '')}
           options={[{ value: '', label: 'Any status' }, ...(Object.keys(PAGE_STATUS) as PageStatus[]).map((k) => ({ value: k, label: PAGE_STATUS[k].label }))]}
-          className="h-8 w-36 py-1 text-[12px]"
+          className="w-40"
         />
         {label ? <LabelChip label={label} onRemove={() => setLabel(null)} /> : null}
         {searching ? <button type="button" onClick={clearSearch} className="text-[12px] text-content-subtle hover:text-content">Clear</button> : null}
@@ -219,6 +218,9 @@ export function Pages({ projectId }: { projectId?: string }) {
             )
             : current
             ? (
+              // The open page reads as a document: one white sheet holding the
+              // page and its outline rail, not text on the app background.
+              <div className="rounded-xl border border-edge-default bg-surface-raised px-5 py-5 sm:px-8 sm:py-7">
               <PageView
                 key={current.id}
                 page={current}
@@ -232,6 +234,7 @@ export function Pages({ projectId }: { projectId?: string }) {
                 onLabel={openLabel}
                 onAddChild={() => setCreating({ parent: current.id })}
               />
+              </div>
             )
             : (
               <PagesHome
@@ -1183,7 +1186,7 @@ function CommentsPanel({ pageId }: { pageId: string }) {
   const list = (c.data ?? []).filter((x) => showResolved || !x.resolved)
   const resolvedCount = (c.data ?? []).filter((x) => x.resolved).length
   return (
-    <section className="space-y-3 rounded-xl border border-edge-default bg-surface-raised p-4">
+    <section className="space-y-3 border-t border-edge-subtle pt-6">
       <div className="flex items-center justify-between">
         <h2 className="text-[13px] font-semibold text-content">Comments {c.data?.length ? <span className="font-normal text-content-subtle">({c.data.length - resolvedCount} open)</span> : null}</h2>
         {resolvedCount ? <button type="button" className="text-[11px] text-content-subtle hover:text-content" onClick={() => setShowResolved((s) => !s)}>{showResolved ? 'Hide' : 'Show'} {resolvedCount} resolved</button> : null}

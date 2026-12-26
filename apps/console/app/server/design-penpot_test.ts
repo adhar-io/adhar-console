@@ -46,3 +46,28 @@ Deno.test('pagesOf keeps page order and lists top-level boards only', () => {
   ])
   assertEquals(pagesOf(undefined), [])
 })
+
+Deno.test('authMode: a token wins; a service account needs both email and password', async () => {
+  const { authMode } = await import('./design-penpot.ts')
+  assertEquals(authMode({ token: 't', email: '', password: '' }), 'token')
+  assertEquals(authMode({ token: 't', email: 'a@b', password: 'p' }), 'token')
+  assertEquals(authMode({ token: '', email: 'a@b', password: 'p' }), 'account')
+  assertEquals(authMode({ token: '', email: 'a@b', password: '' }), null)
+  assertEquals(authMode({ token: '', email: '', password: '' }), null)
+})
+
+Deno.test('sessionFrom: turns Set-Cookie headers into a Cookie header', async () => {
+  const { sessionFrom } = await import('./design-penpot.ts')
+  assertEquals(sessionFrom(['auth-token=abc.def; Path=/; HttpOnly; SameSite=Lax']), 'auth-token=abc.def')
+  // The cookie name is configurable in Penpot: send back whatever it set.
+  assertEquals(sessionFrom(['penpot-session=xyz; Path=/', 'locale=en; Path=/']), 'penpot-session=xyz; locale=en')
+  assertEquals(sessionFrom(['broken']), undefined)
+  assertEquals(sessionFrom([]), undefined)
+})
+
+Deno.test('membership: per team, case-insensitive; unknown without an email or a member list', async () => {
+  const { membership } = await import('./design-penpot.ts')
+  const members = new Map([['t1', new Set(['asha@example.test'])], ['t2', new Set(['ben@example.test'])]])
+  assertEquals(membership(['t1', 't2', 't3'], members, 'Asha@Example.test'), { t1: true, t2: false, t3: null })
+  assertEquals(membership(['t1'], members, undefined), { t1: null })
+})

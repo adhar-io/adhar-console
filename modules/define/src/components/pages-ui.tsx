@@ -20,7 +20,9 @@ const TONE: Record<string, string> = {
 }
 
 export function StatusLozenge({ status, className }: { status?: PageStatus; className?: string }) {
-  const s = PAGE_STATUS[status ?? 'in-progress']
+  // An unknown stored status (older or imported pages) reads as in progress
+  // rather than crashing every view that lists the page.
+  const s = PAGE_STATUS[status ?? 'in-progress'] ?? PAGE_STATUS['in-progress']
   return <span className={cn('inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', TONE[s.tone], className)}>{s.label}</span>
 }
 

@@ -6,8 +6,18 @@ import { isPlatformAdmin, PLATFORM_ORG_SLUG } from './tenancy/org-access.ts'
 
 /**
  * Design → Design Files: the organisation's Penpot work, read and created
- * through Penpot's RPC API (`/api/rpc/command/<name>`) with one install-wide
- * personal access token (`PENPOT_TOKEN`, header `Authorization: Token …`).
+ * through Penpot's RPC API (`/api/rpc/command/<name>`) with ONE install-wide
+ * credential, either:
+ *
+ *   - an access token (`PENPOT_TOKEN`, header `Authorization: Token …`; needs
+ *     Penpot's `enable-access-tokens` flag). The platform's penpot package
+ *     provisions it: its penpot-console-token Job registers an "Adhar Console"
+ *     robot, mints the token and writes Secret `penpot-api-token`, which the
+ *     Deployment reads by key and late-config.ts picks up without a restart; or
+ *   - an account (`PENPOT_EMAIL` + `PENPOT_PASSWORD`, plain env, for an install
+ *     without that package): the console signs in with `login-with-password`
+ *     and sends the session cookie, registering the account first when it does
+ *     not exist and Penpot allows registration.
  *
  * Because the credential is the console's, not the caller's, every answer is
  * narrowed to the Penpot teams of the caller's organisation: a team whose name
@@ -18,6 +28,7 @@ import { isPlatformAdmin, PLATFORM_ORG_SLUG } from './tenancy/org-access.ts'
  *   GET  /api/design/penpot/status                → configured / authenticated / public URL
  *   GET  /api/design/penpot/library               → teams → projects → files
  *   POST /api/design/penpot/teams                 → create the organisation's team
+ *   POST /api/design/penpot/teams/<id>/join       → an invitation link for the caller
  *   POST /api/design/penpot/projects {teamId,name}
  *   POST /api/design/penpot/files {projectId,name}
  *   GET  /api/design/penpot/files/<id>            → pages, boards, links, comments
@@ -119,6 +130,8 @@ export class PenpotError extends Error {
 interface Upstream {
   base: string
   token: string
+  email: string
+  password: string
   publicUrl: string
 }
 
@@ -127,16 +140,45 @@ function upstream(): Upstream {
   return {
     base: (tool?.baseUrl ?? '').replace(/\/$/, ''),
     token: env('PENPOT_TOKEN') ?? '',
+    email: env('PENPOT_EMAIL') ?? '',
+    password: env('PENPOT_PASSWORD') ?? '',
     publicUrl: toolPublicUrl('penpot', 'PENPOT_URL'),
   }
 }
 
-async function rpc<T>(u: Upstream, command: string, params: Record<string, unknown> = {}): Promise<T> {
+/** How the console authenticates to Penpot, or null when it has no credential. */
+export function authMode(u: Pick<Upstream, 'token' | 'email' | 'password'>): 'token' | 'account' | null {
+  if (u.token) return 'token'
+  if (u.email && u.password) return 'account'
+  return null
+}
+
+/**
+ * The session cookie(s) from a login response, as a `Cookie` header. Penpot's
+ * cookie name is configurable (`auth-token` by default), so every `name=value`
+ * it sets is sent back.
+ */
+export function sessionFrom(setCookies: string[]): string | undefined {
+  const pairs = setCookies
+    .map((c) => c.split(';')[0].trim())
+    .filter((kv) => /^[^=\s]+=[^\s]+$/.test(kv))
+  return pairs.length ? pairs.join('; ') : undefined
+}
+
+interface Raw {
+  status: number
+  body: unknown
+  code?: string
+  detail: string
+  setCookies: string[]
+}
+
+async function post(u: Upstream, command: string, params: Record<string, unknown>, headers: Record<string, string> = {}): Promise<Raw> {
   let res: Response
   try {
     res = await fetch(`${u.base}/api/rpc/command/${command}`, {
       method: 'POST',
-      headers: { authorization: `Token ${u.token}`, accept: 'application/json', 'content-type': 'application/json' },
+      headers: { accept: 'application/json', 'content-type': 'application/json', ...headers },
       body: JSON.stringify(params),
       signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     })
@@ -144,15 +186,97 @@ async function rpc<T>(u: Upstream, command: string, params: Record<string, unkno
     throw new PenpotError(502, `Penpot did not answer: ${e instanceof Error ? e.message : String(e)}`, 'unreachable')
   }
   const text = await res.text()
-  if (!res.ok) {
-    let detail = text.slice(0, 300)
-    try {
-      const j = camelize(JSON.parse(text)) as { hint?: string; code?: string; type?: string }
-      detail = j.hint ?? j.code ?? j.type ?? detail
-    } catch { /* not JSON */ }
-    throw new PenpotError(res.status === 401 || res.status === 403 ? 401 : res.status >= 500 ? 502 : res.status, detail || `HTTP ${res.status}`, res.status === 401 || res.status === 403 ? 'unauthorized' : 'penpot_error')
+  let body: unknown = null
+  try {
+    body = text ? camelize(JSON.parse(text)) : null
+  } catch { /* not JSON */ }
+  const j = (body ?? {}) as { hint?: string; code?: string; type?: string }
+  return {
+    status: res.status,
+    body,
+    code: res.ok ? undefined : j.code,
+    detail: res.ok ? '' : (j.hint ?? j.code ?? j.type ?? text.slice(0, 300)) || `HTTP ${res.status}`,
+    setCookies: res.headers.getSetCookie?.() ?? [],
   }
-  return camelize(text ? JSON.parse(text) : null) as T
+}
+
+function fail(r: Raw, code?: string): never {
+  const unauthorized = r.status === 401 || r.status === 403
+  throw new PenpotError(unauthorized ? 401 : r.status >= 500 ? 502 : r.status, r.detail, code ?? (unauthorized ? 'unauthorized' : 'penpot_error'))
+}
+
+/* Service-account session — one per credential, shared by every request. */
+let session: { key: string; cookie: string } | null = null
+let signingIn: { key: string; job: Promise<string> } | null = null
+
+async function login(u: Upstream): Promise<Raw> {
+  return await post(u, 'login-with-password', { email: u.email, password: u.password })
+}
+
+/**
+ * Create the service account. Penpot registers in two steps (prepare → register);
+ * with email verification disabled the profile is active at once.
+ */
+async function register(u: Upstream): Promise<void> {
+  const prep = await post(u, 'prepare-register-profile', { fullname: 'Adhar Console', email: u.email, password: u.password, acceptNewsletterUpdates: false })
+  if (prep.status >= 400) fail(prep, prep.code === 'email-already-exists' ? 'login_failed' : prep.code === 'registration-disabled' ? 'registration_disabled' : undefined)
+  const token = (prep.body as { token?: string } | null)?.token
+  if (!token) throw new PenpotError(502, 'Penpot did not return a registration token', 'penpot_error')
+  const reg = await post(u, 'register-profile', { token, acceptNewsletterUpdates: false })
+  if (reg.status >= 400) fail(reg)
+}
+
+async function signIn(u: Upstream): Promise<string> {
+  let r = await login(u)
+  if (r.status >= 400 && r.code === 'wrong-credentials') {
+    // Penpot answers `wrong-credentials` for an unknown email too. Assume the
+    // first run and register; a wrong password for an existing account then
+    // surfaces as `email-already-exists` → `login_failed`.
+    await register(u)
+    r = await login(u)
+  }
+  if (r.status >= 400) fail(r, 'login_failed')
+  const cookie = sessionFrom(r.setCookies)
+  if (!cookie) throw new PenpotError(502, 'Penpot signed in but set no session cookie', 'login_failed')
+  return cookie
+}
+
+async function sessionCookie(u: Upstream, force = false): Promise<string> {
+  const key = `${u.base}\n${u.email}\n${u.password}`
+  if (!force && session?.key === key) return session.cookie
+  if (signingIn?.key === key) return await signingIn.job
+  const job = signIn(u).finally(() => {
+    if (signingIn?.job === job) signingIn = null
+  })
+  signingIn = { key, job }
+  const cookie = await job
+  session = { key, cookie }
+  return cookie
+}
+
+/** Headers that authenticate a plain (non-RPC) request, e.g. an asset. */
+async function authHeaders(u: Upstream): Promise<Record<string, string>> {
+  const mode = authMode(u)
+  if (mode === 'token') return { authorization: `Token ${u.token}` }
+  if (mode === 'account') return { cookie: await sessionCookie(u) }
+  return {}
+}
+
+async function rpc<T>(u: Upstream, command: string, params: Record<string, unknown> = {}): Promise<T> {
+  const mode = authMode(u)
+  if (mode === 'token') {
+    const r = await post(u, command, params, { authorization: `Token ${u.token}` })
+    if (r.status >= 400) fail(r)
+    return r.body as T
+  }
+  if (mode === 'account') {
+    let r = await post(u, command, params, { cookie: await sessionCookie(u) })
+    // Sessions expire; sign in again once before giving up.
+    if (r.status === 401 || r.status === 403) r = await post(u, command, params, { cookie: await sessionCookie(u, true) })
+    if (r.status >= 400) fail(r)
+    return r.body as T
+  }
+  throw new PenpotError(503, 'Penpot is not configured', 'penpot_not_configured')
 }
 
 /* ───────────────────────────── library ───────────────────────────── */
@@ -185,6 +309,19 @@ export interface Library {
 }
 
 const libraryCache = new Map<string, { at: number; data: Library }>()
+/** Member emails per team — server-side only, never sent to the browser. */
+const memberCache = new Map<string, Set<string>>()
+
+/** Whether `email` belongs to each team, from the member lists read with the library. */
+export function membership(teamIds: string[], members: Map<string, Set<string>>, email: string | undefined): Record<string, boolean | null> {
+  const out: Record<string, boolean | null> = {}
+  const e = email?.trim().toLowerCase()
+  for (const id of teamIds) {
+    const set = members.get(id)
+    out[id] = !e || !set ? null : set.has(e)
+  }
+  return out
+}
 
 async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
@@ -226,6 +363,8 @@ async function readLibrary(u: Upstream, who: Who, fresh = false): Promise<Librar
         })),
       }
     })
+    const members = await rpc<{ email?: string }[]>(u, 'get-team-members', { teamId: t.id }).catch(() => null)
+    if (members) memberCache.set(t.id, new Set(members.map((m) => (m.email ?? '').toLowerCase()).filter(Boolean)))
     return { id: t.id, name: t.name, projects: filled }
   })
   const data: Library = { teams: withProjects, missingTeam: !who.all && teams.length === 0, orgName: who.org?.name ?? null, all: who.all }
@@ -244,6 +383,7 @@ interface Who {
   org: { slug: string; name: string } | null
   all: boolean
   user: string
+  email?: string
 }
 
 function reply(body: unknown, status = 200, cookie?: string): Response {
@@ -276,13 +416,15 @@ export async function handlePenpot(req: Request, rest: string): Promise<Response
     org: rc.org ? { slug: rc.org.slug, name: rc.org.name } : null,
     all: staff && (!rc.org || rc.org.slug === PLATFORM_ORG_SLUG),
     user: rc.user.username ?? rc.user.email ?? 'someone',
+    email: rc.user.email ?? undefined,
   }
   const u = upstream()
   const path = rest.replace(/^\/+|\/+$/g, '')
 
   if (path === 'status' && method === 'GET') {
     if (!u.base) return reply({ configured: false, authenticated: false, publicUrl: u.publicUrl || null, reason: 'not_installed' }, 200, cookie)
-    if (!u.token) return reply({ configured: true, authenticated: false, publicUrl: u.publicUrl || null, reason: 'no_token' }, 200, cookie)
+    const mode = authMode(u)
+    if (!mode) return reply({ configured: true, authenticated: false, publicUrl: u.publicUrl || null, reason: 'no_token' }, 200, cookie)
     try {
       const me = await rpc<{ fullname?: string; email?: string }>(u, 'get-profile')
       const anonymous = !me || (me as { id?: string }).id === ZERO_UUID
@@ -291,22 +433,61 @@ export async function handlePenpot(req: Request, rest: string): Promise<Response
         authenticated: !anonymous,
         publicUrl: u.publicUrl || null,
         account: anonymous ? null : { name: me.fullname ?? '', email: me.email ?? '' },
-        reason: anonymous ? 'token_rejected' : undefined,
+        reason: anonymous ? (mode === 'account' ? 'login_failed' : 'token_rejected') : undefined,
+        auth: mode,
         org: who.org?.name ?? null,
         all: who.all,
       }, 200, cookie)
     } catch (e) {
       const err = e as PenpotError
-      return reply({ configured: true, authenticated: false, publicUrl: u.publicUrl || null, reason: err.code === 'unauthorized' ? 'token_rejected' : 'unreachable', detail: err.message }, 200, cookie)
+      const reason = err.code === 'unreachable'
+        ? 'unreachable'
+        : err.code === 'registration_disabled' || err.code === 'login_failed'
+        ? err.code
+        : err.code === 'unauthorized'
+        ? (mode === 'account' ? 'login_failed' : 'token_rejected')
+        : 'unreachable'
+      return reply({ configured: true, authenticated: false, publicUrl: u.publicUrl || null, reason, auth: mode, detail: err.message }, 200, cookie)
     }
   }
 
-  if (!u.base || !u.token) return reply({ error: 'penpot_not_configured' }, 503, cookie)
+  if (!u.base || !authMode(u)) return reply({ error: 'penpot_not_configured' }, 503, cookie)
 
   try {
     if (path === 'library' && method === 'GET') {
       const fresh = new URL(req.url).searchParams.has('fresh')
-      return reply(await readLibrary(u, who, fresh), 200, cookie)
+      const lib = await readLibrary(u, who, fresh)
+      const joined = membership(lib.teams.map((t) => t.id), memberCache, who.email)
+      return reply({ ...lib, teams: lib.teams.map((t) => ({ ...t, joined: joined[t.id] })) }, 200, cookie)
+    }
+
+    // Join a team in Penpot: invite the caller's own email and hand back the
+    // invitation link, so joining needs no email delivery (this Penpot may
+    // have no SMTP). Only for a team the caller may already see.
+    const join = path.match(/^teams\/([0-9a-f-]{36})\/join$/i)
+    if (join && method === 'POST') {
+      const lib = await readLibrary(u, who)
+      const team = lib.teams.find((t) => t.id === join[1])
+      if (!team) return reply({ error: 'not_found' }, 404, cookie)
+      if (!who.email) return reply({ error: 'no_email', detail: 'Your account has no email address to invite.' }, 400, cookie)
+      // With email verification off, Penpot adds someone who already has a
+      // profile straight to the team; everyone else gets an invitation token.
+      const created = await rpc<{ invitations?: string[] }>(u, 'create-team-invitations', { teamId: team.id, emails: [who.email], role: 'editor' })
+        .catch(() => null)
+      const members = await rpc<{ email?: string }[]>(u, 'get-team-members', { teamId: team.id }).catch(() => null)
+      if (members) {
+        const set = new Set(members.map((m) => (m.email ?? '').toLowerCase()).filter(Boolean))
+        memberCache.set(team.id, set)
+        if (set.has(who.email.toLowerCase())) return reply({ team: team.name, joined: true, url: null }, 200, cookie)
+      }
+      let token = created?.invitations?.[0]
+      if (!token) {
+        const inv = await rpc<{ token?: string }>(u, 'get-team-invitation-token', { teamId: team.id, email: who.email }).catch(() => null)
+        token = inv?.token
+      }
+      if (!token && !created) throw new PenpotError(502, 'Penpot could not create the invitation — the console’s account must be an admin of the team.', 'penpot_error')
+      const base = u.publicUrl.replace(/\/$/, '')
+      return reply({ team: team.name, joined: false, url: token && base ? `${base}/#/auth/verify-token?token=${encodeURIComponent(token)}` : null }, 200, cookie)
     }
 
     if (path === 'teams' && method === 'POST') {
@@ -345,7 +526,7 @@ export async function handlePenpot(req: Request, rest: string): Promise<Response
       const file = findFile(await readLibrary(u, who), fileId)
       if (!file || file.thumbnailId !== thumb[1]) return new Response(null, { status: 404 })
       const res = await fetch(`${u.base}/assets/by-id/${thumb[1]}`, {
-        headers: { authorization: `Token ${u.token}` },
+        headers: await authHeaders(u),
         redirect: 'follow',
         signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
       }).catch(() => null)

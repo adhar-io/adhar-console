@@ -32,7 +32,15 @@ export const LATE_SECRETS: LateSecret[] = [
   { secret: 'plane-api-token', keys: { PLANE_URL: 'PLANE_URL', PLANE_TOKEN: 'PLANE_TOKEN', PLANE_WORKSPACE: 'PLANE_WORKSPACE', PLANE_STORAGE_URL: 'PLANE_STORAGE_URL' } },
   { secret: 'adhar-ai-llm', keys: { AI_MODEL: 'PRIMARY_MODEL', AI_SECONDARY_MODEL: 'SECONDARY_MODEL' } },
   { secret: 'strapi-api-token', keys: { STRAPI_URL: 'STRAPI_URL', STRAPI_TOKEN: 'STRAPI_TOKEN' } },
+  // Design Files' Penpot access token, written by the penpot package's
+  // penpot-console-token Job (an "Adhar Console" robot account's token). Only
+  // the token: PENPOT_URL stays the Deployment's literal. Optional — Penpot is
+  // an add-on, so its absence never keeps the fast refresh running.
+  { secret: 'penpot-api-token', keys: { PENPOT_TOKEN: 'PENPOT_TOKEN' } },
 ]
+
+/** Keys a working install may legitimately never have. */
+const OPTIONAL_LATE_KEYS = new Set(['AI_SECONDARY_MODEL', 'PLANE_STORAGE_URL', 'PENPOT_TOKEN'])
 
 /**
  * Which env vars a Secret's data changes. A key that is absent or empty in
@@ -58,7 +66,7 @@ export function lateUpdates(def: LateSecret, data: Record<string, string> | unde
 
 /** Every env var the late Secrets feed is set. */
 export function lateComplete(current: (name: string) => string | undefined): boolean {
-  return LATE_SECRETS.every((d) => Object.keys(d.keys).filter((k) => k !== 'AI_SECONDARY_MODEL' && k !== 'PLANE_STORAGE_URL').every((k) => !!current(k)))
+  return LATE_SECRETS.every((d) => Object.keys(d.keys).filter((k) => !OPTIONAL_LATE_KEYS.has(k)).every((k) => !!current(k)))
 }
 
 function namespace(): string {

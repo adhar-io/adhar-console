@@ -23,3 +23,16 @@ Deno.test('polling slows only once every required value is present', () => {
   assertEquals(lateComplete((n) => full[n]), true)
   assertEquals(lateComplete((n) => (n === 'AI_MODEL' ? undefined : full[n])), false)
 })
+
+Deno.test('penpot-api-token feeds only the access token and never holds up the fast refresh', () => {
+  const penpot = LATE_SECRETS.find((d) => d.secret === 'penpot-api-token')!
+  const b = (s: string) => btoa(s)
+  // The penpot package's Job writes PENPOT_TOKEN, PENPOT_TEAM_ID and PENPOT_URL;
+  // the console takes the token only (its PENPOT_URL is its own literal).
+  assertEquals(
+    lateUpdates(penpot, { PENPOT_TOKEN: b('tok'), PENPOT_TEAM_ID: b('team'), PENPOT_URL: b('http://elsewhere') }, () => undefined),
+    { PENPOT_TOKEN: 'tok' },
+  )
+  const full: Record<string, string> = { PLANE_URL: 'u', PLANE_TOKEN: 't', PLANE_WORKSPACE: 'w', AI_MODEL: 'm', STRAPI_URL: 's', STRAPI_TOKEN: 't' }
+  assertEquals(lateComplete((n) => full[n]), true)
+})

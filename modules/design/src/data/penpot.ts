@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 const BASE = '/api/design/penpot'
 
-export type PenpotReason = 'not_installed' | 'no_token' | 'token_rejected' | 'unreachable'
+export type PenpotReason = 'not_installed' | 'no_token' | 'token_rejected' | 'login_failed' | 'registration_disabled' | 'unreachable'
 
 export interface PenpotStatus {
   configured: boolean
@@ -16,6 +16,8 @@ export interface PenpotStatus {
   publicUrl: string | null
   account?: { name: string; email: string } | null
   reason?: PenpotReason
+  /** How the console signs in: an access token or its own service account. */
+  auth?: 'token' | 'account' | null
   detail?: string
   org?: string | null
   all?: boolean
@@ -48,7 +50,8 @@ export interface PenpotProject {
 }
 
 export interface PenpotLibrary {
-  teams: { id: string; name: string; projects: PenpotProject[] }[]
+  /** `joined`: whether you are a member of the team in Penpot (null = unknown). */
+  teams: { id: string; name: string; projects: PenpotProject[]; joined?: boolean | null }[]
   missingTeam: boolean
   orgName: string | null
   all: boolean
@@ -127,6 +130,10 @@ export function usePenpotMutations() {
     refresh,
     createTeam: useMutation({
       mutationFn: () => call<{ team: { id: string; name: string } }>('teams', { method: 'POST', body: '{}' }),
+      onSuccess: refresh,
+    }),
+    join: useMutation({
+      mutationFn: (teamId: string) => call<{ team: string; joined: boolean; url: string | null }>(`teams/${teamId}/join`, { method: 'POST', body: '{}' }),
       onSuccess: refresh,
     }),
     createProject: useMutation({

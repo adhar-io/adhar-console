@@ -274,7 +274,7 @@ function Versions({ d, now }: { d: StatusSnapshot; now: number }) {
         version={d.platform.version}
         missing="Controller not found"
         rows={[
-          ...(d.platform.pinned === 'digest' ? [['Release', 'Not published · build digest shown'] as [string, string]] : []),
+          ...platformReleaseRows(d.platform),
           ['Controller', d.platform.ready ? `${d.platform.ready} ready` : '—'],
           ['Resource', d.platform.name ? `AdharPlatform/${d.platform.name}` : '—'],
           ['Conditions', d.platform.conditions.length ? (notReady.length ? `${notReady.length} not ready` : `${d.platform.conditions.length} all true`) : '—'],
@@ -325,6 +325,22 @@ function Versions({ d, now }: { d: StatusSnapshot; now: number }) {
   )
 }
 
+const vTag = (v: string) => (/^\d/.test(v) ? `v${v}` : v)
+
+/**
+ * How the platform release was established when the controller image was
+ * pulled by a floating tag, and whether a newer release exists.
+ */
+function platformReleaseRows(p: StatusSnapshot['platform']): Array<[string, string]> {
+  const rows: Array<[string, string]> = []
+  if (p.pinned === 'registry') rows.push(['Release', `Resolved from :${p.floatingTag ?? 'latest'} digest`])
+  if (p.pinned === 'digest') rows.push(['Release', 'Digest not found in registry'])
+  if (p.latestRelease && p.version && p.pinned) {
+    rows.push(['Latest release', p.latestRelease === p.version ? `${vTag(p.latestRelease)} · up to date` : `${vTag(p.latestRelease)} available`])
+  }
+  return rows
+}
+
 function VersionCard({
   label,
   version,
@@ -340,7 +356,7 @@ function VersionCard({
   footer?: React.ReactNode
   image?: string
 }) {
-  const v = version ? (/^\d/.test(version) ? `v${version}` : version) : undefined
+  const v = version ? vTag(version) : undefined
   return (
     <div className="flex flex-col rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
       <div className="text-[10px] font-semibold uppercase tracking-widest text-content-subtle">{label}</div>

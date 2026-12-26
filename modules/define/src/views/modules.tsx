@@ -138,15 +138,6 @@ export function Modules({ projectId }: { projectId?: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1 basis-56"><SearchInput value={search} onChange={setSearch} placeholder="Search epics…" block /></div>
-        <Select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          options={[{ value: 'active', label: 'Open epics' }, ...(fav.enabled ? [{ value: 'favourites', label: 'My favourites' }] : []), { value: 'all', label: 'All statuses' }, ...Object.entries(EPIC_STATUS).map(([value, m]) => ({ value, label: m.label }))]}
-        />
-      </div>
       <PageActions>
         <Button leading={<IconPlus />} variant="primary" onClick={() => setCreateOpen(true)}>New epic</Button>
       </PageActions>
@@ -161,7 +152,30 @@ export function Modules({ projectId }: { projectId?: string }) {
             onRowClick={(m) => setParams({ epic: m.id }, { push: true })}
             features={{ columns: true, density: true, export: true }}
             defaultSort={{ key: 'target', dir: 'asc' }}
-            empty={<EmptyState compact title="No epics match" />}
+            toolbar={
+              <>
+                <div className="min-w-45 flex-1 sm:max-w-xs">
+                  <SearchInput value={search} onChange={setSearch} placeholder="Search epics…" className="h-8" block />
+                </div>
+                <Select
+                  aria-label="Status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="h-8 py-0 text-[12.5px]"
+                  options={[{ value: 'active', label: 'Open epics' }, ...(fav.enabled ? [{ value: 'favourites', label: 'My favourites' }] : []), { value: 'all', label: 'All statuses' }, ...Object.entries(EPIC_STATUS).map(([value, m]) => ({ value, label: m.label }))]}
+                />
+                {search || status !== 'active' ? <span className="text-[11px] text-content-subtle">{rows.length} of {(q.data ?? []).length}</span> : null}
+              </>
+            }
+            emptyInline
+            empty={
+              <EmptyState
+                compact
+                title="No epics match"
+                description="Try another search or status."
+                action={<Button size="sm" onClick={() => { setSearch(''); setStatus('all') }}>Show all epics</Button>}
+              />
+            }
           />
         )}
       <ArchivedSection

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, IconPlus, PageActions, SearchInput, Select, StatusBadge, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, IconPlus, PageActions, SearchInput, Select, StatusBadge, Tabs, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useArchivedCycles, useCycleLifecycle, useCycles, useProject } from '../data/plane.ts'
@@ -32,6 +32,7 @@ export function Cycles({ projectId }: { projectId?: string }) {
   const params = usePlanningParams()
   const setParams = useSetPlanningParams()
   const [createOpen, setCreateOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const view: View = params.tab === 'planning' || params.tab === 'velocity' ? params.tab : 'list'
   const open = (q.data ?? []).find((c) => c.id === params.sprint)
 
@@ -41,18 +42,19 @@ export function Cycles({ projectId }: { projectId?: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          label="Sprint view"
-          value={view}
-          onChange={(v) => setParams({ tab: v === 'list' ? undefined : v })}
-          options={[
-            { value: 'list', label: 'Sprints', icon: <IconSprint /> },
-            { value: 'planning', label: 'Planning', icon: <IconColumns size={13} /> },
-            { value: 'velocity', label: 'Velocity', icon: <IconBars /> },
-          ]}
-        />
-      </div>
+      <Tabs<View>
+        tabs={[
+          { id: 'list', label: 'Sprints', icon: <IconSprint /> },
+          { id: 'planning', label: 'Planning', icon: <IconColumns size={13} /> },
+          { id: 'velocity', label: 'Velocity', icon: <IconBars /> },
+        ]}
+        value={view}
+        onChange={(v) => setParams({ tab: v === 'list' ? undefined : v })}
+        ariaLabel="Sprint view"
+        actions={view === 'list' && (q.data ?? []).length
+          ? <div className="w-56 sm:w-72"><SearchInput value={search} onChange={setSearch} placeholder="Search sprints and goals…" className="h-8" /></div>
+          : undefined}
+      />
       <PageActions>
         <Button leading={<IconPlus />} variant="primary" onClick={() => setCreateOpen(true)}>New sprint</Button>
       </PageActions>
@@ -60,7 +62,7 @@ export function Cycles({ projectId }: { projectId?: string }) {
         ? <PlanningBoard projectId={projectId} cycles={q.data ?? []} />
         : view === 'velocity'
         ? <VelocityView projectId={projectId} cycles={q.data ?? []} />
-        : <SprintList projectId={projectId} cycles={q.data ?? []} onOpen={(c) => setParams({ sprint: c.id, stab: undefined }, { push: true })} />}
+        : <SprintList projectId={projectId} cycles={q.data ?? []} search={search} onOpen={(c) => setParams({ sprint: c.id, stab: undefined }, { push: true })} />}
       {open ? <CycleDetail projectId={projectId} cycle={open} onClose={() => setParams({ sprint: undefined, stab: undefined })} /> : null}
       <CreateCycleModal projectId={projectId} open={createOpen} onClose={() => setCreateOpen(false)} onCreated={(c) => setParams({ sprint: c.id }, { push: true })} />
     </div>
@@ -69,8 +71,7 @@ export function Cycles({ projectId }: { projectId?: string }) {
 
 /* ───── list ───── */
 
-function SprintList({ projectId, cycles, onOpen }: { projectId: string; cycles: plane.Cycle[]; onOpen(c: plane.Cycle): void }) {
-  const [search, setSearch] = useState('')
+function SprintList({ projectId, cycles, search, onOpen }: { projectId: string; cycles: plane.Cycle[]; search: string; onOpen(c: plane.Cycle): void }) {
   const [showArchived, setShowArchived] = useState(false)
   const archived = useArchivedCycles(projectId, showArchived)
   const life = useCycleLifecycle(projectId)
@@ -84,7 +85,6 @@ function SprintList({ projectId, cycles, onOpen }: { projectId: string; cycles: 
 
   return (
     <div className="space-y-6">
-      <SearchInput value={search} onChange={setSearch} placeholder="Search sprints and goals…" block />
       {cycles.length === 0
         ? <EmptyState icon={<EmptyIcon name="sprint" />} title="No sprints yet" description="Create a sprint, plan work into it, then start it when the team commits." />
         : (

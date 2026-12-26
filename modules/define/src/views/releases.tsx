@@ -96,21 +96,45 @@ export function Releases({ projectId }: { projectId?: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1 basis-56"><SearchInput value={search} onChange={setSearch} placeholder="Search releases…" block /></div>
-        <Select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          options={[{ value: 'open', label: 'Unreleased' }, { value: 'released', label: 'Released' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]}
-        />
-      </div>
       <PageActions>
         <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating(true)}>New release</Button>
       </PageActions>
       {all.length === 0
         ? <EmptyState icon={<EmptyIcon name="release" />} title="No releases yet" description="A release groups the work items that ship together, tracks its date and generates release notes." action={<Button leading={<IconPlus />} size="sm" onClick={() => setCreating(true)}>New release</Button>} />
-        : <DataTable tableId="define-releases" columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={(r) => params({ release: r.id }, { push: true })} features={{ columns: true, density: true, export: true }} empty={<EmptyState compact title="No releases in this view" />} />}
+        : (
+          <DataTable
+            tableId="define-releases"
+            columns={columns}
+            rows={rows}
+            rowKey={(r) => r.id}
+            onRowClick={(r) => params({ release: r.id }, { push: true })}
+            features={{ columns: true, density: true, export: true }}
+            toolbar={
+              <>
+                <div className="min-w-45 flex-1 sm:max-w-xs">
+                  <SearchInput value={search} onChange={setSearch} placeholder="Search releases…" className="h-8" block />
+                </div>
+                <Select
+                  aria-label="Status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="h-8 py-0 text-[12.5px]"
+                  options={[{ value: 'open', label: 'Unreleased' }, { value: 'released', label: 'Released' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]}
+                />
+                {search || status !== 'open' ? <span className="text-[11px] text-content-subtle">{rows.length} of {all.length}</span> : null}
+              </>
+            }
+            emptyInline
+            empty={
+              <EmptyState
+                compact
+                title="No releases in this view"
+                description="Try another search or status."
+                action={<Button size="sm" onClick={() => { setSearch(''); setStatus('all') }}>Show all releases</Button>}
+              />
+            }
+          />
+        )}
       {creating ? <ReleaseForm projectId={projectId} onClose={() => setCreating(false)} onSaved={(id) => params({ release: id }, { push: true })} /> : null}
       {open ? <ReleaseDetail projectId={projectId} release={open} items={items} plan={issues.data ?? []} onClose={() => params({ release: undefined })} /> : null}
     </div>

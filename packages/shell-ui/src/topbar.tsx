@@ -65,10 +65,33 @@ export function Topbar({
         className="pointer-events-none absolute inset-x-0 top-0 hidden h-px"
         aria-hidden
       />
+      <div className="flex">
+        {/* Desktop sidebar toggle: OUTSIDE the centred content column, flush
+            on the sidebar's edge, so it sits right against what it collapses
+            at every content width. */}
+        {onToggleSidebar ? (
+          <div className="hidden h-14 shrink-0 items-center gap-2 lg:flex">
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="adhar-primary-sidebar"
+              title={`${sidebarCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘B)`}
+              className={cn(
+                'group flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-content-muted transition-colors duration-150',
+                'hover:bg-surface-hover hover:text-content active:scale-95',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
+              )}
+            >
+              <IconSidebarToggle collapsed={sidebarCollapsed} />
+            </button>
+            <span aria-hidden className="h-5 w-px shrink-0 bg-edge-subtle" />
+          </div>
+        ) : null}
       {/* Same gutters as the page below (`px-4 sm:px-6 lg:px-8` in the
-          app shell), so the search box starts on the content's left edge and
-          the account menu ends on its right. */}
-      <div className={cn('relative flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8', contentClassName)}>
+          app shell), so the account menu ends on the content's right edge. */}
+      <div className={cn('relative flex h-14 min-w-0 flex-1 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8', onToggleSidebar && 'lg:pl-3', contentClassName)}>
         {/* Left — navigation toggle + the primary search box */}
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {onOpenSidebar ? (
@@ -80,26 +103,6 @@ export function Topbar({
             >
               <IconMenu />
             </button>
-          ) : null}
-          {onToggleSidebar ? (
-            <>
-              <button
-                type="button"
-                onClick={onToggleSidebar}
-                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                aria-expanded={!sidebarCollapsed}
-                aria-controls="adhar-primary-sidebar"
-                title={`${sidebarCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘B)`}
-                className={cn(
-                  'group hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-content-muted transition-colors duration-150 lg:flex',
-                  'hover:bg-surface-hover hover:text-content active:scale-95',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
-                )}
-              >
-                <IconSidebarToggle collapsed={sidebarCollapsed} />
-              </button>
-              <span aria-hidden className="mx-0.5 hidden h-5 w-px shrink-0 bg-edge-subtle lg:block" />
-            </>
           ) : null}
           {onOpenCommandPalette ? (
             <>
@@ -160,6 +163,7 @@ export function Topbar({
           <span className="mx-1 hidden h-6 w-px bg-edge-subtle sm:block" aria-hidden />
           <UserMenu user={user} onSignOut={onSignOut} />
         </div>
+      </div>
       </div>
     </header>
   )

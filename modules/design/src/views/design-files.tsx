@@ -179,6 +179,7 @@ export function DesignFiles() {
     )
   }
 
+  const notJoined = (lib.data?.teams ?? []).filter((t) => t.joined === false)
   const projectsList = lib.data?.teams.flatMap((t) => t.projects.map((p) => ({ ...p, teamName: t.name }))) ?? []
   const open = openId ? all.find((f) => f.id === openId) : undefined
   const inReview = inScope.filter((f) => f.meta?.review?.state === 'in-review').length
@@ -191,6 +192,32 @@ export function DesignFiles() {
         <Button variant="secondary" leading={<Icon name="refresh" />} onClick={() => void mutations.refresh().then(() => toast.success('Design files refreshed'))}>Refresh</Button>
         <Button variant="primary" leading={<Icon name="plus" />} onClick={() => setNewOpen(true)} disabled={!projectsList.length}>New design file</Button>
       </PageActions>
+
+      {notJoined.map((t) => (
+        <div key={t.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-edge-default bg-surface-raised px-4 py-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200"><Icon name="pen" /></span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-content">You’re not in the “{t.name}” team in Penpot yet</div>
+            <div className="text-[12px] text-content-muted">Join it to open and edit these designs in Penpot. You’ll sign in to Penpot with your usual account.</div>
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={mutations.join.isPending && mutations.join.variables === t.id}
+            onClick={() =>
+              mutations.join.mutate(t.id, {
+                onSuccess: (r) => {
+                  if (r.joined) return toast.success(`You’re in “${r.team}”`, { description: 'Its designs now open in Penpot.' })
+                  if (r.url) globalThis.open(r.url, '_blank', 'noopener')
+                  toast.success(r.url ? 'Invitation opened in Penpot' : 'Invitation created', { description: r.url ? `Sign in to Penpot and accept it to join “${r.team}”.` : `Sign in to Penpot to accept the invitation to “${r.team}”.` })
+                },
+                onError: (e) => toast.error('Could not join the team', { description: e.message }),
+              })}
+          >
+            Join in Penpot
+          </Button>
+        </div>
+      ))}
 
       {all.length === 0 ? (
         <EmptyState
@@ -282,11 +309,19 @@ function SetupState({ status, action }: { status: PenpotStatus; action: React.Re
     },
     no_token: {
       title: 'Connect Penpot to the console',
-      description: `Penpot is running${host ? ` at ${host}` : ''}, but the console has no access token for it, so it cannot list your designs. A platform admin creates a personal access token in Penpot (Your account → Access tokens, on an account that belongs to your teams) and sets it as PENPOT_TOKEN on the console deployment.`,
+      description: `Penpot is running${host ? ` at ${host}` : ''}, but the console has no access token for it yet. The Penpot package creates one: its penpot-console-token job signs in as the “Adhar Console” robot account, mints a token and stores it in the penpot-api-token Secret, and the console connects as soon as it appears. If this stays, a platform admin checks that job’s log in Platform → Kubernetes — it says what needs fixing — then syncs the Penpot application to run it again.`,
     },
     token_rejected: {
       title: 'Penpot refused the console’s token',
-      description: `The PENPOT_TOKEN set on the console was rejected${status.detail ? ` (${status.detail})` : ''}. It may have expired or been revoked, or access tokens are turned off in Penpot (the enable-access-tokens flag). A platform admin issues a new one.`,
+      description: `Penpot rejected the console’s access token${status.detail ? ` (${status.detail})` : ''}. It was revoked, Penpot’s secret key changed, or access tokens are turned off (the enable-access-tokens flag). Syncing the Penpot application runs its penpot-console-token job, which replaces a refused token.`,
+    },
+    login_failed: {
+      title: 'The console couldn’t sign in to Penpot',
+      description: `The console is set to sign in with an account (PENPOT_EMAIL and PENPOT_PASSWORD) and Penpot refused it${status.detail ? ` (${status.detail})` : ''}. Another account may already use that email with a different password. Set the matching password, or remove the two settings so the console uses the Penpot package’s access token.`,
+    },
+    registration_disabled: {
+      title: 'Penpot doesn’t allow the console’s account to be created',
+      description: 'The console is set to sign in with an account (PENPOT_EMAIL and PENPOT_PASSWORD) and creates it on first use, but registration is turned off in this Penpot. Create the account once in Penpot, or remove the two settings so the console uses the Penpot package’s access token.',
     },
     unreachable: {
       title: 'Penpot isn’t answering',

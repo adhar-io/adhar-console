@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, DrawerWidenButton, Input, Textarea, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
+import { Button, DrawerWidenButton, Input, Textarea, useDrawerWidth, useOverlayDismiss, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { DesignReview, ReviewState, Wireframe } from '../data/types.ts'
 import type { Listed as ListedT } from '../data/store.ts'
@@ -150,7 +150,7 @@ export function FrameDetails({
           <section className="space-y-2">
             <PanelLabel
               action={
-                <Button size="xs" variant="ghost" disabled={!drafts.length} onClick={() => setPlaneOpen(true)} title={drafts.length ? undefined : 'Already tracked'}>
+                <Button leading={<IconPlus width={12} height={12} />} size="xs" variant="ghost" disabled={!drafts.length} onClick={() => setPlaneOpen(true)} title={drafts.length ? undefined : 'Already tracked'}>
                   Create work item
                 </Button>
               }

@@ -234,6 +234,14 @@ export const IconDesign = (p: Props) => (
   </Svg>
 )
 
+/** The plus on a "New …" / "Add …" button: 14px, so its stroke matches the label. */
+export const IconPlus = (p: Props) => (
+  <Svg width={14} height={14} strokeWidth={2.25} {...p}>
+    <path d="M12 5v14" />
+    <path d="M5 12h14" />
+  </Svg>
+)
+
 export const IconPlusCircle = (p: Props) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="10" />

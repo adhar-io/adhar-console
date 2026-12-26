@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, StatusBadge, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, StatusBadge, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { isRunning, type TestRun } from '../data/k6.ts'
 import { nextRuns } from '../data/perf-cron.ts'
@@ -78,7 +78,7 @@ export function PerfDashboard({ insights, runs, onOpenTest, onOpenRun, onOpenRes
         action={onQuickTest
           ? <Button variant="primary" onClick={onQuickTest}>Quick test</Button>
           : onNewTest
-          ? <Button variant="secondary" onClick={onNewTest}>New test</Button>
+          ? <Button leading={<IconPlus />} variant="secondary" onClick={onNewTest}>New test</Button>
           : undefined}
       />
     )

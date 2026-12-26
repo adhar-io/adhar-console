@@ -20,6 +20,7 @@ import {
   DrawerWidenButton,
   useDrawerWidth,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { kube } from '@adhar/api-clients/k8s'
@@ -204,7 +205,7 @@ export function AutoscalingView({ namespace }: { namespace?: string }) {
         searchPlaceholder="Search by name or target…"
         actions={
           canCreate ? (
-            <Button variant="primary" onClick={() => setCreating(true)}>
+            <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating(true)}>
               Create HPA
             </Button>
           ) : null

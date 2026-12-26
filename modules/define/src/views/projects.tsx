@@ -11,6 +11,7 @@ import {
   useOptionalUser,
   useToast,
   useToolPublicUrl,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
@@ -129,13 +130,13 @@ export function Projects({ activeId, onPick }: Props) {
         summary={rows.length ? <span aria-live="polite">{shown.length === rows.length ? `${rows.length} project${rows.length === 1 ? '' : 's'}` : `${shown.length} of ${rows.length} projects`}</span> : undefined}
       />
       <PageActions>
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>New project</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setCreateOpen(true)}>New project</Button>
       </PageActions>
 
       {portfolio.error && !portfolio.loading ? <ProblemState compact error={portfolio.error} /> : null}
 
       {all.length === 0
-        ? <EmptyState icon={<EmptyIcon name="folder" />} title="No projects yet" description="Create the first project to start planning work." action={<Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>New project</Button>} />
+        ? <EmptyState icon={<EmptyIcon name="folder" />} title="No projects yet" description="Create the first project to start planning work." action={<Button leading={<IconPlus />} variant="primary" size="sm" onClick={() => setCreateOpen(true)}>New project</Button>} />
         : shown.length === 0
         ? <EmptyState title="No matches" description="No project matches the search or health filter." />
         : layout === 'table'

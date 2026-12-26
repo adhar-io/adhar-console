@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, Modal, PageActions, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   type Experiment,
@@ -95,7 +95,7 @@ export function Flags() {
       </div>
       <PageActions>
         <OpenInPostHog path="/feature_flags" header />
-        <Button variant="primary" onClick={() => setEditing('new')}>New flag</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setEditing('new')}>New flag</Button>
       </PageActions>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -106,7 +106,7 @@ export function Flags() {
       </div>
 
       {parsed.length === 0 ? (
-        <EmptyState title="No feature flags yet" description="Flags gate features per user, cohort or percentage, and back A/B experiments." action={<Button size="sm" variant="primary" onClick={() => setEditing('new')}>Create a flag</Button>} />
+        <EmptyState title="No feature flags yet" description="Flags gate features per user, cohort or percentage, and back A/B experiments." action={<Button leading={<IconPlus />} size="sm" variant="primary" onClick={() => setEditing('new')}>Create a flag</Button>} />
       ) : list.length === 0 ? (
         <EmptyState compact title="No flag matches" />
       ) : (
@@ -373,7 +373,7 @@ function FlagEditor({ flag, existingKeys, onClose }: { flag: RawFlag | null; exi
               <Button size="xs" variant="ghost" onClick={() => setCond(ci, { properties: [...c.properties, { key: '', operator: 'exact', value: '', type: 'person' }] })}>+ Match property</Button>
             </div>
           ))}
-          <Button size="xs" onClick={() => setD({ ...d, conditions: [...d.conditions, { rollout: 100, properties: [] }] })}>+ Add condition</Button>
+          <Button leading={<IconPlus width={12} height={12} />} size="xs" onClick={() => setD({ ...d, conditions: [...d.conditions, { rollout: 100, properties: [] }] })}>Add condition</Button>
           <datalist id="ph-flag-props">{(personProps.data ?? []).map((p) => <option key={p} value={p} />)}</datalist>
         </div>
 
@@ -392,7 +392,7 @@ function FlagEditor({ flag, existingKeys, onClose }: { flag: RawFlag | null; exi
               <button type="button" onClick={() => setD({ ...d, variants: d.variants.filter((_, j) => j !== i) })} className="rounded px-1 text-content-subtle hover:bg-surface-sunken" aria-label="Remove variant">×</button>
             </div>
           ))}
-          <Button
+          <Button leading={<IconPlus width={12} height={12} />}
             size="xs"
             onClick={() => {
               const next = [...d.variants, { key: d.variants.length ? `test-${d.variants.length}` : 'control', rollout: 0 }]
@@ -400,7 +400,7 @@ function FlagEditor({ flag, existingKeys, onClose }: { flag: RawFlag | null; exi
               setD({ ...d, variants: next.map((v, i) => ({ ...v, rollout: i === next.length - 1 ? 100 - even * (next.length - 1) : even })) })
             }}
           >
-            + Add variant
+            Add variant
           </Button>
         </div>
       </div>

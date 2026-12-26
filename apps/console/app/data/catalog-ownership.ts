@@ -74,16 +74,36 @@ function repoPath(url: unknown): string {
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : ''
 }
 
+type RepositoryRequest = {
+  metadata?: { name?: string }
+  spec?: { parameters?: { organisation?: unknown; project?: unknown } }
+  status?: { cloneURL?: unknown }
+}
+
+/** `<organisation>/<repo>` a Repository request asks for, lowercased: its clone URL's, else its parameters'. */
+function requestedPath(r: RepositoryRequest): string {
+  const fromUrl = repoPath(r.status?.cloneURL)
+  if (fromUrl) return fromUrl
+  const org = r.spec?.parameters?.organisation
+  const name = r.metadata?.name
+  return typeof org === 'string' && org && name ? `${org}/${name}`.toLowerCase() : ''
+}
+
 /**
  * The project of a repository in the organisation's Gitea org: that of the
- * Application built from it, or of the Application or project it is named after.
- * Undefined for a repository nothing deploys — then its descriptor's owner is
- * all there is to go by.
+ * Application built from it; else the project its Repository request names
+ * (`adhar repo create --project`); else that of the Application or project it is
+ * named after. Undefined for a repository nothing deploys or requested — then its
+ * descriptor's owner is all there is to go by.
+ *
+ * A request counts only for one of the organisation's own projects, and only for
+ * the repository at its exact `<organisation>/<repo>`.
  */
 export function projectOfRepo(
   repo: { name: string; full_name?: string },
   applications: readonly k8s.Generic[],
   projects: OrgProjects,
+  requests: readonly k8s.Generic[] = [],
 ): string | undefined {
   const full = (repo.full_name ?? '').toLowerCase()
   const name = repo.name.toLowerCase()
@@ -92,6 +112,9 @@ export function projectOfRepo(
   const app = (full ? applications.find((a) => sourceOf(a) === full) : undefined) ??
     applications.find((a) => a.metadata?.name?.toLowerCase() === name)
   if (app) return projectOfApplication(app)
+  const request = full ? (requests as readonly RepositoryRequest[]).find((r) => requestedPath(r) === full) : undefined
+  const requested = request?.spec?.parameters?.project
+  if (typeof requested === 'string' && projects.byName.has(requested.trim())) return requested.trim()
   return projects.byName.has(name) ? name : undefined
 }
 

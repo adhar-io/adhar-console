@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AiDraftModal, SparkIcon } from '../components/ai-assist.tsx'
 import { itemsContext } from '../data/ai-text.ts'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, type Column, DataTable, EmptyState, Field, Input, Markdown, Modal, PageActions, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, type Column, DataTable, EmptyState, Field, Input, Markdown, Modal, PageActions, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast, IconPlus } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
 import { useLabels, useModules, useProject } from '../data/plane.ts'
 import { toWorkItem, useDefineNotify, useModulesIssueIds, usePlanIssues } from '../data/planning-plane.ts'
@@ -106,10 +106,10 @@ export function Releases({ projectId }: { projectId?: string }) {
         />
       </div>
       <PageActions>
-        <Button variant="primary" onClick={() => setCreating(true)}>New release</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating(true)}>New release</Button>
       </PageActions>
       {all.length === 0
-        ? <EmptyState icon={<EmptyIcon name="release" />} title="No releases yet" description="A release groups the work items that ship together, tracks its date and generates release notes." action={<Button size="sm" onClick={() => setCreating(true)}>New release</Button>} />
+        ? <EmptyState icon={<EmptyIcon name="release" />} title="No releases yet" description="A release groups the work items that ship together, tracks its date and generates release notes." action={<Button leading={<IconPlus />} size="sm" onClick={() => setCreating(true)}>New release</Button>} />
         : <DataTable tableId="define-releases" columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={(r) => params({ release: r.id }, { push: true })} features={{ columns: true, density: true, export: true }} empty={<EmptyState compact title="No releases in this view" />} />}
       {creating ? <ReleaseForm projectId={projectId} onClose={() => setCreating(false)} onSaved={(id) => params({ release: id }, { push: true })} /> : null}
       {open ? <ReleaseDetail projectId={projectId} release={open} items={items} plan={issues.data ?? []} onClose={() => params({ release: undefined })} /> : null}
@@ -296,8 +296,8 @@ function ReleaseDetail({ projectId, release, items, plan, onClose }: { projectId
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[12px] text-content-muted">{prog.done} of {prog.total} done{prog.cancelled ? ` · ${prog.cancelled} cancelled` : ''}{missing ? ` · ${missing} no longer in Plane` : ''}</span>
                     <span className="flex gap-2">
-                      {epicItemIds.length ? <Button size="sm" onClick={() => write((c) => ({ ...c, issues: [...new Set([...(c.issues ?? []), ...epicItemIds])] }), `Added ${epicItemIds.length} from its epics`)}>Add {epicItemIds.length} from epics</Button> : null}
-                      <Button size="sm" onClick={() => setAdding(true)}>Add work items</Button>
+                      {epicItemIds.length ? <Button leading={<IconPlus />} size="sm" onClick={() => write((c) => ({ ...c, issues: [...new Set([...(c.issues ?? []), ...epicItemIds])] }), `Added ${epicItemIds.length} from its epics`)}>Add {epicItemIds.length} from epics</Button> : null}
+                      <Button leading={<IconPlus />} size="sm" onClick={() => setAdding(true)}>Add work items</Button>
                     </span>
                   </div>
                   {inRelease.length

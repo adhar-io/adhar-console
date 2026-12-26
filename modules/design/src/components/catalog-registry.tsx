@@ -29,6 +29,7 @@ import {
   Textarea,
   TimeSeriesChart,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 
 /**
@@ -295,11 +296,11 @@ export const CATALOG: CatalogEntry[] = [
         render: () => (
           <div className="flex gap-2">
             <Button size="sm" variant="ghost">Export</Button>
-            <Button size="sm" variant="primary">New service</Button>
+            <Button leading={<IconPlus />} size="sm" variant="primary">New service</Button>
           </div>
         ),
         code: `<Button size="sm" variant="ghost">Export</Button>
-<Button size="sm" variant="primary">New service</Button>`,
+<Button leading={<IconPlus />} size="sm" variant="primary">New service</Button>`,
       },
     ],
     guidance: [
@@ -528,12 +529,12 @@ toast.promise(deploy(), { loading: 'Deploying…', success: 'Deployed' })`,
         title={String(v.title)}
         description={String(v.description)}
         compact={!!v.compact}
-        action={v.action ? <Button size="sm" variant="primary">New service</Button> : undefined}
+        action={v.action ? <Button leading={<IconPlus />} size="sm" variant="primary">New service</Button> : undefined}
       />
     ),
     code: (v) =>
       `<EmptyState\n  title="${v.title}"\n  description="${v.description}"${v.compact ? '\n  compact' : ''}${
-        v.action ? '\n  action={<Button size="sm" variant="primary">New service</Button>}' : ''
+        v.action ? '\n  action={<Button leading={<IconPlus />} size="sm" variant="primary">New service</Button>}' : ''
       }\n/>`,
     examples: [],
   },
@@ -630,7 +631,7 @@ toast.promise(deploy(), { loading: 'Deploying…', success: 'Deployed' })`,
             actions={
               <>
                 <Button size="sm" variant="ghost">Export</Button>
-                <Button size="sm" variant="primary">New service</Button>
+                <Button leading={<IconPlus />} size="sm" variant="primary">New service</Button>
               </>
             }
           />
@@ -640,7 +641,7 @@ toast.promise(deploy(), { loading: 'Deploying…', success: 'Deployed' })`,
   badge={<Badge tone="brand">12</Badge>}
   actions={<>
     <Button size="sm" variant="ghost">Export</Button>
-    <Button size="sm" variant="primary">New service</Button>
+    <Button leading={<IconPlus />} size="sm" variant="primary">New service</Button>
   </>}
 />`,
       },

@@ -15,6 +15,7 @@ import {
   DrawerWidenButton,
   useDrawerWidth,
   useOverlayDismiss,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
@@ -331,7 +332,7 @@ function Entries({ ct, adminUrl }: { ct: ContentType; adminUrl: string }) {
       </div>
       {/* `order-last`: stays right of "Open Strapi admin" however the two arrive in the header. */}
       <PageActions>
-        <Button variant="primary" className="order-last" onClick={() => setEditing({ documentId: null })}>New entry</Button>
+        <Button leading={<IconPlus />} variant="primary" className="order-last" onClick={() => setEditing({ documentId: null })}>New entry</Button>
       </PageActions>
 
       {q.isLoading ? (

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Field, Input, Modal, Select, Textarea, useCan, useToast } from '@adhar/shell-ui'
+import { Button, Field, Input, Modal, Select, Textarea, useCan, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { normaliseName } from '../data/perf-format.ts'
 import { newTestProblem, perfTestDir, perfTestName } from '../data/perf-location.ts'
@@ -147,7 +147,7 @@ export function QuickTestModal({ open, onClose, onSaved, onStarted }: {
               {requests.map((r, i) => (
                 <RequestEditor key={i} index={i} req={r} onChange={(p) => setReq(i, p)} onRemove={requests.length > 1 ? () => setRequests((rs) => rs.filter((_, j) => j !== i)) : undefined} />
               ))}
-              <Button size="xs" variant="ghost" onClick={() => setRequests((rs) => [...rs, { name: '', method: 'GET', url: rs[rs.length - 1]?.url.replace(/\/[^/]*$/, '/') ?? 'https://', headers: [] }])}>+ Add request</Button>
+              <Button leading={<IconPlus width={12} height={12} />} size="xs" variant="ghost" onClick={() => setRequests((rs) => [...rs, { name: '', method: 'GET', url: rs[rs.length - 1]?.url.replace(/\/[^/]*$/, '/') ?? 'https://', headers: [] }])}>Add request</Button>
             </div>
           </section>
 

@@ -137,7 +137,7 @@ export function Slos() {
           icon={<PrometheusIcon size={20} />}
           title="No SLOs defined yet"
           description="Define an availability (good/total requests) or latency (requests under a threshold) objective for a service. It's evaluated from Prometheus immediately and gets suggested burn-rate alerts."
-          action={<Button size="sm" variant="primary" onClick={() => setEditing('new')}>Create an SLO</Button>}
+          action={<Button leading={<IconPlus />} size="sm" variant="primary" onClick={() => setEditing('new')}>Create an SLO</Button>}
         />
       ) : (
         <>

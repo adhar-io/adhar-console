@@ -13,6 +13,7 @@ import {
   Textarea,
   useAccessReview,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatDuration } from '@adhar/utils'
 import { type InvokeResult, useDeleteFunction, useDeleteOwningApplication, useInvokeFunction, useOpenOverridesPr } from '../data/functions.ts'
@@ -365,7 +366,7 @@ function OverridesModal({
             <div className='space-y-2'>
               <div className='flex items-center justify-between'>
                 <span className='text-[13px] font-medium text-content'>Environment variables</span>
-                <Button size='xs' variant='ghost' onClick={() => setEnvRows((r) => [...r, { key: '', value: '' }])}>Add variable</Button>
+                <Button leading={<IconPlus width={12} height={12} />} size='xs' variant='ghost' onClick={() => setEnvRows((r) => [...r, { key: '', value: '' }])}>Add variable</Button>
               </div>
               {envRows.length
                 ? envRows.map((row, i) => (

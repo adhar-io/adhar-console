@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, Field, Input, Modal, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Input, Modal, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useCreateIssue, useCycleLifecycle, useCycles, useDeleteCycle, useProject, useProjectMembers } from '../data/plane.ts'
@@ -327,7 +327,7 @@ function ItemsTab({ projectId, cycle, data, identifier, onOpen }: { projectId: s
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[12px] text-content-muted">{data.items.length} work items · {data.items.filter(isDone).length} done</span>
-        <Button size="sm" onClick={() => setAdding(true)} disabled={data.status === 'completed'}>Add work items</Button>
+        <Button leading={<IconPlus />} size="sm" onClick={() => setAdding(true)} disabled={data.status === 'completed'}>Add work items</Button>
       </div>
       {data.plan.length === 0
         ? <EmptyState compact title="Nothing in this sprint yet" description="Add work items from the backlog, or plan it on the Planning board." />

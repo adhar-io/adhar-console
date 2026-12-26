@@ -78,7 +78,7 @@ export function Branches() {
         badge={<RepoPicker value={repo} onChange={setRepo} />}
         actions={
           <>
-            {prBlocked ? null : <Button variant='secondary' onClick={() => setNewPr('')}>New pull request</Button>}
+            {prBlocked ? null : <Button leading={<IconPlus />} variant='secondary' onClick={() => setNewPr('')}>New pull request</Button>}
             <Button variant='primary' onClick={() => setCreating('')}><IconPlus /> New branch</Button>
           </>
         }

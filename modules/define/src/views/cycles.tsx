@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, PageActions, SearchInput, Select, StatusBadge, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, SearchInput, Select, StatusBadge, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useArchivedCycles, useCycleLifecycle, useCycles, useProject } from '../data/plane.ts'
@@ -49,7 +49,7 @@ export function Cycles({ projectId }: { projectId?: string }) {
         />
       </div>
       <PageActions>
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>New sprint</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setCreateOpen(true)}>New sprint</Button>
       </PageActions>
       {view === 'planning'
         ? <PlanningBoard projectId={projectId} cycles={q.data ?? []} />

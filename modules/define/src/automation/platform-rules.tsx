@@ -15,6 +15,7 @@ import {
   StatusBadge,
   Textarea,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { confirmAction, ConfirmHost } from '../components/confirm.tsx'
@@ -80,7 +81,7 @@ export function PlatformRules() {
       <ConfirmHost />
       <PageActions>
         <Button variant='secondary' onClick={() => (location.href = historyHref({}))}>Run history</Button>
-        <Button
+        <Button leading={<IconPlus />}
           variant='primary'
           disabled={!canCreate}
           title={canCreate ? undefined : 'Only organisation admins and team members can create rules.'}
@@ -139,7 +140,7 @@ function RuleTable(
       <EmptyState
         title='No platform rules yet'
         description='A rule starts a workflow, opens a work item, notifies people or rolls back when a deploy, promotion, build, scorecard or alert needs it — with nobody watching.'
-        action={canCreate ? <Button size='sm' variant='primary' onClick={onNew}>New rule</Button> : undefined}
+        action={canCreate ? <Button leading={<IconPlus />} size='sm' variant='primary' onClick={onNew}>New rule</Button> : undefined}
       />
     )
   }

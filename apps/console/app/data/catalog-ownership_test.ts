@@ -78,6 +78,31 @@ Deno.test('a repository is the project’s whose Application is built from it', 
   }
 })
 
+// Every freshly requested repository was reported as belonging to no team until
+// its first push and Application, though its request names the project (2026-12-26).
+Deno.test('a repository is the project’s its Repository request names, until an Application says otherwise', () => {
+  const request = (name: string, organisation: string, project: string, cloneURL?: string): k8s.Generic =>
+    ({ metadata: { name, namespace: 'adhar-system' }, spec: { parameters: { organisation, project } }, status: cloneURL ? { cloneURL } : {} }) as unknown as k8s.Generic
+  const requests = [
+    request('scoring', 'anvita', 'pariksha', 'http://gitea-http.adhar-system.svc.cluster.local:3000/anvita/scoring.git'),
+    request('drafts', 'anvita', 'pariksha'),
+    request('notes', 'other', 'pariksha'),
+    request('stray', 'anvita', 'not-ours'),
+  ]
+  const of = (name: string, org = 'anvita', apps: k8s.Generic[] = []) =>
+    projectOfRepo({ name, full_name: `${org}/${name}` }, apps, ANVITA, requests)
+  assertEquals(of('scoring'), 'pariksha')
+  assertEquals(of('Drafts'), 'pariksha', 'no clone URL yet: by organisation and name')
+  // Another organisation's request does not claim a repository of the same name.
+  assertEquals(of('notes'), undefined)
+  // A project that is not the organisation's own is not taken on a request's word.
+  assertEquals(of('stray'), undefined)
+  // The Application built from it decides.
+  assertEquals(of('scoring', 'anvita', [app('scoring', 'elsewhere')]), 'elsewhere')
+  // Without requests, as before.
+  assertEquals(projectOfRepo({ name: 'scoring', full_name: 'anvita/scoring' }, [], ANVITA), undefined)
+})
+
 Deno.test('the project decides ownership; a declared owner speaks only for what no project owns', () => {
   const owned = entity('a', { project: 'adhar', spec: { owner: 'group:payments' } as Entity['spec'] })
   assertEquals(ownershipOf(owned, 'platform', ADHAR), 'mine')

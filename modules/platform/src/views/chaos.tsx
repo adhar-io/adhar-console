@@ -15,6 +15,7 @@ import {
   useToast,
   type Column,
   type StatusKind,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { formatAbsolute, formatRelative } from '@adhar/utils'
 import {
@@ -481,7 +482,7 @@ function ExperimentsTab({ engines, results, loading, error, onRetry, canLaunch, 
                 description={canLaunch
                   ? 'Nothing is being broken on purpose right now. Start with pod-delete on a non-critical workload — it is the experiment real clusters survive.'
                   : 'Nothing is being broken on purpose right now. Ask a platform admin to run an experiment, or for permission to create ChaosEngines.'}
-                action={canLaunch ? <Button variant="primary" onClick={onNew}>New experiment</Button> : undefined}
+                action={canLaunch ? <Button leading={<IconPlus />} variant="primary" onClick={onNew}>New experiment</Button> : undefined}
               />
             }
           />

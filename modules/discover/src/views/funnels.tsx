@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Modal, useToast } from '@adhar/shell-ui'
+import { Button, Modal, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   buildFunnelsQuery,
@@ -127,7 +127,7 @@ function SavedList({ list, loading, activeId, onPick, onNew }: { list: SavedInsi
     <div className="space-y-2">
       <div className="flex items-center gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search saved funnels…" className="h-8 min-w-0 flex-1 rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content" />
-        <Button size="sm" variant="primary" onClick={onNew}>New</Button>
+        <Button leading={<IconPlus />} size="sm" variant="primary" onClick={onNew}>New</Button>
       </div>
       {loading ? <Loading height={80} /> : shown.length === 0 ? (
         <p className="px-1 text-[11px] text-content-subtle">{list.length ? 'No saved funnel matches.' : 'No saved funnels in PostHog yet — build one and save it.'}</p>
@@ -237,7 +237,7 @@ function Editor({
             </li>
           ))}
         </ol>
-        <Button size="xs" onClick={() => update({ steps: [...spec.steps, { event: '' }] })} disabled={spec.steps.length >= 10}>+ Add step</Button>
+        <Button leading={<IconPlus width={12} height={12} />} size="xs" onClick={() => update({ steps: [...spec.steps, { event: '' }] })} disabled={spec.steps.length >= 10}>Add step</Button>
         <div className="flex flex-wrap items-center gap-2 border-t border-edge-subtle pt-3">
           <RangePicker value={spec.range} onChange={(r: DateRangeId) => update({ range: r })} />
           <label className="inline-flex items-center gap-1.5 text-[12px] text-content-muted">

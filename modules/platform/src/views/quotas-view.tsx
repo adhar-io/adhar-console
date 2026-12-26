@@ -18,6 +18,7 @@ import {
   useDrawerWidth,
   canResource,
   useCan,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { kube } from '@adhar/api-clients/k8s'
@@ -158,12 +159,12 @@ export function QuotasView({ namespace }: { namespace?: string }) {
       </Tabs>
       <PageActions>
         {canLimit ? (
-          <Button variant="secondary" onClick={() => setCreating({ kind: 'limits', namespace })}>
+          <Button leading={<IconPlus />} variant="secondary" onClick={() => setCreating({ kind: 'limits', namespace })}>
             New limit range
           </Button>
         ) : null}
         {canQuota ? (
-          <Button variant="primary" onClick={() => setCreating({ kind: 'quota', namespace })}>
+          <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating({ kind: 'quota', namespace })}>
             New quota
           </Button>
         ) : null}
@@ -648,10 +649,10 @@ function CoverageActions({
   return (
     <div className="flex justify-end gap-1.5">
       {needsQuota && canQuota ? (
-        <Button size="sm" variant="secondary" onClick={() => onCreate({ kind: 'quota', namespace: ns })}>Add quota</Button>
+        <Button leading={<IconPlus />} size="sm" variant="secondary" onClick={() => onCreate({ kind: 'quota', namespace: ns })}>Add quota</Button>
       ) : null}
       {needsLimits && canLimit ? (
-        <Button size="sm" variant="ghost" onClick={() => onCreate({ kind: 'limits', namespace: ns })}>Add limits</Button>
+        <Button leading={<IconPlus />} size="sm" variant="ghost" onClick={() => onCreate({ kind: 'limits', namespace: ns })}>Add limits</Button>
       ) : null}
     </div>
   )

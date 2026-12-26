@@ -380,3 +380,5 @@ export { SETTINGS_CATEGORIES, settingsCategoryOf, type SettingsCategory } from '
 export { interactiveCardClass, segmentClass, segmentedTrackClass, tabClass, tabListClass, tabRowClass, tabStripClass } from './ui-styles.ts'
 export { tabGlyphsFor, tabIconFor, tabIconsFor } from './tab-icons.tsx'
 export { RefreshButton } from './refresh-button.tsx'
+// The plus for New / Add buttons (the rest of the line-icon set is internal).
+export { IconPlus } from './icons.tsx'

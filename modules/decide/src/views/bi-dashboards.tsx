@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, PageActions, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast, tabClass, tabListClass, tabStripClass } from '@adhar/shell-ui'
+import { Button, PageActions, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast, tabClass, tabListClass, tabStripClass, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
@@ -245,7 +245,7 @@ function DashboardLibrary() {
                   ? 'Dashboards verified by a Metabase admin (Pro/Enterprise moderation) show here.'
                   : 'Try a different search or collection.'
               }
-              action={all.length === 0 ? <Button variant="primary" size="sm" onClick={() => setCreating(true)}>New dashboard</Button> : undefined}
+              action={all.length === 0 ? <Button leading={<IconPlus />} variant="primary" size="sm" onClick={() => setCreating(true)}>New dashboard</Button> : undefined}
             />
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
@@ -604,7 +604,7 @@ function DashboardViewer({ id }: { id: number }) {
             icon={<Icon name="dashboard" size={22} />}
             title={activeTab ? 'This tab is empty' : 'This dashboard is empty'}
             description="Add saved questions to it here, or arrange cards in Metabase."
-            action={d.can_write !== false ? <Button variant="primary" size="sm" onClick={() => setAdding(true)}>Add a saved question</Button> : undefined}
+            action={d.can_write !== false ? <Button leading={<IconPlus />} variant="primary" size="sm" onClick={() => setAdding(true)}>Add a saved question</Button> : undefined}
           />
         ) : (
           <DashboardGrid dashboard={d} cards={cards} values={values} refreshKey={refreshKey} mbUrl={mbUrl} />

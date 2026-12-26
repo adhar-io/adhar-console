@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Button, Card, CardBody, CardHeader, EmptyState, StatusBadge } from '@adhar/shell-ui'
+import { Button, Card, CardBody, CardHeader, EmptyState, StatusBadge, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { coder, gitea } from '@adhar/api-clients'
 import { type RepoIssue, type RepoPull, useOrgIssues, useOrgPullRequests, useOrgPullSearch, useRepos } from '../data/git.ts'
@@ -170,7 +170,7 @@ export function Dashboard() {
               compact
               title="No cloud environments yet"
               description="Workspaces you create in Coder appear here with their latest build status."
-              action={<Button size="sm" variant="secondary" onClick={() => go('environments')}>Create one</Button>}
+              action={<Button leading={<IconPlus />} size="sm" variant="secondary" onClick={() => go('environments')}>Create one</Button>}
             />
           ) : (
             <ul className="divide-y divide-edge-subtle">

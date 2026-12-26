@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Checkbox, EmptyState, Field, Input, Modal, PageActions, Select, useGiteaOrg, useToast } from '@adhar/shell-ui'
+import { Button, Checkbox, EmptyState, Field, Input, Modal, PageActions, Select, useGiteaOrg, useToast, IconPlus } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { gitea } from '@adhar/api-clients'
 import { planeError, useLabels, useProject, useProjectMembers, useProjects, useStates } from '../data/plane.ts'
@@ -126,7 +126,7 @@ export function AutomationEditor({ projectId, page = false }: { projectId: strin
         options={[{ value: '', label: 'Add preset…' }, ...presets.map((p, k) => ({ value: String(k), label: p.label }))]}
       />
       </div>
-      <Button size={size} variant="primary" onClick={() => setEditing({ id: newId('rule'), name: '', enabled: true, trigger: { kind: 'entered-group', group: 'completed' }, actions: [] })}>New rule</Button>
+      <Button leading={<IconPlus />} size={size} variant="primary" onClick={() => setEditing({ id: newId('rule'), name: '', enabled: true, trigger: { kind: 'entered-group', group: 'completed' }, actions: [] })}>New rule</Button>
     </>
   )
   const syncButton = <Button size={size} variant="secondary" onClick={runSync} loading={sync.isPending} disabled={!repos.length} title={repos.length ? undefined : 'Watch a Gitea repository first'}>Sync now</Button>
@@ -625,7 +625,7 @@ function RuleModal({ projectId, rule, isNew, states, labels, members, saving, on
           </ul>
           <div className="mt-2 flex items-center gap-2">
             <Select aria-label="Action" value={addKind} onChange={(e) => setAddKind(e.target.value as ActionKind)} options={Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }))} />
-            <Button size="sm" onClick={() => setDraft({ ...draft, actions: [...draft.actions, newAction(addKind)] })}>Add action</Button>
+            <Button leading={<IconPlus />} size="sm" onClick={() => setDraft({ ...draft, actions: [...draft.actions, newAction(addKind)] })}>Add action</Button>
           </div>
         </div>
         <Checkbox label="Enabled" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />

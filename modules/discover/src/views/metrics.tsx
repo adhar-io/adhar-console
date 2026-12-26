@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Button, Card, PrometheusIcon, useToast, useToolPublicUrl } from '@adhar/shell-ui'
+import { Button, Card, PrometheusIcon, useToast, useToolPublicUrl, IconPlus } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { DEFAULT_RANGE, TIME_RANGES, type TimeRangeId } from '../data/observability.ts'
 import { detectSources, pickSource, withResponsesResolved } from '../data/golden-signals.ts'
@@ -718,7 +718,7 @@ function MetricBrowser({
                     {m?.unit ? <div className="text-content-subtle">unit <span className="font-mono text-content">{m.unit}</span></div> : null}
                     <div className="flex flex-wrap gap-1.5">
                       <Button size="xs" variant="primary" onClick={() => onQuery(starterFor(n, m?.type))}>Query</Button>
-                      <Button size="xs" onClick={() => onAdd(starterFor(n, m?.type))}>Add as new query</Button>
+                      <Button leading={<IconPlus width={12} height={12} />} size="xs" onClick={() => onAdd(starterFor(n, m?.type))}>Add as new query</Button>
                     </div>
                     <div>
                       <div className="mb-1 text-[10px] uppercase tracking-wide text-content-subtle">Labels</div>

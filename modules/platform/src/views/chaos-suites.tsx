@@ -13,6 +13,7 @@ import {
   useCan,
   useToast,
   type StatusKind,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { FAMILY_LABEL, faultById } from '../data/chaos-kinds.ts'
@@ -101,7 +102,7 @@ export function ApplicationSuites({ namespace, onWatch }: { namespace?: string; 
       ) : apps.length === 0 ? (
         <EmptyState
           title={namespace ? `No application suites in ${namespace}` : 'No application suites yet'}
-          action={elsewhere.length > 0 ? undefined : <Button onClick={createService}>Create a service from a template</Button>}
+          action={elsewhere.length > 0 ? undefined : <Button leading={<IconPlus />} onClick={createService}>Create a service from a template</Button>}
           description={elsewhere.length > 0 ? (
             <>
               Application suites live in the namespaces their services run in, and this one has none. Found in{' '}

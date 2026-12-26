@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { Badge, Button, EmptyState, Skeleton, Sparkline, StatusBadge, type StatusKind } from '@adhar/shell-ui'
+import { Badge, Button, EmptyState, Skeleton, Sparkline, StatusBadge, type StatusKind, IconPlus } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { durationOf, faultById, faultOf, isLive, phaseOf, resultNameFor, targetSummary, verdictTally, type ChaosEngine, type ChaosResult } from '../data/chaos-kinds.ts'
 import type { ChaosWorkflow } from '../data/chaos.ts'
@@ -104,7 +104,7 @@ export function ChaosHome(p: HomeProps) {
             </p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => p.onTab('suites')}>Run a suite</Button>
-              {p.canLaunch ? <Button size="sm" variant="primary" onClick={p.onNewExperiment}>New experiment</Button> : null}
+              {p.canLaunch ? <Button leading={<IconPlus />} size="sm" variant="primary" onClick={p.onNewExperiment}>New experiment</Button> : null}
             </div>
           </div>
         ) : (

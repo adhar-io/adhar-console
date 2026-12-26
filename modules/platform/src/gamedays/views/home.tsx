@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Badge, Button, Checkbox, EmptyState, PageActions, Skeleton, StatusBadge, Tabs, useToast } from '@adhar/shell-ui'
+import { Badge, Button, Checkbox, EmptyState, PageActions, Skeleton, StatusBadge, Tabs, useToast, IconPlus } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { useChaosParams } from '../../data/chaos-nav.ts'
 import { useScope } from '../../workflows/data/hooks.ts'
@@ -55,7 +55,7 @@ export function GameDaysHome({ onOpenRun, initialQuick, onQuickClosed }: { onOpe
       {/* This tab's own actions, in the page header while the tab is open. */}
       <PageActions>
         <Button variant="secondary" onClick={() => setQuick([])}>Quick game day</Button>
-        <Button variant="primary" onClick={() => setNewPlan({ parameters: { objective: '', environment: 'test', mode: 'attended', stages: [{ name: 'stage-1', faults: [] }] } })}>New plan</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setNewPlan({ parameters: { objective: '', environment: 'test', mode: 'attended', stages: [{ name: 'stage-1', faults: [] }] } })}>New plan</Button>
       </PageActions>
       <LeverBanner settings={safety.data} />
       <Tabs<Tab>

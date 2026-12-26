@@ -291,6 +291,7 @@ import { isPlatformRepo } from './catalog-platform-repos.ts'
 import { applicationXRsQuery, belongsToDeletingApp, splitApplications } from './catalog-app-delete.ts'
 import { withDeployedLifecycle } from './catalog-lifecycle.ts'
 import { applicationsOfOrg, type CatalogScope, projectOfRepo, projectOfWorkload } from './catalog-ownership.ts'
+import { repositoryRequestsQuery } from './catalog-repository-requests.ts'
 
 const DEPLOYMENTS_GVR = { group: 'apps', version: 'v1', resource: 'deployments', namespaced: true } as const
 const STATEFULSETS_GVR = { group: 'apps', version: 'v1', resource: 'statefulsets', namespaced: true } as const
@@ -333,6 +334,16 @@ export function useLiveCatalog(scope: CatalogScope): LiveCatalog {
     ...LIVE_QUERY,
     refetchInterval: useK8sListSync(applicationXRsQuery.queryKey, { ...APPLICATION_GVR, namespace: CONTROL_PLANE_NAMESPACE }),
   })
+  // The Repository requests, so a repository requested for a project is that
+  // project's before its first push or Application (catalog-repository-requests.ts).
+  // Best effort, read like the Gitea list: without them ownership falls back
+  // to the Applications and each repository's catalog-info.yaml.
+  const repositoryRequests = useQuery({
+    ...repositoryRequestsQuery,
+    ...LIVE_QUERY,
+    enabled: Boolean(projects),
+    staleTime: 2 * 60_000,
+  })
   // Every environment's Argo CD application, so an app's lifecycle can follow
   // where it is actually running (catalog-lifecycle.ts). Shared with the
   // deployment tab and the Overview. Best effort: without it the declared
@@ -354,7 +365,7 @@ export function useLiveCatalog(scope: CatalogScope): LiveCatalog {
       .filter((r) => !isPlatformRepo(r.name, r))
       .map((r) => ({
         ...repoToComponent(r, { toolUrl: giteaPublicUrl, baseDomain: publicBaseDomain }),
-        project: projects ? projectOfRepo(r, liveApps, projects) : undefined,
+        project: projects ? projectOfRepo(r, liveApps, projects, repositoryRequests.data ?? []) : undefined,
       }))
     const custom = customAppNames(repoComponents, liveApps)
     // The catalog lists CUSTOM applications only, one entity each. Workloads,
@@ -474,6 +485,7 @@ export function useLiveCatalog(scope: CatalogScope): LiveCatalog {
     applications.isError,
     applications.isLoading,
     applications.isFetching,
+    repositoryRequests.data,
     argoApps.data,
   ])
 }

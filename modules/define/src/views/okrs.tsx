@@ -8,6 +8,7 @@ import {
   StatusBadge,
   useOptionalUser,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui';
 import { cn, formatRelative } from '@adhar/utils';
 import { memberDisplayName, useMembers } from '../data/plane.ts';
@@ -191,7 +192,7 @@ export function Okrs({ projectId }: { projectId?: string }) {
       </div>
       <PageActions>
         {inQuarter.length ? <Button onClick={() => setCarrying(true)}>Carry over</Button> : null}
-        <Button variant='primary' onClick={() => setEditing('new')}>New objective</Button>
+        <Button leading={<IconPlus />} variant='primary' onClick={() => setEditing('new')}>New objective</Button>
       </PageActions>
 
       {q.isLoading
@@ -220,7 +221,7 @@ export function Okrs({ projectId }: { projectId?: string }) {
                   title={`No objectives for ${quarter}`}
                   description='Set a few ambitious objectives with measurable key results. Link key results to Plane epics or issues and their progress updates itself.'
                   action={
-                    <Button onClick={() => setEditing('new')}>
+                    <Button leading={<IconPlus />} onClick={() => setEditing('new')}>
                       New objective
                     </Button>
                   }

@@ -19,6 +19,7 @@ import {
   canResource,
   useCan,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { kube } from '@adhar/api-clients/k8s'
@@ -114,7 +115,7 @@ export function NamespacesView() {
         }
         actions={
           canCreate ? (
-            <Button variant="primary" onClick={() => setCreating(true)}>
+            <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating(true)}>
               Create namespace
             </Button>
           ) : null

@@ -277,7 +277,7 @@ export function Issues({ projectId, appliedQuery }: Props) {
         <EmptyState icon={<EmptyIcon name="issues" />}
           title={scope.all.length ? 'No work items match' : 'No work items yet'}
           description={scope.all.length ? 'Loosen the query or clear the quick filters.' : 'Create the first one — press C.'}
-          action={scope.all.length ? <Button size="sm" onClick={() => { run(''); setQuick([]) }}>Clear query</Button> : <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>New item</Button>}
+          action={scope.all.length ? <Button size="sm" onClick={() => { run(''); setQuick([]) }}>Clear query</Button> : <Button leading={<IconPlus />} size="sm" variant="primary" onClick={() => setCreateOpen(true)}>New item</Button>}
         />
       ) : (
         <IssueTable

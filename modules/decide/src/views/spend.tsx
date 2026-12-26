@@ -10,6 +10,7 @@ import {
   Select,
   Skeleton,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { ColumnChart, LineChart, Meter, RankBars, STATUS_COLOR, useSeriesColor } from '../components/viz.tsx'
 import { copyLink, DLink, Panel, ScopeRow, SourceNote, StatusText, Tile, type Tone } from '../components/ui.tsx'
@@ -605,7 +606,7 @@ function BudgetEditorButton({ scope }: { scope: DecideScope }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>Add budget</Button>
+      <Button leading={<IconPlus />} size="sm" onClick={() => setOpen(true)}>Add budget</Button>
       {open
         ? (
           <BudgetModal

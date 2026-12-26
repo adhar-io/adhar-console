@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, EmptyState, PageHeader, segmentClass, segmentedTrackClass, StatusBadge, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, PageHeader, segmentClass, segmentedTrackClass, StatusBadge, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import {
@@ -182,7 +182,7 @@ export function Dashboard({
             description="Add widgets from the gallery, or go back to the default layout."
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Button size="sm" variant="primary" onClick={() => setPicker(true)}>Add widgets</Button>
+                <Button leading={<IconPlus />} size="sm" variant="primary" onClick={() => setPicker(true)}>Add widgets</Button>
                 <Button size="sm" onClick={resetLayout}>Use default layout</Button>
               </div>
             }

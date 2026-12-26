@@ -1,7 +1,7 @@
 import { type DragEvent, useEffect, useMemo, useState } from 'react'
 import { AiDraftModal, SparkIcon } from '../components/ai-assist.tsx'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, docStore, EmptyState, Field, Input, Modal, PageActions, Select, StatusBadge, Textarea, useOptionalUser, useToast } from '@adhar/shell-ui'
+import { Button, docStore, EmptyState, Field, Input, Modal, PageActions, Select, StatusBadge, Textarea, useOptionalUser, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { useProject, useProjects } from '../data/plane.ts'
@@ -90,7 +90,7 @@ export function Pages({ projectId }: { projectId?: string }) {
         </div>
       </div>
       <PageActions>
-        <Button variant="primary" onClick={() => setCreating({ parent: null })}>New page</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating({ parent: null })}>New page</Button>
       </PageActions>
 
       {all.error ? <SourceNote {...classifyError(all.error)} /> : null}
@@ -300,7 +300,7 @@ function PagesHome({ pages, onOpen, onNew, projectName, loading }: { pages: Page
             </ul>
           </section>
         )
-        : <EmptyState icon={<EmptyIcon name="page" />} title={`No pages in ${projectName ?? 'this project'} yet`} description="Start a wiki: PRDs, RFCs, runbooks, meeting notes. Pages are stored by the console and can be exported to the project's repository." action={<Button onClick={() => onNew()}>New page</Button>} />}
+        : <EmptyState icon={<EmptyIcon name="page" />} title={`No pages in ${projectName ?? 'this project'} yet`} description="Start a wiki: PRDs, RFCs, runbooks, meeting notes. Pages are stored by the console and can be exported to the project's repository." action={<Button leading={<IconPlus />} onClick={() => onNew()}>New page</Button>} />}
     </div>
   )
 }

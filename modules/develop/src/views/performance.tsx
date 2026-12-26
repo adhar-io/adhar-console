@@ -20,6 +20,7 @@ import {
   tabListClass,
   tabStripClass,
   RefreshButton,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { CrdMissing } from '../components/crd-missing.tsx'
@@ -240,7 +241,7 @@ export function Performance() {
               )
               : null}
             {/* A new test is a commit to the app repository — Gitea authorises it. */}
-            <Button variant="secondary" onClick={() => { setTab('tests'); setNewTestToken((n) => n + 1) }}>New test</Button>
+            <Button leading={<IconPlus />} variant="secondary" onClick={() => { setTab('tests'); setNewTestToken((n) => n + 1) }}>New test</Button>
             {canQuick ? <Button variant="primary" onClick={() => setQuick(true)}>Quick test</Button> : null}
           </>
         }

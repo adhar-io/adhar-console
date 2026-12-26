@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, Modal, PageActions, Spinner, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, PageActions, Spinner, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import {
   buildCohortFilters,
@@ -63,14 +63,14 @@ export function Cohorts() {
       </div>
       <PageActions>
         <OpenInPostHog path="/cohorts" header />
-        <Button variant="primary" onClick={() => setEditing('new')}>New cohort</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setEditing('new')}>New cohort</Button>
       </PageActions>
 
       {total === 0 ? (
         <EmptyState
           title="No cohorts in PostHog yet"
           description="A cohort is a saved group of people — by what they did (behavioural) or who they are (person properties)."
-          action={<Button size="sm" variant="primary" onClick={() => setEditing('new')}>Create a cohort</Button>}
+          action={<Button leading={<IconPlus />} size="sm" variant="primary" onClick={() => setEditing('new')}>Create a cohort</Button>}
         />
       ) : list.length === 0 ? (
         <EmptyState compact title="No cohort matches" />
@@ -323,7 +323,7 @@ function CohortEditor({ cohort, onClose }: { cohort: RawCohort | null; onClose()
             ))}
           </ul>
           <datalist id="ph-person-props">{(personProps.data ?? []).map((p) => <option key={p} value={p} />)}</datalist>
-          <Button size="xs" onClick={() => setRules((r) => [...r, { kind: 'person', key: '', operator: 'exact', value: '' }])}>+ Add rule</Button>
+          <Button leading={<IconPlus width={12} height={12} />} size="xs" onClick={() => setRules((r) => [...r, { kind: 'person', key: '', operator: 'exact', value: '' }])}>Add rule</Button>
         </div>
       )}
     </Modal>

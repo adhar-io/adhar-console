@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, EmptyState, Field, Modal, SearchInput, Select, Spinner, Textarea, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Modal, SearchInput, Select, Spinner, Textarea, usePlaneWorkspace, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { plane } from '@adhar/api-clients'
 import type { SecurityModel } from '../../data/security-model.ts'
@@ -258,7 +258,7 @@ export function FindingDrawer({ finding: f, model, onClose }: { finding: Finding
               <Button size="sm" onClick={() => setPreset(makePreset(true))}>Mark false positive</Button>
             </>
           ) : null}
-          <Button size="sm" onClick={() => setPlaneOpen(true)}>Create Plane issue</Button>
+          <Button leading={<IconPlus />} size="sm" onClick={() => setPlaneOpen(true)}>Create Plane issue</Button>
           <Button size="sm" variant="ghost" onClick={copyLink}>Copy link</Button>
         </>
       }

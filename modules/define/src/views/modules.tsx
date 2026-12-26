@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
-import { Button, type Column, DataTable, EmptyState, Field, Input, PageActions, SearchInput, Select, StatusBadge, type StatusKind, Tabs, useToast } from '@adhar/shell-ui'
+import { Button, type Column, DataTable, EmptyState, Field, Input, PageActions, SearchInput, Select, StatusBadge, type StatusKind, Tabs, useToast, IconPlus } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useArchivedModules, useDeleteModule, useModuleLifecycle, useModules, useProject, useProjectMembers } from '../data/plane.ts'
 import { toWorkItem, useEpicActions, useModulesIssueIds, usePlanIssues } from '../data/planning-plane.ts'
@@ -134,7 +134,7 @@ export function Modules({ projectId }: { projectId?: string }) {
         />
       </div>
       <PageActions>
-        <Button variant="primary" onClick={() => setCreateOpen(true)}>New epic</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setCreateOpen(true)}>New epic</Button>
       </PageActions>
       {(q.data ?? []).length === 0
         ? <EmptyState icon={<EmptyIcon name="epic" />} title="No epics yet" description="Epics group the work items of one deliverable, with a lead, dates and progress." />
@@ -258,7 +258,7 @@ function EpicDetail({ projectId, epic, okrs, okrsError, meta, releases, onClose 
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[12px] text-content-muted">{children.filter((i) => isDone(i)).length} of {children.length} done</span>
-                    <Button size="sm" onClick={() => setAdding(true)}>Add work items</Button>
+                    <Button leading={<IconPlus />} size="sm" onClick={() => setAdding(true)}>Add work items</Button>
                   </div>
                   {ids.loading || issues.isLoading ? <Loading label="Loading work items…" /> : ids.error ? <ProblemState error={ids.error} /> : children.length
                     ? (

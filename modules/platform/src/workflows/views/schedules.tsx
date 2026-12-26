@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Badge, Button, Can, canResource, type Column, DataTable, EmptyState, PageActions, useToast } from '@adhar/shell-ui'
+import { Badge, Button, Can, canResource, type Column, DataTable, EmptyState, PageActions, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { tabClass, tabIconFor, tabRowClass } from '@adhar/shell-ui'
 import type { Capabilities } from '../data/api.ts'
@@ -361,7 +361,7 @@ export function NewScheduleButton({ scope }: { scope: Scope }) {
   return (
     <>
       <PageActions>
-        <Button variant="primary" onClick={() => setOpen(true)}>New schedule</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setOpen(true)}>New schedule</Button>
       </PageActions>
       {open ? <ScheduleDialog initial={defaultScheduleForm('', ns)} title="New schedule" namespaces={scope.namespaces} onClose={() => setOpen(false)} /> : null}
     </>

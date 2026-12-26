@@ -15,6 +15,7 @@ import {
   useOverlayDismiss,
   useToast,
   type StatusKind,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatRelative, podRegexFromPods } from '@adhar/utils'
 import {
@@ -103,7 +104,7 @@ function LegacyChaosGameDays({ namespace, onNew, onOpen }: { namespace?: string;
           description={canCreate
             ? 'Start with availability and network — one replica failing, then the network getting slow. Those two cover most of what actually happens.'
             : 'Ask a platform admin to schedule one, or for permission to create Argo Workflows in the chaos namespace.'}
-          action={canCreate && onNew ? <Button variant="primary" onClick={onNew}>New game day</Button> : undefined}
+          action={canCreate && onNew ? <Button leading={<IconPlus />} variant="primary" onClick={onNew}>New game day</Button> : undefined}
         />
       ) : (
         <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">

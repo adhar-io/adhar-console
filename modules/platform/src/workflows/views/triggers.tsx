@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Badge, Button, type Column, DataTable, EmptyState, Field, Input, Modal, PageActions, Select, Tabs, Textarea, useToast, useToolPublicUrl } from '@adhar/shell-ui'
+import { Badge, Button, type Column, DataTable, EmptyState, Field, Input, Modal, PageActions, Select, Tabs, Textarea, useToast, useToolPublicUrl, IconPlus } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import type { Capabilities } from '../data/api.ts'
 import { LABEL, WORKFLOW_EVENT_BINDINGS } from '../data/gvr.ts'
@@ -56,7 +56,7 @@ export function TriggersPage({ scope, caps, onOpenRun, onOpenSchedules }: { scop
       <PageActions>
         <Button variant="secondary" onClick={onOpenSchedules}>Schedules</Button>
         <Button variant="secondary" disabled={!writable.length} title={writable.length ? undefined : 'No dev or test namespace in scope'} onClick={() => setCreating('bus')}>Subscribe to a platform event</Button>
-        <Button variant="primary" disabled={!writable.length} title={writable.length ? undefined : 'No dev or test namespace in scope'} onClick={() => setCreating('webhook')}>New webhook</Button>
+        <Button leading={<IconPlus />} variant="primary" disabled={!writable.length} title={writable.length ? undefined : 'No dev or test namespace in scope'} onClick={() => setCreating('webhook')}>New webhook</Button>
       </PageActions>
       <ScopeWatches gvr={WORKFLOW_EVENT_BINDINGS} mode={q.data?.mode} namespaces={scope.namespaces.map((n) => n.namespace)} denied={q.data?.denied} queryKeys={[queryKey]} throttleMs={5_000} />
       <ScopeLine scope={scope} mode={q.data?.mode} denied={q.data?.denied} />

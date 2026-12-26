@@ -15,6 +15,7 @@ import {
   useCan,
   useOverlayDismiss,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { CodeEditor } from '../components/code-editor.tsx'
@@ -198,7 +199,7 @@ export function PerfSuite({
               <EmptyState
                 title="No tests yet"
                 description={`None of the ${suite.apps.length} application repositor${suite.apps.length === 1 ? 'y has' : 'ies have'} a ${PERF_DIR}/ folder. A performance test is a k6 script (${REPO_SCRIPT_FILE}, TypeScript) plus its configuration, committed next to the code it measures. Start from a template — every one of them declares thresholds, so the run produces a verdict rather than just a number.`}
-                action={canEdit ? <Button variant="primary" onClick={() => setCreating(true)}>New test</Button> : undefined}
+                action={canEdit ? <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating(true)}>New test</Button> : undefined}
               />
             </CardBody>
           </Card>
@@ -266,7 +267,7 @@ function TestList({
               {exempt ? ` · ${exempt} serve${exempt === 1 ? 's' : ''} no requests` : ''}
             </div>
           </div>
-          {canEdit ? <Button size="xs" onClick={onNew}>New</Button> : null}
+          {canEdit ? <Button leading={<IconPlus width={12} height={12} />} size="xs" onClick={onNew}>New</Button> : null}
         </div>
         {tests.length > 5 ? (
           <input
@@ -390,7 +391,7 @@ function CoverageList({ coverage, canEdit, onNewFor }: { coverage: Coverage[]; c
                       no {PERF_DIR}/ — nothing proves its latency{c.workload ? ` · ${c.workload}` : ''}
                     </span>
                   </span>
-                  {canEdit ? <Button size="xs" variant="secondary" onClick={() => onNewFor(c.app)}>Add test</Button> : null}
+                  {canEdit ? <Button leading={<IconPlus width={12} height={12} />} size="xs" variant="secondary" onClick={() => onNewFor(c.app)}>Add test</Button> : null}
                 </li>
               ))}
             </ul>
@@ -804,7 +805,7 @@ function KeyValues({
         ))}
         {!readOnly
           ? (
-            <Button
+            <Button leading={<IconPlus width={12} height={12} />}
               variant="ghost"
               size="xs"
               onClick={() => onChange({ ...value, [`VAR_${entries.length + 1}`]: '' })}
@@ -867,7 +868,7 @@ function ThresholdList({
         ))}
         {!readOnly
           ? (
-            <Button
+            <Button leading={<IconPlus width={12} height={12} />}
               variant="ghost"
               size="xs"
               onClick={() => onChange([...value, { metric: '', expression: '' }])}

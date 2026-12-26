@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Modal, Select, Textarea, useToast } from '@adhar/shell-ui'
+import { Button, Modal, Select, Textarea, useToast, IconPlus } from '@adhar/shell-ui'
 import type { DesignScope } from '../data/design-scope.ts'
 import type { Journey, JourneyStage, Persona, PlaneLink } from '../data/types.ts'
 import { designHref } from '../data/nav.ts'
@@ -44,7 +44,7 @@ export function PersonaWorkItems({ persona, scope, onLinks }: { persona: Persona
     <section className="space-y-2">
       <PanelLabel
         action={
-          <Button size="xs" variant="ghost" disabled={!drafts.length} title={drafts.length ? undefined : (persona.jobs?.length ? 'Every job is already linked' : 'Add jobs to be done first')} onClick={() => setOpen(true)}>
+          <Button leading={<IconPlus width={12} height={12} />} size="xs" variant="ghost" disabled={!drafts.length} title={drafts.length ? undefined : (persona.jobs?.length ? 'Every job is already linked' : 'Add jobs to be done first')} onClick={() => setOpen(true)}>
             Create work items{drafts.length ? ` (${drafts.length})` : ''}
           </Button>
         }

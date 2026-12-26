@@ -14,6 +14,7 @@ import {
   Select,
   StatusBadge,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { cn, formatAbsolute, formatRelative } from '@adhar/utils'
 import { type PerfInsights, useSaveSchedule, useScheduleActions } from '../data/perf-automation.ts'
@@ -218,7 +219,7 @@ export function SchedulesView({ insights, presetTest }: { insights: PerfInsights
       </div>
       {/* Secondary up there: the Performance Center header already has its primary. */}
       <PageActions>
-        {tests.length ? <Button variant="secondary" onClick={() => setEditing('new')}>New schedule</Button> : null}
+        {tests.length ? <Button leading={<IconPlus />} variant="secondary" onClick={() => setEditing('new')}>New schedule</Button> : null}
       </PageActions>
 
       <UpcomingStrip schedules={schedules} nowMs={nowMs} />
@@ -236,7 +237,7 @@ export function SchedulesView({ insights, presetTest }: { insights: PerfInsights
           <EmptyState
             title="Nothing is scheduled"
             description="A schedule runs a test on a cron — nightly regression runs, hourly smoke tests, a weekly soak. Results land in Results and count towards the pass rate."
-            action={tests.length ? <Button variant="primary" onClick={() => setEditing('new')}>New schedule</Button> : undefined}
+            action={tests.length ? <Button leading={<IconPlus />} variant="primary" onClick={() => setEditing('new')}>New schedule</Button> : undefined}
           />
         }
       />

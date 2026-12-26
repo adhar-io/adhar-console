@@ -28,6 +28,7 @@ import {
   segmentClass,
   segmentedTrackClass,
   useToast,
+  IconPlus,
 } from '@adhar/shell-ui'
 import { formatAbsolute, formatRelative } from '@adhar/utils'
 import { PENDING_USER, useOptionalSession, type Session, type User } from '@adhar/auth'
@@ -518,7 +519,7 @@ function ProfileSection({
       <Card as="section">
         <CardHeader className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <SectionTitle title="Links" description="Website, GitHub, LinkedIn, docs — anything you want on your profile." />
-          <Button
+          <Button leading={<IconPlus width={12} height={12} />}
             size="xs"
             variant="secondary"
             disabled={identity.links.length >= MAX_PROFILE_LINKS}
@@ -571,7 +572,7 @@ function ProfileSection({
             title="Custom fields"
             description="Add your own labelled details — cost center, Slack handle, on-call rotation, anything."
           />
-          <Button
+          <Button leading={<IconPlus width={12} height={12} />}
             size="xs"
             variant="secondary"
             disabled={identity.customFields.length >= MAX_CUSTOM_FIELDS}
@@ -919,7 +920,7 @@ function TokensSection() {
       {/* The section's one action sits top right, in the page header (house rule). */}
       {canCreate ? (
         <PageActions>
-          <Button variant="primary" onClick={() => setCreateOpen(true)}>
+          <Button leading={<IconPlus />} variant="primary" onClick={() => setCreateOpen(true)}>
             New token
           </Button>
         </PageActions>
@@ -944,7 +945,7 @@ function TokensSection() {
                   ? 'Create one to call the Adhar API from a CLI or script as yourself.'
                   : 'Tokens let a CLI or script call the Adhar API as you. Ask a workspace admin for access to issue them.'}
                 action={canCreate ? (
-                  <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+                  <Button leading={<IconPlus />} variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
                     New token
                   </Button>
                 ) : undefined}

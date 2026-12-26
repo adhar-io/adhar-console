@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, EmptyState, Field, Input, Modal, PageActions, segmentClass, segmentedTrackClass, Select, StatusBadge, type StatusKind, Textarea, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Input, Modal, PageActions, segmentClass, segmentedTrackClass, Select, StatusBadge, type StatusKind, Textarea, usePlaneWorkspace, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import {
@@ -192,7 +192,7 @@ export function Intake({ projectId }: { projectId?: string }) {
       <PageActions>
         <Button variant="ghost" onClick={() => setPolicyOpen(true)}>Triage SLA</Button>
         <Button variant="secondary" leading={<IconLink />} onClick={() => setSharing(true)}>Share form</Button>
-        <Button variant="primary" onClick={() => setCreating(true)}>New request</Button>
+        <Button leading={<IconPlus />} variant="primary" onClick={() => setCreating(true)}>New request</Button>
       </PageActions>
 
       {breached.length ? <Notice tone="warn">{breached.length} pending request{breached.length === 1 ? ' is' : 's are'} past the triage SLA.</Notice> : null}

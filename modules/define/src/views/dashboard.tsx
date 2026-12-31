@@ -24,7 +24,6 @@ import { useDrill } from '../data/insights-drill.ts'
 import {
   classifyError,
   type Me,
-  MAX_SCOPE_PROJECTS,
   type ProjectData,
   useCyclesFor,
   useIntakeCounts,
@@ -129,9 +128,7 @@ export function Dashboard({
       <PageHeader
         compact
         title="Dashboard"
-        badge={scope.capped
-          ? <span title={`Plane allows the console's API key 60 requests a minute, so the dashboard reads the first ${MAX_SCOPE_PROJECTS} projects. Pick one project to see any other.`}><StatusBadge kind="info">First {MAX_SCOPE_PROJECTS} of {scope.total} projects</StatusBadge></span>
-          : editing
+        badge={editing
           ? <StatusBadge kind="info">Editing layout</StatusBadge>
           : null}
         actions={editing
@@ -547,8 +544,8 @@ function CycleTime({ ctx }: { ctx: WidgetCtx }) {
 /** "Blocked", "Blocker", "Blocking" — not "Unblocked". */
 const BLOCKED_NAME = /(?<!un)block(ed|er|ing)?\b/i
 /**
- * Relations cost one Plane call per item (one shared, rate-limited key), so
- * only the most recently updated open items are checked; cached 5 minutes.
+ * Relations cost one Plane call per item, so only the most recently updated
+ * open items are checked; cached 5 minutes.
  */
 const BLOCKED_RELATION_CAP = 25
 

@@ -1547,7 +1547,7 @@ async function createProject(ctx: Ctx): Promise<Response> {
     return conflict('project_name_taken', `The project name ${xrName} is taken on the platform. Choose another slug.`)
   }
   if (!controlPlane.ok) console.warn(`[control-plane] Project ${xrName}: ${controlPlane.detail}`)
-  // Not awaited: Plane shares one rate-limited key, and the platform makes it up. A
+  // Not awaited: a slow Plane must not hold the request, and the platform makes it up. A
   // project the control plane did not take has no object for Plane's to belong to.
   if (controlPlane.ok) void ctx.deps.createPlaneProject(org, { xrName, name, description })
   const id = crypto.randomUUID()

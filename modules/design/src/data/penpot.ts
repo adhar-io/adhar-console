@@ -50,8 +50,13 @@ export interface PenpotProject {
 }
 
 export interface PenpotLibrary {
-  /** `joined`: whether you are a member of the team in Penpot (null = unknown). */
-  teams: { id: string; name: string; projects: PenpotProject[]; joined?: boolean | null }[]
+  /**
+   * `joined`: whether you are a member of the team in Penpot (null = unknown).
+   * The console puts you in your organisation's team itself; `inviteUrl` is set
+   * while it cannot yet (you have no Penpot account): opening Penpot through it
+   * makes your first sign-in land in the team.
+   */
+  teams: { id: string; name: string; projects: PenpotProject[]; joined?: boolean | null; inviteUrl?: string }[]
   missingTeam: boolean
   orgName: string | null
   all: boolean
@@ -130,10 +135,6 @@ export function usePenpotMutations() {
     refresh,
     createTeam: useMutation({
       mutationFn: () => call<{ team: { id: string; name: string } }>('teams', { method: 'POST', body: '{}' }),
-      onSuccess: refresh,
-    }),
-    join: useMutation({
-      mutationFn: (teamId: string) => call<{ team: string; joined: boolean; url: string | null }>(`teams/${teamId}/join`, { method: 'POST', body: '{}' }),
       onSuccess: refresh,
     }),
     createProject: useMutation({

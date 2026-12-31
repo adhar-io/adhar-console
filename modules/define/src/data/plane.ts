@@ -13,8 +13,8 @@ import { workspacePending } from './plane-error.ts'
  * when nothing's selected. Pass an explicit `projectId` to override.
  *
  * Calls go through the console's BFF proxy (`/api/svc/plane/…`), which
- * injects the platform's Plane API key and shares reads for a few seconds so
- * every console user together stays inside Plane's per-key rate limit.
+ * injects the platform's Plane API key and shares identical reads for a few
+ * seconds.
  *
  * Plane's public API has no Pages or Views endpoints: Pages open in Plane
  * itself (see `usePlaneLink`), and saved views are kept by the console in the
@@ -30,8 +30,8 @@ export const planeClient = plane.PlaneClient.auto({ tool: 'plane' })
  * whole Define phase follows the real organization.
  */
 
-// Console policy: Plane data is re-read at most once a minute (the whole console
-// shares one 60-a-minute API key); writes invalidate what they touch instead.
+// Console policy: Plane data is fresh for a minute; writes invalidate what they
+// touch instead, so a change shows at once.
 const REFRESH_MS = 60_000
 
 /* ───── selection state ───── */
@@ -598,8 +598,7 @@ function useDebounced<T>(value: T, ms: number): T {
 /** Workspace search by title, number or `KEY-123`; empty until two characters. */
 export function useIssueSearch(query: string, opts?: { project?: string; limit?: number }) {
   const WORKSPACE_SLUG = usePlaneWorkspace()
-  // Debounced: a search box must not spend one of the shared key's 60
-  // requests a minute on every keystroke.
+  // Debounced: one search per pause in typing, not one per keystroke.
   const q = useDebounced(query.trim(), 300)
   return useQuery({
     queryKey: ['plane', 'search', WORKSPACE_SLUG, q, opts?.project ?? '*', opts?.limit ?? 10],

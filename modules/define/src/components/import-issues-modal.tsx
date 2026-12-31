@@ -153,7 +153,6 @@ export function ImportIssuesModal({ projectId, scope, onClose }: { projectId: st
                   {plan.rows.length > 50 ? <li>… and {plan.rows.length - 50} more</li> : null}
                 </ul>
               ) : null}
-              {requests > 40 ? <p className="text-amber-800 dark:text-amber-200">This uses most of the console's shared Plane budget (60 requests a minute for every user); it waits out the limit if it hits it, so it can take a few minutes.</p> : null}
             </div>
           )
         ) : null}

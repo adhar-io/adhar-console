@@ -298,7 +298,7 @@ export function useBulkRunner() {
         },
         remove: (p, id) => planeClient.deleteIssue(slug, p, id),
       }
-      const res = await runBulk(plan, exec, { concurrency: 2, onProgress })
+      const res = await runBulk(plan, exec, { onProgress })
       const projects = new Set([
         ...plan.patches.map((x) => x.project),
         ...plan.cycleAdd.map((x) => x.project),

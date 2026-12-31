@@ -146,8 +146,10 @@ export function DesignFiles() {
   if (status.isLoading || (ready && lib.isLoading)) return <LoadingBlock label="Reading design files from Penpot…" />
   if (status.error) return <ErrorBlock error={status.error as Error} onRetry={() => void status.refetch()} />
   const st = status.data!
-  const openPenpot = st.publicUrl
-    ? <Button variant="secondary" leading={<Icon name="external" />} onClick={() => globalThis.open(st.publicUrl!, '_blank', 'noopener')}>Open Penpot</Button>
+  // Not in Penpot yet: open it through the invitation, so the first sign-in lands in the team.
+  const penpotUrl = lib.data?.teams.find((t) => t.inviteUrl)?.inviteUrl ?? st.publicUrl
+  const openPenpot = penpotUrl
+    ? <Button variant="secondary" leading={<Icon name="external" />} onClick={() => globalThis.open(penpotUrl, '_blank', 'noopener')}>Open Penpot</Button>
     : null
 
   if (!ready) return <SetupState status={st} action={openPenpot} />
@@ -179,7 +181,6 @@ export function DesignFiles() {
     )
   }
 
-  const notJoined = (lib.data?.teams ?? []).filter((t) => t.joined === false)
   const projectsList = lib.data?.teams.flatMap((t) => t.projects.map((p) => ({ ...p, teamName: t.name }))) ?? []
   const open = openId ? all.find((f) => f.id === openId) : undefined
   const inReview = inScope.filter((f) => f.meta?.review?.state === 'in-review').length
@@ -192,32 +193,6 @@ export function DesignFiles() {
         <Button variant="secondary" leading={<Icon name="refresh" />} onClick={() => void mutations.refresh().then(() => toast.success('Design files refreshed'))}>Refresh</Button>
         <Button variant="primary" leading={<Icon name="plus" />} onClick={() => setNewOpen(true)} disabled={!projectsList.length}>New design file</Button>
       </PageActions>
-
-      {notJoined.map((t) => (
-        <div key={t.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-edge-default bg-surface-raised px-4 py-3">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200"><Icon name="pen" /></span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium text-content">You’re not in the “{t.name}” team in Penpot yet</div>
-            <div className="text-[12px] text-content-muted">Join it to open and edit these designs in Penpot. You’ll sign in to Penpot with your usual account.</div>
-          </div>
-          <Button
-            size="sm"
-            variant="primary"
-            loading={mutations.join.isPending && mutations.join.variables === t.id}
-            onClick={() =>
-              mutations.join.mutate(t.id, {
-                onSuccess: (r) => {
-                  if (r.joined) return toast.success(`You’re in “${r.team}”`, { description: 'Its designs now open in Penpot.' })
-                  if (r.url) globalThis.open(r.url, '_blank', 'noopener')
-                  toast.success(r.url ? 'Invitation opened in Penpot' : 'Invitation created', { description: r.url ? `Sign in to Penpot and accept it to join “${r.team}”.` : `Sign in to Penpot to accept the invitation to “${r.team}”.` })
-                },
-                onError: (e) => toast.error('Could not join the team', { description: e.message }),
-              })}
-          >
-            Join in Penpot
-          </Button>
-        </div>
-      ))}
 
       {all.length === 0 ? (
         <EmptyState

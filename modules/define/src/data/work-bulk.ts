@@ -203,9 +203,11 @@ export interface BulkResult {
 }
 
 /**
- * Run a plan with bounded concurrency. A 429 pauses that task for the
- * advertised window (capped) and retries it once; other errors are recorded
- * per item and the rest of the plan continues.
+ * Run a plan, `concurrency` tasks at a time (default 6). Every removal finishes
+ * before any addition starts, so a sprint or module move never races its own
+ * removal. A 429 pauses that task for the advertised window (capped) and
+ * retries it once; other errors are recorded per item and the rest of the plan
+ * continues.
  */
 export async function runBulk(
   plan: BulkPlan,
@@ -214,44 +216,52 @@ export async function runBulk(
 ): Promise<BulkResult> {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const maxWait = opts.maxWaitMs ?? 65_000
-  // Removals before additions, so a module move never leaves the item in both.
-  const tasks: Array<{ ids: string[]; run(): Promise<unknown> }> = [
+  type Task = { ids: string[]; run(): Promise<unknown> }
+  // Removals first, as a phase of their own, so a move never leaves the item in both.
+  const removals: Task[] = [
     ...plan.moduleRemove.map((t) => ({ ids: [t.id], run: () => exec.moduleRemove(t.project, t.module, t.id) })),
     ...plan.cycleRemove.map((t) => ({ ids: [t.id], run: () => exec.cycleRemove(t.project, t.cycle, t.id) })),
+  ]
+  const rest: Task[] = [
     ...plan.cycleAdd.map((t) => ({ ids: t.ids, run: () => exec.cycleAdd(t.project, t.cycle, t.ids) })),
     ...plan.moduleAdd.map((t) => ({ ids: t.ids, run: () => exec.moduleAdd(t.project, t.module, t.ids) })),
     ...plan.patches.map((p) => ({ ids: [p.id], run: () => exec.patch(p) })),
     ...plan.archive.map((t) => ({ ids: [t.id], run: () => exec.archive(t.project, t.id) })),
     ...plan.remove.map((t) => ({ ids: [t.id], run: () => exec.remove(t.project, t.id) })),
   ]
+  const total = removals.length + rest.length
   const result: BulkResult = { ok: 0, failed: [] }
-  let next = 0
   let done = 0
-  const worker = async () => {
-    while (next < tasks.length) {
-      const t = tasks[next++]
-      try {
-        await t.run()
-        result.ok += t.ids.length
-      } catch (e) {
-        const wait = retryAfterSeconds(e)
-        if (wait !== undefined) {
-          await sleep(Math.min(wait * 1000 + 250, maxWait))
-          try {
-            await t.run()
-            result.ok += t.ids.length
-          } catch (e2) {
-            result.failed.push({ ids: t.ids, error: e2 })
+  const runPhase = async (tasks: Task[]) => {
+    let next = 0
+    const worker = async () => {
+      while (next < tasks.length) {
+        const t = tasks[next++]
+        try {
+          await t.run()
+          result.ok += t.ids.length
+        } catch (e) {
+          const wait = retryAfterSeconds(e)
+          if (wait !== undefined) {
+            await sleep(Math.min(wait * 1000 + 250, maxWait))
+            try {
+              await t.run()
+              result.ok += t.ids.length
+            } catch (e2) {
+              result.failed.push({ ids: t.ids, error: e2 })
+            }
+          } else {
+            result.failed.push({ ids: t.ids, error: e })
           }
-        } else {
-          result.failed.push({ ids: t.ids, error: e })
         }
+        done++
+        opts.onProgress?.(done, total)
       }
-      done++
-      opts.onProgress?.(done, tasks.length)
     }
+    const n = Math.max(1, Math.min(opts.concurrency ?? 6, tasks.length))
+    await Promise.all(Array.from({ length: n }, worker))
   }
-  const n = Math.max(1, Math.min(opts.concurrency ?? 2, tasks.length))
-  await Promise.all(Array.from({ length: n }, worker))
+  await runPhase(removals)
+  await runPhase(rest)
   return result
 }

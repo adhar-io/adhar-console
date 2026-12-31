@@ -7,8 +7,9 @@ import { dayKey, DAY, type Group, toWorkItems, type WorkItem } from './insights-
 import { type DayState, monthKey, monthsBetween, readDays, recordDay, SNAPSHOT_KIND, type SnapshotMonth, snapshotId } from './insights-snapshot.ts'
 
 /**
- * Data loading for Define's insights pages — designed around Plane's ONE
- * shared API key (60 requests/minute for every console user together).
+ * Data loading for Define's insights pages. The console reaches Plane with
+ * one API key, which Plane does not throttle on this platform; the rules below
+ * keep pages from reading the same thing twice.
  *
  *   • Query keys are shared with the rest of Define (`['plane','states',…]`,
  *     `['plane','cycles',…]`, `['plane','activities',…]`, …), so a page never
@@ -16,15 +17,14 @@ import { type DayState, monthKey, monthsBetween, readDays, recordDay, SNAPSHOT_K
  *   • Project issues are read with `listIssuesLite` (ONE request a project)
  *     instead of the membership-enriched list; when the Issues board has
  *     already loaded a project's full list, that cache is reused instead.
- *   • Multi-project reads are capped (`MAX_SCOPE_PROJECTS`) and slow-stale
+ *   • Multi-project reads cover every project in scope and are slow-stale
  *     (2 min) with no refetch on focus; background refresh is silent.
- *   • Per-issue history is only read on request, a bounded batch, two at a
+ *   • Per-issue history is only read on request, a bounded batch, six at a
  *     time, each result cached under the drawer's own activities key.
  */
 
 export const insightsClient = plane.PlaneInsightsClient.auto({ tool: 'plane' })
 
-export const MAX_SCOPE_PROJECTS = 12
 const STALE = 120_000
 const SLOW = { staleTime: STALE, refetchOnWindowFocus: false, retry: (n: number, e: unknown) => n < 1 && !isRateLimited(e) } as const
 
@@ -83,9 +83,8 @@ export type Scope = 'project' | 'all'
 
 export interface ScopeResult {
   projects: plane.Project[]
-  /** Projects in scope before the cap. */
+  /** Projects in scope. */
   total: number
-  capped: boolean
   ready: boolean
 }
 
@@ -99,9 +98,8 @@ export function useScopeProjects(scope: Scope, activeProjectId?: string): ScopeR
     const all = (projects.data ?? []).filter((p) => !p.archived_at)
     const list = scope === 'project' ? all.filter((p) => p.id === activeProjectId).slice(0, 1) : all
     return {
-      projects: list.slice(0, MAX_SCOPE_PROJECTS),
+      projects: list,
       total: list.length,
-      capped: list.length > MAX_SCOPE_PROJECTS,
       ready: !!projects.data,
     }
   }, [projects.data, scope, activeProjectId])
@@ -348,7 +346,7 @@ export function usePairIds(kind: 'cycle' | 'module', pairs: Array<{ project: str
 export const HISTORY_BATCH = 30
 
 /**
- * Plane activity logs for up to `HISTORY_BATCH` issues, two requests at a
+ * Plane activity logs for up to `HISTORY_BATCH` issues, six requests at a
  * time. Each result is cached under the issue drawer's own key
  * (`['plane','activities',slug,project,issue]`) so neither reads it twice.
  */
@@ -380,7 +378,7 @@ export function useIssueHistories(projectId: string | undefined, issueIds: strin
           setProgress(++done)
         }
       }
-      await Promise.all([worker(), worker()])
+      await Promise.all(Array.from({ length: 6 }, worker))
       return out
     },
   })

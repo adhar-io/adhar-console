@@ -427,7 +427,7 @@ export function AttachmentsPanel({ c }: { c: PanelCtx }) {
   const [busy, setBusy] = useState<string | null>(null)
   const list = q.data ?? []
   const size = (n?: number) => (!n ? '' : n > 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-  // One at a time: Plane gives the console a single rate-limited key.
+  // One at a time, so the first failure stops the rest and says which file.
   const send = async (files: File[]) => {
     let ok = 0
     for (const f of files) {

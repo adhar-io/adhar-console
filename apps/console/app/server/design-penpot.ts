@@ -331,6 +331,75 @@ export function membership(teamIds: string[], members: Map<string, Set<string>>,
   return out
 }
 
+/**
+ * The teams a caller belongs in: their organisation's team. Platform staff SEE
+ * every team, but belong only in their own organisation's — they are not put
+ * into (or told to join) every other organisation's team.
+ */
+export function ownTeamIds(teams: PenpotTeam[], org: { slug: string; name: string } | null): Set<string> {
+  return new Set(teamsFor(teams, org, false).map((t) => t.id))
+}
+
+/** Recent attempts to put someone in a team they do not have a Penpot account for yet. */
+const ensureCache = new Map<string, { at: number; url: string | null }>()
+const ENSURE_RETRY_MS = 10 * 60_000
+
+/**
+ * Put `email` in `teamId` as an editor, as the console's account (it owns the
+ * team). Penpot runs here with email verification off, so someone who already
+ * has a Penpot profile is added straight away; someone who has none gets an
+ * invitation, and its link — opened before their first Keycloak sign-in to
+ * Penpot — carries that sign-in into the team. `url` is that link.
+ */
+async function ensureMember(u: Upstream, teamId: string, email: string, publicUrl: string): Promise<{ joined: boolean; url: string | null }> {
+  const created = await rpc<{ invitations?: string[] }>(u, 'create-team-invitations', { teamId, emails: [email], role: 'editor' })
+    .catch(() => null)
+  const members = await rpc<{ email?: string }[]>(u, 'get-team-members', { teamId }).catch(() => null)
+  if (members) {
+    const set = new Set(members.map((m) => (m.email ?? '').toLowerCase()).filter(Boolean))
+    memberCache.set(teamId, set)
+    if (set.has(email.toLowerCase())) return { joined: true, url: null }
+  }
+  let token = created?.invitations?.[0]
+  if (!token) {
+    const inv = await rpc<{ token?: string }>(u, 'get-team-invitation-token', { teamId, email }).catch(() => null)
+    token = inv?.token
+  }
+  if (!token && !created) throw new PenpotError(502, 'Penpot could not create the invitation — the console’s account must be an admin of the team.', 'penpot_error')
+  const base = publicUrl.replace(/\/$/, '')
+  return { joined: false, url: token && base ? `${base}/#/auth/verify-token?token=${encodeURIComponent(token)}` : null }
+}
+
+/**
+ * Membership of every team the library lists, with the caller put into their
+ * own organisation's team when they are not in it yet. At most one attempt per
+ * person and team every ten minutes while they have no Penpot account.
+ */
+async function membershipEnsured(u: Upstream, lib: Library, who: Who): Promise<Record<string, { joined: boolean | null; inviteUrl?: string }>> {
+  const joined = membership(lib.teams.map((t) => t.id), memberCache, who.email)
+  const own = ownTeamIds(lib.teams, who.org)
+  const out: Record<string, { joined: boolean | null; inviteUrl?: string }> = {}
+  for (const t of lib.teams) out[t.id] = { joined: joined[t.id] }
+  if (!who.email) return out
+  await Promise.all(lib.teams.filter((t) => own.has(t.id) && joined[t.id] === false).map(async (t) => {
+    const key = `${t.id}\0${who.email!.toLowerCase()}`
+    const hit = ensureCache.get(key)
+    if (hit && Date.now() - hit.at < ENSURE_RETRY_MS) {
+      out[t.id] = { joined: false, inviteUrl: hit.url ?? undefined }
+      return
+    }
+    try {
+      const r = await ensureMember(u, t.id, who.email!, u.publicUrl)
+      if (r.joined) ensureCache.delete(key)
+      else ensureCache.set(key, { at: Date.now(), url: r.url })
+      out[t.id] = { joined: r.joined, inviteUrl: r.url ?? undefined }
+    } catch (e) {
+      console.warn(`[penpot] could not add ${who.user} to team ${t.name}: ${e instanceof Error ? e.message : e}`)
+    }
+  }))
+  return out
+}
+
 async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
   let i = 0
@@ -465,8 +534,8 @@ export async function handlePenpot(req: Request, rest: string): Promise<Response
     if (path === 'library' && method === 'GET') {
       const fresh = new URL(req.url).searchParams.has('fresh')
       const lib = await readLibrary(u, who, fresh)
-      const joined = membership(lib.teams.map((t) => t.id), memberCache, who.email)
-      return reply({ ...lib, teams: lib.teams.map((t) => ({ ...t, joined: joined[t.id] })) }, 200, cookie)
+      const joined = await membershipEnsured(u, lib, who)
+      return reply({ ...lib, teams: lib.teams.map((t) => ({ ...t, ...joined[t.id] })) }, 200, cookie)
     }
 
     // Join a team in Penpot: invite the caller's own email and hand back the
@@ -478,24 +547,8 @@ export async function handlePenpot(req: Request, rest: string): Promise<Response
       const team = lib.teams.find((t) => t.id === join[1])
       if (!team) return reply({ error: 'not_found' }, 404, cookie)
       if (!who.email) return reply({ error: 'no_email', detail: 'Your account has no email address to invite.' }, 400, cookie)
-      // With email verification off, Penpot adds someone who already has a
-      // profile straight to the team; everyone else gets an invitation token.
-      const created = await rpc<{ invitations?: string[] }>(u, 'create-team-invitations', { teamId: team.id, emails: [who.email], role: 'editor' })
-        .catch(() => null)
-      const members = await rpc<{ email?: string }[]>(u, 'get-team-members', { teamId: team.id }).catch(() => null)
-      if (members) {
-        const set = new Set(members.map((m) => (m.email ?? '').toLowerCase()).filter(Boolean))
-        memberCache.set(team.id, set)
-        if (set.has(who.email.toLowerCase())) return reply({ team: team.name, joined: true, url: null }, 200, cookie)
-      }
-      let token = created?.invitations?.[0]
-      if (!token) {
-        const inv = await rpc<{ token?: string }>(u, 'get-team-invitation-token', { teamId: team.id, email: who.email }).catch(() => null)
-        token = inv?.token
-      }
-      if (!token && !created) throw new PenpotError(502, 'Penpot could not create the invitation — the console’s account must be an admin of the team.', 'penpot_error')
-      const base = u.publicUrl.replace(/\/$/, '')
-      return reply({ team: team.name, joined: false, url: token && base ? `${base}/#/auth/verify-token?token=${encodeURIComponent(token)}` : null }, 200, cookie)
+      const r = await ensureMember(u, team.id, who.email, u.publicUrl)
+      return reply({ team: team.name, ...r }, 200, cookie)
     }
 
     if (path === 'teams' && method === 'POST') {

@@ -153,7 +153,7 @@ export function PlaneErrorState({ error, what = 'work items', onRetry }: { error
   let description = planeError(error)
   if (status === 429) {
     title = 'Plane is rate-limiting the console'
-    description = `The console shares one Plane API key (60 requests a minute) across every user. Plane asks to wait about ${wait ?? 60}s; this page retries on its own.`
+    description = `Plane asked the console to wait about ${wait ?? 60}s; this page retries on its own.`
   } else if (workspacePending(error)) {
     title = "The console's Plane key can't read this project"
     // The plane package's plane-project-access CronJob adds the key's user

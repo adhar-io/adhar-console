@@ -46,8 +46,8 @@ class FakePlane implements PlaneApi {
     this.calls.push('listProjects')
     return Promise.resolve([...this.projects])
   }
-  createProject(body: { name: string; identifier: string }) {
-    this.calls.push(`createProject ${body.identifier}`)
+  createProject(body: { name: string; identifier: string; intake_view?: boolean }) {
+    this.calls.push(`createProject ${body.identifier}${body.intake_view ? ' intake' : ''}`)
     const p = { id: `p-${this.projects.length + 1}`, ...body }
     this.projects.push(p)
     return Promise.resolve(p)
@@ -167,6 +167,9 @@ Deno.test('first failure: the default project is created ONCE, the ticket carrie
   assertEquals(t.plane.attachments.length, 1)
   const n = await t.notification('n-1')
   assertEquals(n?.ticket, { key: 'SUP-1', url: 'https://plane.example/adhar/projects/p-1/issues/i-1', state: 'open' })
+
+  // The project is made with intake on: Plane creates it off, and Define's Intake page then says so.
+  assertEquals(t.plane.calls.filter((c) => c.startsWith('createProject')).map((c) => c.endsWith(' intake')), [true])
 
   // A second, different incident reuses the project (and labels) — nothing is created twice.
   await t.send({ ...argoDoc('Degraded'), key: 'argocd:adhar-system/adhar-qua-service-dev:Degraded/Synced', title: 'qua-service (dev) is degraded' })

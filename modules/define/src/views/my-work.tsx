@@ -193,7 +193,6 @@ export function MyWork() {
       </div>
 
       {err && data.items.length ? <SourceNote kind={err.kind} message={err.message} /> : null}
-      {scope.capped ? <SourceNote kind="other" title="Large workspace" message={`My Work reads the first ${scope.projects.length} of ${scope.total} projects.`} /> : null}
 
       <Tabs tabs={tabs} value={tab} onChange={setTab} ariaLabel="My work" />
 
@@ -227,7 +226,7 @@ export function MyWork() {
                     <EmptyState
                       icon={<EmptyIcon name="members" />}
                       title={mentions.candidates ? 'Scan recent comments for mentions' : 'No recent comments to scan'}
-                      description={`Plane's public API has no mention feed. A scan reads the comments of the ${Math.min(MENTION_SCAN_LIMIT, mentions.candidates)} most recently updated issues (last 14 days), one request each, from the console's shared Plane budget.`}
+                      description={`Plane's public API has no mention feed. A scan reads the comments of the ${Math.min(MENTION_SCAN_LIMIT, mentions.candidates)} most recently updated issues (last 14 days), one request each.`}
                       action={<Button variant="primary" size="sm" disabled={!me.planeId || !mentions.candidates} onClick={() => setScan(true)}>Scan {mentions.candidates} recent issue{mentions.candidates === 1 ? '' : 's'}</Button>}
                     />
                   )

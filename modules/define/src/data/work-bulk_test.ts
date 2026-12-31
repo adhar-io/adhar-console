@@ -117,3 +117,34 @@ Deno.test('bulk re-parent refuses loops, self and other projects; delete takes e
   const del = planBulk(items, { kind: 'delete' })
   assertEquals([del.remove.length, requestCount(del)], [5, 5])
 })
+
+Deno.test('runBulk: runs tasks together, but every removal finishes before an addition starts', async () => {
+  // Epic move: a leaves m1, all three join m2 (a sprint move plans no removal; Plane moves it).
+  const plan = planBulk(ISSUES, { kind: 'module', module: 'm2' })
+  plan.patches.push({ id: 'b', project: 'p1', patch: { priority: 'low' }, via: 'raw' }, { id: 'c', project: 'p2', patch: { priority: 'low' }, via: 'raw' })
+  let inFlight = 0
+  let peak = 0
+  let removing = 0
+  const overlaps: string[] = []
+  const slow = async (what: string, removal: boolean) => {
+    if (!removal && removing > 0) overlaps.push(what)
+    if (removal) removing++
+    peak = Math.max(peak, ++inFlight)
+    await new Promise((r) => setTimeout(r, 5))
+    inFlight--
+    if (removal) removing--
+  }
+  const res = await runBulk(plan, {
+    patch: (p) => slow(`patch ${p.id}`, false),
+    cycleAdd: () => Promise.resolve(),
+    cycleRemove: () => Promise.resolve(),
+    moduleAdd: (_p, m) => slow(`add ${m}`, false),
+    moduleRemove: (_p, m) => slow(`remove ${m}`, true),
+    archive: () => Promise.resolve(),
+    remove: () => Promise.resolve(),
+  })
+  assertEquals(overlaps, [])
+  assertEquals(res.failed, [])
+  // No two-at-a-time ceiling: the two additions and two patches ran together.
+  assertEquals(peak >= 3, true, `peak ${peak}`)
+})

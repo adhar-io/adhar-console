@@ -8,9 +8,8 @@ import { type IssueStatus, type PlaneDraft, statusOfGroup } from './plane-map.ts
 
 /**
  * Plane (work items) for the Design module — the same client and BFF proxy
- * the Define phase uses (`/api/svc/plane/…`, platform API key injected, reads
- * shared briefly so every console user together stays inside Plane's per-key
- * rate limit). Query keys match Define's (`['plane', part, slug, project]`),
+ * the Define phase uses (`/api/svc/plane/…`, platform API key injected,
+ * identical reads shared briefly). Query keys match Define's (`['plane', part, slug, project]`),
  * so an item created here shows up there and vice versa.
  *
  * Which Plane project a Design scope files work into is a per-scope setting
@@ -171,7 +170,7 @@ export interface CreateResult {
 }
 
 /**
- * Create work items one by one (Plane's rate limit is shared — no burst),
+ * Create work items one by one (in order, so they list as drafted),
  * optionally under a new parent item, and link each back to the Design
  * artifact. A failure on one item does not abort the rest; the caller reports
  * exactly what was and was not created.

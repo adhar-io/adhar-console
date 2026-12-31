@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert'
-import { createPlaneApi, planeApiForWorkspace, PlaneError, PlaneLimiter, uploadTarget } from './plane.ts'
+import { createPlaneApi, planeApiForWorkspace, PlaneError, PlaneRetry, uploadTarget } from './plane.ts'
 
 /** A clock where sleeping advances time instantly, recording every wait. */
 function virtualClock() {
@@ -10,51 +10,72 @@ function virtualClock() {
 
 const res = (status: number, headers: Record<string, string> = {}, body = '{}') => new Response(status === 204 ? null : body, { status, headers })
 
-Deno.test('limiter: calls are spaced to the per-minute budget, in order', async () => {
+Deno.test('retry: calls are neither spaced nor queued', async () => {
   const clock = virtualClock()
-  const lim = new PlaneLimiter(20, clock)
-  const order: number[] = []
+  const retry = new PlaneRetry(clock)
+  let inFlight = 0
+  let peak = 0
   const start = clock.at()
-  await Promise.all([1, 2, 3].map((i) => lim.run(() => (order.push(i), Promise.resolve(res(200))))))
-  assertEquals(order, [1, 2, 3])
-  // 20/min → 3 s apart; the third call starts 6 s after the first.
-  assertEquals(clock.at() - start, 6_000)
+  const gate = Promise.withResolvers<void>()
+  const calls = [1, 2, 3].map(() =>
+    retry.run(async () => {
+      peak = Math.max(peak, ++inFlight)
+      await gate.promise
+      inFlight--
+      return res(200)
+    })
+  )
+  await Promise.resolve()
+  gate.resolve()
+  await Promise.all(calls)
+  // All three were in flight together, and nothing slept.
+  assertEquals(peak, 3)
+  assertEquals(clock.at() - start, 0)
+  assertEquals(clock.sleeps, [])
 })
 
-Deno.test('limiter: 429 waits for Retry-After, then succeeds', async () => {
+Deno.test('retry: rate-limit headers on a success never pause the next call', async () => {
   const clock = virtualClock()
-  const lim = new PlaneLimiter(600, clock)
+  const retry = new PlaneRetry(clock)
+  const reset = Math.floor(clock.at() / 1000) + 40
+  await retry.run(() => Promise.resolve(res(200, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) })))
+  await retry.run(() => Promise.resolve(res(200)))
+  assertEquals(clock.sleeps, [])
+})
+
+Deno.test('retry: 429 waits for Retry-After, then succeeds', async () => {
+  const clock = virtualClock()
+  const retry = new PlaneRetry(clock)
   let n = 0
-  const r = await lim.run(() => Promise.resolve(++n === 1 ? res(429, { 'retry-after': '7' }) : res(201)))
+  const r = await retry.run(() => Promise.resolve(++n === 1 ? res(429, { 'retry-after': '7' }) : res(201)))
   assertEquals(r.status, 201)
   assertEquals(n, 2)
-  assert(clock.sleeps.includes(7_000), `slept ${clock.sleeps}`)
+  assertEquals(clock.sleeps, [7_000])
 })
 
-Deno.test('limiter: an almost-spent budget pauses until X-RateLimit-Reset', async () => {
+Deno.test('retry: a 503 is retried with backoff', async () => {
   const clock = virtualClock()
-  const lim = new PlaneLimiter(600, clock)
-  const reset = Math.floor(clock.at() / 1000) + 40
-  await lim.run(() => Promise.resolve(res(200, { 'x-ratelimit-remaining': '3', 'x-ratelimit-reset': String(reset) })))
-  const before = clock.at()
-  await lim.run(() => Promise.resolve(res(200)))
-  assert(clock.at() - before >= 39_000, `waited only ${clock.at() - before} ms`)
-})
-
-Deno.test('limiter: gives up after maxAttempts and returns the last 429', async () => {
-  const clock = virtualClock()
-  const lim = new PlaneLimiter(600, clock, 3)
+  const retry = new PlaneRetry(clock)
   let n = 0
-  const r = await lim.run(() => (n++, Promise.resolve(res(429))))
+  const r = await retry.run(() => Promise.resolve(++n < 3 ? res(503) : res(200)))
+  assertEquals(r.status, 200)
+  assertEquals(clock.sleeps, [2_000, 4_000])
+})
+
+Deno.test('retry: gives up after maxAttempts and returns the last 429', async () => {
+  const clock = virtualClock()
+  const retry = new PlaneRetry(clock, 3)
+  let n = 0
+  const r = await retry.run(() => (n++, Promise.resolve(res(429))))
   assertEquals(r.status, 429)
   assertEquals(n, 3)
 })
 
-Deno.test('limiter: one failed call does not poison the chain', async () => {
+Deno.test('retry: one failed call does not affect the next', async () => {
   const clock = virtualClock()
-  const lim = new PlaneLimiter(600, clock, 1)
-  await assertRejects(() => lim.run(() => Promise.reject(new Error('network down'))))
-  assertEquals((await lim.run(() => Promise.resolve(res(200)))).status, 200)
+  const retry = new PlaneRetry(clock, 1)
+  await assertRejects(() => retry.run(() => Promise.reject(new Error('network down'))))
+  assertEquals((await retry.run(() => Promise.resolve(res(200)))).status, 200)
 })
 
 Deno.test('client: API key header, v1 paths, list unwrapping, errors carry the status', async () => {
@@ -67,7 +88,7 @@ Deno.test('client: API key header, v1 paths, list unwrapping, errors carry the s
     if (String(url).includes('/states/')) return res(403, {}, '{"detail":"forbidden"}')
     return res(200)
   }) as typeof fetch
-  const api = createPlaneApi({ baseUrl: 'http://plane-api:8000', headers: { 'x-api-key': 'k' }, workspace: 'adhar', publicUrl: 'https://plane.example', fetch: fetchFake, limiter: new PlaneLimiter(6000) })
+  const api = createPlaneApi({ baseUrl: 'http://plane-api:8000', headers: { 'x-api-key': 'k' }, workspace: 'adhar', publicUrl: 'https://plane.example', fetch: fetchFake, retry: new PlaneRetry() })
   assertEquals((await api.listProjects())[0].identifier, 'SUP')
   const issue = await api.createIssue('p1', { name: '[incident] x', description_html: '<p>x</p>', priority: 'high', labels: ['l1'] })
   assertEquals(issue.sequence_id, 7)
@@ -99,7 +120,7 @@ Deno.test('attachments: attach posts the signed form to the object store, then m
     }
     return res(String(url).startsWith('http://rustfs') ? 204 : 200)
   }) as typeof fetch
-  const api = createPlaneApi({ baseUrl: 'http://plane-api:8000', headers: { 'x-api-key': 'k' }, workspace: 'adhar', publicUrl: 'https://plane.example', storageUrl: 'http://rustfs:9000', fetch: fetchFake, limiter: new PlaneLimiter(6000) })
+  const api = createPlaneApi({ baseUrl: 'http://plane-api:8000', headers: { 'x-api-key': 'k' }, workspace: 'adhar', publicUrl: 'https://plane.example', storageUrl: 'http://rustfs:9000', fetch: fetchFake, retry: new PlaneRetry() })
   await api.attach('p1', 'i1', { name: 'evidence.json', type: 'application/json', bytes: new TextEncoder().encode('{}') })
   assertEquals(seen[1], { method: 'POST', url: 'http://rustfs:9000/plane' })
   assertEquals(seen[2].method, 'PATCH')

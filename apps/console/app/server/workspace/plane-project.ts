@@ -40,6 +40,8 @@ export async function createPlaneProject(api: PlaneApi | null, p: PlaneProjectIn
       module_view: true,
       issue_views_view: true,
       page_view: true,
+      // The one feature Plane creates off: without it Define's Intake page says "off".
+      intake_view: true,
     })
     return 'created'
   } catch (e) {

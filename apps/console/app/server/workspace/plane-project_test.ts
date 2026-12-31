@@ -11,7 +11,7 @@ Deno.test('a Plane project is tied to the Project object and has what Define use
   // Plane answers 400 to a name with any of `-(&)`.
   assertEquals(sent, [{
     name: 'Pay ments v2 co', identifier: 'PAYME', description: '', external_source: 'adhar', external_id: 'acme-pay',
-    cycle_view: true, module_view: true, issue_views_view: true, page_view: true,
+    cycle_view: true, module_view: true, issue_views_view: true, page_view: true, intake_view: true,
   }])
 })
 

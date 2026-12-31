@@ -15,8 +15,7 @@ import { IconArchive, IconClose, IconDownload, PickMenu, type PickItem, Popover,
  * Bulk edit bar for a selection: status, assignees (add / replace / remove),
  * priority, labels (add / remove), sprint, epic, estimate, archive. Every
  * change is planned first (unchanged items skipped, sprint/epic moves batched
- * into one request each) and confirmed with the request count against
- * Plane's shared 60-a-minute budget before it runs.
+ * into one request each) and confirmed with the request count before it runs.
  */
 
 const mergePlans = (plans: BulkPlan[]): BulkPlan => ({
@@ -284,7 +283,6 @@ export function IssueBulkBar({ selected, scope, onClear, onExport }: { selected:
 }
 
 function PlanSummary({ plan, scope }: { plan: BulkPlan; scope: WorkScope }) {
-  const n = requestCount(plan)
   const key = (id: string) => {
     const i = scope.itemById.get(id)
     return i ? scope.keyOf(i) : id.slice(0, 8)
@@ -311,11 +309,6 @@ function PlanSummary({ plan, scope }: { plan: BulkPlan; scope: WorkScope }) {
           <p className="font-medium text-content">Skipped</p>
           {[...reasons].map(([r, keys]) => <p key={r}>{keys.slice(0, 6).join(', ')}{keys.length > 6 ? ` +${keys.length - 6}` : ''} — {r}</p>)}
         </div>
-      ) : null}
-      {n > 40 ? (
-        <p className="rounded-lg bg-amber-50 p-2.5 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-          This uses most of the console's shared Plane budget (60 requests a minute for every user). It runs two at a time and waits out Plane's rate limit if it hits it, so it may take a minute or two.
-        </p>
       ) : null}
     </div>
   )

@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@^1.0.0'
-import { camelize, pagesOf, penpotLinks, slugify, teamsFor } from './design-penpot.ts'
+import { camelize, ownTeamIds, pagesOf, penpotLinks, slugify, teamsFor } from './design-penpot.ts'
 
 const Z = '00000000-0000-0000-0000-000000000000'
 const P1 = 'a1b2c3d4-0000-4000-8000-000000000001'
@@ -73,4 +73,18 @@ Deno.test('membership: per team, case-insensitive; unknown without an email or a
   const members = new Map([['t1', new Set(['asha@example.test'])], ['t2', new Set(['ben@example.test'])]])
   assertEquals(membership(['t1', 't2', 't3'], members, 'Asha@Example.test'), { t1: true, t2: false, t3: null })
   assertEquals(membership(['t1'], members, undefined), { t1: null })
+})
+
+Deno.test('ownTeamIds: a person is put only in their own organisation\'s team, staff included', () => {
+  const teams = [
+    { id: '1', name: 'Default', isDefault: true },
+    { id: '2', name: 'Adhar' },
+    { id: '3', name: 'Acme Corp' },
+  ]
+  // Platform staff in the platform organisation see all three, but belong only in Adhar's.
+  assertEquals([...ownTeamIds(teams, { slug: 'adhar', name: 'Adhar' })], ['2'])
+  assertEquals([...ownTeamIds(teams, { slug: 'acme-corp', name: 'Acme Corp' })], ['3'])
+  // Never the console account's personal team, and nothing without an organisation.
+  assertEquals([...ownTeamIds([{ id: '1', name: 'adhar', isDefault: true }], { slug: 'adhar', name: 'Adhar' })], [])
+  assertEquals([...ownTeamIds(teams, null)], [])
 })

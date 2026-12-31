@@ -578,9 +578,8 @@ function build(http: HttpClient): PlaneClient {
    * in their values.
    */
   // The fork's public API doesn't register `estimates/` (it 404s for every
-  // project). Remember the first 404 so each issue list doesn't spend one of
-  // the shared 60-a-minute key's requests rediscovering it — the BFF only
-  // caches 2xx answers.
+  // project). Remember the first 404 so each issue list doesn't spend a request
+  // rediscovering it — the BFF only caches 2xx answers.
   let estimatesMissing = false
   const estimatePoints = async (slug: string, p: string): Promise<EstimatePoint[]> => {
     if (estimatesMissing) return []

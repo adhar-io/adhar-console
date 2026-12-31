@@ -58,6 +58,8 @@ export function CreateProjectModal({
           identifier.trim() || trimmed.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase(),
         emoji: emoji || null,
         description: description || undefined,
+        // Plane creates every feature on except intake; the console's Intake page needs it.
+        intake_view: true,
         ...(cover ? { cover_image: cover } : {}),
       },
       {

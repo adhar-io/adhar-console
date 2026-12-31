@@ -96,7 +96,7 @@ export function MoveItemModal({ item, itemKey, onClose, onMoved }: { item: WorkI
     try {
       setStep('Creating the copy…')
       const created = await planeClient.createIssue(slug, target, { ...plan.body, description_html: `${String(plan.body.description_html ?? '')}<p><em>Moved from ${escapeHtml(itemKey)}.</em></p>` } as never)
-      // Comments and links travel as copies; one request at a time (shared, rate-limited key).
+      // Comments and links travel as copies, one at a time so they keep their order.
       let lost = 0
       setStep('Copying comments and links…')
       const [comments, links] = await Promise.all([planeClient.listComments(slug, item.project, item.id).catch(() => []), planeClient.listLinks(slug, item.project, item.id).catch(() => [])])

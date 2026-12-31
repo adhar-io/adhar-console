@@ -117,7 +117,7 @@ export interface MentionHit {
 
 /**
  * Scan the comments of up to MENTION_SCAN_LIMIT issues updated in the last
- * 14 days, two at a time, reusing (and filling) the issue drawer's comment
+ * 14 days, six at a time, reusing (and filling) the issue drawer's comment
  * cache. Runs only when `enabled` — the view asks first.
  */
 export function useMentionScan(items: WorkItem[], planeId: string | undefined, displayName: string | undefined, enabled: boolean, now: number) {
@@ -151,7 +151,7 @@ export function useMentionScan(items: WorkItem[], planeId: string | undefined, d
           setDone(++n)
         }
       }
-      await Promise.all([worker(), worker()])
+      await Promise.all(Array.from({ length: 6 }, worker))
       return hits.sort((a, b) => b.comment.created_at.localeCompare(a.comment.created_at))
     },
   })

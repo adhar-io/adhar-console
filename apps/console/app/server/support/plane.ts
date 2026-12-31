@@ -4,14 +4,10 @@ import { getTool } from '../tool-registry.ts'
  * The slice of Plane's v1 REST API support tickets use, called with the
  * console's own API key (`PLANE_TOKEN`, the `plane` tool's `x-api-key`).
  *
- * RATE LIMIT. Plane throttles each API key (`API_KEY_RATE_LIMIT`, 60/minute on
- * this platform) and the console has ONE key, which every person browsing the
- * Define phase is also spending. So every call here goes through one serial
- * limiter that (1) spaces calls to `callsPerMinute` (default 20, a third of the
- * budget), (2) reads `X-RateLimit-Remaining` / `X-RateLimit-Reset` and waits
- * for the reset when the budget is nearly gone, and (3) on 429 or 5xx backs off
- * and retries a bounded number of times. Tickets are background work; a person
- * in the UI waiting on Plane is not.
+ * NO PACING. Plane's per-key throttle (`API_KEY_RATE_LIMIT`) is set out of
+ * reach on this platform (the plane package), so calls go straight through,
+ * concurrently. A 429 or 5xx is still retried a bounded number of times,
+ * honouring `Retry-After`: a Plane mid-rollout answers 502/503 for a moment.
  */
 
 export interface PlaneProject { id: string; name: string; identifier: string }
@@ -31,6 +27,7 @@ export interface PlaneApi {
     module_view?: boolean
     issue_views_view?: boolean
     page_view?: boolean
+    intake_view?: boolean
   }): Promise<PlaneProject>
   listStates(project: string): Promise<PlaneState[]>
   listLabels(project: string): Promise<PlaneLabel[]>
@@ -52,42 +49,29 @@ export class PlaneError extends Error {
   }
 }
 
-/* ─────────────────────────── limiter ─────────────────────────── */
+/* ─────────────────────────── retry ─────────────────────────── */
 
-export interface LimiterClock {
+export interface RetryClock {
   now(): number
   sleep(ms: number): Promise<void>
 }
 
-const realClock: LimiterClock = { now: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }
+const realClock: RetryClock = { now: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }
 
 /**
- * Serial, spaced, header-aware. `run` resolves with the fetch Response the
- * caller then reads; retries are inside. Exported for tests.
+ * Retries a call on a network error, 429 or 5xx — no spacing, no queue, no
+ * budget. `run` resolves with the fetch Response the caller then reads.
+ * Exported for tests.
  */
-export class PlaneLimiter {
-  private chain: Promise<unknown> = Promise.resolve()
-  private nextAt = 0
-  private pausedUntil = 0
+export class PlaneRetry {
   constructor(
-    private readonly callsPerMinute = 20,
-    private readonly clock: LimiterClock = realClock,
+    private readonly clock: RetryClock = realClock,
     private readonly maxAttempts = 4,
   ) {}
 
-  run(call: () => Promise<Response>): Promise<Response> {
-    const p = this.chain.then(() => this.attempt(call))
-    // Keep the chain alive whatever this call does.
-    this.chain = p.catch(() => undefined)
-    return p
-  }
-
-  private async attempt(call: () => Promise<Response>): Promise<Response> {
+  async run(call: () => Promise<Response>): Promise<Response> {
     let res: Response | undefined
     for (let i = 0; i < this.maxAttempts; i++) {
-      const wait = Math.max(this.nextAt, this.pausedUntil) - this.clock.now()
-      if (wait > 0) await this.clock.sleep(wait)
-      this.nextAt = this.clock.now() + Math.ceil(60_000 / Math.max(1, this.callsPerMinute))
       try {
         res = await call()
       } catch (e) {
@@ -95,34 +79,13 @@ export class PlaneLimiter {
         await this.clock.sleep(backoff(i))
         continue
       }
-      this.observe(res)
-      if (res.status === 429 || res.status >= 500) {
-        if (i === this.maxAttempts - 1) return res
-        await res.body?.cancel()
-        const retryAfter = Number(res.headers.get('retry-after'))
-        const pause = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : this.untilReset(res) ?? backoff(i)
-        this.pausedUntil = Math.max(this.pausedUntil, this.clock.now() + Math.min(pause, 120_000))
-        continue
-      }
-      return res
+      if (res.status !== 429 && res.status < 500) return res
+      if (i === this.maxAttempts - 1) return res
+      await res.body?.cancel()
+      const retryAfter = Number(res.headers.get('retry-after'))
+      await this.clock.sleep(Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoff(i), 120_000))
     }
     return res!
-  }
-
-  /** Milliseconds until the window resets, from `X-RateLimit-Reset` (epoch seconds). */
-  private untilReset(res: Response): number | undefined {
-    const reset = Number(res.headers.get('x-ratelimit-reset'))
-    if (!Number.isFinite(reset) || reset <= 0) return undefined
-    return Math.max(1_000, reset * 1000 - this.clock.now())
-  }
-
-  private observe(res: Response) {
-    const remaining = Number(res.headers.get('x-ratelimit-remaining'))
-    // Leave the last few calls of the window to the people using the UI.
-    if (Number.isFinite(remaining) && res.headers.has('x-ratelimit-remaining') && remaining <= 5) {
-      const until = this.untilReset(res)
-      if (until) this.pausedUntil = Math.max(this.pausedUntil, this.clock.now() + until)
-    }
   }
 }
 
@@ -142,7 +105,7 @@ export interface PlaneClientOptions {
    */
   storageUrl?: string
   fetch?: typeof fetch
-  limiter?: PlaneLimiter
+  retry?: PlaneRetry
   timeoutMs?: number
 }
 
@@ -191,12 +154,12 @@ export function uploadTarget(url: string, o: Pick<PlaneClientOptions, 'baseUrl' 
 
 export function createPlaneApi(opts: PlaneClientOptions): PlaneApi {
   const f = opts.fetch ?? fetch
-  const limiter = opts.limiter ?? new PlaneLimiter()
+  const retry = opts.retry ?? new PlaneRetry()
   const ws = `/api/v1/workspaces/${encodeURIComponent(opts.workspace)}`
   const proj = (p: string) => `${ws}/projects/${encodeURIComponent(p)}`
 
   const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const res = await limiter.run(() =>
+    const res = await retry.run(() =>
       f(`${opts.baseUrl}${path}`, {
         method,
         headers: { ...opts.headers, accept: 'application/json', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
@@ -256,7 +219,6 @@ export function planeWorkspace(env: (k: string) => string | undefined): string {
 }
 
 let shared: PlaneApi | null | undefined
-const sharedLimiter = new PlaneLimiter()
 
 /**
  * The console's Plane client, or null when Plane is not wired (no URL or no
@@ -275,7 +237,6 @@ export function planeApiFromEnv(env: (k: string) => string | undefined, publicUr
     workspace: planeWorkspace(env),
     publicUrl,
     storageUrl: env('PLANE_STORAGE_URL'),
-    limiter: sharedLimiter,
   })
   return shared
 }
@@ -284,9 +245,8 @@ const byWorkspace = new Map<string, PlaneApi>()
 
 /**
  * The console's Plane client for ONE workspace — an organisation's own (the
- * same workspace `tool-scope.ts` admits that organisation's members to) —
- * sharing the support tickets' limiter, so automation and tickets together
- * stay inside the console key's budget. Null when Plane is not wired.
+ * same workspace `tool-scope.ts` admits that organisation's members to).
+ * Null when Plane is not wired.
  */
 export function planeApiForWorkspace(workspace: string, publicUrl: string, env: (k: string) => string | undefined): PlaneApi | null {
   const tool = getTool('plane')
@@ -301,7 +261,6 @@ export function planeApiForWorkspace(workspace: string, publicUrl: string, env: 
     workspace,
     publicUrl,
     storageUrl: env('PLANE_STORAGE_URL'),
-    limiter: sharedLimiter,
   })
   if (byWorkspace.size > 200) byWorkspace.clear()
   byWorkspace.set(key, api)

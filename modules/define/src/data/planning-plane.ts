@@ -25,8 +25,7 @@ import {
 
 /**
  * Plane-backed hooks for Define's planning pages. Reads go through the BFF's
- * shared GET cache (one Plane key, ~60 requests a minute for everyone), so
- * the hooks share query keys with `plane.ts` where the data is the same and
+ * shared GET cache (one Plane key for everyone), so the hooks share query keys with `plane.ts` where the data is the same and
  * keep cross-project reads to one call per project (`issues/?expand=state`).
  *
  * Exported for the work-item views (issues, board, backlog, drawer):
@@ -40,8 +39,8 @@ import {
 export const planning = plane.PlanningClient.auto({ tool: 'plane' })
 const giteaClient = gitea.GiteaClient.auto({ tool: 'gitea' })
 
-// Console policy: Plane data is re-read at most once a minute (the whole console
-// shares one 60-a-minute API key); writes invalidate what they touch instead.
+// Console policy: Plane data is fresh for a minute; writes invalidate what they
+// touch instead, so a change shows at once.
 const REFRESH_MS = 60_000
 
 /* ───── honest error states ───── */
@@ -65,7 +64,7 @@ export function planeProblem(e: unknown): PlaneProblem {
     return {
       kind: 'rate-limit',
       title: 'Plane is rate-limiting the console',
-      message: `Every console user shares one Plane API key (about 60 requests a minute).${retryAfter ? ` Plane accepts requests again in ${retryAfter}s.` : ' Try again in a minute.'}`,
+      message: retryAfter ? `Plane asked the console to wait. It accepts requests again in ${retryAfter}s.` : 'Plane asked the console to wait. Try again in a minute.',
       retryAfter,
     }
   }

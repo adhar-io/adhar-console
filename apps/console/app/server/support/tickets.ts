@@ -92,7 +92,8 @@ export class PlaneCatalog {
   }
 
   async createProject(body: { name: string; identifier: string; description?: string }): Promise<PlaneProject> {
-    const p = await this.plane.createProject(body)
+    // Intake on, like every project the console makes (Plane creates it off).
+    const p = await this.plane.createProject({ ...body, intake_view: true })
     this.projects = { at: this.now(), rows: [...(this.projects?.rows ?? []), p] }
     return p
   }

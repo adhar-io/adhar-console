@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.227] - 2026-12-31
+
+### Fixed
+
+- Fix penpot and issues
+
 ## [0.1.226] - 2026-12-26
 
 ### Fixed

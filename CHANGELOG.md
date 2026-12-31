@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.230] - 2026-12-31
+
+### Fixed
+
+- Fix gateway
+
 ## [0.1.229] - 2026-12-31
 
 ### Fixed

@@ -22,6 +22,7 @@ import {
   canPublish,
   gatewayHost,
   gatewayOrigin,
+  gatewayPathFor,
   type GatewayRoute,
   type GatewayRule,
   GLOBAL_PLUGINS,
@@ -389,7 +390,7 @@ function PublishModal({
               setBusy(true)
               try {
                 await publishRoute(input)
-                toast.success(`Published at ${origin}${basePath || '/'}`)
+                toast.success(`Published at ${origin}${gatewayPathFor(namespace, basePath)}`)
                 onPublished(namespace)
                 onClose()
               } catch (e) {
@@ -442,8 +443,13 @@ function PublishModal({
         </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={stripPrefix} onChange={(e) => setStripPrefix(e.target.checked)} disabled={!basePath} />
-          Strip the base path before the request reaches the service
+          Strip the base path too before the request reaches the service
         </label>
+        <div className="text-content-muted">
+          Served at <code className="font-mono">{origin}{namespace ? gatewayPathFor(namespace, basePath) : '/<namespace>'}</code>:
+          on the shared gateway every API lives under its namespace, and the <code className="font-mono">/{namespace || '<namespace>'}</code> prefix
+          is removed before the request reaches the service.
+        </div>
         {!auth ? <div className="text-amber-700">Anyone on the internet can call this API without a token.</div> : null}
         {namespace && allowed.data === false
           ? <div className="text-rose-600">You may not create ApisixRoutes in {namespace}. A project admin or editor can.</div>

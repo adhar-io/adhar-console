@@ -34,6 +34,7 @@
     "katex": "0.18.10",
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.12"
-    }
+    },
+    "ws": "8.23.4"
   }
 }

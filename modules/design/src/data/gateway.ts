@@ -118,18 +118,29 @@ export interface PublishInput {
   name?: string
 }
 
+/**
+ * Where a namespace's API is served on the shared gateway: `/<namespace><basePath>`.
+ * The platform refuses an ApisixRoute outside adhar-system whose paths are not
+ * under `/<namespace>/` (Kyverno ValidatingPolicy adhar-tenant-api-routes, apisix
+ * package), so no team can take another team's path.
+ */
+export function gatewayPathFor(namespace: string, basePath: string): string {
+  const base = basePath.trim().replace(/\/+$/, '')
+  return `/${namespace}${base && !base.startsWith('/') ? '/' : ''}${base}`
+}
+
 export function apisixRouteFor(i: PublishInput): KubeObject {
   const name = routeNameFor(i.name || i.specName)
-  const prefix = i.basePath.replace(/\/+$/, '')
-  const paths = prefix ? [prefix, `${prefix}/*`] : ['/*']
-  const plugins: Array<{ name: string; enable: boolean; config: Record<string, unknown> }> = []
-  if (i.stripPrefix && prefix) {
-    plugins.push({
-      name: 'proxy-rewrite',
-      enable: true,
-      config: { regex_uri: [`^${escapeRegex(prefix)}/?(.*)`, '/$1'], headers: { set: { 'X-Forwarded-Prefix': prefix } } },
-    })
-  }
+  const prefix = gatewayPathFor(i.namespace, i.basePath)
+  const paths = [prefix, `${prefix}/*`]
+  // The namespace prefix exists only on the gateway, so it is always removed before
+  // the request reaches the service; with stripPrefix the base path goes too.
+  const strip = i.stripPrefix && i.basePath.replace(/\/+$/, '') ? prefix : `/${i.namespace}`
+  const plugins: Array<{ name: string; enable: boolean; config: Record<string, unknown> }> = [{
+    name: 'proxy-rewrite',
+    enable: true,
+    config: { regex_uri: [`^${escapeRegex(strip)}/?(.*)`, '/$1'], headers: { set: { 'X-Forwarded-Prefix': strip } } },
+  }]
   const rule: Record<string, unknown> = {
     name: RULE_NAME,
     match: { hosts: [i.host], paths },
@@ -139,7 +150,7 @@ export function apisixRouteFor(i: PublishInput): KubeObject {
     rule.plugin_config_name = KEYCLOAK_PLUGIN_CONFIG
     rule.plugin_config_namespace = PLATFORM_NAMESPACE
   }
-  if (plugins.length) rule.plugins = plugins
+  rule.plugins = plugins
   return {
     apiVersion: 'apisix.apache.org/v2',
     kind: 'ApisixRoute',
@@ -239,14 +250,17 @@ function arr(v: unknown): string[] {
 /**
  * Routes that serve this spec: the ones labelled with it, and — for routes
  * written by hand or by adhar-kit — any rule whose path prefix covers the
- * spec's base path.
+ * spec's base path under the route's namespace (`/<namespace><basePath>`, where
+ * the platform publishes it) or, for a route written before that rule, the
+ * bare base path.
  */
 export function routesForSpec(routes: readonly GatewayRoute[], specId: string, basePath: string): GatewayRoute[] {
   const label = labelValue(specId)
   return routes.filter((r) => {
     if (r.specId) return r.specId === label
     if (!basePath) return false
-    return r.rules.some((rule) => rule.paths.some((p) => pathCovers(p, basePath)))
+    const scoped = gatewayPathFor(r.namespace, basePath)
+    return r.rules.some((rule) => rule.paths.some((p) => pathCovers(p, scoped) || pathCovers(p, basePath)))
   })
 }
 

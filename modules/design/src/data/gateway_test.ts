@@ -5,6 +5,7 @@ import {
   basePathOf,
   gatewayHost,
   gatewayOrigin,
+  gatewayPathFor,
   isSpringCloudGateway,
   KEYCLOAK_PLUGIN_CONFIG,
   labelValue,
@@ -53,7 +54,7 @@ Deno.test('a published spec is an ApisixRoute the controller will pick up', () =
   assertEquals((o as any).spec.ingressClassName, 'apisix')
   const r = rule0(o)
   assertEquals(r.match.hosts, ['api.adhar.localtest.me'])
-  assertEquals(r.match.paths, ['/orders', '/orders/*'])
+  assertEquals(r.match.paths, ['/shop-dev/orders', '/shop-dev/orders/*'])
   assertEquals(r.backends, [{ serviceName: 'orders', servicePort: 8080 }])
 })
 
@@ -69,17 +70,37 @@ Deno.test('authentication uses the platform keycloak-jwt plugin config, never an
 Deno.test('strip prefix rewrites the path and records the prefix', () => {
   const r = rule0(apisixRouteFor(INPUT))
   assertEquals(r.plugins[0].name, 'proxy-rewrite')
-  assertEquals(r.plugins[0].config.regex_uri, ['^/orders/?(.*)', '/$1'])
-  assertEquals(r.plugins[0].config.headers.set['X-Forwarded-Prefix'], '/orders')
-  assertEquals(rule0(apisixRouteFor({ ...INPUT, stripPrefix: false })).plugins, undefined)
+  assertEquals(r.plugins[0].config.regex_uri, ['^/shop-dev/orders/?(.*)', '/$1'])
+  assertEquals(r.plugins[0].config.headers.set['X-Forwarded-Prefix'], '/shop-dev/orders')
   const dotted = rule0(apisixRouteFor({ ...INPUT, basePath: '/v1.2' }))
-  assertEquals(dotted.plugins[0].config.regex_uri[0], '^/v1\\.2/?(.*)')
+  assertEquals(dotted.plugins[0].config.regex_uri[0], '^/shop-dev/v1\\.2/?(.*)')
 })
 
-Deno.test('a root API publishes the whole host and never rewrites', () => {
+Deno.test('without strip prefix only the namespace prefix is removed: the service keeps its base path', () => {
+  const r = rule0(apisixRouteFor({ ...INPUT, stripPrefix: false }))
+  assertEquals(r.match.paths, ['/shop-dev/orders', '/shop-dev/orders/*'])
+  assertEquals(r.plugins[0].config.regex_uri, ['^/shop-dev/?(.*)', '/$1'])
+  assertEquals(r.plugins[0].config.headers.set['X-Forwarded-Prefix'], '/shop-dev')
+})
+
+Deno.test('a root API is published under its namespace, never as the whole host', () => {
   const r = rule0(apisixRouteFor({ ...INPUT, basePath: '' }))
-  assertEquals(r.match.paths, ['/*'])
-  assertEquals(r.plugins, undefined)
+  assertEquals(r.match.paths, ['/shop-dev', '/shop-dev/*'])
+  assertEquals(r.plugins[0].config.regex_uri, ['^/shop-dev/?(.*)', '/$1'])
+})
+
+Deno.test('every published path is one the platform admits: /<namespace> or below /<namespace>/', () => {
+  for (const basePath of ['', '/', '/orders', 'orders', '/orders/', '/v1.2/items']) {
+    for (const stripPrefix of [true, false]) {
+      const r = rule0(apisixRouteFor({ ...INPUT, basePath, stripPrefix }))
+      for (const p of r.match.paths as string[]) {
+        assert(p === '/shop-dev' || p.startsWith('/shop-dev/'), `${basePath}: ${p}`)
+        assertFalse(p.includes('//'), `${basePath}: ${p}`)
+      }
+    }
+  }
+  assertEquals(gatewayPathFor('shop-dev', 'orders'), '/shop-dev/orders')
+  assertEquals(gatewayPathFor('shop-dev', '/'), '/shop-dev')
 })
 
 Deno.test('names are DNS labels and label values are valid', () => {
@@ -167,6 +188,11 @@ Deno.test('routes for a spec: by label, else by path for hand-written routes', (
   assertEquals(routesForSpec(all, 'spec_01HXYZ', '/orders').map((r) => r.name), ['orders-api', 'kit'])
   assertEquals(routesForSpec(all, 'spec_01HXYZ', '').map((r) => r.name), ['orders-api'])
   assertEquals(routesForSpec(all, 'nope', '/carts').map((r) => r.name), [])
+  // a kit route under its namespace (/b/orders/*) serves the spec's /orders
+  // deno-lint-ignore no-explicit-any
+  const kit = parseApisixRoute({ ...LIVE, metadata: { name: 'kit-scoped', namespace: 'b' }, spec: { http: [{ name: 'r', match: { paths: ['/b/orders/*'] } }] } } as any)
+  assertEquals(routesForSpec([kit], 'spec_01HXYZ', '/orders').map((r) => r.name), ['kit-scoped'])
+  assertEquals(routesForSpec([kit], 'spec_01HXYZ', '/carts').map((r) => r.name), [])
 })
 
 Deno.test('APISIX path matching', () => {

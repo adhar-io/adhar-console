@@ -93,8 +93,18 @@ COPY apps/console/app apps/console/app
 # only their deno.json is needed (remotes are pre-built into dist/mf).
 COPY modules/ modules/
 
-RUN deno cache --node-modules-dir=none \
-    apps/console/server.ts packages/db/src/index.ts packages/auth/src/server-index.ts
+# Retried: this step downloads every runtime npm/jsr package with no lockfile,
+# and one dropped registry request failed the CI build of v0.1.227 while the
+# release build of the same commit, minutes apart, passed. A real resolution
+# error fails all three attempts and still fails the build.
+RUN for attempt in 1 2 3; do \
+      deno cache --node-modules-dir=none \
+        apps/console/server.ts packages/db/src/index.ts packages/auth/src/server-index.ts \
+        && exit 0; \
+      echo "deno cache failed (attempt $attempt of 3); retrying" >&2; \
+      sleep $((attempt * 10)); \
+    done; \
+    exit 1
 
 # The runtime only ships packages/ + apps/console (federated remotes are
 # pre-built into dist/mf; the launch site is its own deployable). Drop

@@ -75,6 +75,7 @@ export {
   isReadOnly,
   landingPathForRole,
   resolveConsoleRole,
+  sortRolesByPrivilege,
   ROLE_CAPABILITIES,
   ROLE_DESCRIPTION,
   ROLE_LABEL,

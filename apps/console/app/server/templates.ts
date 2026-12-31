@@ -1,6 +1,7 @@
 import { env } from '@adhar/utils'
 import { getRequestUser, unauthorized } from './request-user.ts'
 import { getTool } from './tool-registry.ts'
+import { toolPublicUrl } from './domain.ts'
 import { giteaConn, giteaFetcher } from './gitea-auth.ts'
 import { parseYaml } from './yaml-lite.ts'
 import type { YamlValue } from './yaml-lite.ts'
@@ -558,4 +559,122 @@ export async function handleListTemplates(req: Request): Promise<Response> {
     Response.json({ configured: true, source: 'gitea', org, repo: templatesRepo, templates: result.templates }),
     auth.refreshedCookie,
   )
+}
+
+/* ─────────── import one template.yaml by its URL ─────────── */
+
+/** A `template.yaml` larger than this is not a template. */
+const IMPORT_MAX_BYTES = 256 * 1024
+
+export type GiteaFileRef = { owner: string; repo: string; ref?: string; path: string }
+
+const SEGMENT = /^[A-Za-z0-9._-]+$/
+const safeSegment = (s: string) => SEGMENT.test(s) && s !== '.' && s !== '..'
+
+/**
+ * Read a Gitea browser link to a file as owner / repo / ref / path.
+ *
+ * Accepted shapes, all under the platform's own Gitea:
+ *   /{owner}/{repo}/src/branch/{ref}/{path}     (also `tag`, `commit`)
+ *   /{owner}/{repo}/raw/branch/{ref}/{path}
+ *   /{owner}/{repo}/blob/{ref}/{path}           (the GitHub spelling people paste)
+ *   /{owner}/{repo}                             (the default branch's template.yaml)
+ * A link to a directory means the `template.yaml` inside it. Anything on
+ * another host is refused: the console reads only the Gitea it is wired to,
+ * so this can never be pointed at an arbitrary address.
+ */
+export function parseGiteaFileUrl(raw: string, giteaBases: readonly string[]): GiteaFileRef | { error: 'invalid_url' | 'unsupported_host' | 'invalid_path' } {
+  let u: URL
+  try {
+    u = new URL(raw.trim())
+  } catch {
+    return { error: 'invalid_url' }
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { error: 'invalid_url' }
+  const base = giteaBases
+    .map((b) => {
+      try {
+        return new URL(b)
+      } catch {
+        return null
+      }
+    })
+    .find((b) => b && b.host.toLowerCase() === u.host.toLowerCase())
+  if (!base) return { error: 'unsupported_host' }
+  // Gitea may be served under a sub-path; the link has to sit below it.
+  const prefix = base.pathname.replace(/\/+$/, '')
+  if (prefix && !(u.pathname === prefix || u.pathname.startsWith(`${prefix}/`))) return { error: 'invalid_path' }
+  let segs: string[]
+  try {
+    segs = u.pathname.slice(prefix.length).split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return { error: 'invalid_path' }
+  }
+  if (segs.length < 2 || !segs.every(safeSegment)) return { error: 'invalid_path' }
+  const [owner, repoRaw, verb, ...rest] = segs
+  const repo = repoRaw.replace(/\.git$/, '')
+  let ref: string | undefined
+  let parts: string[] = []
+  if (verb === undefined) parts = []
+  else if ((verb === 'src' || verb === 'raw') && ['branch', 'tag', 'commit'].includes(rest[0]) && rest.length >= 2) {
+    ref = rest[1]
+    parts = rest.slice(2)
+  } else if (verb === 'blob' || verb === 'tree') {
+    if (!rest.length) return { error: 'invalid_path' }
+    ref = rest[0]
+    parts = rest.slice(1)
+  } else return { error: 'invalid_path' }
+  const isYaml = parts.length > 0 && /\.ya?ml$/i.test(parts[parts.length - 1])
+  const path = isYaml ? parts.join('/') : [...parts, 'template.yaml'].join('/')
+  return { owner, repo, ref, path }
+}
+
+/**
+ * `GET /api/templates/import?url=` — read one Backstage `template.yaml` from
+ * the platform's Gitea and answer with the same card `/api/templates` builds,
+ * so a registered template carries its real parameters and skeleton location.
+ */
+export async function handleImportTemplate(req: Request): Promise<Response> {
+  const auth = await getRequestUser(req)
+  if (!auth) return unauthorized()
+  const fail = (error: string, status: number, detail?: string) => withCookie(Response.json({ error, detail }, { status }), auth.refreshedCookie)
+
+  const conn = giteaConn()
+  if (!conn) return fail('gitea_not_configured', 503)
+  const internal = getTool('gitea')?.baseUrl ?? ''
+  const browseBase = toolPublicUrl('gitea', 'GITEA_URL') || internal
+  const parsed = parseGiteaFileUrl(new URL(req.url).searchParams.get('url') ?? '', [browseBase, internal].filter(Boolean))
+  if ('error' in parsed) return fail(parsed.error, 400)
+
+  const { owner, repo, ref, path } = parsed
+  const enc = (s: string) => s.split('/').map(encodeURIComponent).join('/')
+  let text: string
+  try {
+    const r = await giteaFetcher(conn)(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/raw/${enc(path)}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`)
+    if (!r.ok) {
+      await r.body?.cancel()
+      return fail(r.status === 404 ? 'not_found' : 'gitea_error', r.status === 404 ? 404 : 502, `Gitea answered ${r.status}.`)
+    }
+    if (Number(r.headers.get('content-length') ?? 0) > IMPORT_MAX_BYTES) {
+      await r.body?.cancel()
+      return fail('too_large', 413)
+    }
+    text = await r.text()
+  } catch (e) {
+    return fail('gitea_unreachable', 502, e instanceof Error ? e.message : String(e))
+  }
+  if (text.length > IMPORT_MAX_BYTES) return fail('too_large', 413)
+
+  let doc: YamlValue
+  try {
+    doc = parseYaml(text)
+  } catch (e) {
+    return fail('invalid_yaml', 422, e instanceof Error ? e.message : String(e))
+  }
+  if (asObj(doc).kind !== 'Template') return fail('not_a_template', 422)
+  const dir = path.includes('/') ? path.replace(/\/[^/]*$/, '') : ''
+  const template = buildTemplate(doc, dir, owner, repo, browseBase)
+  if (!template) return fail('not_a_template', 422)
+  if (ref) template.repoUrl = `${browseBase}/${owner}/${repo}/src/branch/${ref}${dir ? `/${dir}` : ''}`
+  return withCookie(Response.json({ template, source: { owner, repo, ref: ref ?? null, path } }), auth.refreshedCookie)
 }

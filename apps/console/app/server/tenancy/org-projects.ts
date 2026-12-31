@@ -26,6 +26,13 @@ export interface ProjectOwner {
   team?: string | null
   /** The namespaces it runs in: its home and one per environment. */
   namespaces?: string[]
+  /**
+   * The Gitea organisation holding its repository and its applications'
+   * (`status.giteaOrganisation`): its own, named after it, for a project
+   * created since 2026-12-31; its organisation's for one created before.
+   * Absent until the composition has written it.
+   */
+  giteaOrganisation?: string | null
 }
 
 const TTL_MS = 30_000
@@ -38,6 +45,7 @@ function ownerOf(
   o: {
     metadata?: { name?: string; labels?: Record<string, string> }
     spec?: { parameters?: Record<string, unknown> }
+    status?: { giteaOrganisation?: unknown }
   },
 ): ProjectOwner | null {
   const name = o.metadata?.name
@@ -50,7 +58,9 @@ function ownerOf(
   const namespaces = envs.flatMap((e) =>
     typeof e?.namespace === 'string' && e.namespace ? [e.namespace] : typeof e?.name === 'string' && e.name ? [`${name}-${e.name}`] : []
   )
-  return { name, organisation: org, team, namespaces: [...new Set([name, ...namespaces])] }
+  const g = o.status?.giteaOrganisation
+  const giteaOrganisation = typeof g === 'string' && g ? g : null
+  return { name, organisation: org, team, namespaces: [...new Set([name, ...namespaces])], giteaOrganisation }
 }
 
 /** Who owns one project inside an organisation, for deciding whose services are whose. */

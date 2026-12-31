@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { AdharLogo, Button, StatusBadge, useAppConfig } from '@adhar/shell-ui'
+import { AdharLogo, Button, sortRolesByPrivilege, StatusBadge, useAppConfig } from '@adhar/shell-ui'
 import { getDemoSession, useAuth, type Session } from '@adhar/auth'
 import { cn } from '@adhar/utils'
 import {
@@ -619,7 +619,7 @@ function StepAccount({
             <span className="truncate rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-content-muted ring-1 ring-inset ring-edge-default">
               {session.user.email}
             </span>
-            {session.user.roles.map((r) => (
+            {sortRolesByPrivilege(session.user.roles).map((r) => (
               <span
                 key={r}
                 className="rounded-full bg-brand-50 dark:bg-brand-500/10 px-2 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300"

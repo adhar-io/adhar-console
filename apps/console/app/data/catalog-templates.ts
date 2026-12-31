@@ -1823,6 +1823,42 @@ export function loadGiteaTemplates(force = false): Promise<void> {
   return flight
 }
 
+/** Why a template could not be read from its link, in words for the person who pasted it. */
+export const IMPORT_ERROR_TEXT: Record<string, string> = {
+  invalid_url: 'That is not a full link. Paste the address of a template.yaml file.',
+  invalid_path: 'That link does not point at a file in a repository.',
+  not_found: 'There is no template.yaml at that link. Check the branch and the path.',
+  not_a_template: 'That file is not a Backstage template (it needs kind: Template and a metadata.name).',
+  invalid_yaml: 'That file could not be read as YAML.',
+  too_large: 'That file is too large to be a template.',
+  gitea_not_configured: 'The console is not connected to Gitea, so the file cannot be read.',
+  gitea_unreachable: 'Gitea did not answer. Try again in a moment.',
+  gitea_error: 'Gitea refused to hand over the file.',
+}
+
+export type TemplateImport =
+  | { ok: true; template: CatalogTemplate }
+  /** `unsupported_host` and `unavailable` mean nothing was read; the caller may fill in from the link's text. */
+  | { ok: false; error: string; detail?: string }
+
+/**
+ * Read one `template.yaml` through the BFF (`GET /api/templates/import`). Only
+ * links into the platform's own Gitea are read; anything else answers
+ * `unsupported_host`.
+ */
+export async function importTemplateFromUrl(url: string, signal?: AbortSignal): Promise<TemplateImport> {
+  try {
+    const res = await fetch(`/api/templates/import?url=${encodeURIComponent(url)}`, { credentials: 'include', headers: { accept: 'application/json' }, signal })
+    if (!(res.headers.get('content-type') ?? '').includes('application/json')) return { ok: false, error: 'unavailable' }
+    const json = (await res.json()) as { template?: unknown; error?: string; detail?: string }
+    const template = res.ok ? sanitizeServerTemplate(json.template) : null
+    if (template) return { ok: true, template }
+    return { ok: false, error: json.error ?? (res.ok ? 'not_a_template' : `HTTP ${res.status}`), detail: json.detail }
+  } catch (e) {
+    return { ok: false, error: 'unavailable', detail: e instanceof Error ? e.message : String(e) }
+  }
+}
+
 export function getTemplate(id: string): CatalogTemplate | undefined {
   return getTemplates().find((t) => t.id === id)
 }
@@ -1943,24 +1979,24 @@ export function buildCustomTemplate(input: {
     estimateMinutes: 5,
     steps: [
       {
-        id: 'basics',
+        key: 'basics',
         title: 'Basics',
         description: 'Name and ownership for the new component.',
         fields: [
           {
-            id: 'name',
+            key: 'name',
             label: 'Name',
-            type: 'string',
+            kind: 'string',
             required: true,
             placeholder: 'orders-svc',
           },
           {
-            id: 'description',
+            key: 'description',
             label: 'Description',
-            type: 'string',
+            kind: 'string',
             placeholder: 'What does this component do?',
           },
-          { id: 'owner', label: 'Owner', type: 'string', defaultValue: input.owner ?? 'team-platform' },
+          { key: 'owner', label: 'Owner', kind: 'string', default: input.owner?.trim() || 'team-platform' },
         ],
       },
     ],

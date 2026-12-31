@@ -30,6 +30,8 @@ import {
   getGiteaStatus,
   getTemplate,
   getTemplates,
+  IMPORT_ERROR_TEXT,
+  importTemplateFromUrl,
   isUserTemplate,
   LANGUAGE_LABEL,
   loadGiteaTemplates,
@@ -2715,10 +2717,11 @@ type RegisterMode = 'url' | 'manual'
  *
  *   Mode 1 · From URL
  *     The flagship Backstage path: paste a URL pointing to a `template.yaml`
- *     in any repo, hit Import, the form below is pre-filled from the parsed
- *     content. (For now we simulate parse — a real impl would fetch + parse
- *     the YAML with `js-yaml` against the `scaffolder.backstage.io/v1beta3`
- *     schema. The simulation extracts the repo slug as title.)
+ *     in the platform's Gitea, hit Import, and the BFF reads and parses the
+ *     file (`GET /api/templates/import`). The form is pre-filled from it and
+ *     the registered template keeps the file's real parameters and skeleton
+ *     location. A link to any other host is not fetched; the form is then
+ *     filled in from the link's text and the dialog says so.
  *
  *   Mode 2 · From scratch
  *     Quick form — title, description, family, language, owner, glyph.
@@ -2747,6 +2750,10 @@ function RegisterTemplateModal({
   const [glyph, setGlyph] = useState('')
   const [tags, setTags] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // The template the BFF read from the link; registering keeps its parameters.
+  const [imported, setImported] = useState<CatalogTemplate | null>(null)
+  const [importing, setImporting] = useState(false)
+  const toast = useToast()
   const firstFieldRef = useRef<HTMLInputElement | null>(null)
 
   // Reset on open + autofocus the URL field for the fastest path.
@@ -2762,16 +2769,38 @@ function RegisterTemplateModal({
     setGlyph('')
     setTags('')
     setError(null)
+    setImported(null)
+    setImporting(false)
     requestAnimationFrame(() => firstFieldRef.current?.focus())
   }, [open])
 
-  function importFromUrl() {
-    if (!url.trim()) return
+  async function importFromUrl() {
+    if (!url.trim() || importing) return
     setError(null)
-    // Nothing is fetched: the browser cannot read the raw URL cross-origin and
-    // there is no BFF import endpoint yet. Pre-fill from the URL itself,
-    // synchronously — the old 600 ms timer only made a guess look like a
-    // download.
+    setImported(null)
+    setImporting(true)
+    const result = await importTemplateFromUrl(url.trim())
+    setImporting(false)
+    if (result.ok) {
+      const t = result.template
+      setImported(t)
+      setTitle(t.title)
+      setDescription(t.description)
+      setFamily(t.family)
+      setLanguage(t.language)
+      setOwner(t.owner)
+      setTags(t.tags.join(', '))
+      setMode('manual')
+      const fields = t.steps.reduce((n, s) => n + s.fields.length, 0)
+      toast.success(`Read ${t.title}`, { description: `${fields} ${fields === 1 ? 'parameter' : 'parameters'} in ${t.steps.length} ${t.steps.length === 1 ? 'step' : 'steps'}.` })
+      return
+    }
+    if (result.error !== 'unsupported_host' && result.error !== 'unavailable') {
+      setError(IMPORT_ERROR_TEXT[result.error] ?? `Couldn’t read that file (${result.error}).`)
+      return
+    }
+    // Not a link into the platform's Gitea (or no BFF): nothing was read.
+    // Fill in from the link's own text and say so.
     try {
       const u = new URL(url.trim())
       const segments = u.pathname.split('/').filter(Boolean)
@@ -2796,6 +2825,7 @@ function RegisterTemplateModal({
       else if (slug.toLowerCase().includes('infra') || slug.toLowerCase().includes('terra'))
         setFamily('infra')
       setMode('manual')
+      toast.info('Filled in from the link, not the file', { description: 'Only files in the platform’s Gitea can be read. Check the fields before registering.' })
     } catch {
       setError('Couldn’t parse that URL — paste a full URL pointing to a template.yaml file.')
     }
@@ -2812,7 +2842,7 @@ function RegisterTemplateModal({
       setError('A short description helps your team find this template later.')
       return
     }
-    const built = buildCustomTemplate({
+    const base = buildCustomTemplate({
       title,
       description,
       family,
@@ -2825,6 +2855,24 @@ function RegisterTemplateModal({
         .filter(Boolean),
       sourceUrl: url.trim() || undefined,
     })
+    // A template read from its file keeps what the file defines — the wizard's
+    // steps, the scaffold location — under the details edited here. Its id is
+    // the file's name unless a listed template already has it.
+    const taken = imported && getTemplates().some((t) => t.id === imported.id && !isUserTemplate(t.id))
+    const built: CatalogTemplate = imported
+      ? {
+        ...imported,
+        id: taken ? `${imported.id}-imported` : imported.id,
+        title: base.title,
+        description: base.description,
+        family: base.family,
+        language: base.language,
+        owner: base.owner,
+        tags: base.tags,
+        glyph: glyph.trim() || imported.glyph,
+        source: 'user',
+      }
+      : base
     registerTemplate(built)
     onRegistered(built)
   }
@@ -2885,9 +2933,12 @@ function RegisterTemplateModal({
                 <Input
                   ref={firstFieldRef}
                   type="url"
-                  placeholder="https://gitea.example.com/team/templates/blob/main/template.yaml"
+                  placeholder="https://gitea.example.com/team/templates/src/branch/main/template.yaml"
                   value={url}
-                  onChange={(e) => setUrl(e.target.value)}
+                  onChange={(e) => {
+                    setUrl(e.target.value)
+                    setImported(null)
+                  }}
                   className="flex-1"
                 />
                 <Button
@@ -2896,14 +2947,15 @@ function RegisterTemplateModal({
                   size="sm"
                   onClick={importFromUrl}
                   disabled={!url.trim()}
+                  loading={importing}
                 >
                   Import
                 </Button>
               </div>
             </FormField>
             <p className="mt-3 text-[11px] text-content-muted">
-              We’ll pre-fill the fields below from the URL — check them, and edit anything
-              before registering.
+              The file is read from the platform’s Gitea and the fields below are filled in
+              from it. Check them, and edit anything before registering.
             </p>
           </div>
         ) : null}

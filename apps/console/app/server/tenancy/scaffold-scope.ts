@@ -56,6 +56,13 @@ export interface ScaffoldScopeDeps {
   projectsOfTeam?(org: string, team: string): Promise<string[] | null>
   /** A project's organisation; null = no such project; undefined = cannot be read. */
   projectOrganisation(name: string): Promise<string | null | undefined>
+  /**
+   * The Gitea organisation a project's repositories go in, when it has one of
+   * its own (Project `status.giteaOrganisation`); null/'' = its organisation's
+   * (a project created before 2026-12-31, or not composed yet); undefined =
+   * cannot be read.
+   */
+  projectGiteaOrganisation?(name: string): Promise<string | null | undefined>
   /** An existing Application XR and its project; null = cannot be read. */
   applicationProject(
     name: string,
@@ -63,7 +70,13 @@ export interface ScaffoldScopeDeps {
 }
 
 export type ScaffoldScope =
-  | { ok: true; giteaOrg: string; project: string }
+  /**
+   * giteaOrg: where the repository is created (the project's own Gitea
+   * organisation when it has one). imageOrg: the organisation's Gitea org,
+   * which names the Harbor project app-ci publishes the image to — a project's
+   * Gitea organisation has no Harbor project of its own.
+   */
+  | { ok: true; giteaOrg: string; imageOrg: string; project: string }
   | { ok: false; status: number; error: string; detail: string }
 
 const refuse = (status: number, error: string, detail: string): ScaffoldScope => ({
@@ -104,7 +117,7 @@ export async function scaffoldScope(
       'Switch to an organisation before creating a service: a personal workspace has no Gitea organisation or project to put it in.',
     )
   }
-  if (!i.gitops) return { ok: true, giteaOrg, project: '' }
+  if (!i.gitops) return { ok: true, giteaOrg, imageOrg: giteaOrg, project: '' }
 
   // ── the project ──
   let project: string
@@ -189,7 +202,21 @@ export async function scaffoldScope(
       )
     }
   }
-  return { ok: true, giteaOrg, project }
+  // ── the repository's Gitea organisation: the project's own, when it has one ──
+  // Read after the project is decided (and, for anyone but staff, checked to be
+  // the caller's organisation's). A Gitea organisation that is the
+  // organisation's own, or one that cannot be read, leaves the repository in
+  // the organisation's: a repository is the one thing a re-run cannot undo, and
+  // the organisation's AppProject admits its own organisation's repositories.
+  const own = deps.projectGiteaOrganisation ? await deps.projectGiteaOrganisation(project) : null
+  if (own === undefined) {
+    return refuse(
+      503,
+      'project_check_unavailable',
+      'The control plane could not be asked where that project keeps its repositories; try again shortly.',
+    )
+  }
+  return { ok: true, giteaOrg: own || giteaOrg, imageOrg: giteaOrg, project }
 }
 
 /** The control-plane lookups, read with the console's ServiceAccount. */
@@ -205,6 +232,11 @@ export const clusterScaffoldScopeDeps: ScaffoldScopeDeps = {
     const p = all.find((x) => x.name === name)
     // A project that names no organisation belongs to none a caller can be in.
     return p ? p.organisation ?? '' : null
+  },
+  projectGiteaOrganisation: async (name) => {
+    const all = await listProjectOwners()
+    if (!all) return undefined
+    return all.find((x) => x.name === name)?.giteaOrganisation ?? null
   },
   applicationProject: (name) => applicationProject(name),
 }

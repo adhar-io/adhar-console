@@ -27,6 +27,7 @@ import {
   useOrganizations,
   segmentClass,
   segmentedTrackClass,
+  sortRolesByPrivilege,
   useToast,
   IconPlus,
 } from '@adhar/shell-ui'
@@ -387,7 +388,7 @@ function ProfileSection({
             <div>
               <dt className="text-xs text-content-subtle">Roles</dt>
               <dd className="mt-0.5 flex flex-wrap gap-1">
-                {user.roles.map((r) => (
+                {sortRolesByPrivilege(user.roles).map((r) => (
                   <span
                     key={r}
                     className="rounded-md bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] text-content-muted"

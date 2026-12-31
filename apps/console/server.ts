@@ -34,7 +34,7 @@ import { handleDocuments, handlePreferences } from './app/server/api-handlers.ts
 import { handleNotificationsApi } from './app/server/notifications.ts'
 import { handleScaffold } from './app/server/scaffolder.ts'
 import { handleAppsetDesired, handleAppsetToggle } from './app/server/appset.ts'
-import { handleListTemplates } from './app/server/templates.ts'
+import { handleImportTemplate, handleListTemplates } from './app/server/templates.ts'
 import { handleScorecardHistory, handleScorecardRerun, handleScorecards } from './app/server/scorecards.ts'
 import { handleScorecardFix } from './app/server/scorecard-fix.ts'
 import { handleEntityRoutes } from './app/server/entity-routes.ts'
@@ -454,6 +454,8 @@ async function route(req: Request): Promise<Response> {
 
   // Software templates for Catalog → Create New — discovered from Gitea.
   if (path === '/api/templates') return handleListTemplates(req)
+  // One template.yaml read by its Gitea link, for Register a template.
+  if (path === '/api/templates/import' && req.method === 'GET') return handleImportTemplate(req)
 
   // Production-readiness scorecards published by the platform's adhar-controlplane
   // scorer (the `scorecards` package) — `configured: false` when it isn't installed.

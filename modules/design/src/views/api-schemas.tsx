@@ -44,6 +44,7 @@ import { scopeFilter, type Scoped } from '../data/scope.ts'
 import { catalogSpecDoc, catalogSpecsToRegister, describeSource, specSource } from '../data/api-catalog.ts'
 import { refOf } from '../data/platform-model.ts'
 import { CatalogApis, ClientPanel, RepoPanel } from '../components/api-platform.tsx'
+import { GatewayPanel } from '../components/api-gateway.tsx'
 import { AskAiModal, SparkIcon } from '../components/ai-draft.tsx'
 import { EntityChip } from '../components/catalog-bits.tsx'
 import { ScopeChip, ScopeModal } from '../components/scope-bits.tsx'
@@ -88,7 +89,7 @@ type SpecDoc = ApiSpec & {
   pr?: { repo: string; number: number; branch: string; base: string; at: string }
 }
 
-type Tab = 'explorer' | 'schemas' | 'problems' | 'changes' | 'platform' | 'client'
+type Tab = 'explorer' | 'schemas' | 'problems' | 'changes' | 'platform' | 'gateway' | 'client'
 type Layout = 'code' | 'split' | 'docs'
 
 const METHOD_TONE: Record<string, string> = {
@@ -797,7 +798,7 @@ function SpecEditor({
   const [scopeOpen, setScopeOpen] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [publishVersion, setPublishVersion] = useState<string | undefined>()
-  const tab = (['explorer', 'schemas', 'problems', 'changes', 'platform', 'client'].includes(params.tab ?? '') ? params.tab : 'explorer') as Tab
+  const tab = (['explorer', 'schemas', 'problems', 'changes', 'platform', 'gateway', 'client'].includes(params.tab ?? '') ? params.tab : 'explorer') as Tab
   const setTab = (t: Tab) => setParams({ tab: t === 'explorer' ? undefined : t })
 
   const latest = useRef(spec)
@@ -878,6 +879,7 @@ function SpecEditor({
     ['problems', 'Problems', issues.length],
     ['changes', 'Changes', draft.versions.length],
     ['platform', 'Repo & catalog', null],
+    ['gateway', 'Gateway', null],
     ['client', 'Client', null],
   ] as [Tab, string, number | null][]
   const paneIcons = tabIconsFor(paneTabs.map(([id, label]) => ({ id, label })))
@@ -1061,6 +1063,8 @@ function SpecEditor({
                       onLinkFile={() => setLinkOpen(true)}
                     />
                   )
+                  : tab === 'gateway'
+                  ? <GatewayPanel specId={spec.id} specName={draft.name} doc={kind === 'openapi' || kind === 'swagger' ? doc : null} project={spec.project} catalog={catalog} />
                   : tab === 'client'
                   ? <ClientPanel doc={doc} name={base} />
                   : (

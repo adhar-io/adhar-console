@@ -41,10 +41,11 @@ const base: ScaffoldScopeInput = {
 }
 
 Deno.test("scaffold scope: a member's service goes in their organisation's Gitea org and project", async () => {
-  assertEquals(await scaffoldScope(base, cluster), { ok: true, giteaOrg: 'acme', project: 'acme' })
+  assertEquals(await scaffoldScope(base, cluster), { ok: true, giteaOrg: 'acme', imageOrg: 'acme', project: 'acme' })
   assertEquals(await scaffoldScope({ ...base, requestedProject: 'acme-web' }, cluster), {
     ok: true,
     giteaOrg: 'acme',
+    imageOrg: 'acme',
     project: 'acme-web',
   })
 })
@@ -53,6 +54,7 @@ Deno.test("scaffold scope: a template's default project (the platform's) means t
   assertEquals(await scaffoldScope({ ...base, requestedProject: 'adhar' }, cluster), {
     ok: true,
     giteaOrg: 'acme',
+    imageOrg: 'acme',
     project: 'acme',
   })
 })
@@ -109,17 +111,20 @@ Deno.test('scaffold scope: platform staff keep the install org and the platform 
   assertEquals(await scaffoldScope({ ...base, staff: true, org: 'adhar' }, cluster), {
     ok: true,
     giteaOrg: 'adhar',
+    imageOrg: 'adhar',
     project: 'adhar',
   })
   assertEquals(await scaffoldScope({ ...base, staff: true, org: null }, cluster), {
     ok: true,
     giteaOrg: 'adhar',
+    imageOrg: 'adhar',
     project: 'adhar',
   })
   // Working in a tenant organisation, staff scaffold into it like its members.
   assertEquals(await scaffoldScope({ ...base, staff: true, org: 'globex' }, cluster), {
     ok: true,
     giteaOrg: 'globex',
+    imageOrg: 'globex',
     project: 'globex',
   })
 })
@@ -158,6 +163,7 @@ const ENV: Record<string, string> = {
 async function scaffoldAs(
   org: string,
   body: Record<string, unknown>,
+  scope: ScaffoldScopeDeps = cluster,
 ): Promise<{ status: number; gitea: string[]; applied: XrManifest[] }> {
   const prev = Object.fromEntries(Object.keys(ENV).map((k) => [k, Deno.env.get(k)]))
   for (const [k, v] of Object.entries(ENV)) Deno.env.set(k, v)
@@ -185,7 +191,7 @@ async function scaffoldAs(
   const deps: ScaffoldDeps = {
     organisation: () => Promise.resolve(org),
     requirePermission: () => Promise.resolve(null),
-    scope: cluster,
+    scope,
     applyApplication: (m) => {
       applied.push(m)
       return Promise.resolve({ ok: true, status: 200, detail: 'applied' })
@@ -253,4 +259,51 @@ Deno.test('scaffold: a refused scaffold creates nothing — no repository, no Ap
   })
   assertEquals(theirs.status, 403)
   assertEquals(theirs.gitea, [])
+})
+
+// A project created since 2026-12-31 has a Gitea organisation of its own, named
+// after it (Project status.giteaOrganisation): its services' repositories go
+// there, while the image stays the organisation's Harbor project.
+const OWN_GITEA: Record<string, string> = { 'acme-web': 'acme-web', acme: 'acme' }
+const withOwnGitea: ScaffoldScopeDeps = {
+  ...cluster,
+  projectGiteaOrganisation: (name) => Promise.resolve(OWN_GITEA[name] ?? null),
+}
+
+Deno.test("scaffold scope: a project's own Gitea organisation holds its services' repositories", async () => {
+  assertEquals(await scaffoldScope({ ...base, requestedProject: 'acme-web' }, withOwnGitea), {
+    ok: true,
+    giteaOrg: 'acme-web',
+    imageOrg: 'acme',
+    project: 'acme-web',
+  })
+  // A project whose repositories are its organisation's (created before, or
+  // not composed yet) keeps them there.
+  assertEquals(await scaffoldScope(base, withOwnGitea), { ok: true, giteaOrg: 'acme', imageOrg: 'acme', project: 'acme' })
+  assertEquals(await scaffoldScope({ ...base, staff: true, org: 'adhar' }, withOwnGitea), {
+    ok: true,
+    giteaOrg: 'adhar',
+    imageOrg: 'adhar',
+    project: 'adhar',
+  })
+  // Never a guess: an unreadable answer refuses before anything is created.
+  const unreadable = await scaffoldScope({ ...base, requestedProject: 'acme-web' }, {
+    ...withOwnGitea,
+    projectGiteaOrganisation: () => Promise.resolve(undefined),
+  })
+  assert(!unreadable.ok && unreadable.status === 503)
+  // Another organisation's project is still refused first.
+  const theirs = await scaffoldScope({ ...base, requestedProject: 'globex' }, {
+    ...withOwnGitea,
+    projectGiteaOrganisation: () => Promise.resolve('globex'),
+  })
+  assert(!theirs.ok && theirs.status === 403)
+})
+
+Deno.test("scaffold: a service of a project with its own Gitea organisation is created and deployed from there", async () => {
+  const r = await scaffoldAs('acme', { name: 'new-svc', params: { project: 'acme-web' }, scaffold: { gitops: true } }, withOwnGitea)
+  assertEquals(r.status, 200)
+  assertEquals(r.gitea[0], 'POST /api/v1/orgs/acme-web/repos')
+  assertEquals(r.applied.map((m) => [m.metadata.name, m.spec.parameters.project]), [['new-svc', 'acme-web']])
+  assert(String((r.applied[0].spec.parameters.source as { repoURL: string }).repoURL).includes('/acme-web/new-svc'))
 })

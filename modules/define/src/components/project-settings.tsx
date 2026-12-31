@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Can, Checkbox, CONSOLE_PERMISSIONS, Field, Input, Select, Textarea, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
@@ -17,6 +17,7 @@ import {
 import { useAdharLink } from '../data/adhar-projects.ts'
 import { type Health, toMs } from '../data/planning-model.ts'
 import { HealthBadge, Notice } from './planning-ui.tsx'
+import { SettingRows, SettingsCard, SettingsIcon, SwitchRow } from './settings-kit.tsx'
 
 /**
  * Project settings that live partly in Plane (details, lead) and partly in
@@ -68,19 +69,20 @@ function EmojiPicker({ project }: { project: plane.Project }) {
 
   const tile = 'flex h-9 w-9 items-center justify-center rounded-lg text-[18px] leading-none transition-colors disabled:cursor-wait'
   return (
-    <section className="space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-[14px] font-semibold text-content">Icon</h3>
-          <p className="text-[12px] text-content-muted">Shown beside the project's name across the console. Saved as soon as you pick one.</p>
-        </div>
+    <SettingsCard
+      icon={<SettingsIcon.smile />}
+      title="Icon"
+      description="Shown beside the project's name across the console. Saved as soon as you pick one."
+      source="plane"
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <span
           aria-hidden
-          className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-edge-subtle bg-surface-sunken text-[24px] leading-none', update.isPending && 'animate-pulse')}
+          className={cn('flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-surface-sunken text-[34px] leading-none', update.isPending && 'animate-pulse')}
         >
-          {value || <span className="font-mono text-[14px] font-semibold text-content-muted">{project.identifier.slice(0, 1)}</span>}
+          {value || <span className="font-mono text-[20px] font-semibold text-content-muted">{project.identifier.slice(0, 1)}</span>}
         </span>
-      </div>
+        <div className="min-w-0 flex-1 space-y-3">
       <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Project icon" aria-busy={update.isPending}>
         <button
           type="button"
@@ -107,18 +109,20 @@ function EmojiPicker({ project }: { project: plane.Project }) {
           </button>
         ))}
         {custom ? <span role="radio" aria-checked aria-label={custom} className={cn(tile, 'bg-brand-50 ring-2 ring-brand-500 dark:bg-brand-500/15')}>{custom}</span> : null}
+      </div>
         <form
-          className="ml-1 flex items-center gap-1"
+          className="flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             commitOther()
           }}
         >
-          <Input value={other} onChange={(e) => setOther(e.target.value)} placeholder="Other emoji" aria-label="Another emoji" className="h-9 w-28 text-[15px]" />
+          <Input value={other} onChange={(e) => setOther(e.target.value)} placeholder="Other emoji" aria-label="Another emoji" className="h-9 w-36 text-[15px]" />
           <Button type="submit" size="sm" disabled={!other.trim() || update.isPending}>Use</Button>
         </form>
+        </div>
       </div>
-    </section>
+    </SettingsCard>
   )
 }
 
@@ -135,6 +139,7 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
   const [assignee, setAssignee] = useState(project.default_assignee ?? '')
   const [identifier, setIdentifier] = useState(project.identifier)
   const [network, setNetwork] = useState(String(project.network ?? 2))
+  const formId = useId()
   useEffect(() => {
     setName(project.name)
     setDescription(project.description ?? '')
@@ -155,13 +160,16 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
   return (
     <>
       <EmojiPicker project={project} />
-      <section className="space-y-3">
-        <div>
-          <h3 className="text-[14px] font-semibold text-content">Details</h3>
-          <p className="text-[12px] text-content-muted">Stored in Plane.</p>
-        </div>
+      <SettingsCard
+        icon={<SettingsIcon.details />}
+        title="Details"
+        description="The project's name, key, visibility and who looks after it."
+        source="plane"
+        footer={<Button type="submit" form={formId} variant="primary" size="sm" disabled={!dirty || !name.trim() || !!idProblem} loading={update.isPending}>Save details</Button>}
+      >
         <form
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+          id={formId}
+          className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault()
             const patch: Partial<plane.Project> & Record<string, unknown> = { name: name.trim(), description, project_lead: lead || null, default_assignee: assignee || null }
@@ -194,11 +202,8 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
           <Field label="Description" className="sm:col-span-2">
             <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
-          <div className="flex justify-end sm:col-span-2">
-            <Button type="submit" variant="primary" size="sm" disabled={!dirty || !name.trim() || !!idProblem} loading={update.isPending}>Save details</Button>
-          </div>
         </form>
-      </section>
+      </SettingsCard>
     </>
   )
 }
@@ -243,13 +248,15 @@ export function TenancyLink({ project }: { project: plane.Project }) {
   const direct = meta.data?.teams ?? []
 
   return (
-    <section className="space-y-3">
-      <div>
-        <h3 className="text-[14px] font-semibold text-content">Organization, team and project</h3>
-        <p className="text-[12px] text-content-muted">Which Adhar project — and so which teams — this Plane project belongs to. Kept in the console; Define itself always lists every Plane project.</p>
-      </div>
+    <SettingsCard
+      icon={<SettingsIcon.tree />}
+      title="Organization, team and project"
+      description="Which Adhar project — and so which teams — this Plane project belongs to. Define itself always lists every Plane project."
+      source="console"
+    >
+      <div className="space-y-4">
       {meta.isError ? <Notice tone="warn">{storeError(meta.error)}</Notice> : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
         <Field label="Adhar project" hint={ws.isError ? 'The workspace project list is unavailable.' : linkedProject?.teams?.length ? `Teams: ${linkedProject.teams.join(', ')}` : undefined}>
           <Select
             value={linked}
@@ -259,7 +266,7 @@ export function TenancyLink({ project }: { project: plane.Project }) {
           />
         </Field>
         <Field label="Teams" hint="Optional, without an Adhar project.">
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
             {teams.teams.length
               ? teams.teams.map((t) => (
                 <Checkbox
@@ -276,13 +283,14 @@ export function TenancyLink({ project }: { project: plane.Project }) {
       </div>
       {suggestion
         ? (
-          <div className="flex flex-wrap items-center gap-2 text-[12px] text-content-muted">
-            Looks like <b className="text-content">{suggestion.name}</b>.
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-[12.5px] text-content-muted">
+            <span>Looks like the Adhar project <b className="font-semibold text-content">{suggestion.name}</b>.</span>
             <Button size="xs" onClick={() => set({ adharProject: suggestion.slug }, `Linked to ${suggestion.name}`)}>Link it</Button>
           </div>
         )
         : null}
-    </section>
+      </div>
+    </SettingsCard>
   )
 }
 
@@ -302,17 +310,30 @@ export function HealthOverrideForm({ projectId, derived }: { projectId: string; 
     setUntil(cur?.until ?? '')
   }, [cur?.health, cur?.note, cur?.until])
   const expired = cur?.until && (toMs(cur.until) ?? 0) + 86_400_000 <= Date.now()
+  const formId = useId()
+  const dirty = health !== (cur?.health ?? '') || note !== (cur?.note ?? '') || (until ?? '') !== (cur?.until ?? '')
   return (
-    <section className="space-y-3">
-      <div>
-        <h3 className="text-[14px] font-semibold text-content">Health</h3>
-        <p className="text-[12px] text-content-muted">
-          Derived from overdue work and the active sprint's pace{derived ? <> — now <HealthBadge health={derived.health} /> ({derived.reasons.join('; ')})</> : null}. Set it by hand when you know more than the numbers; kept in the console.
-        </p>
-      </div>
+    <SettingsCard
+      icon={<SettingsIcon.pulse />}
+      title="Health"
+      description="Worked out from overdue work and the active sprint's pace. Set it by hand when you know more than the numbers."
+      source="console"
+      footer={<Button type="submit" form={formId} size="sm" variant="primary" loading={save.isPending} disabled={meta.isError || !dirty}>Save health</Button>}
+    >
+      <div className="space-y-4">
       {meta.isError ? <Notice tone="warn">{storeError(meta.error)}</Notice> : null}
+      {derived
+        ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-sunken px-3 py-2.5 text-[12.5px] text-content-muted">
+            <span className="font-medium text-content">Worked out now</span>
+            <HealthBadge health={derived.health} />
+            {derived.reasons.length ? <span className="min-w-0">{derived.reasons.join(' · ')}</span> : null}
+          </div>
+        )
+        : null}
       <form
-        className="grid grid-cols-1 gap-3 sm:grid-cols-[10rem_1fr_10rem_auto] sm:items-end"
+        id={formId}
+        className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-[12rem_1fr_11rem] sm:items-start"
         onSubmit={(e) => {
           e.preventDefault()
           save.mutate({
@@ -325,7 +346,7 @@ export function HealthOverrideForm({ projectId, derived }: { projectId: string; 
           <Select
             value={health}
             onChange={(e) => setHealth(e.target.value as Health | '')}
-            options={[{ value: '', label: 'Derived' }, { value: 'on-track', label: 'On track' }, { value: 'at-risk', label: 'At risk' }, { value: 'off-track', label: 'Off track' }]}
+            options={[{ value: '', label: 'Automatic' }, { value: 'on-track', label: 'On track' }, { value: 'at-risk', label: 'At risk' }, { value: 'off-track', label: 'Off track' }]}
           />
         </Field>
         <Field label="Why">
@@ -334,9 +355,9 @@ export function HealthOverrideForm({ projectId, derived }: { projectId: string; 
         <Field label="Until" hint={expired ? 'Expired — derived health shows.' : undefined}>
           <Input type="date" value={until ?? ''} onChange={(e) => setUntil(e.target.value)} disabled={!health} />
         </Field>
-        <Button type="submit" size="sm" variant="primary" loading={save.isPending} disabled={meta.isError}>Save</Button>
       </form>
-    </section>
+      </div>
+    </SettingsCard>
   )
 }
 
@@ -357,19 +378,25 @@ export function EstimatesTab({ projectId }: { projectId: string }) {
     save.mutate({ id: projectId, fn: (c) => ({ ...(c ?? {}), estimate }) }, { onSuccess: () => toast.success('Estimate scale saved'), onError: (e) => toast.error(storeError(e)) })
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-2">
-        <h3 className="text-[14px] font-semibold text-content">Story points</h3>
-        <p className="text-[12px] text-content-muted">
+    <div className="space-y-4">
+      <SettingsCard
+        icon={<SettingsIcon.ruler />}
+        title="Story points"
+        source="console"
+        description={
+          <>
           {planeEst.data === null
             ? 'This Plane does not expose estimates through its API (the estimates routes are not registered), so the console keeps story points itself, per work item, on the scale below. Sprint capacity, burndown and velocity in points use them.'
             : planeEst.data && planeEst.data.length
             ? `Plane has an estimate with points ${planeEst.data.map((p) => p.value).join(', ')}; numeric Plane estimates are used where set, console points elsewhere.`
             : 'The console keeps story points per work item on the scale below. Sprint capacity, burndown and velocity in points use them.'}
           {withPlaneEstimate && planeEst.data === null ? ` ${withPlaneEstimate} work items carry a Plane estimate the API cannot resolve to a value.` : ''}
-        </p>
+          </>
+        }
+      >
+        <div className="space-y-4">
         {meta.isError ? <Notice tone="warn">{storeError(meta.error)}</Notice> : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Estimate scale">
           {(Object.keys(ESTIMATE_PRESETS) as Array<keyof typeof ESTIMATE_PRESETS>).map((k) => {
             const p = ESTIMATE_PRESETS[k]
             const on = scale.kind === k
@@ -377,18 +404,32 @@ export function EstimatesTab({ projectId }: { projectId: string }) {
               <button
                 key={k}
                 type="button"
+                role="radio"
+                aria-checked={on}
                 onClick={() => write(p)}
                 disabled={save.isPending || meta.isError}
-                className={`rounded-lg border px-3 py-2 text-left text-[12px] ${on ? 'border-transparent bg-brand-50 text-content dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised text-content-muted hover:text-content'}`}
+                className={cn(
+                  'rounded-lg px-3 py-2.5 text-left text-[12.5px] transition-colors disabled:cursor-not-allowed',
+                  on ? 'bg-brand-50 text-content dark:bg-brand-500/15' : 'bg-surface-sunken text-content-muted hover:bg-surface-hover hover:text-content',
+                )}
               >
-                <div className="font-semibold capitalize text-content">{k === 'tshirt' ? 'T-shirt' : k}</div>
-                <div className="tabular-nums">{p.labels ? p.labels.map((l, i) => `${l}=${p.values[i]}`).join(' ') : p.values.join(' · ')}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold capitalize text-content">{k === 'tshirt' ? 'T-shirt' : k}</span>
+                  {on ? <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-600 text-white dark:bg-brand-500"><SettingsIcon.check size={12} /></span> : null}
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {p.values.map((v, i) => (
+                    <span key={v} className={cn('rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums', on ? 'bg-surface-raised text-content' : 'bg-surface-raised text-content-muted')}>
+                      {p.labels ? `${p.labels[i]} · ${v}` : v}
+                    </span>
+                  ))}
+                </div>
               </button>
             )
           })}
         </div>
         <form
-          className="flex flex-wrap items-end gap-2"
+          className="flex flex-wrap items-start gap-2 [&>button]:mt-[26px]"
           onSubmit={(e) => {
             e.preventDefault()
             const values = [...new Set(custom.split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 0))].sort((a, b) => a - b)
@@ -396,15 +437,14 @@ export function EstimatesTab({ projectId }: { projectId: string }) {
             write({ kind: 'custom', values })
           }}
         >
-          <Field label="Custom scale" hint={scale.kind === 'custom' ? `In use: ${scale.values.join(', ')}` : undefined}>
+          <Field label="Custom scale" hint={scale.kind === 'custom' ? `In use: ${scale.values.join(', ')}` : 'Numbers separated by commas.'} className="min-w-0 flex-1 sm:max-w-sm">
             <Input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="0.5, 1, 2, 3, 5" />
           </Field>
           <Button type="submit" size="sm" disabled={!custom.trim() || meta.isError}>Use custom</Button>
         </form>
-      </section>
-      <section className="space-y-2">
-        <h3 className="text-[14px] font-semibold text-content">Sprint length</h3>
-        <p className="text-[12px] text-content-muted">Default length when starting a sprint without an end date.</p>
+        </div>
+      </SettingsCard>
+      <SettingsCard icon={<SettingsIcon.calendar />} title="Sprint length" description="Default length when starting a sprint without an end date." source="console">
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
@@ -416,9 +456,9 @@ export function EstimatesTab({ projectId }: { projectId: string }) {
           <Field label="Days">
             <Input type="number" min={1} max={60} value={days} onChange={(e) => setDays(e.target.value)} className="w-24" />
           </Field>
-          <Button type="submit" size="sm" disabled={meta.isError}>Save</Button>
+          <Button type="submit" size="sm" disabled={meta.isError || Number(days) === (meta.data?.sprintDays ?? 14)}>Save</Button>
         </form>
-      </section>
+      </SettingsCard>
     </div>
   )
 }
@@ -441,26 +481,31 @@ export function NotificationsTab({ projectId }: { projectId: string }) {
   const set = (patch: NotificationPrefs) =>
     save.mutate({ id: projectId, fn: (c) => ({ ...(c ?? {}), notifications: { ...(c?.notifications ?? {}), ...patch } }) }, { onError: (e) => toast.error(storeError(e)) })
   return (
-    <section className="space-y-3">
-      <div>
-        <h3 className="text-[14px] font-semibold text-content">Notifications</h3>
-        <p className="text-[12px] text-content-muted">Console notifications for this project's planning events. They are raised when the event happens in the console (the console has no background worker); Plane's own email notifications are configured in Plane.</p>
-      </div>
+    <div className="space-y-4">
       {meta.isError ? <Notice tone="warn">{storeError(meta.error)}</Notice> : null}
-      <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+      <SettingsCard
+        icon={<SettingsIcon.bell />}
+        title="Notifications"
+        description="Console notifications for this project's planning events, raised when the event happens in the console. Plane's own email notifications are set up in Plane."
+        source="console"
+        actions={<span className="text-[12px] tabular-nums text-content-subtle">{PREFS.filter((p) => prefs[p.key]).length} of {PREFS.length} on</span>}
+        flush
+      >
+        <SettingRows>
         {PREFS.map((p) => (
-          <li key={p.key} className="px-4 py-3">
-            <Checkbox label={p.label} description={p.hint} checked={!!prefs[p.key]} disabled={meta.isLoading || meta.isError} onChange={(e) => set({ [p.key]: e.target.checked })} />
-          </li>
+          <SwitchRow key={p.key} title={p.label} description={p.hint} checked={!!prefs[p.key]} disabled={meta.isLoading || meta.isError} onChange={(e) => set({ [p.key]: e.target.checked })} />
         ))}
+        </SettingRows>
+      </SettingsCard>
         {/* Organisation-wide delivery is a broadcast — `POST /api/notifications`
             refuses it without `create notifications-broadcast` (docs/rbac.md). */}
         <Can check={CONSOLE_PERMISSIONS.notificationsBroadcast}>
-          <li className="px-4 py-3">
-            <Checkbox label="Send to everyone in the organization" description="Off: only the person who acted sees them." checked={!!prefs.broadcast} disabled={meta.isLoading || meta.isError} onChange={(e) => set({ broadcast: e.target.checked })} />
-          </li>
+          <SettingsCard icon={<SettingsIcon.megaphone />} title="Who gets them" description="Who sees this project's notifications." source="console" flush>
+            <SettingRows>
+              <SwitchRow title="Send to everyone in the organization" description="Off: only the person who acted sees them." checked={!!prefs.broadcast} disabled={meta.isLoading || meta.isError} onChange={(e) => set({ broadcast: e.target.checked })} />
+            </SettingRows>
+          </SettingsCard>
         </Can>
-      </ul>
-    </section>
+    </div>
   )
 }

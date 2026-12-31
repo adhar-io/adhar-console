@@ -25,6 +25,7 @@ import { membershipId, storeError, useMemberships, usePatchWorkflowRules, useWor
 import { EMPTY_RULES, pruneRules, type WorkflowRules } from '../data/planning-workflow.ts'
 import { Notice } from './planning-ui.tsx'
 import { confirmAction } from './confirm.tsx'
+import { SettingRow, SettingRows, SettingsCard, SettingsIcon, SwitchRow } from './settings-kit.tsx'
 import { DefineSkeleton } from './skeletons.tsx'
 
 /**
@@ -576,14 +577,19 @@ export function ProjectFeatures({ project }: { project: plane.Project }) {
   const toast = useToast()
   const on = (k: keyof plane.Project) => Boolean(k === 'intake_view' ? project.intake_view ?? project.inbox_view : project[k])
   return (
-    <section>
-      <h3 className="text-[14px] font-semibold text-content">Features</h3>
-      <p className="mb-3 text-[12px] text-content-muted">Turn Plane features on or off for this project. Off hides them here and in Plane; nothing is deleted.</p>
-      <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+    <SettingsCard
+      icon={<SettingsIcon.toggle />}
+      title="Features"
+      description="Turn Plane features on or off for this project. Off hides them here and in Plane; nothing is deleted."
+      source="plane"
+      actions={<span className="text-[12px] tabular-nums text-content-subtle">{FEATURES.filter((f) => on(f.key)).length} of {FEATURES.length} on</span>}
+      flush
+    >
+      <SettingRows>
         {FEATURES.map((f) => (
-          <li key={f.key} className="px-4 py-3">
-            <Checkbox
-              label={f.label}
+            <SwitchRow
+              key={f.key}
+              title={f.label}
               description={f.hint}
               checked={on(f.key)}
               disabled={update.isPending}
@@ -596,10 +602,9 @@ export function ProjectFeatures({ project }: { project: plane.Project }) {
                   onError: (err) => toast.error(planeError(err, `Couldn't change ${f.label}.`)),
                 })}
             />
-          </li>
         ))}
-      </ul>
-    </section>
+      </SettingRows>
+    </SettingsCard>
   )
 }
 
@@ -621,18 +626,21 @@ export function ProjectHousekeeping({ project }: { project: plane.Project }) {
     })
   const opts = (cur: number | undefined) => (MONTHS.some((m) => m.value === String(cur ?? 0)) ? MONTHS : [...MONTHS, { value: String(cur), label: `After ${cur} months` }])
   return (
-    <section>
-      <h3 className="text-[14px] font-semibold text-content">Housekeeping</h3>
-      <p className="mb-3 text-[12px] text-content-muted">Plane tidies the project on its own schedule. Archived and closed items keep their history and can be brought back.</p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Archive finished items" hint="Done or cancelled items leave the lists after this long.">
+    <SettingsCard
+      icon={<SettingsIcon.broom />}
+      title="Housekeeping"
+      description="Plane tidies the project on its own schedule. Archived and closed items keep their history and can be brought back."
+      source="plane"
+    >
+      <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
+        <Field label="Archive finished items" hint="For done or cancelled items.">
           <Select value={String(project.archive_in ?? 0)} disabled={update.isPending} onChange={(e) => set('archive_in', e.target.value, e.target.value === '0' ? 'Auto-archive off' : 'Auto-archive on')} options={opts(project.archive_in)} />
         </Field>
-        <Field label="Close stale items" hint="Open items nobody has touched for this long are moved to a cancelled status.">
+        <Field label="Close stale items" hint="Untouched open items get cancelled.">
           <Select value={String(project.close_in ?? 0)} disabled={update.isPending} onChange={(e) => set('close_in', e.target.value, e.target.value === '0' ? 'Auto-close off' : 'Auto-close on')} options={opts(project.close_in)} />
         </Field>
       </div>
-    </section>
+    </SettingsCard>
   )
 }
 
@@ -641,17 +649,15 @@ export function ProjectArchive({ project, onArchived }: { project: plane.Project
   const toast = useToast()
   const archived = Boolean(project.archived_at)
   return (
-    <section className="rounded-xl bg-rose-50/40 p-4 dark:bg-rose-500/5">
-      <h3 className="text-[14px] font-semibold text-content">{archived ? 'Archived project' : 'Archive project'}</h3>
-      <p className="mt-1 text-[12px] text-content-muted">
-        {archived
-          ? 'This project is read-only and hidden from project lists. Restoring brings it back as it was.'
-          : 'Archiving hides the project from lists and makes it read-only. Work items, sprints and history are kept, and it can be restored.'}
-      </p>
+    <SettingRow
+      title={archived ? 'Archived project' : 'Archive project'}
+      description={archived
+        ? 'This project is read-only and hidden from project lists. Restoring brings it back as it was.'
+        : 'Hides the project from lists and makes it read-only. Work items, sprints and history are kept, and it can be restored.'}
+      control={
       <Button
-        className="mt-3"
         size="sm"
-        variant={archived ? 'primary' : 'danger'}
+        variant={archived ? 'primary' : 'secondary'}
         loading={archive.isPending}
         onClick={async () => {
           if (!archived && !(await confirmAction({ title: `Archive ${project.name}?`, description: 'The project becomes read-only and leaves the project lists. It can be restored.', confirmLabel: 'Archive' }))) return
@@ -666,7 +672,8 @@ export function ProjectArchive({ project, onArchived }: { project: plane.Project
       >
         {archived ? 'Restore project' : 'Archive project'}
       </Button>
-    </section>
+      }
+    />
   )
 }
 
@@ -714,23 +721,43 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: p
 export function ProjectDelete({ project, onDeleted }: { project: plane.Project; onDeleted(): void }) {
   const [open, setOpen] = useState(false)
   return (
-    <section className="rounded-xl bg-rose-50/40 p-4 dark:bg-rose-500/5">
-      <h3 className="text-[14px] font-semibold text-content">Delete project</h3>
-      <p className="mt-1 text-[12px] text-content-muted">Removes the project and everything in it from Plane for good. Archiving keeps it restorable.</p>
-      <Button className="mt-3" size="sm" variant="danger" onClick={() => setOpen(true)}>Delete project…</Button>
+    <>
+      <SettingRow
+        title="Delete project"
+        description="Removes the project and everything in it from Plane for good. This cannot be undone; archiving keeps it restorable."
+        control={<Button size="sm" variant="danger" onClick={() => setOpen(true)}>Delete project…</Button>}
+      />
       {open ? <DeleteProjectModal project={project} onClose={() => setOpen(false)} onDeleted={onDeleted} /> : null}
-    </section>
+    </>
+  )
+}
+
+/** Archive and delete, one card: both take the project away from the team. */
+export function ProjectDangerZone({ project, onGone }: { project: plane.Project; onGone(): void }) {
+  return (
+    <SettingsCard
+      icon={<SettingsIcon.warning />}
+      tone="danger"
+      title="Danger zone"
+      description="These take the project away from everyone working in it. Each one asks before it happens."
+      source="plane"
+      flush
+    >
+      <SettingRows>
+        <ProjectArchive project={project} onArchived={onGone} />
+        <ProjectDelete project={project} onDeleted={onGone} />
+      </SettingRows>
+    </SettingsCard>
   )
 }
 
 /** Kept for callers of the previous drawer layout. */
 export function ProjectSettingsTab({ project, onArchived }: { project: plane.Project; onArchived(): void }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <ProjectFeatures project={project} />
       <ProjectHousekeeping project={project} />
-      <ProjectArchive project={project} onArchived={onArchived} />
-      <ProjectDelete project={project} onDeleted={onArchived} />
+      <ProjectDangerZone project={project} onGone={onArchived} />
     </div>
   )
 }

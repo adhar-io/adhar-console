@@ -107,6 +107,20 @@ export function resolveConsoleRole(user?: RoleSource | null): ConsoleRole {
 }
 
 /**
+ * A user's roles, highest privilege first: somebody who is both a viewer and
+ * a platform admin reads as a platform admin. Roles the console has no
+ * persona for keep their order, after the ones it knows.
+ */
+export function sortRolesByPrivilege(roles: readonly string[]): string[] {
+  const rank = (raw: string) => {
+    const tokens = tokensOf(raw)
+    const i = CONSOLE_ROLES.findIndex((role) => ROLE_TOKENS[role].some((t) => tokens.includes(t)))
+    return i === -1 ? CONSOLE_ROLES.length : i
+  }
+  return roles.map((role, at) => ({ role, at, rank: rank(role) })).sort((a, b) => a.rank - b.rank || a.at - b.at).map((r) => r.role)
+}
+
+/**
  * Current persona for the running tab. Reads the (optional) auth session —
  * safe to call without an `<AuthProvider>` and while anonymous, in which
  * case it resolves the `fallback` (e.g. a `user` prop) or `viewer`.

@@ -12,6 +12,7 @@ import { useNotifications } from './notifications.ts'
 import { NotificationCard } from './notification-center.tsx'
 import { useAi } from './ai-assistant.tsx'
 import type { User } from '@adhar/auth'
+import { sortRolesByPrivilege } from './roles.ts'
 
 interface Props {
   user: User
@@ -365,6 +366,8 @@ function FilterTab({ active, onClick, children }: { active: boolean; onClick(): 
 
 function UserMenu({ user, onSignOut }: { user: User; onSignOut?(): void }) {
   const [open, setOpen] = useState(false)
+  // Highest role first, so the line under the name is what the user can do at most.
+  const roles = sortRolesByPrivilege(user.roles ?? [])
   const ref = useRef<HTMLButtonElement>(null)
   return (
     <>
@@ -389,7 +392,7 @@ function UserMenu({ user, onSignOut }: { user: User; onSignOut?(): void }) {
         <Avatar name={user.name} size="sm" />
         <div className="hidden text-left sm:block">
           <div className="text-sm font-medium leading-none text-content">{user.name}</div>
-          <div className="mt-0.5 text-[11px] capitalize text-content-muted">{user.roles[0]}</div>
+          <div className="mt-0.5 text-[11px] capitalize text-content-muted">{roles[0]?.replace(/-/g, ' ')}</div>
         </div>
         <span className="hidden sm:block"><IconChevronDown /></span>
       </button>
@@ -405,9 +408,9 @@ function UserMenu({ user, onSignOut }: { user: User; onSignOut?(): void }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold text-content">{user.name}</div>
                 <div className="truncate text-[11px] text-content-muted">{user.email}</div>
-                {user.roles.length ? (
+                {roles.length ? (
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {user.roles.slice(0, 2).map((r) => (
+                    {roles.slice(0, 2).map((r) => (
                       <span
                         key={r}
                         className="rounded-md bg-surface-raised px-1.5 py-0.5 text-[10px] font-medium capitalize text-content-muted ring-1 ring-edge-subtle"

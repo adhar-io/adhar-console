@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Field, Input, Modal, Tabs, usePlaneWorkspace, useToast, useToolPublicUrl } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
+import { SettingsCard, SettingsIcon } from './settings-kit.tsx'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useUpdateProject } from '../data/plane.ts'
 import { coverImageUrl, type PlaneProjectVisual } from '../data/project-cover.ts'
@@ -187,27 +188,29 @@ export function ProjectCoverSection({ project }: { project: plane.Project }) {
     })
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h3 className="text-[14px] font-semibold text-content">Cover</h3>
-          <p className="text-[12px] text-content-muted">
-            {where.source === 'none' ? "No cover — the card uses the project's colour." : where.source === 'gallery' ? `From the gallery: ${GALLERY.find((g) => g.id === where.galleryId)?.name}.` : where.source === 'upload' ? 'An uploaded picture.' : where.source === 'link' ? 'A linked picture.' : 'Uploaded in Plane.'} Stored in Plane.
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <SettingsCard
+      icon={<SettingsIcon.image />}
+      title="Cover"
+      description={`The picture across the top of the project's card. ${where.source === 'none' ? "There is none yet, so the card uses the project's colour." : where.source === 'gallery' ? `Now from the gallery: ${GALLERY.find((g) => g.id === where.galleryId)?.name}.` : where.source === 'upload' ? 'Now an uploaded picture.' : where.source === 'link' ? 'Now a linked picture.' : 'Now a picture uploaded in Plane.'}`}
+      source="plane"
+      footer={
+        <>
           {where.source !== 'none' && where.source !== 'plane' ? <Button size="sm" variant="ghost" loading={update.isPending && !open} onClick={() => save(null, 'Cover removed')}>Remove</Button> : null}
-          <Button size="sm" onClick={() => setOpen(true)}>{where.source === 'none' ? 'Choose a cover' : 'Change cover'}</Button>
-        </div>
+          <Button size="sm" variant={where.source === 'none' ? 'primary' : 'secondary'} onClick={() => setOpen(true)}>{where.source === 'none' ? 'Choose a cover' : 'Change cover'}</Button>
+        </>
+      }
+    >
+      <div className={cn('relative overflow-hidden rounded-xl bg-surface-sunken', src ? 'aspect-[16/5]' : 'h-32')}>
+        {src
+          ? <img src={src} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />
+          : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-content-subtle">
+              <SettingsIcon.image />
+              <span className="text-[12.5px]">No cover yet</span>
+            </div>
+          )}
       </div>
-      {src
-        ? (
-          <div className="relative aspect-[16/5] overflow-hidden rounded-xl bg-surface-sunken">
-            <img src={src} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />
-          </div>
-        )
-        : null}
       {open ? <CoverPickerModal current={project.cover_image} saving={update.isPending} onClose={() => setOpen(false)} onSave={(url) => save(url, 'Cover saved')} /> : null}
-    </section>
+    </SettingsCard>
   )
 }

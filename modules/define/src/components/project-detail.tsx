@@ -8,8 +8,9 @@ import { daysLeft, deriveHealth, effectiveHealth, isBugLabel, isOpen, isOverdue,
 import { usePlanningParams, useSetPlanningParams } from '../data/planning-nav.ts'
 import { useOpenDefine } from '../data/insights-nav.ts'
 import { ProjectCoverSection } from './cover-picker.tsx'
+import { SettingsCard, SettingsIcon } from './settings-kit.tsx'
 import { ProjectAdharPanel } from './project-adhar.tsx'
-import { LabelsTab, ProjectArchive, ProjectDelete, ProjectFeatures, ProjectHousekeeping, ProjectMembersTab, WorkflowTab } from './project-admin.tsx'
+import { LabelsTab, ProjectDangerZone, ProjectFeatures, ProjectHousekeeping, ProjectMembersTab, WorkflowTab } from './project-admin.tsx'
 import { EstimatesTab, HealthOverrideForm, NotificationsTab, ProjectDetailsForm, TenancyLink } from './project-settings.tsx'
 import { AutomationEditor } from './automation-editor.tsx'
 import { ProjectMark } from './project-picker.tsx'
@@ -147,24 +148,24 @@ export function ProjectDetail({
                       ? <NotificationsTab projectId={projectId} />
                       : leaf === 'features'
                       ? (
-                        <div className="space-y-8">
+                        <div className="space-y-4">
                           <ProjectFeatures project={p} />
-                          <section className="space-y-1">
-                            <h3 className="text-[14px] font-semibold text-content">Work item types and templates</h3>
-                            <p className="text-[12px] text-content-muted">Templates for new work items (bug, story, task) are managed from the Issues page's new-item dialog.</p>
-                          </section>
+                          <SettingsCard
+                            icon={<SettingsIcon.template />}
+                            title="Work item types and templates"
+                            description="Templates for new work items (bug, story, task) are managed from the Issues page's new-item dialog."
+                          />
                         </div>
                       )
                       : leaf === 'danger'
                       ? (
-                        <div className="space-y-8">
+                        <div className="space-y-4">
                           <ProjectHousekeeping project={p} />
-                          <ProjectArchive project={p} onArchived={onClose} />
-                          <ProjectDelete project={p} onDeleted={onClose} />
+                          <ProjectDangerZone project={p} onGone={onClose} />
                         </div>
                       )
                       : (
-                        <div className="space-y-8">
+                        <div className="space-y-4">
                           <ProjectDetailsForm project={p} />
                           <TenancyLink project={p} />
                         </div>

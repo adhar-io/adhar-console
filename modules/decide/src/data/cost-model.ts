@@ -496,6 +496,184 @@ export function rightsize(rows: UsageRow[], rates: Rates): Recommendation[] {
   return out.sort((a, b) => (b.monthlySavings ?? -1) - (a.monthlySavings ?? -1) || a.namespace.localeCompare(b.namespace))
 }
 
+/* ─────────── cost over time by group ─────────── */
+
+export const OTHER_KEY = 'Other'
+
+export interface GroupStack {
+  /** Series names, largest first; `Other` (when present) last. */
+  names: string[]
+  /** One point list per name: [day, cost]. */
+  series: Array<{ name: string; points: Array<[number, number]> }>
+}
+
+/**
+ * Daily cost stacked by group for `[start, end)`. `keysOf` maps a namespace to
+ * its groups (several → split evenly, as `regroup` does). The `top` largest
+ * groups over the window keep their own series; the rest fold into `Other`,
+ * so a group keeps its slot (and colour) however many days are shown.
+ */
+export function stackByGroup(days: DayCost[], keysOf: (ns: string) => string[], start: number, end: number, top = 4): GroupStack {
+  const inWin = days.filter((d) => d.day >= start && d.day < end)
+  const perDay = inWin.map((d) => {
+    const m = new Map<string, number>()
+    for (const [ns, v] of Object.entries(d.byKey)) {
+      const keys = keysOf(ns)
+      const share = v / Math.max(1, keys.length)
+      for (const k of keys.length ? keys : ['Unassigned']) m.set(k, (m.get(k) ?? 0) + share)
+    }
+    return m
+  })
+  const totals = new Map<string, number>()
+  for (const m of perDay) for (const [k, v] of m) totals.set(k, (totals.get(k) ?? 0) + v)
+  const ranked = [...totals.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k)
+  const kept = ranked.slice(0, top)
+  const keptSet = new Set(kept)
+  const folded = ranked.length > kept.length
+  const names = folded ? [...kept, OTHER_KEY] : kept
+  const series = names.map((name) => ({
+    name,
+    points: inWin.map((d, i) => {
+      const m = perDay[i]
+      const v = name === OTHER_KEY && folded ? [...m.entries()].reduce((s, [k, x]) => (keptSet.has(k) ? s : s + x), 0) : m.get(name) ?? 0
+      return [d.day, v] as [number, number]
+    }),
+  }))
+  return { names, series }
+}
+
+/* ─────────── where the money goes ─────────── */
+
+export const COMPONENT_LABEL: Record<keyof Components, string> = {
+  cpu: 'CPU',
+  ram: 'Memory',
+  gpu: 'GPU',
+  storage: 'Storage',
+  network: 'Network & load balancers',
+  other: 'Shared & external',
+}
+
+/** Cost per resource type across rows, largest first, zero lines dropped. */
+export function componentTotals(rows: Array<Pick<CostRow, 'components'>>): Array<{ id: keyof Components; label: string; value: number; share: number }> {
+  const sum = rows.reduce((acc, r) => addC(acc, r.components), ZERO)
+  const total = sum.cpu + sum.ram + sum.gpu + sum.storage + sum.network + sum.other
+  return (Object.keys(COMPONENT_LABEL) as Array<keyof Components>)
+    .map((id) => ({ id, label: COMPONENT_LABEL[id], value: sum[id], share: total > 0 ? sum[id] / total : 0 }))
+    .filter((c) => c.value > 0)
+    .sort((a, b) => b.value - a.value)
+}
+
+/**
+ * Spend on CPU and memory that was requested but not used: each resource's
+ * cost × the unused share of its request. Null when nothing was requested.
+ */
+export function unusedSpend(r: Pick<CostRow, 'cpuReq' | 'cpuUsed' | 'ramReq' | 'ramUsed' | 'components'>): number | null {
+  if (!(r.cpuReq > 0) && !(r.ramReq > 0)) return null
+  const part = (cost: number, req: number, used: number) => (req > 0 ? cost * Math.max(0, 1 - used / req) : 0)
+  return part(r.components.cpu, r.cpuReq, r.cpuUsed) + part(r.components.ram, r.ramReq, r.ramUsed)
+}
+
+/* ─────────── period comparison ─────────── */
+
+export interface PeriodChange {
+  current: number
+  previous: number | null
+  delta: number | null
+  /** Fraction; null without a previous period to compare with. */
+  pct: number | null
+  /** Mean spend per day of the current period. */
+  perDay: number
+}
+
+export function periodChange(current: number, previous: number | null, start: number, end: number): PeriodChange {
+  const days = Math.max((end - start) / 86_400_000, 1 / 24)
+  const has = previous != null && previous > 0
+  return { current, previous: has ? previous : null, delta: has ? current - previous! : null, pct: has ? (current - previous!) / previous! : null, perDay: current / days }
+}
+
+/* ─────────── spikes ─────────── */
+
+export interface Spike {
+  day: number
+  total: number
+  /** Mean of the `basis` days before it. */
+  expected: number
+  delta: number
+  pct: number
+  /** The key whose cost rose the most against its own trailing mean. */
+  driver: { key: string; delta: number } | null
+}
+
+/**
+ * Complete days whose spend stands out from the 7 days before them: at least
+ * `minPct` above their mean, by more than two standard deviations and by more
+ * than `minUsd`. Needs 3 earlier days; today (partial) is never judged.
+ */
+export function spikes(days: DayCost[], now: number, opts: { basis?: number; minPct?: number; minUsd?: number } = {}): Spike[] {
+  const basis = opts.basis ?? 7
+  const minPct = opts.minPct ?? 0.25
+  const minUsd = opts.minUsd ?? 1
+  const today = Math.floor(now / 86_400_000) * 86_400_000
+  const done = days.filter((d) => d.day < today)
+  const out: Spike[] = []
+  for (let i = 3; i < done.length; i++) {
+    const before = done.slice(Math.max(0, i - basis), i)
+    const mean = before.reduce((s, d) => s + d.total, 0) / before.length
+    const sd = Math.sqrt(before.reduce((s, d) => s + (d.total - mean) ** 2, 0) / before.length)
+    const d = done[i]
+    const delta = d.total - mean
+    if (!(mean > 0) || delta < minUsd || delta < mean * minPct || delta < 2 * sd) continue
+    let driver: Spike['driver'] = null
+    for (const [k, v] of Object.entries(d.byKey)) {
+      const kMean = before.reduce((s, b) => s + (b.byKey[k] ?? 0), 0) / before.length
+      if (v - kMean > (driver?.delta ?? 0)) driver = { key: k, delta: v - kMean }
+    }
+    out.push({ day: d.day, total: d.total, expected: mean, delta, pct: delta / mean, driver })
+  }
+  return out.sort((a, b) => b.day - a.day)
+}
+
+/* ─────────── savings ─────────── */
+
+export interface SavingsSummary {
+  /** USD / month from lowering over-sized requests. */
+  rightsizing: number
+  overCount: number
+  underCount: number
+  /** Idle capacity at the window's daily rate × 30.4; null when idle is not reported. */
+  idleMonthly: number | null
+}
+
+export function savingsSummary(recs: Recommendation[], idle: number | null, start: number, end: number): SavingsSummary {
+  const days = Math.max((end - start) / 86_400_000, 1 / 24)
+  return {
+    rightsizing: recs.reduce((s, r) => s + (r.kind === 'over' ? r.monthlySavings ?? 0 : 0), 0),
+    overCount: recs.filter((r) => r.kind === 'over').length,
+    underCount: recs.filter((r) => r.kind === 'under').length,
+    idleMonthly: idle == null ? null : (idle / days) * 30.4,
+  }
+}
+
+/** Kubernetes quantity for a CPU request (`250m`, `2`). */
+export function cpuQuantity(cores: number): string {
+  const m = Math.round(cores * 1000)
+  return m % 1000 === 0 ? String(m / 1000) : `${m}m`
+}
+
+/** Kubernetes quantity for a memory request (`256Mi`, `2Gi`). */
+export function memQuantity(bytes: number): string {
+  const mi = Math.round(bytes / MiB)
+  return mi >= 1024 && mi % 1024 === 0 ? `${mi / 1024}Gi` : `${mi}Mi`
+}
+
+/** The `resources.requests` block a recommendation amounts to, ready to paste into the container spec. */
+export function requestsSnippet(r: Pick<Recommendation, 'container' | 'cpuRec' | 'memRec'>): string {
+  const lines = [`# container: ${r.container}`, 'resources:', '  requests:']
+  if (r.cpuRec != null) lines.push(`    cpu: ${cpuQuantity(r.cpuRec)}`)
+  if (r.memRec != null) lines.push(`    memory: ${memQuantity(r.memRec)}`)
+  return lines.join('\n') + '\n'
+}
+
 /* ─────────── formatting ─────────── */
 
 export function formatUsd(v: number | null | undefined, opts: { precise?: boolean } = {}): string {

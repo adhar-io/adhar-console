@@ -139,6 +139,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 export interface SelectOption {
   value: string
   label: string
+  /** Listed but not choosable — shown so the person sees why it is missing. */
+  disabled?: boolean
 }
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
@@ -172,7 +174,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       >
         {children ??
           options?.map((o) => (
-            <option key={o.value} value={o.value}>
+            <option key={o.value} value={o.value} disabled={o.disabled}>
               {o.label}
             </option>
           ))}

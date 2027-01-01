@@ -1,21 +1,26 @@
 import { type ReactNode, useMemo } from 'react'
-import { Button, type Column, DataTable, PageHeader, Select, Skeleton, useToast } from '@adhar/shell-ui'
+import { Button, type Column, DataTable, EmptyState, PageHeader, Select, Skeleton, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { BinChart, ColumnChart, LineChart, Spark, STATUS_COLOR, useSeriesColor } from '../components/viz.tsx'
-import { BandBadge, copyLink, Delta, DLink, Panel, ScopeRow, Segmented, SourceChips, SourceNote, StatusText } from '../components/ui.tsx'
+import { BandBadge, copyLink, Delta, DLink, Panel, ScopeRow, Segmented, SourceChips, StatusText } from '../components/ui.tsx'
 import { downloadCsv, isoTime, toCsv } from '../data/csv.ts'
 import {
+  BAND_LABEL,
   BENCHMARKS,
   type BreakdownRow,
   type DeployEvent,
   envRank,
+  type EnvSummary,
+  type FailedDeploy,
   formatHours,
   formatPerDay,
   formatRate,
+  highlights,
   histogram,
   type KeyMetrics,
   LEAD_BINS,
   type LeadTimeSample,
+  nextTier,
   type RestoreSample,
 } from '../data/dora-model.ts'
 import { type DoraDataset, useDora } from '../data/dora.ts'
@@ -32,7 +37,7 @@ import { RANGES, useDecideScope } from '../data/scope.ts'
 
 type MetricId = 'deploys' | 'lead' | 'cfr' | 'restore'
 type GroupId = 'team' | 'project' | 'app'
-type ListId = 'deploys' | 'changes' | 'restores' | 'open'
+type ListId = 'deploys' | 'failures' | 'changes' | 'restores' | 'open'
 
 const METRICS: ReadonlyArray<{ id: MetricId; label: string }> = [
   { id: 'deploys', label: 'Deploy frequency' },
@@ -43,7 +48,7 @@ const METRICS: ReadonlyArray<{ id: MetricId; label: string }> = [
 
 const asMetric = (v?: string): MetricId => (METRICS.some((m) => m.id === v) ? (v as MetricId) : 'deploys')
 const asGroup = (v?: string): GroupId => (v === 'team' || v === 'app' ? v : 'project')
-const asList = (v?: string): ListId => (v === 'changes' || v === 'restores' || v === 'open' ? v : 'deploys')
+const asList = (v?: string): ListId => (v === 'failures' || v === 'changes' || v === 'restores' || v === 'open' ? v : 'deploys')
 
 const bucketLabel = (ms: number) => (ms > 86_400_000 ? 'week' : 'day')
 const fmtDate = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -53,7 +58,7 @@ export function DoraSummary() {
   const params = useDecideParams()
   const set = useSetDecideParams()
   const toast = useToast()
-  const data = useDora(scope, params.env)
+  const data = useDora(scope, params.env, params.app)
   const metric = asMetric(params.metric)
   const group = asGroup(params.group)
   const list = asList(params.tab)
@@ -62,13 +67,42 @@ export function DoraSummary() {
     [data.allDeploys],
   )
 
+  const envName = data.env === 'prod' ? 'production' : data.env
+  const slug = `${(data.app || scope.project || scope.team || 'all').replace(/[^a-z0-9-]+/gi, '-')}-${scope.range.id}`
+  const breakdownRows = group === 'team' ? data.byTeam : group === 'app' ? data.byApp : data.byProject
+
+  const exportSummary = () => {
+    if (data.noSources || (!data.current.deploys && !data.previous.deploys)) {
+      toast.info('Nothing to summarise in this range')
+      return
+    }
+    const line = (scopeName: string, period: string, k: KeyMetrics) => [
+      scopeName, period, k.deploys, k.failed, k.deploys ? k.perDay.toFixed(3) : '', k.leadP50?.toFixed(2), k.leadP90?.toFixed(2), k.leadSamples,
+      k.changeFailureRate == null ? '' : (k.changeFailureRate * 100).toFixed(1), k.restoreP50?.toFixed(2), k.restoreSamples,
+      k.deployBand, k.leadBand, k.changeFailureBand, k.restoreBand, k.overall,
+    ]
+    const rows = [
+      line(data.app || scope.label, 'current', data.current),
+      line(data.app || scope.label, 'previous', data.previous),
+      ...breakdownRows.flatMap((r) => {
+        const prev = data.prevBy[group].get(r.key)
+        return prev ? [line(r.key, 'current', r), line(r.key, 'previous', prev)] : [line(r.key, 'current', r)]
+      }),
+    ]
+    downloadCsv(`dora-summary-${envName}-${slug}`, toCsv(
+      ['scope', 'period', 'deploys', 'failed', 'successful_per_day', 'lead_p50_hours', 'lead_p90_hours', 'lead_samples', 'change_failure_pct', 'restore_p50_hours', 'restore_samples', 'frequency_band', 'lead_band', 'change_failure_band', 'restore_band', 'overall_band'],
+      rows,
+    ))
+    toast.success('Exported the summary', { description: `The four keys for this period and the one before, overall and per ${group}.` })
+  }
+
   const exportList = () => {
     const { header, rows, noun } = listCsv(list, data)
     if (!rows.length) {
       toast.info(`No ${noun} to export in this range`)
       return
     }
-    downloadCsv(`dora-${noun}-${scope.project || scope.team || 'all'}-${scope.range.id}`, toCsv(header, rows))
+    downloadCsv(`dora-${noun}-${slug}`, toCsv(header, rows))
     toast.success(`Exported ${rows.length} ${noun}`)
   }
 
@@ -79,7 +113,8 @@ export function DoraSummary() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => copyLink(toast)}>Copy link</Button>
-            <Button size="sm" variant="primary" onClick={exportList}>Export CSV</Button>
+            <Button size="sm" onClick={exportSummary}>Export summary</Button>
+            <Button size="sm" variant="primary" onClick={exportList}>Export records</Button>
           </div>
         }
       />
@@ -93,77 +128,129 @@ export function DoraSummary() {
           wrapperClassName="w-full sm:w-40"
           className="h-8 text-xs"
         />
+        {data.apps.length > 1 || data.app
+          ? (
+            <Select
+              aria-label="App"
+              value={data.app}
+              onChange={(e) => set({ app: e.target.value })}
+              options={[{ value: '', label: 'All apps' }, ...data.apps.map((a) => ({ value: a, label: a }))]}
+              wrapperClassName="w-full sm:w-48"
+              className="h-8 text-xs"
+            />
+          )
+          : null}
       </ScopeRow>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-content-subtle">
-          {scope.label} · {data.env === 'prod' ? 'production' : data.env} · last {scope.range.label} vs the {scope.range.label} before
+          {data.app ? `app ${data.app}` : scope.label} · {envName} · last {scope.range.label} vs the {scope.range.label} before
         </p>
         <SourceChips sources={data.sources} />
       </div>
 
       {data.noSources
         ? (
-          <SourceNote tone="warn">
-            Neither Argo CD nor Kargo answered, so there is no deploy record to measure. DORA needs at least one of them — check the
-            Argo CD proxy (<code>/api/svc/argocd</code>) and the Kargo CRDs through the cluster gateway.
-          </SourceNote>
+          <EmptyState
+            tone="error"
+            title="No deploy record to measure"
+            description="Neither Argo CD nor Kargo answered. DORA needs at least one of them: it counts Kargo promotions and Argo CD syncs as deploys."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <DLink href={phaseHref('deliver', 'apps')} className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">Check Argo CD in Deliver</DLink>
+                <DLink href={phaseHref('deliver', 'stages')} className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">Check Kargo stages</DLink>
+              </div>
+            }
+          />
         )
-        : null}
-
-      <KeyCards data={data} metric={metric} onPick={(m) => set({ metric: m === 'deploys' ? '' : m })} />
-
-      <Panel
-        title={`${METRICS.find((m) => m.id === metric)!.label} over time`}
-        sub={`Per ${bucketLabel(data.bucket)}. Dashed lines mark the DORA band boundaries.`}
-        actions={<Segmented value={metric} options={METRICS} onChange={(m) => set({ metric: m === 'deploys' ? '' : m })} label="Metric" />}
-      >
-        <TrendChart data={data} metric={metric} />
-      </Panel>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Lead time distribution" sub="Commit → running in the environment, per shipped commit.">
-          <DistBins hours={data.leads.filter((l) => l.deployedAt >= data.from).map((l) => l.hours)} unit="commits" />
-        </Panel>
-        <Panel title="Time to restore distribution" sub="Failure → restored, per incident (deploy and alert).">
-          <DistBins hours={data.restores.filter((r) => r.end >= data.from).map((r) => r.hours)} unit="incidents" />
-        </Panel>
-      </div>
-
-      <Panel
-        title="Breakdown"
-        sub="The four keys per group over the selected range. Click a project to scope the page to it."
-        actions={
-          <Segmented
-            value={group}
-            options={[{ id: 'team', label: 'Team' }, { id: 'project', label: 'Project' }, { id: 'app', label: 'App' }] as const}
-            onChange={(g) => set({ group: g === 'project' ? '' : g })}
-            label="Group by"
+        : !data.loading && !data.allDeploys.length
+        ? (
+          <EmptyState
+            title={data.app || scope.inScope ? 'No deploys in this scope yet' : 'No deploys recorded yet'}
+            description={`Nothing was promoted through Kargo or synced by Argo CD for ${data.app ? `app ${data.app}` : scope.label} in the last ${scope.range.days * 2} days. The four keys appear with the first deploy.`}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                {data.app || scope.project ? <Button size="sm" onClick={() => set({ app: '', project: '' })}>Show all projects</Button> : null}
+                <DLink href={phaseHref('deliver', 'stages')} className="inline-flex h-8 items-center text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">Promote a release in Deliver</DLink>
+              </div>
+            }
           />
-        }
-      >
-        <Breakdown rows={group === 'team' ? data.byTeam : group === 'app' ? data.byApp : data.byProject} group={group} loading={data.loading} onProject={(p) => set({ project: p })} />
-      </Panel>
+        )
+        : (
+          <>
+            <KeyCards data={data} metric={metric} onPick={(m) => set({ metric: m === 'deploys' ? '' : m })} />
 
-      <Panel
-        title="Underlying records"
-        sub="Every number above comes from these rows. Export CSV downloads the open list."
-        actions={
-          <Segmented
-            value={list}
-            options={[
-              { id: 'deploys', label: `Deploys` },
-              { id: 'changes', label: `Changes` },
-              { id: 'restores', label: `Restores` },
-              { id: 'open', label: `Open (${data.openIncidents.length})` },
-            ] as const}
-            onChange={(t) => set({ tab: t === 'deploys' ? '' : t })}
-            label="Records"
-          />
-        }
-      >
-        <Records data={data} list={list} />
-      </Panel>
+            <Summary data={data} onFocus={(m) => set({ metric: m === 'deploys' ? '' : m })} onOpen={() => set({ tab: 'open' })} />
+
+            <Panel
+              title={`${METRICS.find((m) => m.id === metric)!.label} over time`}
+              sub={`Per ${bucketLabel(data.bucket)}. Dashed lines mark the DORA band boundaries.`}
+              actions={<Segmented value={metric} options={METRICS} onChange={(m) => set({ metric: m === 'deploys' ? '' : m })} label="Metric" />}
+            >
+              <TrendChart data={data} metric={metric} />
+            </Panel>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Panel title="Lead time distribution" sub="Commit → running in the environment, per shipped commit.">
+                <DistBins hours={data.leads.filter((l) => l.deployedAt >= data.from).map((l) => l.hours)} unit="commits" />
+              </Panel>
+              <Panel title="Time to restore distribution" sub={data.app ? 'Failed deploy → next good deploy of this app.' : 'Failure → restored, per incident (deploy and alert).'}>
+                <DistBins hours={data.restores.filter((r) => r.end >= data.from).map((r) => r.hours)} unit="incidents" />
+              </Panel>
+            </div>
+
+            {data.envs.length > 1
+              ? (
+                <Panel title="Environments" sub="Deploys per environment over the range, in promotion order. Pick one to measure the four keys there.">
+                  <Environments rows={data.envs} current={data.env} onPick={(e) => set({ env: e === 'prod' ? '' : e })} />
+                </Panel>
+              )
+              : null}
+
+            <Panel
+              title="Breakdown"
+              sub="The four keys per group over the selected range. Pick a project or an app to scope the page to it."
+              actions={
+                <Segmented
+                  value={group}
+                  options={[{ id: 'team', label: 'Team' }, { id: 'project', label: 'Project' }, { id: 'app', label: 'App' }] as const}
+                  onChange={(g) => set({ group: g === 'project' ? '' : g })}
+                  label="Group by"
+                />
+              }
+            >
+              <Breakdown
+                rows={breakdownRows}
+                prev={data.prevBy[group]}
+                group={group}
+                loading={data.loading}
+                onProject={(p) => set({ project: p, app: '' })}
+                onApp={(a) => set({ app: a })}
+              />
+            </Panel>
+
+            <Panel
+              title="Underlying records"
+              sub="Every number above comes from these rows. Export records downloads the open list."
+              actions={
+                <Segmented
+                  value={list}
+                  options={[
+                    { id: 'deploys', label: 'Deploys' },
+                    { id: 'failures', label: `Failed deploys (${data.failures.length})` },
+                    { id: 'changes', label: 'Changes' },
+                    { id: 'restores', label: 'Restores' },
+                    { id: 'open', label: `Open (${data.openIncidents.length})` },
+                  ] as const}
+                  onChange={(t) => set({ tab: t === 'deploys' ? '' : t })}
+                  label="Records"
+                />
+              }
+            >
+              <Records data={data} list={list} />
+            </Panel>
+          </>
+        )}
 
       <Methodology data={data} />
     </div>
@@ -183,7 +270,7 @@ function KeyCards({ data, metric, onPick }: { data: DoraDataset; metric: MetricI
       </div>
     )
   }
-  const cards: Array<{ id: MetricId; value: string; band: KeyMetrics['deployBand']; sub: string; delta: ReactNode; bench: Record<string, string>; spark: Array<[number, number]> }> = [
+  const cards: Array<{ id: MetricId; value: string; band: KeyMetrics['deployBand']; sub: string; delta: ReactNode; spark: Array<[number, number]> }> = [
     {
       id: 'deploys',
       // With no deploy source answering, "0 deploys" would be a measurement
@@ -192,7 +279,6 @@ function KeyCards({ data, metric, onPick }: { data: DoraDataset; metric: MetricI
       band: c.deployBand,
       sub: data.noSources ? 'no deploy source answered' : `${c.deploys - c.failed} successful deploys`,
       delta: <Delta current={c.deploys ? c.perDay : null} previous={p.deploys ? p.perDay : null} goodWhenUp />,
-      bench: BENCHMARKS.deployFrequency,
       spark: data.series.deploys,
     },
     {
@@ -201,7 +287,6 @@ function KeyCards({ data, metric, onPick }: { data: DoraDataset; metric: MetricI
       band: c.leadBand,
       sub: c.leadSamples ? `median of ${c.leadSamples} commits · p90 ${formatHours(c.leadP90)}` : 'no commit could be traced to a deploy',
       delta: <Delta current={c.leadP50} previous={p.leadP50} goodWhenUp={false} />,
-      bench: BENCHMARKS.leadTime,
       spark: data.series.leadTime,
     },
     {
@@ -210,7 +295,6 @@ function KeyCards({ data, metric, onPick }: { data: DoraDataset; metric: MetricI
       band: c.changeFailureBand,
       sub: c.deploys ? `${c.failed} of ${c.deploys} deploys failed or rolled back` : 'no deploys in range',
       delta: <Delta current={c.changeFailureRate} previous={p.changeFailureRate} goodWhenUp={false} format={(d) => `${d > 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(1)} pts`} />,
-      bench: BENCHMARKS.changeFailure,
       spark: data.series.changeFailure,
     },
     {
@@ -219,7 +303,6 @@ function KeyCards({ data, metric, onPick }: { data: DoraDataset; metric: MetricI
       band: c.restoreBand,
       sub: c.restoreSamples ? `median of ${c.restoreSamples} restores` : 'no failure was restored in range',
       delta: <Delta current={c.restoreP50} previous={p.restoreP50} goodWhenUp={false} />,
-      bench: BENCHMARKS.restore,
       spark: data.series.restore,
     },
   ]
@@ -231,7 +314,8 @@ function KeyCards({ data, metric, onPick }: { data: DoraDataset; metric: MetricI
           type="button"
           onClick={() => onPick(k.id)}
           aria-pressed={metric === k.id}
-          className={`min-w-0 rounded-xl border bg-surface-raised p-4 text-left transition-colors hover:border-edge-strong ${metric === k.id ? 'border-brand-500 ring-1 ring-brand-500/40' : 'border-edge-default'}`}
+          title="Chart this metric"
+          className={`min-w-0 rounded-xl bg-surface-raised p-4 text-left ring-inset focus-visible:outline-2 focus-visible:outline-brand-500 ${metric === k.id ? 'ring-2 ring-edge-strong' : 'hover:ring-1 hover:ring-edge-default'}`}
         >
           <div className="flex items-start justify-between gap-2">
             <span className="text-xs font-medium text-content-muted">{METRICS.find((m) => m.id === k.id)!.label}</span>
@@ -242,12 +326,87 @@ function KeyCards({ data, metric, onPick }: { data: DoraDataset; metric: MetricI
           <div className="mt-2">{k.spark.length > 1 ? <Spark points={k.spark} color={color} /> : <div className="h-7" />}</div>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             {k.delta}
-            <span className="text-[10px] text-content-subtle">Elite {k.bench.elite}</span>
+            <NextTier id={k.id} band={k.band} />
           </div>
         </button>
       ))}
     </div>
   )
+}
+
+function NextTier({ id, band }: { id: MetricId; band: KeyMetrics['deployBand'] }) {
+  const next = nextTier(id, band)
+  if (!band) return null
+  return <span className="text-[10px] text-content-subtle">{next ? `${BAND_LABEL[next.band]} at ${next.target}` : 'Top band'}</span>
+}
+
+/* ─────────── summary ─────────── */
+
+const SUMMARY_LINE: Record<string, string> = {
+  elite: 'Shipping on demand with fast recovery — the top DORA cluster.',
+  high: 'A high performer: frequent, reliable delivery with room to tighten one or two keys.',
+  medium: 'Mid-range delivery performance; the keys below show where the time goes.',
+  low: 'Delivery is slow or fragile in this scope; start with the key in the lowest band.',
+}
+
+function Summary({ data, onFocus, onOpen }: { data: DoraDataset; onFocus(m: MetricId): void; onOpen(): void }) {
+  const items = useMemo(
+    () => highlights({ current: data.current, previous: data.previous, byApp: data.byApp, open: data.openIncidents.length }),
+    [data.current, data.previous, data.byApp, data.openIncidents.length],
+  )
+  if (data.loading) return null
+  const overall = data.current.overall
+  return (
+    <Panel
+      title={<span className="inline-flex flex-wrap items-center gap-2">Overall performance <BandBadge band={overall} /></span>}
+      sub={overall ? SUMMARY_LINE[overall] : 'No deploy in this range to judge — widen the range or pick another environment.'}
+    >
+      {items.length
+        ? (
+          <ul className="space-y-1.5">
+            {items.map((h) => (
+              <li key={h.text} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm text-content">
+                <StatusText tone={h.tone}>{h.tone === 'good' ? 'Better' : h.tone === 'bad' ? 'Attention' : h.tone === 'warn' ? 'Watch' : 'Note'}</StatusText>
+                <span className="min-w-0">{h.text}</span>
+                {h.key
+                  ? (
+                    <button type="button" className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => (h.tone === 'bad' && h.key === 'restore' ? onOpen() : onFocus(h.key!))}>
+                      {h.tone === 'bad' && h.key === 'restore' ? 'See what is open' : 'Chart it'}
+                    </button>
+                  )
+                  : null}
+              </li>
+            ))}
+          </ul>
+        )
+        : <p className="text-xs text-content-subtle">Steady: no key changed band or moved by 20 % or more against the previous period, and nothing is open.</p>}
+    </Panel>
+  )
+}
+
+/* ─────────── environments ─────────── */
+
+function Environments({ rows, current, onPick }: { rows: EnvSummary[]; current: string; onPick(env: string): void }) {
+  const columns: Column<EnvSummary>[] = [
+    {
+      key: 'env',
+      header: 'Environment',
+      pinned: true,
+      sortable: false,
+      cell: (r) => (
+        <span className="inline-flex items-center gap-2">
+          <span className="font-medium text-content">{r.env === 'prod' ? 'Production' : r.env}</span>
+          {r.env === current ? <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-[10px] font-medium text-content-muted">Measured</span> : null}
+        </span>
+      ),
+    },
+    { key: 'deploys', header: 'Deploys', numeric: true, sortable: false, cell: (r) => r.deploys },
+    { key: 'failed', header: 'Failed', numeric: true, sortable: false, cell: (r) => r.failed },
+    { key: 'cfr', header: 'Change failure', align: 'right', sortable: false, cell: (r) => formatRate(r.changeFailureRate) },
+    { key: 'apps', header: 'Apps', numeric: true, sortable: false, cell: (r) => r.apps },
+    { key: 'last', header: 'Last deploy', sortable: false, cell: (r) => (r.lastAt ? <span title={new Date(r.lastAt).toISOString()}>{formatRelative(new Date(r.lastAt).toISOString())}</span> : '—') },
+  ]
+  return <DataTable columns={columns} rows={rows} rowKey={(r) => r.env} dense onRowClick={(r) => onPick(r.env)} />
 }
 
 /* ─────────── trend ─────────── */
@@ -315,7 +474,7 @@ function DistBins({ hours, unit }: { hours: number[]; unit: string }) {
 
 /* ─────────── breakdown ─────────── */
 
-function Breakdown({ rows, group, loading, onProject }: { rows: BreakdownRow[]; group: GroupId; loading: boolean; onProject(p: string): void }) {
+function Breakdown({ rows, prev, group, loading, onProject, onApp }: { rows: BreakdownRow[]; prev: Map<string, BreakdownRow>; group: GroupId; loading: boolean; onProject(p: string): void; onApp(a: string): void }) {
   const columns: Column<BreakdownRow>[] = [
     {
       key: 'key',
@@ -323,15 +482,25 @@ function Breakdown({ rows, group, loading, onProject }: { rows: BreakdownRow[]; 
       pinned: true,
       value: (r) => r.key,
       cell: (r) =>
-        group === 'project' && !r.key.startsWith('(')
+        group !== 'team' && !r.key.includes('(')
           ? (
-            <button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => onProject(r.key)}>
+            <button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => (group === 'app' ? onApp(r.key) : onProject(r.key))}>
               {r.key}
             </button>
           )
           : <span className="font-medium text-content">{r.key}</span>,
     },
     { key: 'deploys', header: 'Deploys', numeric: true, value: (r) => r.deploys, cell: (r) => r.deploys },
+    {
+      key: 'prior',
+      header: 'vs prior',
+      align: 'right',
+      value: (r) => r.deploys - (prev.get(r.key)?.deploys ?? 0),
+      cell: (r) => {
+        const p = prev.get(r.key)
+        return p?.deploys ? <Delta current={r.deploys} previous={p.deploys} goodWhenUp /> : <span className="text-[11px] text-content-subtle">new</span>
+      },
+    },
     { key: 'freq', header: 'Frequency', align: 'right', value: (r) => r.perDay, cell: (r) => (r.deploys ? formatPerDay(r.perDay) : '—') },
     { key: 'lead', header: 'Lead time p50', align: 'right', value: (r) => r.leadP50 ?? -1, cell: (r) => formatHours(r.leadP50) },
     { key: 'cfr', header: 'Change failure', align: 'right', value: (r) => r.changeFailureRate ?? -1, cell: (r) => formatRate(r.changeFailureRate) },
@@ -383,7 +552,20 @@ function Records({ data, list }: { data: DoraDataset; list: ListId }) {
       { key: 'actor', header: 'By', value: (d) => d.actor ?? '', cell: (d) => d.actor ?? '—', defaultHidden: true },
       { key: 'msg', header: 'Message', value: (d) => d.message ?? '', cell: (d) => <span className="line-clamp-1 text-content-muted">{d.message ?? ''}</span>, defaultHidden: true },
     ]
-    return <DataTable columns={cols} rows={rows} rowKey={(d) => d.id} dense features={{ search: true, columns: true }} empty={<Empty>No deploys to this environment in range.</Empty>} />
+    return <DataTable columns={cols} rows={rows} rowKey={(d) => d.id} dense maxHeight={520} features={{ search: true, columns: true }} empty={<Empty>No deploys to this environment in range.</Empty>} />
+  }
+  if (list === 'failures') {
+    const cols: Column<FailedDeploy>[] = [
+      { key: 'at', header: 'Failed', value: (f) => f.deploy.at, cell: (f) => <span className="whitespace-nowrap" title={new Date(f.deploy.at).toISOString()}>{fmtDate(f.deploy.at)}</span> },
+      { key: 'app', header: 'App', pinned: true, value: (f) => f.deploy.app, cell: (f) => <span className="font-medium text-content">{f.deploy.app || '—'}</span> },
+      { key: 'project', header: 'Project', value: (f) => f.deploy.project, cell: (f) => f.deploy.project || '—' },
+      { key: 'outcome', header: 'Outcome', value: (f) => f.deploy.outcome, cell: (f) => outcomeText(f.deploy) },
+      { key: 'record', header: 'Record', value: (f) => f.deploy.name, cell: (f) => <span className="font-mono text-xs text-content-muted">{f.deploy.name}</span> },
+      { key: 'why', header: 'Reason', value: (f) => f.deploy.message ?? '', cell: (f) => <span className="line-clamp-2 text-content-muted" title={f.deploy.message}>{f.deploy.message ?? (f.deploy.outcome === 'rolled-back' ? 'An earlier revision was redeployed' : '—')}</span> },
+      { key: 'by', header: 'Restored by', value: (f) => f.restoredBy?.name ?? '', cell: (f) => (f.restoredBy ? <span className="font-mono text-xs">{f.restoredBy.name}</span> : <StatusText tone="bad">Still open</StatusText>) },
+      { key: 'ttr', header: 'Time to restore', align: 'right', value: (f) => f.hours ?? Number.MAX_SAFE_INTEGER, cell: (f) => formatHours(f.hours) },
+    ]
+    return <DataTable columns={cols} rows={data.failures} rowKey={(f) => f.deploy.id} dense maxHeight={520} features={{ search: true }} empty={<Empty>No deploy to this environment failed or was rolled back in range.</Empty>} />
   }
   if (list === 'changes') {
     const rows = inRange(data.leads, (l) => l.deployedAt)
@@ -396,7 +578,7 @@ function Records({ data, list }: { data: DoraDataset; list: ListId }) {
       { key: 'lead', header: 'Lead time', align: 'right', value: (l) => l.hours, cell: (l) => formatHours(l.hours) },
       { key: 'via', header: 'Traced via', value: (l) => l.via, cell: (l) => VIA_LABEL[l.via] },
     ]
-    return <DataTable columns={cols} rows={rows} rowKey={(l) => `${l.repo}@${l.sha}`} dense features={{ search: true }} empty={<Empty>No shipped commit could be traced in range.</Empty>} />
+    return <DataTable columns={cols} rows={rows} rowKey={(l) => `${l.repo}@${l.sha}`} dense maxHeight={520} features={{ search: true }} empty={<Empty>No shipped commit could be traced in range.</Empty>} />
   }
   if (list === 'restores') {
     const rows = inRange(data.restores, (r) => r.end)
@@ -408,7 +590,7 @@ function Records({ data, list }: { data: DoraDataset; list: ListId }) {
       { key: 'end', header: 'Restored', value: (r) => r.end, cell: (r) => <span className="whitespace-nowrap">{fmtDate(r.end)}</span> },
       { key: 'hours', header: 'Time to restore', align: 'right', value: (r) => r.hours, cell: (r) => formatHours(r.hours) },
     ]
-    return <DataTable columns={cols} rows={rows} rowKey={(r) => `${r.source}:${r.label}:${r.start}`} dense features={{ search: true }} empty={<Empty>Nothing failed and recovered in range.</Empty>} />
+    return <DataTable columns={cols} rows={rows} rowKey={(r) => `${r.source}:${r.label}:${r.start}`} dense maxHeight={520} features={{ search: true }} empty={<Empty>Nothing failed and recovered in range.</Empty>} />
   }
   const rows = [...data.openIncidents].sort((a, b) => a.since - b.since)
   if (!rows.length) return <Empty>No open failures: every failed deploy has been followed by a good one, and no critical alert is firing.</Empty>
@@ -452,6 +634,13 @@ function listCsv(list: ListId, d: DoraDataset): { header: string[]; rows: Array<
       noun: 'restores',
       header: ['incident', 'source', 'project', 'app', 'env', 'started_at', 'restored_at', 'hours'],
       rows: inRange(d.restores, (r) => r.end).map((r) => [r.label, r.source, r.project, r.app, r.env, isoTime(r.start), isoTime(r.end), r.hours]),
+    }
+  }
+  if (list === 'failures') {
+    return {
+      noun: 'failed-deploys',
+      header: ['failed_at', 'project', 'app', 'env', 'outcome', 'source', 'record', 'reason', 'restored_by', 'restored_at', 'hours_to_restore'],
+      rows: d.failures.map((f) => [isoTime(f.deploy.at), f.deploy.project, f.deploy.app, f.deploy.env, f.deploy.outcome, f.deploy.source, f.deploy.name, f.deploy.message, f.restoredBy?.name, isoTime(f.restoredBy?.at), f.hours ?? undefined]),
     }
   }
   if (list === 'open') {

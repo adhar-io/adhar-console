@@ -150,7 +150,7 @@ export function BiSkeletonGrid({ cards = 6 }: { cards?: number }) {
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
       {Array.from({ length: cards }).map((_, i) => (
-        <div key={i} className="space-y-3 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm">
+        <div key={i} className="space-y-3 rounded-xl bg-surface-raised p-4">
           <div className="flex items-center justify-between">
             <Skeleton width="45%" height={12} />
             <Skeleton width={48} height={16} rounded="full" />
@@ -166,7 +166,7 @@ export function BiSkeletonGrid({ cards = 6 }: { cards?: number }) {
 /** Skeleton rows for list layouts. */
 export function BiSkeletonRows({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-edge-subtle rounded-xl border border-edge-default bg-surface-raised">
+    <div className="divide-y divide-edge-subtle rounded-xl bg-surface-raised">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-3">
           <Skeleton width={28} height={28} rounded="lg" />

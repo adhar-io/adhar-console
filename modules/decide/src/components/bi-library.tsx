@@ -59,7 +59,7 @@ export function CollectionRail({
         </select>
       </div>
       <nav aria-label="Collections" className="hidden lg:block">
-        <div className="sticky top-4 max-h-[calc(100vh-8rem)] overflow-y-auto pr-1">
+        <div className="sticky top-4 max-h-[calc(100vh-8rem)] overflow-y-auto rounded-xl bg-surface-raised p-2">
           <RailItem label={allLabel} count={total} active={active == null && !filterActive} depth={0} icon="dashboard" onClick={() => onPick('all')} />
           <div className="my-2 px-2 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">Collections</div>
           {loading ? (
@@ -124,7 +124,7 @@ function RailItem({
   onClick(): void
 }) {
   return (
-    <div className={cn('group flex items-center rounded-md', active ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')} style={{ paddingLeft: depth * 12 }}>
+    <div className={cn('group flex items-center rounded-md', active ? 'bg-brand-500/10 dark:bg-brand-500/15' : 'hover:bg-surface-hover/60')} style={{ paddingLeft: depth * 12 }}>
       {expandable ? (
         <button type="button" onClick={onToggle} aria-label={expanded ? `Collapse ${label}` : `Expand ${label}`} className="flex h-7 w-5 items-center justify-center text-content-subtle hover:text-content">
           <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} />

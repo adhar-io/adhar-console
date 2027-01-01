@@ -186,6 +186,29 @@ export function filtersToPostHog(filters: PropertyFilter[]): Array<Record<string
     )
 }
 
+/** PostHog's `properties` (a flat array, or one AND/OR group of them) → console filters. */
+export function filtersFromPostHog(props: unknown): PropertyFilter[] {
+  const flat = (v: unknown): Array<Record<string, unknown>> =>
+    Array.isArray(v)
+      ? v.flatMap(flat)
+      : v && typeof v === 'object'
+        ? Array.isArray((v as { values?: unknown }).values) ? flat((v as { values: unknown }).values) : [v as Record<string, unknown>]
+        : []
+  const out: PropertyFilter[] = []
+  for (const p of flat(props)) {
+    if (p.type === 'cohort') {
+      if (p.value != null) out.push({ type: 'cohort', key: 'id', value: String(p.value) })
+      continue
+    }
+    if ((p.type !== 'event' && p.type !== 'person') || typeof p.key !== 'string' || !p.key) continue
+    const value = Array.isArray(p.value)
+      ? (p.value as unknown[]).filter((x): x is string | number => typeof x === 'string' || typeof x === 'number')
+      : typeof p.value === 'string' || typeof p.value === 'number' ? p.value : undefined
+    out.push({ type: p.type, key: p.key, operator: (typeof p.operator === 'string' ? p.operator : 'exact') as FilterOperator, ...(value !== undefined ? { value } : {}) })
+  }
+  return out
+}
+
 /* ─────────── HogQL ─────────── */
 
 export interface HogQLResult {
@@ -322,32 +345,58 @@ export interface FunnelStepSpec {
   event: string
   /** Optional per-step label. */
   name?: string
+  /** Property filters on this step only ("pageview where path = /pricing"). */
+  filters?: PropertyFilter[]
 }
+
+export type FunnelWindowUnit = 'minute' | 'hour' | 'day' | 'week' | 'month'
+export const FUNNEL_WINDOW_UNITS: FunnelWindowUnit[] = ['minute', 'hour', 'day', 'week', 'month']
+export type FunnelViz = 'steps' | 'trends' | 'time_to_convert'
 
 export interface FunnelSpec {
   steps: FunnelStepSpec[]
   range: DateRangeId
+  /** Length of the conversion window, in `windowUnit`s (days unless set). */
   windowDays: number
+  windowUnit?: FunnelWindowUnit
   breakdown?: string
   breakdownType?: 'event' | 'person'
   filters?: PropertyFilter[]
   order?: 'ordered' | 'strict' | 'unordered'
+  /** Events that disqualify a person when they happen anywhere between the first and the last step. */
+  exclusions?: string[]
 }
 
-export function buildFunnelsQuery(f: FunnelSpec): Record<string, unknown> {
+/** The window just before `id`, as PostHog relative dates. */
+export function previousDateRange(id: DateRangeId): { date_from: string; date_to: string } {
+  const h = rangeHours(id)
+  return { date_from: `-${h * 2}h`, date_to: `-${h}h` }
+}
+
+export function buildFunnelsQuery(f: FunnelSpec, viz: FunnelViz = 'steps', opts: { previous?: boolean } = {}): Record<string, unknown> {
+  const exclusions = (f.exclusions ?? []).filter(Boolean)
   const q: Record<string, unknown> = {
     kind: 'FunnelsQuery',
-    series: f.steps.map((s) => ({ kind: 'EventsNode', event: s.event, name: s.event, ...(s.name ? { custom_name: s.name } : {}) })),
-    dateRange: { date_from: f.range },
+    series: f.steps.map((s) => {
+      const props = filtersToPostHog(s.filters ?? [])
+      return { kind: 'EventsNode', event: s.event, name: s.event, ...(s.name ? { custom_name: s.name } : {}), ...(props.length ? { properties: props } : {}) }
+    }),
+    dateRange: opts.previous ? previousDateRange(f.range) : { date_from: f.range },
     funnelsFilter: {
       funnelWindowInterval: f.windowDays,
-      funnelWindowIntervalUnit: 'day',
-      funnelVizType: 'steps',
+      funnelWindowIntervalUnit: f.windowUnit ?? 'day',
+      funnelVizType: viz,
       funnelOrderType: f.order ?? 'ordered',
+      // PostHog rejects exclusions on unordered funnels.
+      ...(exclusions.length && f.order !== 'unordered'
+        ? { exclusions: exclusions.map((event) => ({ kind: 'EventsNode', event, name: event, funnelFromStep: 0, funnelToStep: Math.max(1, f.steps.length - 1) })) }
+        : {}),
     },
   }
+  if (viz === 'trends') q.interval = intervalFor(f.range)
   if (f.filters?.length) q.properties = filtersToPostHog(f.filters)
-  if (f.breakdown) q.breakdownFilter = { breakdown: f.breakdown, breakdown_type: f.breakdownType ?? 'event', breakdown_limit: 8 }
+  // The time-to-convert histogram is one distribution; PostHog does not split it.
+  if (f.breakdown && viz !== 'time_to_convert') q.breakdownFilter = { breakdown: f.breakdown, breakdown_type: f.breakdownType ?? 'event', breakdown_limit: 8 }
   return q
 }
 
@@ -357,16 +406,24 @@ export function funnelSpecFromInsight(ins: { query?: unknown; filters?: unknown 
   if (src && src.kind === 'FunnelsQuery' && Array.isArray(src.series)) {
     const ff = (src.funnelsFilter ?? {}) as Record<string, unknown>
     const bf = (src.breakdownFilter ?? {}) as Record<string, unknown>
-    const unit = String(ff.funnelWindowIntervalUnit ?? 'day')
-    const n = Number(ff.funnelWindowInterval ?? 14)
-    const days = unit === 'week' ? n * 7 : unit === 'hour' ? Math.max(1, Math.round(n / 24)) : unit === 'month' ? n * 30 : n
+    const unit = FUNNEL_WINDOW_UNITS.includes(ff.funnelWindowIntervalUnit as FunnelWindowUnit) ? (ff.funnelWindowIntervalUnit as FunnelWindowUnit) : 'day'
+    const filters = filtersFromPostHog(src.properties)
+    const exclusions = (Array.isArray(ff.exclusions) ? (ff.exclusions as Array<Record<string, unknown>>) : []).map((e) => String(e.event ?? e.name ?? '')).filter(Boolean)
     return {
-      steps: (src.series as Array<Record<string, unknown>>).map((s) => ({ event: String(s.event ?? s.name ?? ''), name: (s.custom_name as string) || undefined })).filter((s) => s.event),
+      steps: (src.series as Array<Record<string, unknown>>)
+        .map((s) => {
+          const own = filtersFromPostHog(s.properties)
+          return { event: String(s.event ?? s.name ?? ''), name: (s.custom_name as string) || undefined, ...(own.length ? { filters: own } : {}) }
+        })
+        .filter((s) => s.event),
       range: (normalizeRange((src.dateRange as { date_from?: string })?.date_from) ?? '-30d'),
-      windowDays: days,
+      windowDays: Math.max(1, Number(ff.funnelWindowInterval ?? 14) || 14),
+      ...(unit !== 'day' ? { windowUnit: unit } : {}),
       breakdown: typeof bf.breakdown === 'string' ? bf.breakdown : undefined,
       breakdownType: bf.breakdown_type === 'person' ? 'person' : 'event',
       order: (ff.funnelOrderType as FunnelSpec['order']) ?? 'ordered',
+      ...(filters.length ? { filters } : {}),
+      ...(exclusions.length ? { exclusions } : {}),
     }
   }
   const fl = ins.filters as Record<string, unknown> | undefined
@@ -379,6 +436,60 @@ export function funnelSpecFromInsight(ins: { query?: unknown; filters?: unknown 
     }
   }
   return null
+}
+
+/**
+ * A funnel being built, as a URL value — so an unsaved funnel can be shared
+ * or survive a reload. `decodeFunnelSpec` accepts only what it understands
+ * and returns null for anything else (the value is user-editable).
+ */
+export function encodeFunnelSpec(f: FunnelSpec): string {
+  const filt = (l?: PropertyFilter[]) => (l?.length ? l.filter((x) => x.type === 'cohort' || x.key) : undefined)
+  return JSON.stringify({
+    s: f.steps.filter((x) => x.event).map((x) => ({ e: x.event, ...(x.name ? { n: x.name } : {}), ...(filt(x.filters)?.length ? { f: filt(x.filters) } : {}) })),
+    r: f.range,
+    w: f.windowDays,
+    ...(f.windowUnit && f.windowUnit !== 'day' ? { u: f.windowUnit } : {}),
+    ...(f.order && f.order !== 'ordered' ? { o: f.order } : {}),
+    ...(f.breakdown ? { b: f.breakdown, bt: f.breakdownType ?? 'event' } : {}),
+    ...(filt(f.filters)?.length ? { f: filt(f.filters) } : {}),
+    ...(f.exclusions?.filter(Boolean).length ? { x: f.exclusions.filter(Boolean) } : {}),
+  })
+}
+
+export function decodeFunnelSpec(raw: string | undefined | null): FunnelSpec | null {
+  if (!raw) return null
+  let v: Record<string, unknown>
+  try {
+    v = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!v || typeof v !== 'object' || !Array.isArray(v.s)) return null
+  const filt = (l: unknown) => filtersFromPostHog(Array.isArray(l) ? l.map((x) => (x && typeof x === 'object' && (x as { type?: string }).type === 'cohort' ? { ...x, key: 'id' } : x)) : [])
+  const steps: FunnelStepSpec[] = (v.s as Array<Record<string, unknown>>)
+    .filter((x) => x && typeof x.e === 'string' && x.e)
+    .slice(0, 10)
+    .map((x) => {
+      const own = filt(x.f)
+      return { event: String(x.e).slice(0, 400), ...(typeof x.n === 'string' && x.n ? { name: x.n.slice(0, 200) } : {}), ...(own.length ? { filters: own } : {}) }
+    })
+  if (!steps.length) return null
+  const range = DATE_RANGES.find((r) => r.id === v.r)?.id ?? '-30d'
+  const unit = FUNNEL_WINDOW_UNITS.includes(v.u as FunnelWindowUnit) ? (v.u as FunnelWindowUnit) : undefined
+  const order = v.o === 'strict' || v.o === 'unordered' ? v.o : 'ordered'
+  const filters = filt(v.f)
+  const exclusions = Array.isArray(v.x) ? (v.x as unknown[]).filter((x): x is string => typeof x === 'string' && !!x).slice(0, 5) : []
+  return {
+    steps,
+    range,
+    windowDays: Math.max(1, Math.min(365, Math.round(Number(v.w)) || 14)),
+    ...(unit && unit !== 'day' ? { windowUnit: unit } : {}),
+    order,
+    ...(typeof v.b === 'string' && v.b ? { breakdown: v.b, breakdownType: v.bt === 'person' ? 'person' as const : 'event' as const } : {}),
+    ...(filters.length ? { filters } : {}),
+    ...(exclusions.length ? { exclusions } : {}),
+  }
 }
 
 function normalizeRange(v?: string): DateRangeId | null {
@@ -471,6 +582,97 @@ export function worstStep(steps: FunnelStepMath[]): number {
     }
   })
   return idx
+}
+
+/** The ladder for a broken-down funnel: every value's people added up per step (timings are not summable, so they are left out). */
+export function totalSteps(groups: FunnelBreakdown[]): FunnelStep[] {
+  if (groups.length <= 1) return groups[0]?.steps ?? []
+  const base = groups[0].steps.map((s) => ({ ...s, count: 0, avgTime: null as number | null, medianTime: null as number | null }))
+  for (const g of groups) g.steps.forEach((s, i) => {
+    if (base[i]) base[i].count += s.count
+  })
+  return base
+}
+
+const BREAKDOWN_LABEL: Record<string, string> = { '$$_posthog_breakdown_other_$$': 'Other', '$$_posthog_breakdown_null_$$': '(none)', Baseline: 'All' }
+/** PostHog's placeholder breakdown values, in words. */
+export function breakdownLabel(v: string | null | undefined): string {
+  if (v == null || v === '') return '(none)'
+  return BREAKDOWN_LABEL[v] ?? v
+}
+
+/**
+ * `funnelVizType: 'trends'` results → conversion rate (0..100) per bucket, one
+ * series per breakdown value (one series without a breakdown).
+ */
+export function parseFunnelTrends(results: unknown): TrendSeries[] {
+  const list = Array.isArray(results) ? results : results && typeof results === 'object' ? [results] : []
+  return parseTrends(list).map((s, i) => ({ ...s, label: s.breakdown ? breakdownLabel(s.breakdown) : 'Conversion', seriesIndex: i }))
+}
+
+export interface TimeToConvert {
+  /** Seconds from entering to completing, bucketed: [from, to) and how many people. */
+  bins: Array<{ from: number; to: number; count: number }>
+  average: number | null
+  people: number
+}
+
+/** `funnelVizType: 'time_to_convert'` results → histogram bins. */
+export function parseTimeToConvert(results: unknown): TimeToConvert {
+  const r = (Array.isArray(results) ? results[0] : results) as { bins?: unknown; average_conversion_time?: unknown } | undefined
+  const raw = (Array.isArray(r?.bins) ? r!.bins : []) as unknown[]
+  const pts = raw
+    .map((b) => (Array.isArray(b) ? [Number(b[0]), Number(b[1])] : [NaN, NaN]))
+    .filter(([s, c]) => Number.isFinite(s) && Number.isFinite(c))
+  const width = pts.length > 1 ? pts[1][0] - pts[0][0] : 0
+  const bins = pts.map(([s, c], i) => ({ from: s, to: i + 1 < pts.length ? pts[i + 1][0] : s + width, count: c }))
+  // PostHog closes the histogram with an empty bin at the upper bound.
+  while (bins.length > 1 && bins[bins.length - 1].count === 0) bins.pop()
+  const avg = Number(r?.average_conversion_time)
+  return { bins, average: r?.average_conversion_time != null && Number.isFinite(avg) ? avg : null, people: bins.reduce((a, b) => a + b.count, 0) }
+}
+
+const csvCell = (v: string | number | null): string => {
+  if (v == null) return ''
+  const t = String(v)
+  // A leading = + - @ would run as a formula when the file is opened in a spreadsheet.
+  const safe = typeof v === 'string' && /^[=+\-@\t\r]/.test(t) ? `'${t}` : t
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
+
+/** The funnel as CSV: one row per step (per breakdown value when there is one). */
+export function funnelCsv(groups: FunnelBreakdown[], breakdown?: string): string {
+  const withValue = groups.length > 1 || groups[0]?.value != null
+  const head = [...(withValue ? [breakdown || 'breakdown'] : []), 'step', 'event', 'label', 'people', 'from_first_pct', 'from_previous_pct', 'dropped', 'avg_seconds', 'median_seconds']
+  const rows = groups.flatMap((g) =>
+    funnelMath(g.steps).steps.map((s, i) => [
+      ...(withValue ? [breakdownLabel(g.value)] : []),
+      i + 1,
+      s.event,
+      s.name,
+      s.count,
+      +(s.fromStart * 100).toFixed(2),
+      +(s.fromPrevious * 100).toFixed(2),
+      s.dropped,
+      s.avgTime == null ? null : Math.round(s.avgTime),
+      s.medianTime == null ? null : Math.round(s.medianTime),
+    ])
+  )
+  return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n'
+}
+
+export type SavedSort = 'recent' | 'name'
+/** Saved insights filtered by name / description and ordered. */
+export function filterSavedInsights<T extends Pick<SavedInsight, 'id' | 'name' | 'derived_name' | 'description' | 'last_modified_at'>>(list: T[], q: string, sort: SavedSort): T[] {
+  const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const label = (i: T) => i.name || i.derived_name || ''
+  const out = list.filter((i) => {
+    const hay = `${label(i)}\n${i.description ?? ''}`.toLowerCase()
+    return terms.every((t) => hay.includes(t))
+  })
+  return sort === 'name'
+    ? [...out].sort((a, b) => label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }) || a.id - b.id)
+    : [...out].sort((a, b) => (b.last_modified_at ?? '').localeCompare(a.last_modified_at ?? '') || b.id - a.id)
 }
 
 /* ─────────── retention ─────────── */

@@ -9,6 +9,10 @@ import {
   type DeployEvent,
   deployRestores,
   envFromNamespace,
+  envSummary,
+  failedDeploys,
+  highlights,
+  nextTier,
   firingIntervals,
   histogram,
   historyToDeploys,
@@ -184,4 +188,69 @@ Deno.test('series and breakdown', () => {
 Deno.test('lead-time histogram', () => {
   const h = histogram([0.5, 3, 30, 100, 2000])
   assertEquals(h.map((b) => b.count), [1, 1, 0, 1, 1, 0, 1])
+})
+
+Deno.test('nextTier names the band above and its threshold', () => {
+  assertEquals(nextTier('lead', 'high'), { band: 'elite', target: '< 1 day' })
+  assertEquals(nextTier('cfr', 'low'), { band: 'medium', target: '≤ 15 %' })
+  assertEquals(nextTier('deploys', 'elite'), null)
+  assertEquals(nextTier('restore', null), null)
+})
+
+Deno.test('failedDeploys pairs each failure with the good deploy that followed', () => {
+  const list = [
+    dep({ id: 'a', at: T0, outcome: 'failed' }),
+    dep({ id: 'b', at: T0 + 2 * H }),
+    dep({ id: 'c', at: T0 + D, outcome: 'rolled-back' }),
+    dep({ id: 'other', app: 'web', at: T0 + D + H }), // another app does not restore it
+    dep({ id: 'old', at: T0 - 5 * D, outcome: 'failed' }), // before the window
+  ]
+  const out = failedDeploys(list, T0, T0 + 2 * D)
+  assertEquals(out.map((f) => f.deploy.id), ['c', 'a'])
+  assertEquals(out[0].hours, null)
+  assertEquals(out[1].restoredBy?.id, 'b')
+  assertEquals(out[1].hours, 2)
+})
+
+Deno.test('envSummary counts per environment in promotion order', () => {
+  const out = envSummary([
+    dep({ env: 'prod' }),
+    dep({ env: 'prod', outcome: 'failed', at: T0 + H }),
+    dep({ env: 'dev', app: 'web' }),
+    dep({ env: 'dev' }),
+    dep({ env: '' }),
+    dep({ env: 'staging', at: T0 - D }), // outside
+  ], T0, T0 + D)
+  assertEquals(out.map((e) => e.env), ['dev', 'prod'])
+  assertEquals(out[0].apps, 2)
+  assertEquals(out[1].failed, 1)
+  assertEquals(out[1].changeFailureRate, 0.5)
+  assertEquals(out[1].lastAt, T0 + H)
+})
+
+Deno.test('highlights: open failures first, band moves, concentration; quiet when little changed', () => {
+  const input = {
+    deploys: [
+      ...Array.from({ length: 10 }, (_, i) => dep({ at: T0 + i * D })),
+      dep({ at: T0 + 3 * D + H, outcome: 'failed' }),
+      dep({ at: T0 + 4 * D + H, outcome: 'failed' }),
+      dep({ app: 'web', at: T0 + 5 * D + H, outcome: 'failed' }),
+      dep({ app: 'web', at: T0 + 6 * D }),
+      ...Array.from({ length: 10 }, (_, i) => dep({ at: T0 - (i + 1) * D })),
+    ],
+    leads: [],
+    restores: [],
+  }
+  const current = computeKeys(input, T0, T0 + 10 * D)
+  const previous = computeKeys(input, T0 - 10 * D, T0)
+  const byApp = breakdown(input, T0, T0 + 10 * D, (x) => [x.app])
+  const hs = highlights({ current, previous, byApp, open: 1 })
+  assertEquals(hs[0].tone, 'bad')
+  assertEquals(hs[0].key, 'restore')
+  assertEquals(hs.some((h) => h.key === 'cfr' && h.text.includes('Elite to Low')), true)
+  assertEquals(hs.some((h) => h.text.startsWith('api accounts for 2 of the 3')), true)
+  assertEquals(highlights({ current: previous, previous, byApp: [], open: 0 }), [])
+  // 14.9 % → 15.4 % crosses Medium → Low but both print as "15 %": no misleading "15 % → 15 %".
+  const edge = highlights({ current: { ...previous, changeFailureRate: 0.154, changeFailureBand: 'low' }, previous: { ...previous, changeFailureRate: 0.149, changeFailureBand: 'medium' }, byApp: [], open: 0 })
+  assertEquals(edge[0].text, 'Change failure rate moved from Medium to Low.')
 })

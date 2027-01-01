@@ -8,8 +8,10 @@ import {
   EmptyState,
   Modal,
   PageActions,
+  SearchInput,
   Spinner,
   StatusBadge,
+  useAccessReview,
   useAssistAction,
   useAssistReadable,
   useCan,
@@ -40,17 +42,32 @@ import {
   type CanvasEdge,
 } from '../components/canvas.tsx'
 import {
-  useAbortPromotion,
   useApproveFreight,
   useFreight,
   usePromote,
   usePromotions,
   useRefreshStage,
+  useApplications,
   useRefreshWarehouse,
   useStages,
   useWarehouses,
 } from '../data/delivery.ts'
-import { stageStatus } from '../data/stage-order.ts'
+import { orderStages, stageStatus } from '../data/stage-order.ts'
+import { kargoListStagesCheck, useAbortVerification, useReverify, useStagesRaw, useTerminatePromotion } from '../data/kargo-api.ts'
+import {
+  actorLabel,
+  downstreamPlan,
+  filterPromotions,
+  formatDuration,
+  freightHistory,
+  kargoErrorKind,
+  type PromotionPhaseFilter,
+  promotionMs,
+  type RawStageFull,
+  stageConfig,
+  verificationActions,
+} from '../data/kargo-detail.ts'
+import { AutoBadge, ConfirmAction, type ConfirmRequest, FreightDrawer, KIcon, PromotionSteps, StageConfigTab, StageEventsTab, StageHistoryTab, type StageTab, StageTabs } from './kargo-extras.tsx'
 import { kargoAbortCheck, kargoApproveCheck, kargoPromoteChecks, kargoRefreshStageCheck, kargoRefreshWarehouseCheck } from '../data/access.ts'
 import { afterRender, heldFreight, kargoStageFacts, promoteRisk, promoteSummary, resolveFreight, stageFreightChoices } from '../data/assist-facts.ts'
 
@@ -167,7 +184,14 @@ function loadPrefs(): Prefs {
  *    a "Discover now" action;
  *  - the freight inventory with search, warehouse filter, where each bundle is
  *    live / verified / approved, and manual approval for a stage;
- *  - promotion history with abort for running promotions.
+ *  - promotion history with search, stage / outcome filters, who started each
+ *    one, how long it took and its steps, and abort for running promotions;
+ *  - warehouses drawn on the canvas as the source of each chain, auto / manual
+ *    promotion per stage, and a freight panel showing where one bundle stands
+ *    in every stage.
+ *
+ * Every write is confirmed first. Deep links:
+ * `?section=stages&project=<kargo project>&stage=<name>&freight=<id>`.
  */
 export function KargoStages() {
   const stages = useStages()
@@ -175,7 +199,9 @@ export function KargoStages() {
   const warehouses = useWarehouses()
   const promotions = usePromotions()
   const promote = usePromote()
-  const abort = useAbortPromotion()
+  const terminate = useTerminatePromotion()
+  const reverify = useReverify()
+  const abortVerification = useAbortVerification()
   const approve = useApproveFreight()
   const refreshWarehouse = useRefreshWarehouse()
   const refreshStage = useRefreshStage()
@@ -185,8 +211,14 @@ export function KargoStages() {
   const [phaseF, setPhaseF] = useState<'all' | 'attention' | 'active' | 'steady'>('all')
   const [search, setSearch] = useState('')
   const [warehouseF, setWarehouseF] = useState('all')
-  const [selected, setSelected] = useState<string | null>(null)
   const [prefs, setPrefsState] = useState<Prefs>(() => loadPrefs())
+  /** The write waiting for a yes — every action on this page goes through it. */
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
+  const [promoQ, setPromoQ] = useState('')
+  const [promoStage, setPromoStage] = useState('all')
+  const [promoPhase, setPromoPhase] = useState<PromotionPhaseFilter>('all')
+  const [openPromo, setOpenPromo] = useState<string | null>(null)
+  const narrow = useNarrowScreen()
 
   const setPrefs = (patch: Partial<Prefs>) =>
     setPrefsState((p) => {
@@ -214,9 +246,16 @@ export function KargoStages() {
   const urlSection = useUrlParam('section')
   const linkedProject = urlSection === 'stages' ? urlProject : undefined
   const linkedKnown = !!linkedProject && kargoProjects.includes(linkedProject)
+  // The open stage and the open freight live in the URL (`&stage=` /
+  // `&freight=`), so a link lands on the panel and Back closes it.
+  const onThisPage = urlSection === undefined || urlSection === 'stages'
+  const urlStage = useUrlParam('stage')
+  const urlFreight = useUrlParam('freight')
+  const selected = onThisPage ? urlStage ?? null : null
+  const setSelected = (name: string | null) => writeUrlParam('stage', name ?? undefined)
+  const setOpenFreight = (id: string | null) => writeUrlParam('freight', id ?? undefined)
   useEffect(() => {
     if (!linkedProject || !linkedKnown) return
-    setSelected(null)
     setPrefs({ project: linkedProject })
   }, [linkedProject, linkedKnown])
   const activeProject = prefs.project && kargoProjects.includes(prefs.project) ? prefs.project : kargoProjects[0]
@@ -232,6 +271,21 @@ export function KargoStages() {
   const freightList = useMemo(() => inProject(freight.data), [freight.data, activeProject])
   const warehouseList = useMemo(() => inProject(warehouses.data), [warehouses.data, activeProject])
   const promotionList = useMemo(() => inProject(promotions.data), [promotions.data, activeProject])
+  // Read access to Kargo at all — tells "you can't see it" from "nothing is there".
+  const listAccess = useAccessReview(kargoListStagesCheck(), { enabled: stages.isSuccess && kargoProjects.length === 0 })
+  // Re-running or aborting a verification patches the Stage, and Kargo's
+  // admission webhook also asks for its `promote` verb on that stage.
+  const canVerify = canRefreshStage && canPromote
+  // The stages unflattened: configuration, freight history, verification ids.
+  const rawStages = useStagesRaw(activeProject)
+  const rawByName = useMemo(() => new Map<string, RawStageFull>((rawStages.data ?? []).map((r) => [r.metadata.name, r])), [rawStages.data])
+  const autoOf = (name: string) => stageConfig(rawByName.get(name)).autoPromotion
+  const chain = useMemo(() => orderStages(stageList), [stageList])
+  const openFreight = useMemo(() => (onThisPage && urlFreight ? freightList.find((f) => f.id === urlFreight) ?? null : null), [onThisPage, urlFreight, freightList])
+  const shownPromotions = useMemo(
+    () => filterPromotions(promotionList, { q: promoQ, stage: promoStage, phase: promoPhase }, (id) => freightName(freightList, id)),
+    [promotionList, promoQ, promoStage, promoPhase, freightList],
+  )
 
   const stats = useMemo(() => {
     const s = { steady: 0, active: 0, failed: 0, unhealthy: 0, verifying: 0, running: 0, failedPromos: 0 }
@@ -286,8 +340,16 @@ export function KargoStages() {
 
     // Feed the same levelling into the canvas layout, in tier order so the
     // columns on the canvas match the columns in the list view.
+    // Warehouses are where every chain starts, so they take the first column
+    // and the stages move one to the right. A warehouse no stage draws from
+    // directly is still shown — it is producing freight nobody takes.
+    const sources = warehouseList.filter((w) => stageList.some((s) => (s.origins ?? []).includes(w.name) || s.warehouse === w.name))
+    const shift = sources.length ? 1 : 0
     const layout = layoutLayers(
-      tiers.flatMap((t) => t.stages.map((s) => ({ id: s.name, level: t.depth }))),
+      [
+        ...sources.map((w) => ({ id: whId(w.name), level: 0 })),
+        ...tiers.flatMap((t) => t.stages.map((s) => ({ id: s.name, level: t.depth + shift }))),
+      ],
       { nodeWidth: NODE_W, nodeHeight: NODE_H, colGap: COL_GAP, rowGap: ROW_GAP },
     )
 
@@ -296,6 +358,16 @@ export function KargoStages() {
     for (const s of stageList) {
       const to = layout.pos.get(s.name)
       if (!to) continue
+      // Warehouse → stage, for the freight the stage accepts straight from it.
+      // The raw spec says which origins are direct; until it has loaded, a
+      // stage with no upstream is fed by its warehouses.
+      const direct = rawByName.has(s.name)
+        ? stageConfig(rawByName.get(s.name)).requested.filter((r) => r.direct).map((r) => r.origin)
+        : (s.upstream?.length ? [] : [...new Set([...(s.origins ?? []), ...(s.warehouse ? [s.warehouse] : [])])])
+      for (const w of direct) {
+        const from = layout.pos.get(whId(w))
+        if (from) edges.push({ ...edgeBetween(from, to, layout.nodeWidth, layout.nodeHeight), kind: 'unknown', flowing: false })
+      }
       for (const u of s.upstream ?? []) {
         const from = layout.pos.get(u)
         if (!from) continue
@@ -310,8 +382,8 @@ export function KargoStages() {
         })
       }
     }
-    return { tiers, depth, layout, edges, downstream }
-  }, [stageList])
+    return { tiers, depth, layout, edges, downstream, sources, shift }
+  }, [stageList, warehouseList, rawByName])
 
   /** Only the statuses actually present — the legend never invents states. */
   const legend = useMemo(() => {
@@ -352,14 +424,19 @@ export function KargoStages() {
 
   // Escape closes the detail panel. The canvas handles its own Escape for
   // full-page, and that listener is only mounted while full-page is on.
+  // The freight panel sits on top of the stage panel, so it closes first.
+  // Neither closes while a confirm or a picker dialog is open over it.
+  const dialogOpen = !!confirm || !!promoteFor || !!approveFor
   useEffect(() => {
-    if (!selected) return
+    if ((!selected && !openFreight) || dialogOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelected(null)
+      if (e.key !== 'Escape') return
+      if (openFreight) setOpenFreight(null)
+      else setSelected(null)
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [selected])
+  }, [selected, openFreight, dialogOpen])
 
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try {
@@ -371,7 +448,69 @@ export function KargoStages() {
   }
 
   const doRefresh = (s: kargo.Stage) => act(`Refresh requested for ${s.name}.`, () => refreshStage.mutateAsync({ stage: s.name, project: s.project }))
-  const doAbort = (promotion: string, project?: string) => act(`Abort requested for ${promotion}.`, () => abort.mutateAsync({ promotion, project }))
+  const doAbort = (promotion: string, project?: string) => {
+    const p = promotionList.find((x) => x.name === promotion)
+    setConfirm({
+      title: 'Abort this promotion?',
+      body: <>Kargo stops <b>{promotion}</b>{p ? <> — {freightName(freightList, p.freight)} into <b>{p.stage}</b></> : null} — and marks it aborted. Steps that already ran are not undone: a commit it pushed stays pushed. The stage keeps the freight it holds now.</>,
+      confirmLabel: 'Abort promotion',
+      danger: true,
+      done: `Abort requested for ${promotion}.`,
+      run: () => terminate.mutateAsync({ promotion, project: project || activeProject || '' }),
+    })
+  }
+  const doReverify = (s: kargo.Stage, verificationId: string) =>
+    setConfirm({
+      title: 'Re-run verification?',
+      body: <>Kargo runs the verification of <b>{s.name}</b> again for the freight it holds now. Its result replaces the current one: if it fails, that freight is no longer verified here and cannot move downstream.</>,
+      confirmLabel: 'Re-run verification',
+      done: `Verification of ${s.name} requested again.`,
+      run: () => reverify.mutateAsync({ project: s.project, stage: s.name, verificationId }),
+    })
+  const doAbortVerification = (s: kargo.Stage, verificationId: string) =>
+    setConfirm({
+      title: 'Abort verification?',
+      body: <>Kargo stops the verification running in <b>{s.name}</b>. The freight stays in the stage but is not verified, so it cannot move downstream until a verification passes.</>,
+      confirmLabel: 'Abort verification',
+      danger: true,
+      done: `Abort requested for the verification of ${s.name}.`,
+      run: () => abortVerification.mutateAsync({ project: s.project, stage: s.name, verificationId }),
+    })
+  const doPromoteDownstream = (s: kargo.Stage) => {
+    const moves = downstreamPlan(s, stageList)
+    setConfirm({
+      title: `Promote downstream from ${s.name}?`,
+      body: (
+        <>
+          <p>One promotion is created for each line. Kargo refuses any whose freight is not verified in <b>{s.name}</b> or approved for the target.</p>
+          <ul className="mt-2 space-y-1">
+            {moves.map((m) => (
+              <li key={`${m.stage}-${m.freight}`} className="flex items-center gap-2 text-[12px]">
+                <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] font-semibold text-content">{freightName(freightList, m.freight)}</code>
+                <span aria-hidden>→</span>
+                <b className="text-content">{m.stage}</b>
+              </li>
+            ))}
+          </ul>
+        </>
+      ),
+      confirmLabel: moves.length === 1 ? 'Promote' : `Create ${moves.length} promotions`,
+      done: `${moves.length} promotion${moves.length === 1 ? '' : 's'} requested downstream of ${s.name}.`,
+      run: async () => {
+        for (const m of moves) await promote.mutateAsync({ stage: m.stage, freight: m.freight, project: s.project })
+      },
+    })
+  }
+  const doPromoteFreight = (f: kargo.Freight, s: kargo.Stage) => {
+    const ok = (f.verifiedIn ?? []).some((v) => (s.upstream ?? []).includes(v)) || (f.approvedFor ?? []).includes(s.name) || !(s.upstream ?? []).length
+    setConfirm({
+      title: `Promote into ${s.name}?`,
+      body: <>{kargo.freightDisplayName(f)} becomes what <b>{s.name}</b> runs{multiApp(s) ? ` for ${f.warehouse ?? 'its application'} — the project’s other applications in this stage are not touched` : ''}.{ok ? '' : ` It is not verified in ${(s.upstream ?? []).join(' / ') || 'an upstream stage'} or approved for ${s.name}, so Kargo may refuse it.`}</>,
+      confirmLabel: 'Promote',
+      done: `Promotion of ${kargo.freightDisplayName(f)} to ${s.name} requested.`,
+      run: () => promote.mutateAsync({ stage: s.name, freight: f.id, project: s.project }),
+    })
+  }
 
   /* ── Adhar AI: the pipeline, the open stage, and the panel's own actions ── */
   /** Like `act`, but the outcome goes back to the assistant too. */
@@ -475,19 +614,42 @@ export function KargoStages() {
     summarize: () => `Stop ${detail?.currentPromotion} promoting into ${detail?.name}; the stage keeps ${detail ? runningName(detail) ?? 'what it holds' : 'what it holds'}.`,
     handler: () => {
       if (!detail?.currentPromotion) return { error: 'no promotion is running in the open stage' }
-      return actFor(`Abort requested for ${detail.currentPromotion}.`, () => abort.mutateAsync({ promotion: detail.currentPromotion!, project: detail.project }), { aborted: detail.currentPromotion })
+      return actFor(`Abort requested for ${detail.currentPromotion}.`, () => terminate.mutateAsync({ promotion: detail.currentPromotion!, project: detail.project }), { aborted: detail.currentPromotion })
     },
   }, canAbort && !!detail?.currentPromotion)
 
   if (stages.isLoading || freight.isLoading) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-edge-default bg-surface-raised p-6 text-sm text-content-muted shadow-sm">
+      <div className="flex items-center gap-2 rounded-xl bg-surface-raised p-6 text-sm text-content-muted">
         <Spinner size={14} /> Loading Kargo…
       </div>
     )
   }
   if (stages.isError) {
-    return <EmptyState tone="error" title="Couldn't reach Kargo" description={stages.error instanceof Error ? stages.error.message : 'The Kargo CRDs are not readable with your access.'} action={<Button size="sm" variant="secondary" onClick={() => stages.refetch()}>Retry</Button>} />
+    const kind = kargoErrorKind(stages.error)
+    const retry = <Button size="sm" variant="secondary" onClick={() => stages.refetch()} loading={stages.isFetching}>Retry</Button>
+    if (kind === 'not-installed') {
+      return <EmptyState title="Kargo is not installed on this cluster" description="The cluster has no Kargo Stage resources (kargo.akuity.io). Enable the Kargo package in the platform’s Marketplace, then promotion pipelines appear here." action={<><a {...inAppLink('/platform?section=marketplace')} className="inline-flex h-8 items-center rounded-md bg-brand-600 px-3 text-xs font-medium text-white hover:bg-brand-700">Open Marketplace</a>{retry}</>} />
+    }
+    if (kind === 'forbidden') {
+      return <EmptyState title="You don’t have access to Kargo" description="Your account can’t list Kargo stages. Ask a platform admin for a Kargo role in your project." action={retry} />
+    }
+    return <EmptyState tone="error" title="Couldn't reach Kargo" description={stages.error instanceof Error ? stages.error.message : 'The Kargo API did not answer.'} action={retry} />
+  }
+  if (kargoProjects.length === 0) {
+    // An empty list is also what a user with no Kargo role gets, so ask.
+    if (listAccess.loading) {
+      return <div className="flex items-center gap-2 rounded-xl bg-surface-raised p-6 text-sm text-content-muted"><Spinner size={14} /> Checking your access to Kargo…</div>
+    }
+    return listAccess.allowed || listAccess.unknown ? (
+      <EmptyState
+        title="No promotion pipelines yet"
+        description="Kargo has no stages in any project you can see. A project gets its dev → test → prod chain when its first application is created."
+        action={<a {...inAppLink('/deliver?section=environments')} className="inline-flex h-8 items-center rounded-md border border-edge-default bg-surface-raised px-3 text-xs font-medium text-content hover:bg-surface-hover">Open Environments</a>}
+      />
+    ) : (
+      <EmptyState title="No Kargo project is visible to you" description="Your account can’t list Kargo stages across the cluster, and no project you belong to has any. Ask a platform admin for a Kargo role in your project." />
+    )
   }
 
   const hiddenCount = phaseF === 'all' ? 0 : stageList.filter((s) => !visibleStage(s)).length
@@ -495,8 +657,10 @@ export function KargoStages() {
   return (
     <div className="space-y-5">
       {/* Which Kargo project — a page-level choice, so it lives in the header. */}
-      {kargoProjects.length > 1 ? (
-        <PageActions>
+      <PageActions>
+        <a {...inAppLink('/deliver?section=flow')} className={HEADER_LINK}>Delivery flow</a>
+        <a {...inAppLink('/deliver?section=releases')} className={HEADER_LINK}>Releases</a>
+        {kargoProjects.length > 1 ? (
           <label className="inline-flex items-center gap-2 text-[12px] text-content-muted">
             Project
             <select
@@ -512,8 +676,8 @@ export function KargoStages() {
               {kargoProjects.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
-        </PageActions>
-      ) : null}
+        ) : null}
+      </PageActions>
       {/* ── stats strip (tiles filter the pipeline) ── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
         <StatTile label="Stages" value={stageList.length} onClick={phaseF === 'all' ? undefined : () => setPhaseF('all')} hint={phaseF === 'all' ? undefined : 'show all'} />
@@ -534,13 +698,13 @@ export function KargoStages() {
             {hiddenCount ? ` · ${hiddenCount} dimmed by filter` : ''}
           </span>
           <div className="ml-auto">
-            <ViewToggle value={prefs.view} onChange={(view) => setPrefs({ view })} />
+            {narrow ? null : <ViewToggle value={prefs.view} onChange={(view) => setPrefs({ view })} />}
           </div>
         </div>
 
         {stageList.length === 0 ? (
           <EmptyState compact title="No stages yet" description="Create Kargo Stages in this project to build a promotion pipeline." />
-        ) : prefs.view === 'canvas' ? (
+        ) : prefs.view === 'canvas' && !narrow ? (
           <GraphCanvas
             width={graph.layout.width}
             height={graph.layout.height}
@@ -550,7 +714,7 @@ export function KargoStages() {
             // float in the middle of 520px of dotted ground.
             className={graph.layout.height <= NODE_H + ROW_GAP ? 'h-[300px]' : graph.layout.height <= 2 * (NODE_H + ROW_GAP) ? 'h-[420px]' : 'h-[540px]'}
             plain
-            ariaLabel={`Promotion pipeline — ${stageList.length} stages across ${graph.tiers.length} tiers`}
+            ariaLabel={`Promotion pipeline — ${graph.sources.length} warehouses feeding ${stageList.length} stages across ${graph.tiers.length} tiers`}
             toolbar={
               <>
                 <CanvasBtn
@@ -571,16 +735,39 @@ export function KargoStages() {
             }
           >
             {/* Tier captions sit above each column. */}
+            {graph.shift ? (
+              <div aria-hidden className="absolute text-[10px] font-semibold uppercase tracking-wider text-content-subtle" style={{ left: 0, top: -22, width: NODE_W }}>
+                warehouses
+              </div>
+            ) : null}
             {graph.tiers.map((t, col) => (
               <div
                 key={`tier-${t.depth}`}
                 aria-hidden
                 className="absolute text-[10px] font-semibold uppercase tracking-wider text-content-subtle"
-                style={{ left: col * (NODE_W + COL_GAP), top: -22, width: NODE_W }}
+                style={{ left: (col + graph.shift) * (NODE_W + COL_GAP), top: -22, width: NODE_W }}
               >
-                {t.depth === 0 ? 'from warehouse' : `tier ${t.depth}`}
+                {graph.shift ? `stage tier ${t.depth + 1}` : t.depth === 0 ? 'from warehouse' : `tier ${t.depth}`}
               </div>
             ))}
+            {graph.sources.map((w) => {
+              const p = graph.layout.pos.get(whId(w.name))
+              if (!p) return null
+              return (
+                <div key={whId(w.name)} className="adhar-node-in absolute" style={{ left: p.x, top: p.y, width: graph.layout.nodeWidth, height: graph.layout.nodeHeight }}>
+                  <WarehouseNode
+                    warehouse={w}
+                    lastFreight={w.lastFreight ? freightName(freightList, w.lastFreight) : undefined}
+                    count={freightList.filter((f) => f.warehouse === w.name).length}
+                    active={warehouseF === w.name}
+                    onOpen={() => {
+                      setWarehouseF(warehouseF === w.name ? 'all' : w.name)
+                      document.getElementById('kargo-freight')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                  />
+                </div>
+              )
+            })}
             {stageList.map((s) => {
               const p = graph.layout.pos.get(s.name)
               if (!p) return null
@@ -593,12 +780,13 @@ export function KargoStages() {
                     top: p.y,
                     width: graph.layout.nodeWidth,
                     height: graph.layout.nodeHeight,
-                    animationDelay: `${(graph.depth.get(s.name) ?? 0) * 70}ms`,
+                    animationDelay: `${((graph.depth.get(s.name) ?? 0) + graph.shift) * 70}ms`,
                   }}
                 >
                   <StageNode
                     stage={s}
                     freightList={freightList}
+                    auto={autoOf(s.name)}
                     selected={selected === s.name}
                     onOpen={() => setSelected(s.name)}
                   />
@@ -608,9 +796,9 @@ export function KargoStages() {
           </GraphCanvas>
         ) : (
           <div className="overflow-x-auto pb-2">
-            <div className="flex items-start gap-3">
+            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start">
               {graph.tiers.map((tier, i) => (
-                <div key={tier.depth} className="flex items-start gap-3">
+                <div key={tier.depth} className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start">
                   <div className="flex flex-col gap-3">
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
                       {tier.depth === 0 ? 'from warehouse' : `tier ${tier.depth}`}
@@ -627,6 +815,7 @@ export function KargoStages() {
                         onRefresh={canRefreshStage ? () => doRefresh(s) : undefined}
                         onAbort={s.currentPromotion && canAbort ? () => doAbort(s.currentPromotion!, s.project) : undefined}
                         promoting={!!s.currentPromotion}
+                        auto={autoOf(s.name)}
                       />
                     ))}
                   </div>
@@ -693,10 +882,9 @@ export function KargoStages() {
       </section>
 
       {/* ── freight inventory ── */}
-      <section>
+      <section id="kargo-freight" className="scroll-mt-20">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold text-content">Freight inventory</h2>
-          <span className="text-[11px] text-content-subtle">{filteredFreight.length === freightList.length ? `${freightList.length} bundle${freightList.length === 1 ? '' : 's'}` : `${filteredFreight.length} of ${freightList.length}`}</span>
           <div className="ml-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
             <input
               value={search}
@@ -714,13 +902,18 @@ export function KargoStages() {
           </div>
         </div>
         {filteredFreight.length === 0 ? (
-          <EmptyState compact title={freightList.length === 0 ? 'No freight' : 'No matches'} />
+          <EmptyState
+            compact
+            title={freightList.length === 0 ? 'No freight yet' : 'No freight matches'}
+            description={freightList.length === 0 ? 'A warehouse produces freight when it finds a new image, commit or chart.' : undefined}
+            action={freightList.length === 0 ? undefined : <Button size="sm" variant="secondary" onClick={() => { setSearch(''); setWarehouseF('all') }}>Clear filters</Button>}
+          />
         ) : (
           <Card>
             <CardBody className="p-0!">
               <ul className="divide-y divide-edge-subtle">
                 {filteredFreight.map((f) => (
-                  <FreightRow key={f.id} freight={f} stages={stageList} onApprove={canApprove ? () => setApproveFor(f) : undefined} />
+                  <FreightRow key={f.id} freight={f} stages={stageList} onOpen={() => setOpenFreight(f.id)} onApprove={canApprove ? () => setApproveFor(f) : undefined} />
                 ))}
               </ul>
             </CardBody>
@@ -730,51 +923,85 @@ export function KargoStages() {
 
       {/* ── promotion history ── */}
       <section>
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold text-content">Promotions</h2>
           <span className="text-[11px] text-content-subtle">newest first · last 100</span>
+          {promotionList.length ? (
+            <div className="ml-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+              <SearchInput value={promoQ} onChange={setPromoQ} placeholder="Search freight, who, message…" className="min-w-0 flex-1 sm:w-60 sm:flex-none" />
+              {chain.length > 1 ? (
+                <select value={promoStage} onChange={(e) => setPromoStage(e.target.value)} aria-label="Stage" className="h-9 rounded-lg border border-edge-default bg-surface-raised px-2 text-[12px] text-content focus:outline-none focus-visible:border-brand-400 focus-visible:ring-2 focus-visible:ring-brand-400/20">
+                  <option value="all">All stages</option>
+                  {chain.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+                </select>
+              ) : null}
+              <div className={segmentedTrackClass} role="group" aria-label="Outcome">
+                {([['all', 'All'], ['running', 'Running'], ['failed', 'Failed'], ['succeeded', 'Succeeded']] as const).map(([v, label]) => (
+                  <button key={v} type="button" onClick={() => setPromoPhase(v)} aria-pressed={promoPhase === v} className={segmentClass(promoPhase === v, { size: 'sm' })}>{label}</button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
         {promotions.isLoading ? (
           <div className="flex items-center gap-2 text-[12px] text-content-muted"><Spinner size={12} /> Loading promotions…</div>
         ) : promotionList.length === 0 ? (
-          <EmptyState compact title="No promotions yet" />
+          <EmptyState compact title="No promotions yet" description="Promote freight into a stage, or let auto-promotion do it, and each run is listed here with its steps." />
+        ) : shownPromotions.length === 0 ? (
+          <EmptyState compact title="No promotions match" action={<Button size="sm" variant="secondary" onClick={() => { setPromoQ(''); setPromoStage('all'); setPromoPhase('all') }}>Clear filters</Button>} />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-sm">
-            <table className="w-full text-[12px]">
+          <div className="overflow-x-auto rounded-xl bg-surface-raised">
+            <table className="w-full min-w-[760px] text-[12px]">
               <thead className="border-b border-edge-subtle bg-surface-sunken/50 text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
                 <tr>
+                  <th className="w-8 px-2 py-2" />
                   <th className="px-3 py-2 text-left">Stage</th>
                   <th className="px-3 py-2 text-left">Freight</th>
                   <th className="px-3 py-2 text-left">Phase</th>
                   <th className="px-3 py-2 text-left">Started</th>
-                  <th className="px-3 py-2 text-left">Finished</th>
-                  <th className="px-3 py-2 text-left">Message</th>
+                  <th className="px-3 py-2 text-left">Took</th>
+                  <th className="px-3 py-2 text-left">Started by</th>
                   <th className="px-3 py-2 text-right" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-edge-subtle">
-                {promotionList.map((p) => {
-                  const fr = freightList.find((f) => f.id === p.freight)
+                {shownPromotions.map((p) => {
                   const running = p.phase === 'Running' || p.phase === 'Pending'
-                  return (
+                  const isOpen = openPromo === p.name
+                  return [
                     <tr key={p.name} className="hover:bg-surface-sunken/40">
+                      <td className="px-2 py-2">
+                        <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} steps of ${p.name}`} title={isOpen ? 'Hide steps' : 'Show steps'} onClick={() => setOpenPromo(isOpen ? null : p.name)} className="flex h-6 w-6 items-center justify-center rounded text-content-subtle hover:bg-surface-sunken hover:text-content">
+                          <KIcon name="chevron" size={13} className={cn('transition-transform', isOpen && 'rotate-90')} />
+                        </button>
+                      </td>
                       <td className="px-3 py-2 font-semibold text-content">
                         <button type="button" onClick={() => setSelected(p.stage)} className="hover:underline">{p.stage}</button>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-content-muted" title={p.freight}>{fr ? kargo.freightDisplayName(fr) : p.freight.slice(0, 12)}</td>
-                      <td className="px-3 py-2"><StatusBadge kind={PROMO_KIND[p.phase] ?? 'unknown'}>{p.phase}</StatusBadge></td>
-                      <td className="px-3 py-2 text-content-muted" title={formatAbsolute(p.created)}>{formatRelative(p.created)}</td>
-                      <td className="px-3 py-2 text-content-muted" title={p.finished ? formatAbsolute(p.finished) : ''}>{p.finished ? formatRelative(p.finished) : running ? <span className="inline-flex items-center gap-1"><Spinner size={10} /> in progress</span> : '—'}</td>
-                      <td className="max-w-md px-3 py-2"><div className="line-clamp-2 text-[11px] text-content-muted" title={p.message}>{p.message ?? '—'}</div></td>
-                      <td className="px-3 py-2 text-right">
-                        {running && canAbort ? (
-                          <Button size="sm" variant="secondary" onClick={() => doAbort(p.name, p.project)} loading={abort.isPending && abort.variables?.promotion === p.name}>
-                            Abort
-                          </Button>
-                        ) : null}
+                      <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-content-muted">
+                        <button type="button" onClick={() => setOpenFreight(p.freight)} title={p.freight} className="hover:text-content hover:underline">{freightName(freightList, p.freight)}</button>
                       </td>
-                    </tr>
-                  )
+                      <td className="px-3 py-2"><StatusBadge kind={PROMO_KIND[p.phase] ?? 'unknown'}>{p.phase}</StatusBadge></td>
+                      <td className="whitespace-nowrap px-3 py-2 text-content-muted" title={formatAbsolute(p.created)}>{formatRelative(p.created)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-content-muted" title={p.finished ? `Finished ${formatAbsolute(p.finished)}` : undefined}>
+                        {running ? <span className="inline-flex items-center gap-1"><Spinner size={10} /> {formatDuration(promotionMs(p, Date.now()))}</span> : formatDuration(promotionMs(p, Date.now()))}
+                      </td>
+                      <td className="max-w-44 truncate px-3 py-2 text-content-muted" title={p.actor}>{actorLabel(p.actor)}</td>
+                      <td className="px-3 py-2 text-right">
+                        {running && canAbort ? <Button size="sm" variant="secondary" onClick={() => doAbort(p.name, p.project)}>Abort</Button> : null}
+                      </td>
+                    </tr>,
+                    isOpen ? (
+                      <tr key={`${p.name}-steps`}>
+                        <td />
+                        <td colSpan={7} className="px-3 pb-3 pt-1">
+                          <div className="mb-1.5 truncate font-mono text-[10px] text-content-subtle" title="Promotion name">{p.name}{p.commit ? ` · pushed ${p.commit.slice(0, 8)}` : ''}</div>
+                          <PromotionSteps project={p.project} name={p.name} running={running} />
+                          {p.message ? <div className="mt-2 whitespace-pre-wrap break-words text-[11px] text-content-muted">{p.message}</div> : null}
+                        </td>
+                      </tr>
+                    ) : null,
+                  ]
                 })}
               </tbody>
             </table>
@@ -782,15 +1009,24 @@ export function KargoStages() {
         )}
       </section>
 
+
       {detail ? (
         <StageDetailPanel
           stage={detail}
           freightList={freightList}
           promotions={promotionList}
           downstream={graph.downstream.get(detail.name) ?? []}
+          raw={rawByName.get(detail.name)}
+          rawLoading={rawStages.isLoading}
+          rawError={rawStages.error}
           onSelectStage={setSelected}
+          onOpenFreight={setOpenFreight}
           onClose={() => setSelected(null)}
           onPromote={canPromote ? () => setPromoteFor(detail) : undefined}
+          onPromoteDownstream={canPromote && downstreamPlan(detail, stageList).length ? () => doPromoteDownstream(detail) : undefined}
+          onReverify={canVerify ? (id) => doReverify(detail, id) : undefined}
+          onAbortVerification={canVerify ? (id) => doAbortVerification(detail, id) : undefined}
+          onAbortPromotion={canAbort ? (p) => doAbort(p.name, p.project) : undefined}
           onApprove={canApprove
             ? () => {
               const current = freightList.find((f) => f.id === detail.currentFreight)
@@ -800,9 +1036,27 @@ export function KargoStages() {
           onRefresh={canRefreshStage ? () => doRefresh(detail) : undefined}
           onAbort={detail.currentPromotion && canAbort ? () => doAbort(detail.currentPromotion!, detail.project) : undefined}
           refreshing={refreshStage.isPending && refreshStage.variables?.stage === detail.name}
-          aborting={abort.isPending && abort.variables?.promotion === detail.currentPromotion}
+          aborting={terminate.isPending && terminate.variables?.promotion === detail.currentPromotion}
         />
       ) : null}
+
+      {openFreight ? (
+        <FreightDrawer
+          freight={openFreight}
+          stages={chain}
+          promotions={promotionList}
+          onClose={() => setOpenFreight(null)}
+          onOpenStage={(name) => {
+            setOpenFreight(null)
+            setSelected(name)
+          }}
+          onPromote={canPromote ? (s) => doPromoteFreight(openFreight, s) : undefined}
+          onApprove={canApprove ? () => setApproveFor(openFreight) : undefined}
+          chaosLink={<ChaosReportsLink freight={openFreight} />}
+        />
+      ) : null}
+
+      {confirm ? <ConfirmAction request={confirm} onClose={() => setConfirm(null)} /> : null}
 
       {promoteFor ? (
         <PromoteModal
@@ -828,6 +1082,79 @@ export function KargoStages() {
 }
 
 /* ─────────── pieces ─────────── */
+
+const HEADER_LINK = 'inline-flex h-9 items-center rounded-lg px-2.5 text-[12px] font-medium text-content-muted hover:bg-surface-sunken hover:text-content'
+
+/** Canvas id of a warehouse node — stage names share the namespace otherwise. */
+function whId(name: string): string {
+  return `wh:${name}`
+}
+
+/** A phone-width screen: the pipeline is a stacked list, not a pannable canvas. */
+function useNarrowScreen(): boolean {
+  const query = '(max-width: 640px)'
+  const [narrow, setNarrow] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches)
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const mq = matchMedia(query)
+    const on = () => setNarrow(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return narrow
+}
+
+/**
+ * Where a chain starts: the warehouse watching a repository or registry.
+ * Clicking it filters the freight inventory to what it produced.
+ */
+function WarehouseNode({
+  warehouse: w,
+  lastFreight,
+  count,
+  active,
+  onOpen,
+}: {
+  warehouse: kargo.Warehouse
+  lastFreight?: string
+  count: number
+  active: boolean
+  onOpen(): void
+}) {
+  const failing = !!w.issues?.length
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-pressed={active}
+      title={`Show freight from ${w.name}`}
+      className={cn(
+        'card-hover relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-dashed border-edge-strong bg-surface-raised px-3 py-2.5 text-left',
+        active && 'ring-2 ring-brand-400/50',
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-[13px] font-semibold leading-tight text-content">{w.name}</div>
+          <div className="truncate text-[10px] text-content-subtle">warehouse{w.interval ? ` · checks every ${w.interval}` : ''}</div>
+        </div>
+        {failing ? <span title={w.issues!.join('\n')}><StatusBadge kind="failed">Failing</StatusBadge></span> : null}
+      </div>
+      <div className="mt-2 min-w-0 space-y-0.5">
+        {(w.subscriptions ?? []).slice(0, 2).map((sub, i) => (
+          <div key={i} className="truncate font-mono text-[10px] text-content-muted" title={sub.repoURL}>
+            <span className="text-content-subtle">{sub.kind} </span>{sub.repoURL.replace(/^https?:\/\//, '').split('/').slice(-2).join('/')}
+          </div>
+        ))}
+        {(w.subscriptions?.length ?? 0) > 2 ? <div className="text-[10px] text-content-subtle">+{w.subscriptions!.length - 2} more</div> : null}
+      </div>
+      <div className="mt-auto flex items-center gap-2 pt-1.5 text-[10px] text-content-subtle">
+        <span className="truncate">{lastFreight ? <>latest <span className="font-mono text-content-muted">{lastFreight}</span></> : 'no freight yet'}</span>
+        <span className="ml-auto shrink-0">{count} freight</span>
+      </div>
+    </button>
+  )
+}
 
 function ViewToggle({ value, onChange }: { value: PipelineView; onChange(v: PipelineView): void }) {
   return (
@@ -856,11 +1183,14 @@ function ViewToggle({ value, onChange }: { value: PipelineView; onChange(v: Pipe
 function StageNode({
   stage: s,
   freightList,
+  auto,
   selected,
   onOpen,
 }: {
   stage: kargo.Stage
   freightList: kargo.Freight[]
+  /** Undefined until the stage's own status has loaded. */
+  auto?: boolean
   selected: boolean
   onOpen(): void
 }) {
@@ -912,6 +1242,7 @@ function StageNode({
       </div>
 
       <div className="mt-auto flex items-center gap-2 pt-1.5 text-[10px] text-content-subtle">
+        <AutoBadge auto={auto} />
         <span className="truncate" title={s.lastPromoted ? formatAbsolute(s.lastPromoted) : ''}>
           {s.lastPromoted ? `promoted ${formatRelative(s.lastPromoted)}` : 'never promoted'}
         </span>
@@ -940,9 +1271,17 @@ function StageDetailPanel({
   freightList,
   promotions,
   downstream,
+  raw,
+  rawLoading,
+  rawError,
   onSelectStage,
+  onOpenFreight,
   onClose,
   onPromote,
+  onPromoteDownstream,
+  onReverify,
+  onAbortVerification,
+  onAbortPromotion,
   onApprove,
   onRefresh,
   onAbort,
@@ -953,10 +1292,20 @@ function StageDetailPanel({
   freightList: kargo.Freight[]
   promotions: kargo.Promotion[]
   downstream: string[]
+  /** The Stage as the cluster holds it — configuration and history come from here. */
+  raw?: RawStageFull
+  rawLoading: boolean
+  rawError: unknown
   onSelectStage(name: string): void
+  onOpenFreight(id: string): void
   onClose(): void
   /** Each action is absent when RBAC does not allow it — the button is hidden. */
   onPromote?(): void
+  /** Also absent when nothing this stage holds can move on. */
+  onPromoteDownstream?(): void
+  onReverify?(verificationId: string): void
+  onAbortVerification?(verificationId: string): void
+  onAbortPromotion?(p: kargo.Promotion): void
   onApprove?(): void
   onRefresh?(): void
   onAbort?(): void
@@ -967,7 +1316,21 @@ function StageDetailPanel({
   const mine = promotions.filter((p) => p.stage === s.name)
   const last = mine[0]
   const busy = isBusy(s)
-  const width = useDrawerWidth('deliver.stage', { base: 'max-w-[420px]' })
+  const width = useDrawerWidth('deliver.stage', { base: 'max-w-[460px]' })
+  const [tab, setTab] = useState<StageTab>('overview')
+  // Walking to another stage starts on its overview, not on the tab left open.
+  useEffect(() => setTab('overview'), [s.name])
+  const config = useMemo(() => stageConfig(raw), [raw])
+  const history = useMemo(() => freightHistory(raw), [raw])
+  const verify = verificationActions(raw)
+  // The Argo CD applications this stage deploys: `<project>-<app>-<stage>`,
+  // one per application of the project. Only ones that exist are linked.
+  const apps = useApplications()
+  const argoApps = useMemo(() => {
+    const names = new Set((apps.data ?? []).map((a) => a.metadata.name))
+    const origins = [...new Set([...(s.origins ?? []), ...(s.warehouse ? [s.warehouse] : [])])]
+    return [`${s.project}-${s.name}`, ...origins.map((o) => `${s.project}-${o}-${s.name}`)].filter((n) => names.has(n))
+  }, [apps.data, s.project, s.name, s.origins, s.warehouse])
   return (
     // Portalled to <body> at z-[60]: inside the page the panel sat in the
     // content column's isolated stacking context, so the sticky top bar
@@ -976,7 +1339,7 @@ function StageDetailPanel({
     <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="false" aria-label={`Stage ${s.name}`}>
       {/* Click-away. The panel is non-modal, so this only closes it. */}
       <button type="button" aria-label="Close stage details" onClick={onClose} className="absolute inset-0 h-full w-full cursor-default bg-scrim/40 backdrop-blur-[2px] dark:bg-scrim/40" />
-      <aside className={cn('absolute inset-y-0 right-0 flex w-full flex-col border-l border-edge-default bg-surface-raised shadow-xl', width.className)}>
+      <aside className={cn('absolute inset-y-0 right-0 flex w-full flex-col border-l border-edge-default bg-surface-raised', width.className)}>
         <header className="relative shrink-0 border-b border-edge-default px-5 py-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -1000,17 +1363,25 @@ function StageDetailPanel({
             {s.verification ? (
               <StatusBadge kind={verificationKind(s.verification.phase)}>verify · {s.verification.phase}</StatusBadge>
             ) : null}
+            <AutoBadge auto={raw ? config.autoPromotion : undefined} />
           </div>
+          <div className="mt-2.5"><StageTabs value={tab} onChange={setTab} /></div>
         </header>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[12px]">
+          {tab === 'config' ? <StageConfigTab config={config} loading={rawLoading} error={rawError} /> : null}
+          {tab === 'history' ? <StageHistoryTab history={history} promotions={mine} freightLabel={(id) => freightName(freightList, id)} onOpenFreight={onOpenFreight} onAbort={onAbortPromotion} /> : null}
+          {tab === 'events' ? <StageEventsTab project={s.project} stage={s.name} promotionNames={mine.map((p) => p.name)} /> : null}
+          {tab === 'overview' ? <>
           <PanelSection title={multiApp(s) ? 'Current freight, per application' : 'Current freight'}>
             {multiApp(s) ? (
               <AppFreightList stage={s} freightList={freightList} max={50} />
             ) : current ? (
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] font-semibold text-content">{kargo.freightDisplayName(current)}</code>
+                  <button type="button" onClick={() => onOpenFreight(current.id)} title="Where this freight stands in each stage" className="rounded hover:underline">
+                    <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] font-semibold text-content">{kargo.freightDisplayName(current)}</code>
+                  </button>
                   <span className="text-[10px] text-content-subtle" title={formatAbsolute(current.created)}>{formatRelative(current.created)}</span>
                 </div>
                 <div className="truncate font-mono text-[10px] text-content-subtle" title={current.id}>{current.id}</div>
@@ -1048,6 +1419,14 @@ function StageDetailPanel({
                   ? downstream.map((d) => <StageLink key={d} name={d} onClick={() => onSelectStage(d)} />)
                   : <span className="text-[11px] text-content-muted">none</span>}
               </div>
+              {argoApps.length ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="w-20 shrink-0 text-[11px] text-content-subtle">Argo CD</span>
+                  {argoApps.map((a) => (
+                    <a key={a} {...inAppLink(`/deliver?section=apps&app=${encodeURIComponent(a)}`)} className="rounded border border-edge-default bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] text-content-muted hover:border-edge-strong hover:text-content">{a}</a>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </PanelSection>
 
@@ -1064,7 +1443,7 @@ function StageDetailPanel({
                     ? <StatusBadge kind={PROMO_KIND[(s.lastPromotionPhase ?? last!.phase)] ?? 'unknown'}>{s.lastPromotionPhase ?? last!.phase}</StatusBadge>
                     : <span className="text-content-subtle">—</span>}
                 </div>
-                {last?.message ? (
+                {last?.message && last.phase === (s.lastPromotionPhase ?? last.phase) ? (
                   <>
                     <div className="text-content-subtle">Message</div>
                     <div className="text-content-muted">{last.message}</div>
@@ -1100,11 +1479,17 @@ function StageDetailPanel({
                   </>
                 ) : null}
               </div>
+              {(verify.reverify && onReverify) || (verify.abort && onAbortVerification) ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {verify.abort && onAbortVerification ? <Button size="xs" variant="secondary" onClick={() => onAbortVerification(verify.abort!)}>Abort verification</Button> : null}
+                  {verify.reverify && onReverify ? <Button size="xs" variant="secondary" onClick={() => onReverify(verify.reverify!)}>Re-run verification</Button> : null}
+                </div>
+              ) : null}
             </PanelSection>
           ) : null}
 
           {mine.length ? (
-            <PanelSection title={`Recent promotions (${mine.length})`}>
+            <PanelSection title="Recent promotions">
               <ul className="space-y-1">
                 {mine.slice(0, 6).map((p) => (
                   <li key={p.name} className="flex items-center gap-2">
@@ -1126,12 +1511,13 @@ function StageDetailPanel({
               </ul>
             </PanelSection>
           ) : null}
+          </> : null}
         </div>
 
-        {onPromote || onApprove || onRefresh || onAbort ? (
+        {onPromote || onPromoteDownstream || onApprove || onRefresh || onAbort ? (
           <footer className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-edge-default px-5 py-3">
             {onAbort ? (
-              <Button size="sm" variant="secondary" onClick={onAbort} loading={aborting} className="mr-auto">Abort</Button>
+              <Button size="sm" variant="secondary" onClick={onAbort} loading={aborting} className="mr-auto">Abort promotion</Button>
             ) : null}
             {onRefresh ? <Button size="sm" variant="ghost" onClick={onRefresh} loading={refreshing}>Refresh stage</Button> : null}
             {onApprove ? (
@@ -1139,6 +1525,7 @@ function StageDetailPanel({
                 Approve freight…
               </Button>
             ) : null}
+            {onPromoteDownstream ? <Button size="sm" variant="secondary" onClick={onPromoteDownstream} title={`Send what ${s.name} holds on to ${downstream.join(', ')}`}>Promote downstream…</Button> : null}
             {onPromote ? <Button size="sm" variant="primary" onClick={onPromote} disabled={freightList.length === 0}>Promote…</Button> : null}
           </footer>
         ) : null}
@@ -1180,6 +1567,7 @@ function StageCard({
   onRefresh,
   onAbort,
   promoting,
+  auto,
 }: {
   stage: kargo.Stage
   dimmed: boolean
@@ -1192,13 +1580,14 @@ function StageCard({
   onAbort?(): void
   /** A promotion is in flight — Promote gives way to Abort (or to nothing). */
   promoting: boolean
+  auto?: boolean
 }) {
   const tone = stageStatus(s).kind
   const current = freightList.find((f) => f.id === s.currentFreight)
   const lastPromo = promotions.find((p) => p.stage === s.name)
   const busy = isBusy(s)
   return (
-    <Card className={cn('relative w-[300px] shrink-0 overflow-hidden transition-opacity', dimmed && 'opacity-35')}>
+    <Card className={cn('relative w-full shrink-0 overflow-hidden transition-opacity sm:w-[300px]', dimmed && 'opacity-35')}>
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -1209,7 +1598,9 @@ function StageCard({
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             <StatusBadge kind={tone}>{busy ? <span className="inline-flex items-center gap-1"><Spinner size={9} /> {stageStatus(s).label}</span> : stageStatus(s).label}</StatusBadge>
-            {s.health ? <StatusBadge kind={HEALTH_KIND[s.health] ?? 'unknown'}>{s.health}</StatusBadge> : null}
+            {/* The status badge already prefers health; a second one only when it says something else. */}
+            {s.health && s.health !== stageStatus(s).label ? <StatusBadge kind={HEALTH_KIND[s.health] ?? 'unknown'}>{s.health}</StatusBadge> : null}
+            <AutoBadge auto={auto} />
           </div>
         </div>
       </CardHeader>
@@ -1279,7 +1670,7 @@ function StageCard({
 
 function FlowArrow() {
   return (
-    <div className="flex shrink-0 items-center self-center pt-6" aria-hidden>
+    <div className="flex shrink-0 rotate-90 items-center self-center sm:rotate-0 sm:pt-6" aria-hidden>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--color-content-subtle)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M5 12h14" />
         <path d="m12 5 7 7-7 7" />
@@ -1303,7 +1694,7 @@ function ChaosReportsLink({ freight }: { freight: kargo.Freight }) {
   )
 }
 
-function FreightRow({ freight: f, stages, onApprove }: { freight: kargo.Freight; stages: kargo.Stage[]; onApprove?(): void }) {
+function FreightRow({ freight: f, stages, onOpen, onApprove }: { freight: kargo.Freight; stages: kargo.Stage[]; onOpen(): void; onApprove?(): void }) {
   const liveIn = stages.filter((s) => heldFreight(s).includes(f.id)).map((s) => s.name)
   const verified = f.verifiedIn ?? []
   const approved = f.approvedFor ?? []
@@ -1311,7 +1702,9 @@ function FreightRow({ freight: f, stages, onApprove }: { freight: kargo.Freight;
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-sunken/40">
       {/* Inline <code> is sized 0.92em of its parent app-wide, so the size goes on the wrapper. */}
       <div className="w-56 min-w-0 shrink-0 text-[12px]">
-        <code className="inline-block max-w-full truncate rounded bg-surface-sunken px-1.5 py-0.5 align-top font-mono text-[11px] font-semibold text-content" title={kargo.freightDisplayName(f)}>{kargo.freightDisplayName(f)}</code>
+        <button type="button" onClick={onOpen} title={`Where ${kargo.freightDisplayName(f)} stands in each stage`} className="block max-w-full rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+          <code className="inline-block max-w-full truncate rounded bg-surface-sunken px-1.5 py-0.5 align-top font-mono text-[11px] font-semibold text-content">{kargo.freightDisplayName(f)}</code>
+        </button>
         <div className="mt-1 truncate font-mono text-[10px] text-content-subtle" title={f.id}>{f.id.slice(0, 16)}</div>
       </div>
       <div className="min-w-0 flex-1">

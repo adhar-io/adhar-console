@@ -28,6 +28,7 @@ import {
   type Scenario,
   type ScenarioCategory,
   SCENARIOS,
+  gameDayCanRun,
   scenarioById,
   totalSeconds,
 } from '../data/chaos-scenarios.ts'
@@ -245,6 +246,7 @@ function LegacyGameDayBuilder({
     })
     const pre = [
       ...(chosen.length ? [] : [{ level: 'block' as const, message: 'Pick at least one scenario.' }]),
+      ...chosen.filter((s) => !gameDayCanRun(s)).map((s) => ({ level: 'block' as const, message: `${s.title} is a node fault, and game days may not run node faults (a node carries other teams' pods). Run it from Experiments against a named worker.` })),
       ...missing.map((s) => ({ level: 'block' as const, message: `${s.title} needs the ${faultById(s.fault)?.label ?? s.fault} fault (${s.fault}), which is not installed on this cluster.` })),
     ]
     return [...pre, ...g]
@@ -256,6 +258,8 @@ function LegacyGameDayBuilder({
   const byCategory = useMemo(() => {
     const out = new Map<ScenarioCategory, Scenario[]>()
     for (const s of SCENARIOS) {
+      // Offered only where a game day can run it (gameDayCanRun).
+      if (!gameDayCanRun(s)) continue
       const list = out.get(s.category)
       if (list) list.push(s)
       else out.set(s.category, [s])
@@ -530,7 +534,7 @@ function LegacyGameDayDrawer({ namespace, name, taken = [], notInstalled, onClos
               <TargetPodsPanel title={`${targetNs ?? ''}${input?.target.label ? ` · ${input.target.label}` : ''}`} rows={pods.data?.rows} loading={pods.isLoading} error={pods.error as Error | null} />
               <ProbePanel
                 samples={probes}
-                url={input?.steadyState?.url}
+                url={input?.steadyState && input.steadyState.kind !== 'prom' ? input.steadyState.url : undefined}
                 finalPct={(() => {
                   const n = Number(result.data?.status?.experimentStatus?.probeSuccessPercentage)
                   return Number.isFinite(n) && result.data?.status?.experimentStatus?.probeSuccessPercentage !== '' ? n : undefined

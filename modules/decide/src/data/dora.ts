@@ -11,6 +11,10 @@ import {
   type DeployEvent,
   deployRestores,
   envFromNamespace,
+  type EnvSummary,
+  envSummary,
+  type FailedDeploy,
+  failedDeploys,
   firingIntervals,
   isProd,
   type KeyMetrics,
@@ -211,6 +215,16 @@ export interface DoraDataset {
   byTeam: BreakdownRow[]
   byProject: BreakdownRow[]
   byApp: BreakdownRow[]
+  /** The same groupings over the previous period, for "vs prior" columns. */
+  prevBy: Record<'team' | 'project' | 'app', Map<string, BreakdownRow>>
+  /** `project/app` keys that deployed in scope (before the app filter) — the app picker. */
+  apps: string[]
+  /** `?app=` when it is one of `apps`; '' otherwise. */
+  app: string
+  /** Failed / rolled-back deploys to the measured env in range, with what restored them. */
+  failures: FailedDeploy[]
+  /** Throughput per environment in range (every env, not just the measured one). */
+  envs: EnvSummary[]
   sources: SourceStatus[]
   quality: {
     deploys: number
@@ -226,7 +240,10 @@ export interface DoraDataset {
   noSources: boolean
 }
 
-export function useDora(scope: DecideScope, envParam?: string): DoraDataset {
+/** `project/app` — how an app is named in the breakdown, the picker and `?app=`. */
+export const appKey = (x: { project: string; app: string }) => `${x.project ? `${x.project}/` : ''}${x.app || '(unknown)'}`
+
+export function useDora(scope: DecideScope, envParam?: string, appParam?: string): DoraDataset {
   const org = useGiteaOrg()
   const env = normalizeEnv(envParam) || 'prod'
   const days = scope.range.days
@@ -250,7 +267,10 @@ export function useDora(scope: DecideScope, envParam?: string): DoraDataset {
     // repo/app name → project, so builds without a project label can be scoped.
     const appProject = new Map<string, string>()
     for (const e of merged) if (e.app && e.project && !appProject.has(e.app)) appProject.set(e.app, e.project)
-    const all = merged.filter((e) => scope.matches(e.project) && e.at >= prevFrom)
+    const scoped = merged.filter((e) => scope.matches(e.project) && e.at >= prevFrom)
+    const appKeys = [...new Set(scoped.map(appKey))].sort()
+    const app = appParam && appKeys.includes(appParam) ? appParam : ''
+    const all = app ? scoped.filter((e) => appKey(e) === app) : scoped
     const freightById = new Map((freight.data ?? []).map((f) => [f.id, f]))
     const argoRepo = new Map((apps.data ?? []).map((a) => [a.metadata.name, a.spec.source?.repoURL ?? a.spec.sources?.[0]?.repoURL]))
     const envDeploys = all.filter((e) => (env === 'prod' ? isProd(e.env) : e.env === env))
@@ -264,8 +284,8 @@ export function useDora(scope: DecideScope, envParam?: string): DoraDataset {
       const p = r.project ?? (r.repo ? appProject.get(r.repo) : undefined)
       return !!p && scope.matches(p)
     })
-    return { all, envDeploys, refs, scopedRuns }
-  }, [apps.data, promotions.data, stages.data, freight.data, runs.data, scope, env, prevFrom, org])
+    return { all, envDeploys, refs, scopedRuns, apps: appKeys, app }
+  }, [apps.data, promotions.data, stages.data, freight.data, runs.data, scope, env, appParam, prevFrom, org])
 
   const repos = useMemo(() => [...new Set([...base.refs.values()].map((r) => r.repo))].sort().slice(0, 30), [base.refs])
   const commits = useRepoCommits(repos)
@@ -276,7 +296,8 @@ export function useDora(scope: DecideScope, envParam?: string): DoraDataset {
     const fromDeploys = deployRestores(envDeploys)
     const alertRestores: RestoreSample[] = []
     const openAlerts: DoraDataset['openIncidents'] = []
-    for (const iv of alerts.data ?? []) {
+    // An alert names a namespace, not an app: with one app picked, restores come from its deploys only.
+    for (const iv of base.app ? [] : alerts.data ?? []) {
       const ns = iv.metric.namespace ?? ''
       const project = projectFromNamespace(ns)
       const aEnv = envFromNamespace(ns, project)
@@ -350,7 +371,16 @@ export function useDora(scope: DecideScope, envParam?: string): DoraDataset {
       ],
       byTeam: breakdown(input, from, to, teamsOf),
       byProject: breakdown(input, from, to, (x) => [x.project || '(unassigned)']),
-      byApp: breakdown(input, from, to, (x) => [`${x.project ? `${x.project}/` : ''}${x.app || '(unknown)'}`]),
+      byApp: breakdown(input, from, to, (x) => [appKey(x)]),
+      prevBy: {
+        team: new Map(breakdown(input, prevFrom, from, teamsOf).map((r) => [r.key, r])),
+        project: new Map(breakdown(input, prevFrom, from, (x) => [x.project || '(unassigned)']).map((r) => [r.key, r])),
+        app: new Map(breakdown(input, prevFrom, from, (x) => [appKey(x)]).map((r) => [r.key, r])),
+      },
+      apps: base.apps,
+      app: base.app,
+      failures: failedDeploys(envDeploys, from, to),
+      envs: envSummary(all, from, to),
       sources,
       quality: {
         deploys: okDeploys.length,

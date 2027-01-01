@@ -14,9 +14,14 @@ import {
   RESULTS_GVR,
   canDeleteRun,
   faultById,
+  faultUnavailable,
+  nodeTargetEnv,
   podsAffected,
+  chaosNodes,
   type ChaosEngine,
   type ChaosFault,
+  type ChaosNode,
+  type NodeObject,
   type ChaosProbe,
   type ChaosResult,
   type TargetMode,
@@ -171,16 +176,47 @@ export function useInstalledFaults() {
     // (un)installed, not while someone is looking at this page.
     staleTime: CATALOG_STALE_MS,
   })
+  const nodes = useChaosNodes()
   const names = query.data ?? new Set<string>()
-  const installed: ChaosFault[] = CHAOS_FAULTS.filter((f) => names.has(f.id))
+  const runtimes = (nodes.data ?? []).map((n) => n.runtime).filter(Boolean)
+  // Installed AND runnable here: a definition for a fault this cluster cannot
+  // run (docker-service-kill on containerd) is listed with its reason instead
+  // of offered, because the run would fail half-applied.
+  const unavailable: Array<{ fault: ChaosFault; reason: string }> = []
+  const installed: ChaosFault[] = []
+  for (const f of CHAOS_FAULTS) {
+    if (!names.has(f.id)) continue
+    const reason = faultUnavailable(f, { runtimes })
+    if (reason) unavailable.push({ fault: f, reason })
+    else installed.push(f)
+  }
   // A failed read must not read as "nothing is installed".
   return {
     installed,
+    unavailable,
     definitions: names.size,
     isLoading: query.isLoading,
     error: query.error ? (query.error as Error) : undefined,
     refetch: () => void query.refetch(),
   }
+}
+
+/**
+ * The cluster's nodes, for the node picker and the runtime check. A read the
+ * person may not make (nodes are cluster-scoped) yields an error and an empty
+ * list; the launcher then takes a typed node name and rules nothing out.
+ */
+export function useChaosNodes() {
+  const { cluster, key } = useChaosCluster()
+  return useQuery({
+    queryKey: ['chaos', 'nodes', key],
+    queryFn: async (): Promise<ChaosNode[]> => {
+      const res = await kube.list<NodeObject>({ group: '', version: 'v1', resource: 'nodes', namespaced: false }, { cluster })
+      return chaosNodes(res.items ?? [])
+    },
+    staleTime: CATALOG_STALE_MS,
+    retry: false,
+  })
 }
 
 /**
@@ -266,11 +302,68 @@ export function applyChaosEngine(manifest: ChaosEngine, cluster?: string): Promi
   return kube.apply<ChaosEngine>(manifest as unknown as KubeObject, { cluster })
 }
 
-export interface SteadyStateProbe {
+export interface HttpSteadyState {
+  kind?: 'http'
   url: string
   /** Expected status code; anything else fails the run. */
   statusCode: number
   intervalSeconds: number
+}
+
+/**
+ * A steady state read from Prometheus: `query` must keep satisfying
+ * `criteria value` (e.g. error ratio `<=` 0.01) through the fault. The SLI
+ * people actually hold a service to, where a health URL only says "up".
+ * promProbe is one of the two probe kinds the platform admits for everyone
+ * (adhar-chaosengine-guardrails); command and k8s probes are refused.
+ */
+export interface PromSteadyState {
+  kind: 'prom'
+  endpoint: string
+  query: string
+  criteria: PromCriteria
+  value: string
+  intervalSeconds: number
+}
+
+export type PromCriteria = '==' | '!=' | '<' | '<=' | '>' | '>='
+export const PROM_CRITERIA: PromCriteria[] = ['<=', '<', '==', '!=', '>=', '>']
+
+/** The platform Prometheus, as the Litmus runner reaches it from adhar-system. */
+export const PLATFORM_PROMETHEUS = 'http://prometheus-kube-prometheus-prometheus.adhar-system.svc.cluster.local:9090'
+
+export type SteadyStateProbe = HttpSteadyState | PromSteadyState
+
+/** The Litmus probe for a steady state. Pure; one failed poll fails the run. */
+export function steadyStateProbe(s: SteadyStateProbe): ChaosProbe {
+  const runProperties = {
+    probeTimeout: '5s',
+    interval: `${s.intervalSeconds}s`,
+    retry: 1,
+    // A single failed poll fails the run: the hypothesis is "keeps
+    // serving", not "serves most of the time".
+    stopOnFailure: true,
+  }
+  if (s.kind === 'prom') {
+    return {
+      name: 'steady-state',
+      type: 'promProbe',
+      mode: 'Continuous',
+      runProperties,
+      'promProbe/inputs': { endpoint: s.endpoint, query: s.query, comparator: { criteria: s.criteria, value: s.value } },
+    }
+  }
+  return {
+    name: 'steady-state',
+    type: 'httpProbe',
+    mode: 'Continuous',
+    runProperties,
+    'httpProbe/inputs': {
+      url: s.url,
+      insecureSkipVerify: true,
+      method: { get: { criteria: '==', responseCode: String(s.statusCode) } },
+    },
+  }
 }
 
 export interface NewChaosEngine {
@@ -289,6 +382,11 @@ export interface NewChaosEngine {
   /** For node faults: the node to hit. */
   node?: string
   /**
+   * Exact pod names to target (Litmus `TARGET_PODS`), inside the target
+   * namespace. Takes precedence over the share of matching pods.
+   */
+  pods?: string[]
+  /**
    * The hypothesis, as a probe. Litmus runs it continuously through the fault
    * and fails the verdict when it stops holding — which is what turns
    * "I broke it" into "the system survived" or "it did not".
@@ -304,33 +402,20 @@ export function engineManifest(input: NewChaosEngine): ChaosEngine {
   const env: Record<string, string> = {}
   for (const k of fault.knobs) if (k.value !== '') env[k.env] = k.value
   Object.assign(env, input.env ?? {})
+  const pods = (input.pods ?? []).map((p) => p.trim()).filter(Boolean)
   if (!fault.node) {
-    const pct = podsAffected(input.mode, input.percent)
-    if (pct) env.PODS_AFFECTED_PERC = pct
+    if (pods.length) env.TARGET_PODS = pods.join(',')
+    else {
+      const pct = podsAffected(input.mode, input.percent)
+      if (pct) env.PODS_AFFECTED_PERC = pct
+    }
   } else if (input.node) {
-    env.TARGET_NODES = input.node
+    // The variable differs per fault (nodeTargetEnv); the wrong one is
+    // ignored and Litmus picks a node itself.
+    env[nodeTargetEnv(fault)] = input.node
   }
 
-  const probes: ChaosProbe[] = input.steadyState
-    ? [{
-      name: 'steady-state',
-      type: 'httpProbe',
-      mode: 'Continuous',
-      runProperties: {
-        probeTimeout: '5s',
-        interval: `${input.steadyState.intervalSeconds}s`,
-        retry: 1,
-        // A single failed poll fails the run: the hypothesis is "keeps
-        // serving", not "serves most of the time".
-        stopOnFailure: true,
-      },
-      'httpProbe/inputs': {
-        url: input.steadyState.url,
-        insecureSkipVerify: true,
-        method: { get: { criteria: '==', responseCode: String(input.steadyState.statusCode) } },
-      },
-    }]
-    : []
+  const probes: ChaosProbe[] = input.steadyState ? [steadyStateProbe(input.steadyState)] : []
 
   return {
     apiVersion: `${LITMUS_GROUP}/${LITMUS_VERSION}`,

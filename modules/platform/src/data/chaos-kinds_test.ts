@@ -1,5 +1,9 @@
 import { assertEquals } from 'jsr:@std/assert@1'
 import {
+  chaosNodes,
+  faultUnavailable,
+  needsNamedNode,
+  nodeTargetEnv,
   appKindOfPods,
   canDeleteRun,
   CHAOS_FAULTS,
@@ -197,4 +201,61 @@ Deno.test('a run can be deleted only once nothing it started can still be applie
   assertEquals(canDeleteRun(withStatus('initialized', 'Waiting for Job Creation', 'Awaited', 'stop')), true)
   assertEquals(canDeleteRun(withStatus('completed', 'Completed', 'Pass')), true)
   assertEquals(canDeleteRun(withStatus('completed', 'Completed', 'Error')), true)
+})
+
+Deno.test('every node fault says which variable carries its target, matching the installed definitions', () => {
+  // From platform/stack/packages/application/litmus/manifests/experiments.yaml.
+  const single = ['node-drain', 'node-taint', 'kubelet-service-kill', 'docker-service-kill']
+  const list = ['node-cpu-hog', 'node-memory-hog', 'node-io-stress']
+  for (const id of single) assertEquals(nodeTargetEnv(faultById(id)!), 'TARGET_NODE', id)
+  for (const id of list) assertEquals(nodeTargetEnv(faultById(id)!), 'TARGET_NODES', id)
+  for (const f of CHAOS_FAULTS.filter((f) => f.node && !f.unavailable)) assertEquals(!!f.nodeEnv, true, f.id)
+})
+
+Deno.test('destructive or single-node faults need a named node; stress faults may let Litmus pick', () => {
+  for (const id of ['node-drain', 'node-taint', 'kubelet-service-kill', 'node-memory-hog']) assertEquals(needsNamedNode(faultById(id)!), true, id)
+  assertEquals(needsNamedNode(faultById('node-cpu-hog')!), false)
+  // A single-node fault needs a name whatever its blast: with none, Litmus picks.
+  assertEquals(needsNamedNode({ ...faultById('node-cpu-hog')!, nodeEnv: 'TARGET_NODE' }), true)
+  assertEquals(needsNamedNode(faultById('pod-delete')!), false)
+})
+
+Deno.test('the in-container hog faults are catalogued, so the installed definitions are offered', () => {
+  assertEquals(faultById('pod-cpu-hog-exec')?.knobs.map((k) => k.env), ['TOTAL_CHAOS_DURATION', 'CPU_CORES'])
+  assertEquals(faultById('pod-memory-hog-exec')?.knobs.map((k) => k.env), ['TOTAL_CHAOS_DURATION', 'MEMORY_CONSUMPTION'])
+})
+
+Deno.test('a fault the cluster cannot run says why instead of being offered', () => {
+  const docker = faultById('docker-service-kill')!
+  const reason = faultUnavailable(docker, { runtimes: ['containerd://2.2.1', 'containerd://2.2.1'] })
+  assertEquals(typeof reason, 'string')
+  assertEquals(reason!.includes('containerd'), true)
+  assertEquals(faultUnavailable(docker, { runtimes: ['containerd://2.2.1', 'docker://27.0'] }), undefined)
+  // An unreadable node list rules nothing out.
+  assertEquals(faultUnavailable(docker, { runtimes: [] }), undefined)
+  assertEquals(typeof faultUnavailable(faultById('disk-loss')!, { runtimes: [] }), 'string')
+  assertEquals(faultUnavailable(faultById('pod-delete')!, { runtimes: ['containerd://2.2.1'] }), undefined)
+})
+
+Deno.test('nodes for the picker: readiness, cordon and control plane read, workers first', () => {
+  const out = chaosNodes([
+    { metadata: { name: 'cp-0', labels: { 'node-role.kubernetes.io/control-plane': '' } }, status: { conditions: [{ type: 'Ready', status: 'True' }], nodeInfo: { containerRuntimeVersion: 'containerd://2.2.1' } } },
+    { metadata: { name: 'w-1' }, spec: { unschedulable: true }, status: { conditions: [{ type: 'Ready', status: 'False' }] } },
+    { metadata: { name: 'w-0' }, status: { conditions: [{ type: 'Ready', status: 'True' }] } },
+  ])
+  assertEquals(out.map((n) => n.name), ['w-0', 'w-1', 'cp-0'])
+  assertEquals(out[2], { name: 'cp-0', controlPlane: true, ready: true, unschedulable: false, runtime: 'containerd://2.2.1' })
+  assertEquals(out[1].ready, false)
+  assertEquals(out[1].unschedulable, true)
+})
+
+Deno.test('a run aimed at named pods summarises them', () => {
+  const e = engine({
+    spec: {
+      ...engine().spec,
+      appinfo: { appns: 'payments', applabel: 'app=cart' },
+      experiments: [{ name: 'pod-delete', spec: { components: { env: [{ name: 'TARGET_PODS', value: 'cart-a,cart-b' }] } } }],
+    },
+  })
+  assertEquals(targetSummary(e), 'payments · pods cart-a, cart-b')
 })

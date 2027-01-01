@@ -15,6 +15,7 @@ export const PARAM_KEYS = [
   'range',
   'project',
   'env',
+  'app',
   'group',
   'metric',
   'tab',

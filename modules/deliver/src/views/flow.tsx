@@ -1,10 +1,13 @@
-import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Button,
   EmptyState,
   Input,
   PageActions,
+  SearchInput,
+  segmentClass,
+  segmentedTrackClass,
   Select,
   Spinner,
   useClickOutside,
@@ -29,6 +32,24 @@ import {
   useProjectXRs,
 } from '../data/flow.ts';
 import { flowLink, useFlowParams, useSetFlowParams } from '../data/flow-nav.ts';
+import {
+  BOARD_STATE_LABEL,
+  boardCounts,
+  boardCsv,
+  boardEnvNames,
+  type BoardRow,
+  boardRow,
+  type BoardState,
+  CHANGE_STATE_LABEL,
+  changeCounts,
+  changesCsv,
+  type ChangeState,
+  changeState,
+  filterBoard,
+  filterChanges,
+  railMove,
+  resolveLookup,
+} from '../data/flow-board.ts';
 import { linkProps } from '../data/nav.ts';
 import {
   appEnvironments,
@@ -80,6 +101,11 @@ import {
  * fallback — the org's non-platform repositories. Platform packages are
  * excluded (they are installed from the release channel, not built per
  * commit) and can be listed separately in a GitOps-only flow.
+ *
+ * Around that one-app view: an **all applications** board (where every app
+ * is and what is holding it, filterable, exportable), the app's recent
+ * **changes** as a table (how far each commit got), and a lookup that follows
+ * a commit from a SHA, an image tag or digest, or a pull request number.
  *
  * Every stage is read from the tool that owns it; when a source is forbidden
  * or unreachable, that stage says so. When the change stops somewhere — no
@@ -356,6 +382,11 @@ export function DeliveryFlow() {
   const app = findApp(apps, params.app) ?? apps[0];
   const platform = useMemo(() => platformPackages(argo.data ?? []), [argo.data]);
   const showPlatform = params.platform === '1';
+  const showAll = params.view === 'all';
+  const board = useMemo(() => apps.map((a) => {
+    const c = ctx.get(a.key);
+    return boardRow(a, c ?? { envs: [], runs: [], freight: [], summary: summarizeApp(a, { envs: [], runs: [], freight: [], hasRepo: false }) });
+  }), [apps, ctx]);
 
   const listLoading = team.loading || ((xrs.isLoading || argo.isLoading || repos.isLoading) && !allApps.length);
   const listErrors = [
@@ -373,7 +404,9 @@ export function DeliveryFlow() {
   };
 
   const copyLink = () => {
-    const url = flowLink({ app: app?.key, commit: params.commit, platform: params.platform });
+    const url = showAll
+      ? flowLink({ view: 'all', state: params.state, q: params.q, platform: params.platform })
+      : flowLink({ app: app?.key, commit: params.commit, changes: params.changes, platform: params.platform });
     const done = () => toast.success('Link copied', { description: url });
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(url).then(done, () => toast.error('Could not copy the link'));
@@ -384,7 +417,20 @@ export function DeliveryFlow() {
     <div className='min-w-0 space-y-5'>
       <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-2'>
         <div className='flex min-w-0 flex-wrap items-center gap-2'>
-          {app
+          {apps.length > 1
+            ? (
+              <div role='tablist' aria-label='Scope' className={segmentedTrackClass}>
+                <button type='button' role='tab' aria-selected={!showAll} onClick={() => setParams({ view: undefined, state: undefined, q: undefined }, { push: true })} className={segmentClass(!showAll)}>
+                  <ViewIcon kind='one' /> One application
+                </button>
+                <button type='button' role='tab' aria-selected={showAll} onClick={() => setParams({ view: 'all', stage: undefined }, { push: true })} className={segmentClass(showAll)}>
+                  <ViewIcon kind='all' /> All applications
+                  <span className='tabular-nums text-content-subtle'>{apps.length}</span>
+                </button>
+              </div>
+            )
+            : null}
+          {app && !showAll
             ? (
               <AppPicker
                 apps={apps}
@@ -437,6 +483,16 @@ export function DeliveryFlow() {
             <Spinner size={14} /> Reading applications…
           </div>
         )
+        : showAll && apps.length
+        ? (
+          <AllApps
+            rows={board}
+            state={params.state}
+            q={params.q ?? ''}
+            setParams={setParams}
+            onOpen={(key) => setParams({ app: key, view: undefined, state: undefined, q: undefined, commit: undefined, stage: undefined }, { push: true })}
+          />
+        )
         : app
         ? (
           <AppFlow
@@ -458,6 +514,7 @@ export function DeliveryFlow() {
             argoSrc={toSrc(argo)}
             commitParam={params.commit}
             stageParam={params.stage}
+            changesParam={params.changes}
             setParams={setParams}
           />
         )
@@ -665,6 +722,7 @@ interface AppFlowProps {
   argoSrc: Src<argocd.Application[]>;
   commitParam?: string;
   stageParam?: string;
+  changesParam?: string;
   setParams: ReturnType<typeof useSetFlowParams>;
 }
 
@@ -776,6 +834,21 @@ function AppFlow(p: AppFlowProps) {
         <Rail stages={envStages} active={p.stageParam} onOpen={setOpen} minW='w-60 md:w-auto md:min-w-[200px]' env />
       </section>
 
+      <Changes
+        app={app}
+        traces={recent}
+        envs={envNames}
+        lead={lead}
+        loading={Boolean(repo) && commitsQ.isLoading}
+        selected={followed?.sha}
+        state={p.changesParam}
+        onState={(v) => p.setParams({ changes: v })}
+        onPick={(sha) => {
+          p.setParams({ commit: sha });
+          document.getElementById('flow-follow')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }}
+      />
+
       <FollowCommit
         commits={commits}
         loading={Boolean(repo) && commitsQ.isLoading}
@@ -783,12 +856,23 @@ function AppFlow(p: AppFlowProps) {
         trace={followed}
         selected={followSha}
         onPick={(sha) => p.setParams({ commit: sha })}
+        lookup={(raw) => resolveLookup(raw, { commits, pulls: pullsQ.data ?? [], runs: c.runs, artifacts: artifactsQ.data ?? [] })}
       />
 
       <LeadTime lead={lead} envs={envNames} changes={recent.length} />
 
       {open
-        ? <StageDrawer stage={open} envs={c.envs} app={app} onClose={() => setOpen(undefined)} />
+        ? (
+          <StageDrawer
+            stage={open}
+            envs={c.envs}
+            app={app}
+            onClose={() => setOpen(undefined)}
+            prev={stages[stages.indexOf(open) - 1]}
+            next={stages[stages.indexOf(open) + 1]}
+            onGo={(id) => p.setParams({ stage: id })}
+          />
+        )
         : null}
     </div>
   );
@@ -893,9 +977,18 @@ function Rail(
     env?: boolean;
   },
 ) {
+  // ← → Home End move between the stage cards; Enter / Space opens one.
+  const onKeyDown = (e: KeyboardEvent<HTMLOListElement>) => {
+    const cards = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button[data-stage]')];
+    const to = railMove(e.key, cards.indexOf(document.activeElement as HTMLButtonElement), cards.length);
+    if (to == null || !cards[to]) return;
+    e.preventDefault();
+    cards[to].focus();
+    cards[to].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
   return (
     <div className='-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]'>
-      <ol className='flex min-w-max items-stretch md:min-w-0'>
+      <ol className='flex min-w-max items-stretch md:min-w-0' onKeyDown={onKeyDown}>
         {stages.map((s, i) => (
           <li key={s.id} className={cn('flex shrink-0 items-stretch md:flex-1 md:shrink', minW)}>
             <StageCard stage={s} active={active === s.id} onOpen={() => onOpen(s.id)} env={env} />
@@ -951,8 +1044,10 @@ function StageCard(
       onClick={onOpen}
       aria-label={`${title} — ${s.label}. Open details`}
       aria-pressed={active}
+      data-stage={s.id}
       className={cn(
-        'group flex w-full min-w-0 flex-col rounded-xl border bg-surface-raised p-3 text-left shadow-sm transition-colors hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
+        // Flat: the card stays white under the pointer; only its outline firms up.
+        'group flex w-full min-w-0 flex-col rounded-xl border bg-surface-raised p-3 text-left transition-colors hover:border-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
         TONE_BORDER[s.tone],
         active && 'ring-2 ring-brand-400/50',
         s.tone === 'loading' && 'animate-pulse',
@@ -1001,13 +1096,17 @@ function StageCard(
 /* ─────────── drawer ─────────── */
 
 function StageDrawer(
-  { stage: s, envs, app, onClose }: {
+  { stage: s, envs, app, onClose, prev, next, onGo }: {
     stage: FlowStage;
     envs: EnvView[];
     app: FlowApp;
     onClose(): void;
+    prev?: FlowStage;
+    next?: FlowStage;
+    onGo(id: string): void;
   },
 ) {
+  const stageTitle = (x: FlowStage) => (x.group === 'env' && x.id !== 'env:none' ? envTitle(x.title) : x.title);
   const width = useDrawerWidth('deliver.flow-stage', { base: 'max-w-lg' });
   // Esc via the shared overlay stack: only the topmost overlay closes, and the page behind stops scrolling.
   useOverlayDismiss(true, onClose);
@@ -1049,6 +1148,21 @@ function StageDrawer(
             <p className='mt-1 text-[12px] text-content-muted'>{s.detail}</p>
           </div>
           <div className='flex shrink-0 items-center gap-1'>
+            {[['prev', prev, 'm15 6-6 6 6 6'] as const, ['next', next, 'm9 6 6 6-6 6'] as const].map(([k, to, d]) => (
+              <button
+                key={k}
+                type='button'
+                disabled={!to}
+                onClick={() => to && onGo(to.id)}
+                aria-label={to ? `${k === 'prev' ? 'Previous' : 'Next'} stage: ${stageTitle(to)}` : `No ${k === 'prev' ? 'previous' : 'next'} stage`}
+                title={to ? `${k === 'prev' ? 'Previous' : 'Next'}: ${stageTitle(to)}` : undefined}
+                className='flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content disabled:opacity-40 disabled:hover:bg-transparent'
+              >
+                <svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.25' strokeLinecap='round' strokeLinejoin='round' aria-hidden>
+                  <path d={d} />
+                </svg>
+              </button>
+            ))}
             <DrawerWidenButton wide={width.wide} onToggle={width.toggle} />
             <button
               type='button'
@@ -1254,27 +1368,372 @@ function AppVerification({ env, app }: { env: EnvView; app: string }) {
   );
 }
 
+/* ─────────── shared list bits ─────────── */
+
+function ViewIcon({ kind }: { kind: 'one' | 'all' }) {
+  return (
+    <svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden>
+      {kind === 'one'
+        ? (
+          <>
+            <circle cx='5' cy='12' r='2.5' />
+            <circle cx='19' cy='12' r='2.5' />
+            <path d='M7.5 12h9M13 8.5l3.5 3.5-3.5 3.5' />
+          </>
+        )
+        : <path d='M4 6h16M4 12h16M4 18h16' />}
+    </svg>
+  );
+}
+
+function downloadCsv(name: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function DownloadIcon() {
+  return (
+    <svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden>
+      <path d='M12 4v11m0 0-4-4m4 4 4-4M5 20h14' />
+    </svg>
+  );
+}
+
+/** Filter pills: "All" plus one per state, each with its status icon and count. */
+function StatePills<S extends string>({ label, value, onChange, options }: {
+  label: string;
+  value: S | 'all';
+  onChange(v: S | 'all'): void;
+  options: Array<{ value: S | 'all'; label: string; tone?: Tone; count: number }>;
+}) {
+  return (
+    <div role='radiogroup' aria-label={label} className={cn(segmentedTrackClass, 'overflow-x-auto [scrollbar-width:none]')}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type='button'
+          role='radio'
+          aria-checked={value === o.value}
+          disabled={o.value !== 'all' && o.count === 0 && value !== o.value}
+          onClick={() => onChange(o.value)}
+          className={segmentClass(value === o.value)}
+        >
+          {o.tone ? <ToneIcon tone={o.tone} size={12} /> : null}
+          {o.label}
+          <span className='tabular-nums text-content-subtle'>{o.count}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const BOARD_TONE: Record<BoardState, Tone> = { attention: 'blocked', progress: 'running', clear: 'done', idle: 'none' };
+const BOARD_STATES: BoardState[] = ['attention', 'progress', 'clear', 'idle'];
+const CHANGE_TONE: Record<ChangeState, Tone> = { delivered: 'done', inflight: 'running', failed: 'failed', waiting: 'waiting' };
+const CHANGE_STATES: ChangeState[] = ['inflight', 'failed', 'delivered', 'waiting'];
+const RUN_WORD: Record<string, string> = { succeeded: 'Built', failed: 'Build failed', cancelled: 'Build cancelled', running: 'Building', pending: 'Build queued' };
+const RUN_TONE_OF: Record<string, Tone> = { succeeded: 'done', failed: 'failed', cancelled: 'none', running: 'running', pending: 'waiting' };
+
+/* ─────────── all applications ─────────── */
+
+function AllApps({ rows, state, q, setParams, onOpen }: {
+  rows: BoardRow[];
+  state?: string;
+  q: string;
+  setParams: ReturnType<typeof useSetFlowParams>;
+  onOpen(key: string): void;
+}) {
+  const toast = useToast();
+  const active: BoardState | 'all' = BOARD_STATES.includes(state as BoardState) ? (state as BoardState) : 'all';
+  const counts = boardCounts(rows);
+  const shown = filterBoard(rows, { q, state: active });
+  const envs = boardEnvNames(rows);
+  const th = 'px-3 py-2 text-left text-[10.5px] font-semibold uppercase tracking-wider text-content-subtle';
+  return (
+    <section aria-label='All applications' className='space-y-3'>
+      <div className='flex flex-wrap items-center gap-2'>
+        <StatePills<BoardState>
+          label='Filter by state'
+          value={active}
+          onChange={(v) => setParams({ state: v === 'all' ? undefined : v })}
+          options={[
+            { value: 'all', label: 'All', count: counts.all },
+            ...BOARD_STATES.map((s) => ({ value: s, label: BOARD_STATE_LABEL[s], tone: BOARD_TONE[s], count: counts[s] })),
+          ]}
+        />
+        <SearchInput value={q} onChange={(v) => setParams({ q: v || undefined })} placeholder='Search apps, projects, versions…' shortcut='/' className='w-72' />
+        <Button
+          size='sm'
+          className='ml-auto'
+          leading={<DownloadIcon />}
+          disabled={!shown.length}
+          onClick={() => {
+            downloadCsv(`delivery-flow-${new Date().toISOString().slice(0, 10)}.csv`, boardCsv(shown));
+            toast.success(`Exported ${shown.length} application${shown.length === 1 ? '' : 's'}`);
+          }}
+        >
+          Export CSV
+        </Button>
+      </div>
+      {!shown.length
+        ? (
+          <EmptyState
+            compact
+            title='No application matches'
+            description='Nothing fits the state and search set above.'
+            action={<Button size='sm' onClick={() => setParams({ state: undefined, q: undefined })}>Clear filters</Button>}
+          />
+        )
+        : (
+          <div className='overflow-x-auto rounded-xl bg-surface-raised'>
+            <table className='w-full min-w-[720px] text-[12.5px]'>
+              <thead>
+                <tr className='border-b border-edge-subtle'>
+                  <th className={th}>Application</th>
+                  <th className={th}>State</th>
+                  <th className={th}>Last build</th>
+                  {envs.map((e) => <th key={e} className={th}>{envTitle(e)}</th>)}
+                </tr>
+              </thead>
+              <tbody className='divide-y divide-edge-subtle'>
+                {shown.map((r) => (
+                  <tr
+                    key={r.key}
+                    tabIndex={0}
+                    role='link'
+                    aria-label={`Open the delivery flow of ${r.displayName ?? r.name}`}
+                    onClick={() => onOpen(r.key)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpen(r.key);
+                      }
+                    }}
+                    className='cursor-pointer align-top hover:bg-surface-hover/50 focus:outline-none focus-visible:bg-surface-hover/60'
+                  >
+                    <td className='px-3 py-2.5'>
+                      <div className='font-medium text-content'>{r.displayName ?? r.name}</div>
+                      <div className='text-[11px] text-content-subtle'>{r.project || 'no project'} · {r.furthestLabel}</div>
+                    </td>
+                    <td className='max-w-80 px-3 py-2.5'>
+                      <div className='flex items-center gap-1.5'>
+                        <ToneIcon tone={BOARD_TONE[r.state]} size={13} />
+                        <span className={cn('font-medium', TONE_TEXT[BOARD_TONE[r.state]])}>{BOARD_STATE_LABEL[r.state]}</span>
+                      </div>
+                      {r.reason ? <div className='mt-0.5 text-[11.5px] text-content-muted [overflow-wrap:anywhere]'>{r.reason}</div> : null}
+                    </td>
+                    <td className='px-3 py-2.5'>
+                      {r.build
+                        ? (
+                          <>
+                            <div className='flex items-center gap-1.5'>
+                              <ToneIcon tone={RUN_TONE_OF[r.build.state] ?? 'none'} size={13} />
+                              <span className='text-content'>{RUN_WORD[r.build.state] ?? r.build.state}</span>
+                            </div>
+                            <div className='mt-0.5 text-[11px] text-content-subtle'>
+                              {r.build.commit ? <code className='font-mono'>{r.build.commit.slice(0, 7)}</code> : null}
+                              {r.build.commit && r.build.at ? ' · ' : ''}
+                              {r.build.at ? relTime(r.build.at) : ''}
+                            </div>
+                          </>
+                        )
+                        : <span className='text-content-subtle'>No build yet</span>}
+                    </td>
+                    {envs.map((name) => {
+                      const e = r.envs.find((x) => x.name === name);
+                      return (
+                        <td key={name} className='px-3 py-2.5'>
+                          {e
+                            ? (
+                              <>
+                                <div className='flex items-center gap-1.5'>
+                                  <ToneIcon tone={e.tone} size={13} />
+                                  <span className={e.version ? 'font-mono text-[11.5px] text-content' : 'text-content-subtle'}>{e.version ?? '—'}</span>
+                                </div>
+                                <div className='mt-0.5 text-[11px] text-content-subtle'>{e.status}</div>
+                              </>
+                            )
+                            : <span className='text-content-subtle' title='This application’s project has no such environment'>—</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </section>
+  );
+}
+
+/* ─────────── changes of one app ─────────── */
+
+function Changes({ app, traces, envs, lead, loading, selected, state, onState, onPick }: {
+  app: FlowApp;
+  traces: CommitTrace[];
+  envs: string[];
+  lead: LeadTimeBreakdown;
+  loading: boolean;
+  selected?: string;
+  state?: string;
+  onState(v: string | undefined): void;
+  onPick(sha: string): void;
+}) {
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const last = envs[envs.length - 1];
+  const active: ChangeState | 'all' = CHANGE_STATES.includes(state as ChangeState) ? (state as ChangeState) : 'all';
+  const counts = changeCounts(traces, last);
+  const shown = filterChanges(traces, { q, state: active }, last);
+  const total = new Map(lead.changes.map((c) => [c.sha, c.totalSec]));
+  const th = 'px-3 py-2 text-left text-[10.5px] font-semibold uppercase tracking-wider text-content-subtle';
+  if (loading || !traces.length) return null;
+  return (
+    <section aria-label='Changes' className='space-y-3'>
+      <div className='flex flex-wrap items-end justify-between gap-x-4 gap-y-2'>
+        <div>
+          <h3 className='text-[14px] font-semibold tracking-tight text-content'>Changes</h3>
+          <p className='text-[11.5px] text-content-subtle'>the latest commits on the default branch and how far each got — pick one to follow it</p>
+        </div>
+        <Button
+          size='sm'
+          leading={<DownloadIcon />}
+          disabled={!shown.length}
+          onClick={() => {
+            downloadCsv(`${app.name}-changes-${new Date().toISOString().slice(0, 10)}.csv`, changesCsv(shown, envs, lead));
+            toast.success(`Exported ${shown.length} change${shown.length === 1 ? '' : 's'}`, { description: 'With the time each step took, in seconds.' });
+          }}
+        >
+          Export CSV
+        </Button>
+      </div>
+      <div className='flex flex-wrap items-center gap-2'>
+        <StatePills<ChangeState>
+          label='Filter changes'
+          value={active}
+          onChange={(v) => onState(v === 'all' ? undefined : v)}
+          options={[
+            { value: 'all', label: 'All', count: counts.all },
+            ...CHANGE_STATES.map((s) => ({ value: s, label: CHANGE_STATE_LABEL[s], tone: CHANGE_TONE[s], count: counts[s] })),
+          ]}
+        />
+        <SearchInput value={q} onChange={setQ} placeholder='Search SHA, message, author…' className='w-72' />
+      </div>
+      {!shown.length
+        ? (
+          <EmptyState
+            compact
+            title='No change matches'
+            description='None of the recent commits fits the state and search set above.'
+            action={<Button size='sm' onClick={() => { setQ(''); onState(undefined); }}>Clear filters</Button>}
+          />
+        )
+        : (
+          <div className='max-h-[26rem] overflow-auto rounded-xl bg-surface-raised'>
+            <table className='w-full min-w-[680px] text-[12.5px]'>
+              <thead className='sticky top-0 z-[1] bg-surface-raised'>
+                <tr className='border-b border-edge-subtle'>
+                  <th className={th}>Change</th>
+                  <th className={th}>State</th>
+                  {envs.map((e) => <th key={e} className={th}>{envTitle(e)}</th>)}
+                  <th className={cn(th, 'text-right')} title={`Commit → ${last ?? 'last environment'}`}>Lead time</th>
+                </tr>
+              </thead>
+              <tbody className='divide-y divide-edge-subtle'>
+                {shown.map((t) => {
+                  const st = changeState(t, last);
+                  const on = selected === t.sha;
+                  const lt = total.get(t.sha);
+                  return (
+                    <tr
+                      key={t.sha}
+                      tabIndex={0}
+                      aria-selected={on}
+                      aria-label={`Follow ${t.short} — ${t.subject ?? 'commit'}`}
+                      onClick={() => onPick(t.sha)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onPick(t.sha);
+                        }
+                      }}
+                      className={cn('cursor-pointer align-top focus:outline-none focus-visible:bg-surface-hover/60', on ? 'bg-brand-500/10' : 'hover:bg-surface-hover/50')}
+                    >
+                      <td className='max-w-96 px-3 py-2'>
+                        <div className='flex min-w-0 items-baseline gap-1.5'>
+                          <code className='shrink-0 font-mono text-[11.5px] text-content'>{t.short}</code>
+                          <span className='min-w-0 truncate text-content' title={t.subject}>{t.subject ?? 'commit not in the recent history'}</span>
+                          {t.kind === 'config' ? <span className='shrink-0 rounded bg-surface-sunken px-1.5 py-0.5 text-[10.5px] font-medium text-content-muted' title='Nothing builds this commit; it ships with the next promotion.'>config</span> : null}
+                        </div>
+                        <div className='mt-0.5 truncate text-[11px] text-content-subtle'>
+                          {t.author ? `${t.author} · ` : ''}{relTime(t.committedAt)}
+                        </div>
+                      </td>
+                      <td className='max-w-72 px-3 py-2'>
+                        <div className='flex items-center gap-1.5'>
+                          <ToneIcon tone={CHANGE_TONE[st]} size={13} />
+                          <span className={cn('font-medium', TONE_TEXT[CHANGE_TONE[st]])}>{CHANGE_STATE_LABEL[st]}</span>
+                        </div>
+                        <div className='mt-0.5 line-clamp-2 text-[11.5px] text-content-muted' title={t.headline}>{t.headline}</div>
+                      </td>
+                      {envs.map((e) => {
+                        const step = t.steps.find((s) => s.id === `env:${e}`);
+                        const reached = t.reached.includes(e);
+                        return (
+                          <td key={e} className='px-3 py-2'>
+                            {step && (reached || step.tone === 'running' || step.tone === 'failed' || step.tone === 'blocked')
+                              ? (
+                                <div className='flex items-center gap-1.5' title={step.detail}>
+                                  <ToneIcon tone={step.tone} size={13} />
+                                  <span className='text-[11.5px] text-content-muted'>{step.at ? relTime(step.at) : (step.status ?? TONE_WORD[step.tone])}</span>
+                                </div>
+                              )
+                              : <span className='text-content-subtle'>—</span>}
+                          </td>
+                        );
+                      })}
+                      <td className='px-3 py-2 text-right tabular-nums text-content'>{lt != null ? fmtDuration(lt, true) : <span className='text-content-subtle'>—</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </section>
+  );
+}
+
 /* ─────────── follow a commit ─────────── */
 
-function FollowCommit({ commits, loading, repo, trace, selected, onPick }: {
+function FollowCommit({ commits, loading, repo, trace, selected, onPick, lookup }: {
   commits: Array<{ sha: string; message: string; created: string }>;
   loading: boolean;
   repo?: string;
   trace?: CommitTrace;
   selected?: string;
   onPick(sha: string): void;
+  lookup(raw: string): ReturnType<typeof resolveLookup>;
 }) {
+  const toast = useToast();
   const [draft, setDraft] = useState('');
   const inList = commits.some((c) => selected && c.sha.startsWith(selected.toLowerCase()));
   const submit = () => {
-    const v = draft.trim().toLowerCase();
-    if (looksLikeSha(v)) {
-      onPick(v);
-      setDraft('');
-    }
+    const hit = lookup(draft);
+    if ('error' in hit) return void toast.warning('Couldn’t find that change', { description: hit.error });
+    onPick(hit.sha);
+    if (hit.via !== 'commit') toast.info(`Following ${hit.sha.slice(0, 7)}`, { description: `Found through ${hit.via}.` });
+    setDraft('');
   };
   return (
-    <section aria-label='Follow a commit' className='space-y-3'>
+    <section id='flow-follow' aria-label='Follow a commit' className='scroll-mt-4 space-y-3'>
       <div className='flex flex-wrap items-end justify-between gap-x-4 gap-y-2'>
         <div>
           <h3 className='text-[14px] font-semibold tracking-tight text-content'>Follow a commit</h3>
@@ -1316,17 +1775,17 @@ function FollowCommit({ commits, loading, repo, trace, selected, onPick }: {
               submit();
             }}
           >
-            <div className='min-w-0 flex-1 sm:w-36 sm:flex-none'>
+            <div className='min-w-0 flex-1 sm:w-64 sm:flex-none'>
             <Input
-              aria-label='Commit SHA'
-              placeholder='Paste a SHA'
+              aria-label='Commit SHA, image tag or digest, or pull request number'
+              title='A commit SHA, an image tag or digest, or a pull request number like #12'
+              placeholder='SHA, image tag, digest or #PR'
               value={draft}
               onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft(e.currentTarget.value)}
-              invalid={Boolean(draft) && !looksLikeSha(draft.trim())}
               className='h-8 w-full min-w-0 font-mono text-xs'
             />
             </div>
-            <Button size='sm' type='submit' disabled={!looksLikeSha(draft.trim())}>Trace</Button>
+            <Button size='sm' type='submit' disabled={!draft.trim()}>Trace</Button>
           </form>
         </div>
       </div>
@@ -1348,7 +1807,7 @@ function FollowCommit({ commits, loading, repo, trace, selected, onPick }: {
           />
         )
         : (
-          <div className='rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm'>
+          <div className='rounded-xl bg-surface-raised p-4'>
             <div className='flex flex-wrap items-baseline gap-x-2 gap-y-1'>
               <code className='rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[12px] text-content'>
                 {trace.short}
@@ -1508,7 +1967,7 @@ function LeadTime(
         : (
           <div className='grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]'>
             <ul
-              className='space-y-2 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm'
+              className='space-y-2 rounded-xl bg-surface-raised p-4'
               aria-label='Median time per step'
             >
               {lead.segments.map((s) => {
@@ -1553,7 +2012,7 @@ function LeadTime(
                 n = changes measured per step; “—” means no change has both timestamps.
               </li>
             </ul>
-            <div className='overflow-x-auto rounded-xl border border-edge-default bg-surface-raised shadow-sm'>
+            <div className='overflow-x-auto rounded-xl bg-surface-raised'>
               <table className='w-full min-w-130 text-[11.5px]'>
                 <thead>
                   <tr className='border-b border-edge-subtle text-left text-[10.5px] uppercase tracking-wider text-content-subtle'>

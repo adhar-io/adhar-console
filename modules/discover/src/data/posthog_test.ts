@@ -1,6 +1,16 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
 import {
   averageRetention,
+  breakdownLabel,
+  decodeFunnelSpec,
+  encodeFunnelSpec,
+  filtersFromPostHog,
+  filterSavedInsights,
+  funnelCsv,
+  type FunnelSpec,
+  parseFunnelTrends,
+  parseTimeToConvert,
+  totalSteps,
   buildCohortFilters,
   buildFunnelsQuery,
   buildTrendsQuery,
@@ -201,4 +211,88 @@ Deno.test('recordings normalise real rows and filter client-side', () => {
   assertEquals(r.browser, 'Chrome')
   assertEquals(filterRecordings([r], { errorsOnly: true, minDurationS: 60, url: 'pricing', person: 'a@b' }).length, 1)
   assertEquals(filterRecordings([r], { minDurationS: 300 }).length, 0)
+})
+
+Deno.test('funnel spec: per-step filters, window unit, exclusions and global filters survive a save → load', () => {
+  const spec: FunnelSpec = {
+    steps: [{ event: '$pageview', filters: [{ type: 'event', key: '$pathname', operator: 'icontains', value: '/pricing' }] }, { event: 'paid', name: 'Paid' }],
+    range: '-7d',
+    windowDays: 45,
+    windowUnit: 'minute',
+    order: 'strict',
+    breakdown: 'plan',
+    breakdownType: 'person',
+    filters: [{ type: 'person', key: 'country', operator: 'exact', value: ['IN', 'US'] }, { type: 'cohort', key: 'id', value: '12' }],
+    exclusions: ['logout'],
+  }
+  const q = buildFunnelsQuery(spec)
+  const ff = q.funnelsFilter as Record<string, unknown>
+  assertEquals(ff.funnelWindowIntervalUnit, 'minute')
+  assertEquals(ff.exclusions, [{ kind: 'EventsNode', event: 'logout', name: 'logout', funnelFromStep: 0, funnelToStep: 1 }])
+  assertEquals((q.series as Array<Record<string, unknown>>)[0].properties, [{ type: 'event', key: '$pathname', value: '/pricing', operator: 'icontains' }])
+  assertEquals(funnelSpecFromInsight({ query: { kind: 'InsightVizNode', source: q } }), { ...spec, steps: [{ ...spec.steps[0], name: undefined }, spec.steps[1]] })
+  // Unordered funnels cannot carry exclusions.
+  assertEquals((buildFunnelsQuery({ ...spec, order: 'unordered' }).funnelsFilter as Record<string, unknown>).exclusions, undefined)
+})
+
+Deno.test('funnel query variants: previous period, trend interval, histogram without breakdown', () => {
+  const spec: FunnelSpec = { steps: [{ event: 'a' }, { event: 'b' }], range: '-7d', windowDays: 14, breakdown: '$browser' }
+  assertEquals(buildFunnelsQuery(spec, 'steps', { previous: true }).dateRange, { date_from: '-336h', date_to: '-168h' })
+  const t = buildFunnelsQuery(spec, 'trends')
+  assertEquals([(t.funnelsFilter as Record<string, unknown>).funnelVizType, t.interval], ['trends', 'day'])
+  assert('breakdownFilter' in t)
+  assert(!('breakdownFilter' in buildFunnelsQuery(spec, 'time_to_convert')))
+})
+
+Deno.test('funnel spec encodes to a URL value and rejects what it does not understand', () => {
+  const spec: FunnelSpec = { steps: [{ event: 'a', filters: [{ type: 'event', key: 'k', operator: 'is_set' }] }, { event: 'b', name: 'B' }], range: '-14d', windowDays: 2, windowUnit: 'hour', order: 'unordered', breakdown: 'plan', breakdownType: 'person', exclusions: ['x'] }
+  assertEquals(decodeFunnelSpec(encodeFunnelSpec(spec)), spec)
+  assertEquals(decodeFunnelSpec(encodeFunnelSpec({ steps: [{ event: 'a' }, { event: '' }], range: '-30d', windowDays: 14 })), { steps: [{ event: 'a' }], range: '-30d', windowDays: 14, order: 'ordered' })
+  assertEquals(decodeFunnelSpec('not json'), null)
+  assertEquals(decodeFunnelSpec('{"s":[]}'), null)
+  assertEquals(decodeFunnelSpec('{"s":[{"e":"a"}],"r":"-999d","w":-5,"u":"year","o":"weird"}'), { steps: [{ event: 'a' }], range: '-30d', windowDays: 1, order: 'ordered' })
+  assertEquals(decodeFunnelSpec(undefined), null)
+})
+
+Deno.test('PostHog property arrays and groups read back as filters', () => {
+  assertEquals(filtersFromPostHog({ type: 'AND', values: [{ type: 'AND', values: [{ type: 'event', key: 'a', value: ['x'], operator: 'exact' }, { type: 'cohort', key: 'id', value: 3 }] }] }), [
+    { type: 'event', key: 'a', operator: 'exact', value: ['x'] },
+    { type: 'cohort', key: 'id', value: '3' },
+  ])
+  assertEquals(filtersFromPostHog([{ type: 'hogql', key: 'x' }, { type: 'person', key: '' }, null]), [])
+})
+
+Deno.test('funnel totals, conversion trend, time to convert and CSV', () => {
+  const groups = parseFunnel([
+    [{ name: 'a', order: 0, count: 10, breakdown_value: ['Chrome'] }, { name: 'b', order: 1, count: 5, average_conversion_time: 60, breakdown_value: ['Chrome'] }],
+    [{ name: 'a', order: 0, count: 4, breakdown_value: ['$$_posthog_breakdown_null_$$'] }, { name: 'b', order: 1, count: 1, breakdown_value: ['$$_posthog_breakdown_null_$$'] }],
+  ])
+  assertEquals(totalSteps(groups).map((s) => [s.count, s.avgTime]), [[14, null], [6, null]])
+  assertEquals(breakdownLabel(groups[1].value), '(none)')
+  assertEquals(funnelCsv(groups, '$browser').split('\n').slice(0, 3), [
+    '$browser,step,event,label,people,from_first_pct,from_previous_pct,dropped,avg_seconds,median_seconds',
+    'Chrome,1,a,a,10,100,100,0,,',
+    'Chrome,2,b,b,5,50,50,5,60,',
+  ])
+  assertEquals(funnelCsv(parseFunnel([{ name: '=cmd', order: 0, count: 1 }])).split('\n')[1], "1,'=cmd,'=cmd,1,100,100,0,,")
+
+  const tr = parseFunnelTrends([{ count: 0, data: [50, 25.5], days: ['2026-01-01', '2026-01-02'], labels: ['1-Jan', '2-Jan'] }])
+  assertEquals([tr.length, tr[0].label, tr[0].data, tr[0].times.length], [1, 'Conversion', [50, 25.5], 2])
+  assertEquals(parseFunnelTrends([{ data: [1], days: ['2026-01-01'], breakdown_value: ['Chrome'] }])[0].label, 'Chrome')
+
+  const ttc = parseTimeToConvert({ bins: [[0, 4], [60, 2], [120, 0]], average_conversion_time: 42.5 })
+  assertEquals(ttc, { bins: [{ from: 0, to: 60, count: 4 }, { from: 60, to: 120, count: 2 }], average: 42.5, people: 6 })
+  assertEquals(parseTimeToConvert([]), { bins: [], average: null, people: 0 })
+})
+
+Deno.test('saved funnels filter by name or description and sort', () => {
+  const list = [
+    { id: 1, name: 'Onboarding', derived_name: null, description: 'signup to deploy', last_modified_at: '2026-01-02' },
+    { id: 2, name: null, derived_name: 'checkout flow', description: '', last_modified_at: '2026-01-05' },
+    { id: 3, name: 'Billing', derived_name: null, description: null, last_modified_at: '2026-01-01' },
+  ]
+  assertEquals(filterSavedInsights(list, '', 'recent').map((i) => i.id), [2, 1, 3])
+  assertEquals(filterSavedInsights(list, '', 'name').map((i) => i.id), [3, 2, 1])
+  assertEquals(filterSavedInsights(list, 'DEPLOY', 'recent').map((i) => i.id), [1])
+  assertEquals(filterSavedInsights(list, 'flow check', 'recent').map((i) => i.id), [2])
 })

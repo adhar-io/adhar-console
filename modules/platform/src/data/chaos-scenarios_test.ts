@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes, assertThrows } from 'jsr:@std/assert@1'
 import {
+  gameDayCanRun,
   applicationOf,
   buildGameDay,
   formatSeconds,
@@ -72,11 +73,51 @@ Deno.test('a steady-state URL becomes a continuous Litmus http probe that fails 
   assertEquals(((probe['httpProbe/inputs'] as Record<string, unknown>).method as Record<string, Record<string, string>>).get.responseCode, '200')
 })
 
-Deno.test('a node fault carries no appinfo and names the node', () => {
-  const m = engineManifest({ fault: 'node-drain', name: 'x', targetNamespace: 'p', mode: 'one', node: 'w-1' })
-  assertEquals(m.spec?.appinfo, undefined)
-  const env = Object.fromEntries((m.spec?.experiments?.[0].spec?.components?.env ?? []).map((e) => [e.name, e.value]))
-  assertEquals(env.TARGET_NODES, 'w-1')
+const envOfManifest = (m: ReturnType<typeof engineManifest>) => Object.fromEntries((m.spec?.experiments?.[0].spec?.components?.env ?? []).map((e) => [e.name, e.value]))
+
+Deno.test('a node fault carries no appinfo and names the node in the variable IT reads', () => {
+  // node-drain, node-taint and the service kills read TARGET_NODE; sending
+  // TARGET_NODES was ignored and Litmus drained a node of its own choosing.
+  for (const fault of ['node-drain', 'node-taint', 'kubelet-service-kill', 'docker-service-kill']) {
+    const m = engineManifest({ fault, name: 'x', targetNamespace: 'p', mode: 'one', node: 'w-1' })
+    assertEquals(m.spec?.appinfo, undefined, fault)
+    const env = envOfManifest(m)
+    assertEquals(env.TARGET_NODE, 'w-1', fault)
+    assertEquals('TARGET_NODES' in env, false, fault)
+  }
+  for (const fault of ['node-cpu-hog', 'node-memory-hog', 'node-io-stress']) {
+    const env = envOfManifest(engineManifest({ fault, name: 'x', targetNamespace: 'p', mode: 'one', node: 'w-1' }))
+    assertEquals(env.TARGET_NODES, 'w-1', fault)
+    assertEquals('TARGET_NODE' in env, false, fault)
+  }
+})
+
+Deno.test('named pods go to TARGET_PODS and replace the share of pods', () => {
+  const env = envOfManifest(engineManifest({ fault: 'pod-delete', name: 'x', targetNamespace: 'p', mode: 'percent', percent: '50', pods: [' a-1 ', '', 'b-2'] }))
+  assertEquals(env.TARGET_PODS, 'a-1,b-2')
+  assertEquals('PODS_AFFECTED_PERC' in env, false)
+  const share = envOfManifest(engineManifest({ fault: 'pod-delete', name: 'x', targetNamespace: 'p', mode: 'percent', percent: '50', pods: [] }))
+  assertEquals(share.PODS_AFFECTED_PERC, '50')
+  assertEquals('TARGET_PODS' in share, false)
+  // A node fault never takes pod names.
+  assertEquals('TARGET_PODS' in envOfManifest(engineManifest({ fault: 'node-cpu-hog', name: 'x', targetNamespace: 'p', mode: 'one', pods: ['a'] })), false)
+})
+
+Deno.test('a Prometheus steady state becomes a continuous promProbe', () => {
+  const m = engineManifest({ fault: 'pod-delete', name: 'x', targetNamespace: 'p', mode: 'one', steadyState: { kind: 'prom', endpoint: 'http://prom:9090', query: 'up', criteria: '>=', value: '1', intervalSeconds: 5 } })
+  const probe = m.spec?.experiments?.[0].spec?.probe?.[0] as Record<string, unknown>
+  assertEquals(probe.type, 'promProbe')
+  assertEquals(probe.mode, 'Continuous')
+  assertEquals((probe.runProperties as Record<string, unknown>).stopOnFailure, true)
+  assertEquals(probe['promProbe/inputs'], { endpoint: 'http://prom:9090', query: 'up', comparator: { criteria: '>=', value: '1' } })
+  assertEquals('httpProbe/inputs' in probe, false)
+})
+
+Deno.test('game days never offer a node scenario: the game-day account may not run one', () => {
+  assertEquals(gameDayCanRun({ fault: 'node-drain' }), false)
+  assertEquals(gameDayCanRun({ fault: 'kubelet-service-kill' }), false)
+  assertEquals(gameDayCanRun({ fault: 'pod-delete' }), true)
+  assert(SCENARIOS.some((s) => !gameDayCanRun(s)), 'the catalogue has a node scenario to filter')
 })
 
 Deno.test('a serial game day alternates faults and recovery pauses, then reverts', () => {

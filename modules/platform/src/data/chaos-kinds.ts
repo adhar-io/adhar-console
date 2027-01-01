@@ -62,6 +62,27 @@ export interface ChaosFault {
   knobs: FaultKnob[]
   /** Targets nodes rather than pods: `appinfo` is ignored, a node name is not. */
   node?: boolean
+  /**
+   * The env var this node fault reads its target from — they DIFFER between
+   * Litmus experiments, and sending the wrong one is silently ignored: the
+   * fault then picks a node itself. `node-drain`, `node-taint`,
+   * `kubelet-service-kill` and `docker-service-kill` read `TARGET_NODE` (one
+   * node); the node stress faults read `TARGET_NODES` (a comma list). Until
+   * 2027-01-01 the console sent `TARGET_NODES` to all of them, so the node a
+   * person chose to drain was not the node Litmus drained.
+   */
+  nodeEnv?: 'TARGET_NODE' | 'TARGET_NODES'
+  /**
+   * What the cluster must have for the fault to work; checked against the
+   * live cluster by `faultUnavailable`. `docker` — the fault stops the Docker
+   * daemon (Litmus's docker-service-kill), which a containerd node does not run.
+   */
+  requires?: 'docker'
+  /**
+   * Set when the console cannot run the fault on any cluster: the reason is
+   * shown beside it instead of offering a run that fails half-applied.
+   */
+  unavailable?: string
 }
 
 const dur = (value: string): FaultKnob => ({ env: 'TOTAL_CHAOS_DURATION', label: 'Duration (s)', value })
@@ -89,6 +110,12 @@ export const CHAOS_FAULTS: ChaosFault[] = [
     knobs: [dur('60'), { env: 'CPU_CORES', label: 'Cores', value: '1' }] },
   { id: 'pod-memory-hog', family: 'stress', label: 'Memory hog', blast: 'low',
     blurb: 'Fills memory inside the target pods towards their limit.',
+    knobs: [dur('60'), { env: 'MEMORY_CONSUMPTION', label: 'MB', value: '500' }] },
+  { id: 'pod-cpu-hog-exec', family: 'stress', label: 'CPU hog (in-container)', blast: 'low',
+    blurb: 'Burns CPU by exec-ing into the target container — no privileged helper; needs a shell in the image.',
+    knobs: [dur('60'), { env: 'CPU_CORES', label: 'Cores', value: '1' }] },
+  { id: 'pod-memory-hog-exec', family: 'stress', label: 'Memory hog (in-container)', blast: 'low',
+    blurb: 'Fills memory by exec-ing dd into the target container — no privileged helper; needs dd in the image.',
     knobs: [dur('60'), { env: 'MEMORY_CONSUMPTION', label: 'MB', value: '500' }] },
   { id: 'pod-io-stress', family: 'stress', label: 'I/O stress', blast: 'medium',
     blurb: 'Saturates disk I/O from inside the target pods.',
@@ -137,28 +164,29 @@ export const CHAOS_FAULTS: ChaosFault[] = [
     blurb: 'Fills the pod’s ephemeral storage towards its limit.',
     knobs: [dur('60'), { env: 'FILL_PERCENTAGE', label: 'Fill %', value: '80' }] },
   /* ── node ── */
-  { id: 'node-cpu-hog', family: 'node', label: 'Node CPU hog', blast: 'medium', node: true,
+  { id: 'node-cpu-hog', family: 'node', label: 'Node CPU hog', blast: 'medium', node: true, nodeEnv: 'TARGET_NODES',
     blurb: 'Burns CPU on a whole node — every pod on it competes.',
     knobs: [dur('60'), { env: 'NODE_CPU_CORE', label: 'Cores', value: '1' }] },
-  { id: 'node-memory-hog', family: 'node', label: 'Node memory hog', blast: 'high', node: true,
+  { id: 'node-memory-hog', family: 'node', label: 'Node memory hog', blast: 'high', node: true, nodeEnv: 'TARGET_NODES',
     blurb: 'Consumes node memory; the kubelet starts evicting.',
     knobs: [dur('60'), { env: 'MEMORY_CONSUMPTION_PERCENTAGE', label: 'Memory %', value: '30' }] },
-  { id: 'node-io-stress', family: 'node', label: 'Node I/O stress', blast: 'medium', node: true,
+  { id: 'node-io-stress', family: 'node', label: 'Node I/O stress', blast: 'medium', node: true, nodeEnv: 'TARGET_NODES',
     blurb: 'Saturates a node’s disk.',
     knobs: [dur('60'), { env: 'FILESYSTEM_UTILIZATION_PERCENTAGE', label: 'Filesystem %', value: '10' }] },
-  { id: 'node-drain', family: 'node', label: 'Node drain', blast: 'high', node: true,
+  { id: 'node-drain', family: 'node', label: 'Node drain', blast: 'high', node: true, nodeEnv: 'TARGET_NODE',
     blurb: 'Cordons and drains a node; everything on it must reschedule.',
     knobs: [dur('60')] },
-  { id: 'node-taint', family: 'node', label: 'Node taint', blast: 'high', node: true,
+  { id: 'node-taint', family: 'node', label: 'Node taint', blast: 'high', node: true, nodeEnv: 'TARGET_NODE',
     blurb: 'Taints a node NoExecute; pods without a toleration are evicted.',
     knobs: [dur('60'), { env: 'TAINTS', label: 'Taints', value: 'node.kubernetes.io/unreachable:NoExecute' }] },
-  { id: 'kubelet-service-kill', family: 'node', label: 'Kubelet kill', blast: 'high', node: true,
+  { id: 'kubelet-service-kill', family: 'node', label: 'Kubelet kill', blast: 'high', node: true, nodeEnv: 'TARGET_NODE',
     blurb: 'Stops the kubelet; the node goes NotReady.',
     knobs: [dur('60')] },
-  { id: 'docker-service-kill', family: 'node', label: 'Container runtime kill', blast: 'high', node: true,
-    blurb: 'Stops the container runtime on a node.',
+  { id: 'docker-service-kill', family: 'node', label: 'Docker daemon kill', blast: 'high', node: true, nodeEnv: 'TARGET_NODE', requires: 'docker',
+    blurb: 'Stops the Docker daemon on a node — only on nodes that run Docker.',
     knobs: [dur('60')] },
   { id: 'disk-loss', family: 'node', label: 'Disk loss', blast: 'high', node: true,
+    unavailable: 'Litmus runs it as an Ansible job that needs GKE or AWS credentials mounted from a cloud-secret and the disk, zone and project named — none of which the console can supply safely. Run it from a reviewed plan instead.',
     blurb: 'Detaches a cloud disk from a node.',
     knobs: [dur('60')] },
 ]
@@ -169,6 +197,74 @@ export const FAMILY_LABEL: Record<FaultFamily, string> = {
 
 export function faultById(id: string): ChaosFault | undefined {
   return CHAOS_FAULTS.find((f) => f.id === id)
+}
+
+/** A node as the launcher's node picker needs it. */
+export interface ChaosNode {
+  name: string
+  /** Runs the control plane (label node-role.kubernetes.io/control-plane). */
+  controlPlane: boolean
+  ready: boolean
+  /** Cordoned. */
+  unschedulable: boolean
+  /** `containerd://2.2.1` */
+  runtime: string
+}
+
+export interface NodeObject {
+  metadata: { name: string; labels?: Record<string, string> }
+  spec?: { unschedulable?: boolean }
+  status?: { nodeInfo?: { containerRuntimeVersion?: string }; conditions?: Array<{ type: string; status: string }> }
+}
+
+/** Nodes for the picker: workers first, then by name. */
+export function chaosNodes(items: NodeObject[]): ChaosNode[] {
+  return items.map((n) => {
+    const labels = n.metadata.labels ?? {}
+    return {
+      name: n.metadata.name,
+      controlPlane: 'node-role.kubernetes.io/control-plane' in labels || 'node-role.kubernetes.io/master' in labels,
+      ready: (n.status?.conditions ?? []).some((c) => c.type === 'Ready' && c.status === 'True'),
+      unschedulable: !!n.spec?.unschedulable,
+      runtime: n.status?.nodeInfo?.containerRuntimeVersion ?? '',
+    }
+  }).sort((a, b) => Number(a.controlPlane) - Number(b.controlPlane) || a.name.localeCompare(b.name))
+}
+
+/** What the console knows about the cluster a fault would run on. */
+export interface ClusterFacts {
+  /** Each node's `status.nodeInfo.containerRuntimeVersion`, e.g. `containerd://2.2.1`. */
+  runtimes: string[]
+}
+
+/**
+ * Why `fault` cannot run on this cluster, or undefined when it can. An
+ * unreadable node list (no runtimes) does not rule a fault out: the console
+ * says less rather than refuse on a guess.
+ */
+export function faultUnavailable(fault: ChaosFault, facts: ClusterFacts): string | undefined {
+  if (fault.unavailable) return fault.unavailable
+  if (fault.requires === 'docker' && facts.runtimes.length > 0 && !facts.runtimes.some((r) => r.startsWith('docker://'))) {
+    const kinds = [...new Set(facts.runtimes.map((r) => r.split('://')[0] || r))].join(', ')
+    return `It stops the Docker daemon, and this cluster's nodes run ${kinds}. Container kill covers a crashing container on any runtime.`
+  }
+  return undefined
+}
+
+/**
+ * The env var carrying a node fault's target. A fault the catalogue forgot to
+ * classify gets `TARGET_NODES`, the multi-node spelling of the newer faults.
+ */
+export function nodeTargetEnv(fault: ChaosFault): 'TARGET_NODE' | 'TARGET_NODES' {
+  return fault.nodeEnv ?? 'TARGET_NODES'
+}
+
+/**
+ * A node fault that, with no node named, lets Litmus pick one — which may be
+ * the control plane. Those the console will not start without a node.
+ */
+export function needsNamedNode(fault: ChaosFault): boolean {
+  return !!fault.node && (fault.blast === 'high' || fault.nodeEnv === 'TARGET_NODE')
 }
 
 /* ─────────── objects ─────────── */
@@ -422,6 +518,7 @@ export function targetSummary(e: ChaosEngine): string {
   const app = e.spec?.appinfo
   const scope = app?.appns ?? 'unknown namespace'
   const label = app?.applabel ? app.applabel : 'every pod'
+  if (env.TARGET_PODS) return [scope, `pod${env.TARGET_PODS.includes(',') ? 's' : ''} ${env.TARGET_PODS.split(',').join(', ')}`].join(' · ')
   const pct = env.PODS_AFFECTED_PERC
   const share = pct && pct !== '' ? `${pct}% of pods` : 'one pod'
   return [scope, label, share].join(' · ')

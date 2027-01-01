@@ -266,3 +266,20 @@ export function useRedSeries(fam: SpanMetricsFamily | null | undefined, service:
     retry: false,
   })
 }
+
+/**
+ * Values Tempo has seen for one attribute — the suggestions behind an
+ * attribute filter's value box. `scope: 'any'` asks for the span-scoped
+ * values (an unscoped key has no v2 tag name of its own).
+ */
+export function useTraceTagValues(scope: 'span' | 'resource' | 'any', key: string, start: Date, end: Date) {
+  const k = key.trim()
+  return useQuery({
+    queryKey: ['tempo', 'tag-values', scope, k, Math.floor(start.getTime() / 300_000)],
+    queryFn: async () => (await tagValues(`${scope === 'resource' ? 'resource' : 'span'}.${k}`, k, start, end)).slice(0, 200),
+    // Only once the key looks finished: a name Tempo would recognise.
+    enabled: /^[\w.:/-]{2,}$/.test(k),
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+}

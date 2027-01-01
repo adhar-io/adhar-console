@@ -539,7 +539,7 @@ function StatTile({
       aria-pressed={onClick ? active : undefined}
       className={cn(
         'group relative flex flex-col gap-1 px-5 py-3.5 text-left transition-colors',
-        onClick && 'hover:bg-surface-sunken/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
+        onClick && 'hover:bg-surface-sunken/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40',
         active && onClick && 'bg-surface-sunken/70',
       )}
     >
@@ -648,7 +648,8 @@ function AppCard({ app, onOpen }: { app: MarketplaceApp; onOpen(): void }) {
       as="article"
       interactive
       className={cn(
-        'group relative flex h-full flex-col focus-within:ring-2 focus-within:ring-brand-400/30',
+        // The card stays white under the pointer; only its outline firms up a little.
+        'group relative flex h-full flex-col hover:border-edge-strong hover:bg-surface-raised focus-within:ring-2 focus-within:ring-brand-400/30',
         busy && 'opacity-90',
       )}
     >

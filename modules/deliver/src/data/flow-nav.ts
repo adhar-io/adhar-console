@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 /**
  * Deep links for Deliver → Delivery Flow:
  *   `/deliver?section=flow&app=<project>/<app>&commit=<sha>&stage=<stage id>`
+ *   `/deliver?section=flow&view=all&state=attention&q=<text>` — the all-applications board
+ *   `…&app=<project>/<app>&changes=failed` — one app's changes, filtered
  *
  * The host route owns `?section=`; these params sit next to it and are written
  * with the History API + `popstate` (Deliver does not share the host router).
@@ -16,9 +18,17 @@ export interface FlowParams {
   commit?: string;
   stage?: string;
   platform?: string;
+  /** `all` = the all-applications board; absent = one application. */
+  view?: string;
+  /** Board filter: `attention` | `progress` | `clear` | `idle`. */
+  state?: string;
+  /** Board search text. */
+  q?: string;
+  /** Changes filter of one app: `delivered` | `inflight` | `failed` | `waiting`. */
+  changes?: string;
 }
 
-const KEYS = ['app', 'commit', 'stage', 'platform'] as const;
+const KEYS = ['app', 'commit', 'stage', 'platform', 'view', 'state', 'q', 'changes'] as const;
 
 export function decodeParam(raw: string): string {
   if (raw.startsWith('"')) {

@@ -73,6 +73,17 @@ export function Dashboards() {
 /* ═════════════════════════════ Library ═════════════════════════════ */
 
 type LibFilter = 'all' | 'favorites' | 'recent' | 'verified'
+type LibSort = 'updated' | 'name' | 'cards'
+type LibView = 'grid' | 'list'
+
+const LIB_VIEW_KEY = 'adhar.bi.dashboards.view'
+function readLibView(): LibView {
+  try {
+    return localStorage.getItem(LIB_VIEW_KEY) === 'list' ? 'list' : 'grid'
+  } catch {
+    return 'grid'
+  }
+}
 
 function itemCollectionId(d: metabase.MbSearchItem): number | 'root' {
   const id = d.collection?.id ?? d.collection_id ?? null
@@ -91,7 +102,16 @@ function DashboardLibrary() {
   const toast = useToast()
   const mbUrl = useMetabaseUrl()
   const [creating, setCreating] = useState(false)
-  const [sort, setSort] = useState<'updated' | 'name'>('updated')
+  const [sort, setSort] = useState<LibSort>('updated')
+  const [view, setView] = useState<LibView>(readLibView)
+  const pickView = (v: LibView) => {
+    setView(v)
+    try {
+      localStorage.setItem(LIB_VIEW_KEY, v)
+    } catch {
+      // private mode: the choice lasts for this visit only
+    }
+  }
 
   const filter: LibFilter = (['favorites', 'recent', 'verified'] as const).includes(params.collection as never) ? (params.collection as LibFilter) : 'all'
   const collection: number | 'root' | null = filter === 'all' && params.collection ? (params.collection === 'root' ? 'root' : Number(params.collection)) : null
@@ -123,7 +143,11 @@ function DashboardLibrary() {
     }
     if (collection != null) out = out.filter((d) => String(itemCollectionId(d)) === String(collection))
     return [...out].sort((a, b) =>
-      sort === 'name' ? a.name.localeCompare(b.name) : Date.parse(b.updated_at ?? b.last_edited_at ?? '') - Date.parse(a.updated_at ?? a.last_edited_at ?? '') || a.name.localeCompare(b.name)
+      sort === 'name'
+        ? a.name.localeCompare(b.name)
+        : sort === 'cards'
+        ? (b.dashboardcard_count ?? 0) - (a.dashboardcard_count ?? 0) || a.name.localeCompare(b.name)
+        : Date.parse(b.updated_at ?? b.last_edited_at ?? '') - Date.parse(a.updated_at ?? a.last_edited_at ?? '') || a.name.localeCompare(b.name)
     )
   }, [all, q, filter, collection, starred, recentIds, sort])
 
@@ -149,6 +173,11 @@ function DashboardLibrary() {
     )
   }
 
+  const favCount = all.filter((d) => starred.has(d.id) || d.bookmark).length
+  const verifiedCount = all.filter((d) => d.moderated_status === 'verified').length
+  const n = (c: number) => (c ? <span className="tabular-nums text-content-subtle">{c}</span> : null)
+  const open = (d: metabase.MbSearchItem) => setParams({ dashboard: String(d.id) }, { push: true })
+
   const setFilter = (f: LibFilter | number | 'root') => setParams({ collection: f === 'all' ? undefined : String(f) })
 
   return (
@@ -162,27 +191,37 @@ function DashboardLibrary() {
           value={filter}
           onChange={(f) => setFilter(f)}
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'favorites', label: <><Icon name="star" size={13} /> Favourites</> },
+            { value: 'all', label: <>All {n(all.length)}</> },
+            { value: 'favorites', label: <><Icon name="star" size={13} /> Favourites {n(favCount)}</> },
             { value: 'recent', label: <><Icon name="clock" size={13} /> Recent</> },
-            { value: 'verified', label: <><Icon name="verified" size={13} /> Verified</> },
+            { value: 'verified', label: <><Icon name="verified" size={13} /> Verified {n(verifiedCount)}</> },
           ]}
         />
         <div className="ml-auto flex items-center gap-2">
           <select
             aria-label="Sort dashboards"
             value={sort}
-            onChange={(e) => setSort(e.target.value as 'updated' | 'name')}
+            onChange={(e) => setSort(e.target.value as LibSort)}
             className="h-9 rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content"
           >
             <option value="updated">Recently updated</option>
+            <option value="cards">Most cards</option>
             <option value="name">Name</option>
           </select>
+          <Segmented<LibView>
+            ariaLabel="Layout"
+            value={view}
+            onChange={pickView}
+            options={[
+              { value: 'grid', label: <Icon name="dashboard" size={14} />, title: 'Cards' },
+              { value: 'list', label: <Icon name="table" size={14} />, title: 'List' },
+            ]}
+          />
         </div>
       </div>
       <PageActions>
         {mbUrl ? (
-          <a href={mbUrl} target="_blank" rel="noopener noreferrer" className="hidden h-9 items-center gap-1.5 rounded-md border border-edge-default px-3 text-xs font-medium text-content hover:bg-surface-sunken sm:inline-flex">
+          <a href={mbUrl} target="_blank" rel="noopener noreferrer" className="hidden h-9 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-xs font-medium text-content hover:bg-surface-hover/60 sm:inline-flex">
             Metabase <Icon name="external" size={13} />
           </a>
         ) : null}
@@ -211,8 +250,8 @@ function DashboardLibrary() {
                   <button
                     key={d.id}
                     type="button"
-                    onClick={() => setParams({ dashboard: String(d.id) }, { push: true })}
-                    className="flex items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 py-2 text-left text-[13px] font-medium text-content shadow-sm hover:bg-surface-hover/50"
+                    onClick={() => open(d)}
+                    className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-left text-[13px] font-medium text-content hover:text-brand-700 dark:hover:text-brand-300"
                   >
                     <Icon name="dashboard" size={15} className="text-brand-600 dark:text-brand-300" />
                     <span className="truncate">{d.name}</span>
@@ -247,22 +286,19 @@ function DashboardLibrary() {
               }
               action={all.length === 0 ? <Button leading={<IconPlus />} variant="primary" size="sm" onClick={() => setCreating(true)}>New dashboard</Button> : undefined}
             />
+          ) : view === 'list' ? (
+            <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl bg-surface-raised">
+              {list.map((d) => (
+                <DashboardRow key={d.id} d={d} starred={starred.has(d.id) || !!d.bookmark} href={mbLink(mbUrl, 'dashboard', d.id)} onOpen={() => open(d)} onStar={() => onStar(d)} />
+              ))}
+            </ul>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
               {list.map((d) => (
-                <DashboardTile
-                  key={d.id}
-                  d={d}
-                  starred={starred.has(d.id) || !!d.bookmark}
-                  onOpen={() => setParams({ dashboard: String(d.id) }, { push: true })}
-                  onStar={() => onStar(d)}
-                />
+                <DashboardTile key={d.id} d={d} starred={starred.has(d.id) || !!d.bookmark} href={mbLink(mbUrl, 'dashboard', d.id)} onOpen={() => open(d)} onStar={() => onStar(d)} />
               ))}
             </div>
           )}
-          <div className="text-[11px] text-content-subtle">
-            {list.length} of {all.length} dashboards
-          </div>
         </div>
       </div>
 
@@ -271,10 +307,80 @@ function DashboardLibrary() {
   )
 }
 
-function DashboardTile({ d, starred, onOpen, onStar }: { d: metabase.MbSearchItem; starred: boolean; onOpen(): void; onStar(): void }) {
+interface DashboardItemProps {
+  d: metabase.MbSearchItem
+  starred: boolean
+  /** The dashboard's own page in Metabase; empty when the console does not know Metabase's address. */
+  href: string
+  onOpen(): void
+  onStar(): void
+}
+
+function StarButton({ starred, onStar, className }: { starred: boolean; onStar(): void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onStar}
+      aria-pressed={starred}
+      aria-label={starred ? 'Remove from favourites' : 'Add to favourites'}
+      title={starred ? 'Remove from favourites' : 'Add to favourites'}
+      className={cn('relative z-[1] inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-surface-sunken', starred ? 'text-amber-500' : 'text-content-subtle opacity-70 group-hover:opacity-100', className)}
+    >
+      <Icon name="star" filled={starred} />
+    </button>
+  )
+}
+
+function MetabaseLink({ href, name }: { href: string; name: string }) {
+  if (!href) return null
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open ${name} in Metabase`}
+      title="Open in Metabase"
+      className="relative z-[1] inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-content-subtle opacity-0 hover:bg-surface-sunken hover:text-content focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+    >
+      <Icon name="external" size={14} />
+    </a>
+  )
+}
+
+/** One dashboard as a row — the dense layout for a long library. */
+function DashboardRow({ d, starred, href, onOpen, onStar }: DashboardItemProps) {
   const updated = d.updated_at ?? d.last_edited_at
   return (
-    <article className="group relative flex flex-col gap-2 rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm transition-colors hover:border-edge-strong">
+    <li className="group relative flex items-center gap-3 px-3 py-2.5 hover:bg-surface-hover/40 sm:px-4">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-700 dark:text-brand-300">
+        <Icon name="dashboard" size={16} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={onOpen} className="truncate text-left text-[13.5px] font-medium text-content after:absolute after:inset-0 after:content-[''] group-hover:text-brand-700 dark:group-hover:text-brand-300">
+            {d.name}
+          </button>
+          {d.moderated_status === 'verified' ? <VerifiedBadge compact /> : null}
+          {d.collection?.authority_level === 'official' ? <OfficialBadge /> : null}
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <Meta icon="folder">{d.collection?.name ?? 'Our analytics'}</Meta>
+          {d.dashboardcard_count != null ? <Meta icon="table">{d.dashboardcard_count} cards</Meta> : null}
+          {updated ? <span className="hidden sm:inline"><Meta icon="clock" title={new Date(updated).toLocaleString()}>Updated {formatRelative(updated)}</Meta></span> : null}
+          {d.last_editor_common_name ? <span className="hidden md:inline"><Meta icon="user">{d.last_editor_common_name}</Meta></span> : null}
+          {d.description ? <span className="hidden min-w-0 truncate text-[11.5px] text-content-subtle xl:inline">{d.description}</span> : null}
+        </div>
+      </div>
+      <MetabaseLink href={href} name={d.name} />
+      <StarButton starred={starred} onStar={onStar} />
+    </li>
+  )
+}
+
+function DashboardTile({ d, starred, href, onOpen, onStar }: DashboardItemProps) {
+  const updated = d.updated_at ?? d.last_edited_at
+  return (
+    <article className="group relative flex flex-col gap-2 rounded-xl bg-surface-raised p-4">
       <div className="flex items-start gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-700 dark:text-brand-300">
           <Icon name="dashboard" size={18} />
@@ -289,16 +395,10 @@ function DashboardTile({ d, starred, onOpen, onStar }: { d: metabase.MbSearchIte
             <Meta icon="folder">{d.collection?.name ?? 'Our analytics'}</Meta>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onStar}
-          aria-pressed={starred}
-          aria-label={starred ? 'Remove from favourites' : 'Add to favourites'}
-          title={starred ? 'Remove from favourites' : 'Add to favourites'}
-          className={cn('relative z-[1] -mr-1 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-surface-sunken', starred ? 'text-amber-500' : 'text-content-subtle opacity-70 group-hover:opacity-100')}
-        >
-          <Icon name="star" filled={starred} />
-        </button>
+        <div className="-mr-1 -mt-1 flex items-center">
+          <MetabaseLink href={href} name={d.name} />
+          <StarButton starred={starred} onStar={onStar} />
+        </div>
       </div>
       {d.description ? <p className="line-clamp-2 text-[12px] leading-relaxed text-content-muted">{d.description}</p> : null}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
@@ -400,6 +500,7 @@ const REFRESH_OPTIONS: { value: number; label: string }[] = [
 function DashboardViewer({ id }: { id: number }) {
   const params = useBiParams()
   const setParams = useSetBiParams()
+  const go = useGoBi()
   const toast = useToast()
   const detail = useDashboardDetail(id)
   const me = useMbUser()
@@ -556,6 +657,7 @@ function DashboardViewer({ id }: { id: number }) {
               trigger={(_open, toggle) => <IconButton icon="more" label="More" onClick={toggle} />}
               items={[
                 { label: 'Add a saved question', icon: 'plus', onSelect: () => setAdding(true), disabled: d.can_write === false, hint: d.can_write === false ? 'You can’t edit this dashboard' : undefined },
+                { label: 'Subscribe…', icon: 'mail', onSelect: () => go('pulses', { dashboard: String(d.id) }), hint: 'Send it on a schedule' },
                 ...(mbHref
                   ? [{
                     label: 'Copy Metabase link',

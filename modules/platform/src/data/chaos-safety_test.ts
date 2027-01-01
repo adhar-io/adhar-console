@@ -78,3 +78,44 @@ Deno.test('a game day recovery pause is whole seconds, zero allowed', () => {
   assertEquals(fieldErrors({ recovery: '1.5' }).recovery, 'Whole seconds, 0 or more.')
   assertEquals(fieldErrors({ recovery: '' }).recovery, 'Whole seconds, 0 or more.')
 })
+
+Deno.test('an engaged safety lever or a blackout blocks a launch, even for staff', () => {
+  const lever = reviewLaunch({ ...base, lever: { engaged: true, reason: 'incident 42' } })
+  assertEquals(lever[0].level, 'block')
+  assert(lever[0].message.includes('incident 42'))
+  assertEquals(reviewLaunch({ ...base, lever: { engaged: false } }), [])
+  const bo = reviewLaunch({ ...base, blackout: { to: '2027-01-02T00:00:00Z', reason: 'release freeze' } })
+  assertEquals(bo[0].level, 'block')
+  assert(bo[0].message.includes('release freeze'))
+})
+
+const nodeRun: LaunchReview = { name: 'drain-w1', mode: 'one', blast: 'high', seconds: 60, hasProbe: true, node: true }
+
+Deno.test('a node fault that must not pick its own node is blocked until one is named', () => {
+  assert(reviewLaunch({ ...nodeRun, nodeRequired: true }).some((g) => g.level === 'block' && g.message.includes('Name the node')))
+  assert(!reviewLaunch({ ...nodeRun, nodeRequired: true, nodeName: 'w-1' }).some((g) => g.level === 'block'))
+  assert(!reviewLaunch({ ...nodeRun, nodeRequired: false }).some((g) => g.level === 'block'))
+})
+
+Deno.test('the control plane is never a chaos target', () => {
+  const g = reviewLaunch({ ...nodeRun, nodeName: 'cp-0', nodeControlPlane: true })
+  assert(g.some((x) => x.level === 'block' && x.message.includes('control plane')))
+})
+
+Deno.test('named pods replace the label warning, the every-pod confirm and the share check', () => {
+  const unlabelled = { ...base, label: '', mode: 'all' as const }
+  assert(reviewLaunch(unlabelled).length > 0)
+  assertEquals(reviewLaunch({ ...unlabelled, pods: ['cart-a'] }), [])
+  assert(!reviewLaunch({ ...base, mode: 'percent', percent: '0', pods: ['cart-a'] }).some((g) => g.level === 'block'))
+  assert(reviewLaunch({ ...base, mode: 'percent', percent: '0', pods: [' '] }).some((g) => g.level === 'block'))
+})
+
+Deno.test('pod names and a Prometheus steady state are checked as typed', () => {
+  assertEquals(fieldErrors({ pods: 'cart-a, cart-b' }), {})
+  assertEquals(typeof fieldErrors({ pods: 'cart-a, Cart_B' }).pods, 'string')
+  assertEquals(fieldErrors({ promEndpoint: 'http://prom:9090', promQuery: 'up', promValue: '1' }), {})
+  const bad = fieldErrors({ promEndpoint: 'prom', promQuery: ' ', promValue: 'x' })
+  assertEquals(Object.keys(bad).sort(), ['promEndpoint', 'promQuery', 'promValue'])
+  // Not checked when no Prometheus probe is being filled in.
+  assertEquals(fieldErrors({ promEndpoint: 'prom' }), {})
+})

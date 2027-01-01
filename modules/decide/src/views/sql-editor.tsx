@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Field, Input, Modal, Spinner, Textarea, useToast, useToolPublicUrl } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Input, Modal, SearchInput, Spinner, Textarea, useToast, useToolPublicUrl } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
   metabaseClient,
   useCard,
+  useCards,
   useDatabaseMetadata,
   useDatabasesFull,
   useInvalidateBi,
@@ -36,6 +37,7 @@ import {
   toTsv,
   writeVerb,
 } from '../data/bi-sql.ts'
+import { canAddTab, closeTab, filterRows, loadTabs, makeTab, type QueryTab, saveTabs, selectSql, takeHandoff } from '../data/bi-workbench.ts'
 import { collectionIdForApi, ConfirmDialog, copyText, downloadText, ensureBiStyles, Icon, IconButton, Menu, Segmented } from '../components/bi-kit.tsx'
 import { SaveCardModal } from '../components/bi-dialogs.tsx'
 import { Visualization } from '../components/bi-viz.tsx'
@@ -57,14 +59,17 @@ import { errorToast, InlineError, MetabaseUnavailable } from './bi-states.tsx'
  *    and are sent as Metabase template tags.
  *  • Results: virtualised sortable grid, chart view, row count and timings,
  *    CSV / JSON / clipboard export.
- *  • Per-user local history, Metabase snippets, format, explain, and save as
- *    a question (or back to the question being edited).
+ *  • Query tabs, kept in this browser; each tab keeps its own result.
+ *  • Per-user local history, saved SQL questions, Metabase snippets, format,
+ *    explain, stop, and save as a question (or back to the one being edited).
  *
  * Deep links: `?section=sql&db=<id>` and `?section=sql&question=<id>`.
  */
 
 const DRAFT_KEY = 'adhar.decide.sql-draft'
 const STARTER = '-- Write SQL here. ⌘↵ runs the selection or everything.\nSELECT 1 AS ok\n'
+
+const IDLE: RunState = { status: 'idle' }
 
 interface RunState {
   status: 'idle' | 'running' | 'done' | 'error'
@@ -95,20 +100,40 @@ export function SqlEditor() {
   const meta = useDatabaseMetadata(dbId)
 
   const userKey = me.data?.id ?? me.data?.email
-  const [sql, setSql] = useState<string>(() => {
+  // Query tabs. The pre-tabs single draft becomes the first tab; a query handed
+  // over by the Databases page opens in a tab of its own.
+  const [work, setWork] = useState<{ tabs: QueryTab[]; active: string }>(() => {
+    let store: Storage | undefined
+    let legacy: string | null = null
     try {
-      return globalThis.localStorage?.getItem(DRAFT_KEY) ?? STARTER
-    } catch {
-      return STARTER
-    }
+      store = globalThis.localStorage
+      legacy = store?.getItem(DRAFT_KEY) ?? null
+    } catch { /* storage blocked */ }
+    const w = loadTabs(store, legacy ?? STARTER)
+    const handed = takeHandoff(store)
+    if (!handed) return w
+    const t = makeTab(w.tabs, handed.sql, handed.name)
+    const keep = canAddTab(w.tabs) ? w.tabs : w.tabs.slice(0, -1)
+    return { tabs: [...keep, t], active: t.id }
   })
+  const { tabs, active } = work
+  const tab = tabs.find((t) => t.id === active) ?? tabs[0]
+  const sql = tab.sql
+  const setSql = useCallback((v: string | ((s: string) => string)) => {
+    setWork((w) => ({ ...w, tabs: w.tabs.map((t) => (t.id === w.active ? { ...t, sql: typeof v === 'function' ? v(t.sql) : v } : t)) }))
+  }, [])
   const [types, setTypes] = useState<Record<string, VarType>>({})
   const [values, setValues] = useState<Record<string, string>>({})
-  const [run, setRun] = useState<RunState>({ status: 'idle' })
+  /** Each tab keeps its own result, so switching tabs doesn't lose one. */
+  const [runs, setRuns] = useState<Record<string, RunState>>({})
+  const run = runs[tab.id] ?? IDLE
+  const setRunFor = (id: string, r: RunState) => setRuns((s) => ({ ...s, [id]: r }))
+  const [resultFilter, setResultFilter] = useState('')
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const [view, setView] = useState<'results' | 'chart'>('results')
   const [chart, setChart] = useState<string | null>(null)
-  const [side, setSide] = useState<'schema' | 'history' | 'snippets' | null>('schema')
+  const [side, setSide] = useState<'schema' | 'saved' | 'history' | 'snippets' | null>('schema')
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -118,6 +143,8 @@ export function SqlEditor() {
   const editorRef = useRef<MonacoEditorInstance | null>(null)
   const monacoRef = useRef<MonacoApi | null>(null)
   const loadedQuestion = useRef<number | null>(null)
+  const activeRef = useRef(active)
+  activeRef.current = tab.id
 
   const vars = useMemo(() => parseSqlVariables(sql), [sql])
 
@@ -129,11 +156,11 @@ export function SqlEditor() {
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        globalThis.localStorage?.setItem(DRAFT_KEY, sql)
+        saveTabs(globalThis.localStorage, tabs, active)
       } catch { /* storage blocked */ }
     }, 400)
     return () => clearTimeout(t)
-  }, [sql])
+  }, [tabs, active])
 
   // Opening a saved question loads its SQL, database and tag types once.
   useEffect(() => {
@@ -141,7 +168,19 @@ export function SqlEditor() {
     if (!c || loadedQuestion.current === c.id) return
     loadedQuestion.current = c.id
     const q = c.dataset_query?.native?.query
-    if (q != null) setSql(q)
+    // The question gets a tab of its own — or returns to the one already
+    // holding it, with whatever edits that tab has.
+    setWork((w) => {
+      const open = w.tabs.find((t) => t.questionId === c.id)
+      if (open) return { ...w, active: open.id }
+      const cur = w.tabs.find((t) => t.id === w.active)
+      const reuse = cur && cur.questionId == null && (!cur.sql.trim() || cur.sql === STARTER)
+      if (reuse || !canAddTab(w.tabs)) {
+        return { ...w, tabs: w.tabs.map((t) => (t.id === w.active ? { ...t, name: c.name, sql: q ?? t.sql, questionId: c.id } : t)) }
+      }
+      const t: QueryTab = { ...makeTab(w.tabs, q ?? '', c.name), questionId: c.id }
+      return { tabs: [...w.tabs, t], active: t.id }
+    })
     const tags = c.dataset_query?.native?.['template-tags'] ?? {}
     setTypes(Object.fromEntries(Object.values(tags).filter((t) => t.type === 'text' || t.type === 'number' || t.type === 'date').map((t) => [t.name, t.type as VarType])))
     setValues(Object.fromEntries(Object.values(tags).filter((t) => t.default != null).map((t) => [t.name, String(t.default)])))
@@ -165,7 +204,8 @@ export function SqlEditor() {
   useEffect(() => () => disposers.current.forEach((d) => d.dispose()), [])
 
   const runRef = useRef<(selectionOnly: boolean) => void>(() => {})
-  const runSeq = useRef(0)
+  /** Latest run number per tab. */
+  const runSeq = useRef<Record<string, number>>({})
 
   const onMount = useCallback((ed: MonacoEditorInstance, m: MonacoApi) => {
     editorRef.current = ed
@@ -196,18 +236,21 @@ export function SqlEditor() {
     clearMarkers()
     const startedAt = performance.now()
     // Runs can overlap (⌘↵ twice, Explain mid-run); only the latest may write results.
-    const seq = ++runSeq.current
-    setRun({ status: 'running', sql: text, startedAt })
+    const tabId = tab.id
+    const seq = (runSeq.current[tabId] = (runSeq.current[tabId] ?? 0) + 1)
+    setRunFor(tabId, { status: 'running', sql: text, startedAt })
+    setResultFilter('')
     try {
       const ds = await metabaseClient.runNative(dbId, text, {
         templateTags: buildTemplateTags(runVars, types, { prev: editing.data?.dataset_query?.native?.['template-tags'], snippets: snippets.data }),
         parameters: buildParameterValues(runVars, values, types),
       })
-      if (seq !== runSeq.current) return
+      if (seq !== runSeq.current[tabId]) return
       const elapsed = Math.round(performance.now() - startedAt)
       const err = datasetError(ds)
-      setRun({ status: 'done', ds, sql: text, elapsed })
-      if (err) markError(err, text)
+      setRunFor(tabId, { status: 'done', ds, sql: text, elapsed })
+      // The squiggle belongs to the tab that ran; skip it if another is showing now.
+      if (err && activeRef.current === tabId) markError(err, text)
       else if (!chart) setChart(autoDisplay(ds.data?.cols ?? [], ds.data?.rows ?? []) === 'table' ? null : autoDisplay(ds.data?.cols ?? [], ds.data?.rows ?? []))
       if (!label) {
         const next = pushHistory(history, { sql: text, databaseId: dbId, at: Date.now(), ok: !err, rows: ds.row_count, ms: ds.running_time ?? elapsed })
@@ -215,8 +258,8 @@ export function SqlEditor() {
         saveHistory(globalThis.localStorage, userKey, next)
       }
     } catch (e) {
-      if (seq !== runSeq.current) return
-      setRun({ status: 'error', error: e, sql: text, elapsed: Math.round(performance.now() - startedAt) })
+      if (seq !== runSeq.current[tabId]) return
+      setRunFor(tabId, { status: 'error', error: e, sql: text, elapsed: Math.round(performance.now() - startedAt) })
     }
   }
 
@@ -284,6 +327,51 @@ export function SqlEditor() {
 
   const explain = () => void execute(`EXPLAIN ${sql.trim().replace(/;\s*$/, '')}`, 'explain')
 
+  /** Stop waiting for this tab's run. The request can't be recalled, so say what that means. */
+  const stop = () => {
+    runSeq.current[tab.id] = (runSeq.current[tab.id] ?? 0) + 1
+    setRunFor(tab.id, IDLE)
+    toast.info('Stopped waiting for the result', { description: 'The database may still finish the statement that was sent.' })
+  }
+
+  /* ─── tabs ─── */
+  /** Keep `?question=` pointing at the saved question the shown tab edits. */
+  const syncQuestion = (t: QueryTab | undefined) => {
+    if ((t?.questionId ?? undefined) === editingId) return
+    loadedQuestion.current = t?.questionId ?? null
+    setParams({ question: t?.questionId != null ? String(t.questionId) : undefined })
+  }
+  const selectTab = (id: string) => {
+    if (id === active) return
+    clearMarkers()
+    setWork((w) => ({ ...w, active: id }))
+    syncQuestion(tabs.find((t) => t.id === id))
+  }
+  const addTab = (text = '', name?: string) => {
+    if (!canAddTab(tabs)) return toast.warning('Close a tab first', { description: 'Up to 12 queries can be open at once.' })
+    clearMarkers()
+    const t = makeTab(tabs, text, name)
+    setWork((w) => ({ tabs: [...w.tabs, t], active: t.id }))
+    syncQuestion(t)
+    return t.id
+  }
+  const removeTab = (id: string) => {
+    const next = closeTab(tabs, id, active)
+    runSeq.current[id] = (runSeq.current[id] ?? 0) + 1
+    setRuns((s) => {
+      const { [id]: _gone, ...rest } = s
+      return rest
+    })
+    if (next.active !== active || tabs.length === 1) clearMarkers()
+    setWork(next)
+    syncQuestion(next.tabs.find((t) => t.id === next.active))
+  }
+  const renameTab = (id: string, name: string) => {
+    const n = name.trim().slice(0, 80)
+    if (n) setWork((w) => ({ ...w, tabs: w.tabs.map((t) => (t.id === id ? { ...t, name: n } : t)) }))
+    setRenaming(null)
+  }
+
   const saveExisting = async () => {
     const c = editing.data
     if (!c || dbId == null) return
@@ -321,6 +409,7 @@ export function SqlEditor() {
       invalidate(['cards'])
       setSaving(false)
       loadedQuestion.current = created.id
+      setWork((w) => ({ ...w, tabs: w.tabs.map((t) => (t.id === w.active ? { ...t, name: created.name, questionId: created.id } : t)) }))
       setParams({ question: String(created.id) })
       toast.success(`Saved “${created.name}”`, { description: 'You are now editing the saved question.' })
     } catch (e) {
@@ -332,7 +421,7 @@ export function SqlEditor() {
 
   if (dbs.isLoading) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-edge-default bg-surface-raised p-6 text-sm text-content-muted shadow-sm">
+      <div className="flex items-center gap-2 rounded-xl bg-surface-raised p-6 text-sm text-content-muted">
         <Spinner size={14} /> Loading databases…
       </div>
     )
@@ -368,16 +457,19 @@ export function SqlEditor() {
   const activeChart = chart && chartOptions.some((o) => o.id === chart) ? chart : chartOptions[0]?.id
   const truncated = (ds?.row_count ?? 0) >= 2000 || !!ds?.data?.rows_truncated
 
+  const filtering = !!resultFilter.trim()
+  const shown = filtering ? filterRows(cols, rows, resultFilter) : rows
+
   const exportAs = (fmt: 'csv' | 'json' | 'tsv') => {
-    if (!rows.length) return
-    const name = safeFilename(editing.data?.name ?? `query-${new Date().toISOString().slice(0, 16)}`)
-    if (fmt === 'csv') downloadText(`${name}.csv`, toCsv(cols, rows), 'text/csv')
-    else if (fmt === 'json') downloadText(`${name}.json`, toJson(cols, rows), 'application/json')
+    if (!shown.length) return
+    const name = safeFilename(editing.data?.name ?? (/^Query \d+$/.test(tab.name) ? `query-${new Date().toISOString().slice(0, 16)}` : tab.name))
+    if (fmt === 'csv') downloadText(`${name}.csv`, toCsv(cols, shown), 'text/csv')
+    else if (fmt === 'json') downloadText(`${name}.json`, toJson(cols, shown), 'application/json')
     else {
-      void copyText(toTsv(cols, rows)).then((ok) => (ok ? toast.success(`Copied ${rows.length.toLocaleString()} rows`) : toast.error('Clipboard is blocked')))
+      void copyText(toTsv(cols, shown)).then((ok) => (ok ? toast.success(`Copied ${shown.length.toLocaleString()} rows`) : toast.error('Clipboard is blocked')))
       return
     }
-    toast.success(`Exported ${rows.length.toLocaleString()} rows`, truncated ? { description: 'Ad-hoc queries return at most 2,000 rows here.' } : undefined)
+    toast.success(`Exported ${shown.length.toLocaleString()} rows`, truncated ? { description: 'Ad-hoc queries return at most 2,000 rows here.' } : undefined)
   }
 
   return (
@@ -399,7 +491,7 @@ export function SqlEditor() {
           <span className="inline-flex min-w-0 items-center gap-1.5 rounded-md bg-brand-50 px-2 py-1 text-[12px] text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
             <Icon name="edit" size={12} />
             <span className="truncate">Editing “{editing.data.name}”</span>
-            <button type="button" aria-label="Stop editing" title="Detach from the saved question" onClick={() => { loadedQuestion.current = null; setParams({ question: undefined }) }} className="ml-0.5 hover:text-content">
+            <button type="button" aria-label="Stop editing" title="Detach from the saved question" onClick={() => { loadedQuestion.current = null; setWork((w) => ({ ...w, tabs: w.tabs.map((t) => (t.id === w.active ? { id: t.id, name: t.name, sql: t.sql } : t)) })); setParams({ question: undefined }) }} className="ml-0.5 hover:text-content">
               <Icon name="x" size={12} />
             </button>
           </span>
@@ -408,6 +500,7 @@ export function SqlEditor() {
           <IconButton icon="wand" label="Format SQL (⇧⌘F)" onClick={doFormat} />
           {db && EXPLAIN_ENGINES.has(db.engine) ? <IconButton icon="info" label="Explain query plan" onClick={explain} /> : null}
           <IconButton icon="database" label="Schema" active={side === 'schema'} onClick={() => setSide((s) => (s === 'schema' ? null : 'schema'))} />
+          <IconButton icon="question" label="Saved SQL questions" active={side === 'saved'} onClick={() => setSide((s) => (s === 'saved' ? null : 'saved'))} />
           <IconButton icon="history" label="History" active={side === 'history'} onClick={() => setSide((s) => (s === 'history' ? null : 'history'))} />
           <IconButton icon="pin" label="Snippets" active={side === 'snippets'} onClick={() => setSide((s) => (s === 'snippets' ? null : 'snippets'))} />
           {editing.data ? (
@@ -422,14 +515,54 @@ export function SqlEditor() {
               Save as question
             </Button>
           )}
-          <Button variant="primary" size="sm" leading={<Icon name="play" size={13} />} loading={run.status === 'running'} onClick={() => runRef.current(true)} title="Run selection or all (⌘↵)">
-            Run
-          </Button>
+          {run.status === 'running' ? (
+            <Button variant="danger" size="sm" leading={<Icon name="x" size={13} />} onClick={stop} title="Stop waiting for this query">
+              Stop
+            </Button>
+          ) : (
+            <Button variant="primary" size="sm" leading={<Icon name="play" size={13} />} onClick={() => runRef.current(true)} title="Run selection or all (⌘↵)">
+              Run
+            </Button>
+          )}
         </div>
       </div>
 
       <div className={cn('grid grid-cols-1 gap-3', side ? 'xl:grid-cols-[minmax(0,1fr)_300px]' : '')}>
         <div className="min-w-0 space-y-3">
+          <div role="tablist" aria-label="Open queries" className="flex items-center gap-1 overflow-x-auto">
+            {tabs.map((t) => {
+              const on = t.id === tab.id
+              const state = runs[t.id]?.status
+              return (
+                <div key={t.id} className={cn('group flex h-8 shrink-0 items-center rounded-md pl-2.5 pr-1 text-[12px]', on ? 'bg-surface-raised font-medium text-content' : 'text-content-muted hover:bg-surface-hover')}>
+                  {renaming === t.id ? (
+                    <input
+                      autoFocus
+                      aria-label="Tab name"
+                      defaultValue={t.name}
+                      maxLength={80}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onBlur={(e) => renameTab(t.id, e.currentTarget.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') renameTab(t.id, e.currentTarget.value)
+                        if (e.key === 'Escape') setRenaming(null)
+                      }}
+                      className="h-6 w-32 rounded border border-edge-default bg-surface-app px-1 text-[12px] text-content"
+                    />
+                  ) : (
+                    <button type="button" role="tab" aria-selected={on} title={on ? 'Double-click to rename' : t.name} onClick={() => selectTab(t.id)} onDoubleClick={() => setRenaming(t.id)} className="flex max-w-44 items-center gap-1.5">
+                      {state === 'running' ? <Spinner size={11} /> : <Icon name={t.questionId != null ? 'question' : 'sql'} size={12} className="shrink-0 text-content-subtle" />}
+                      <span className="truncate">{t.name}</span>
+                    </button>
+                  )}
+                  <button type="button" aria-label={`Close ${t.name}`} title="Close tab" onClick={() => removeTab(t.id)} className={cn('ml-1 flex h-5 w-5 items-center justify-center rounded text-content-subtle hover:bg-surface-hover hover:text-content', on ? '' : 'opacity-0 focus:opacity-100 group-hover:opacity-100')}>
+                    <Icon name="x" size={11} />
+                  </button>
+                </div>
+              )
+            })}
+            <IconButton icon="plus" label="New query tab" onClick={() => void addTab()} disabled={!canAddTab(tabs)} className="h-8 w-8 shrink-0" />
+          </div>
           <CodeEditor
             value={sql}
             language="sql"
@@ -438,15 +571,15 @@ export function SqlEditor() {
             onSave={() => (editing.data ? void saveExisting() : setSaving(true))}
             onMount={onMount}
             height={300}
-            title={editing.data?.name ?? 'Query'}
-            filename={safeFilename(editing.data?.name ?? 'query')}
+            title={tab.name}
+            filename={safeFilename(tab.name)}
           />
 
           {vars.some((v) => v.kind === 'variable') ? (
             <VariablesBar vars={vars} types={types} values={values} onType={(k, t) => setTypes((s) => ({ ...s, [k]: t }))} onValue={(k, v) => setValues((s) => ({ ...s, [k]: v }))} />
           ) : null}
 
-          <section className="rounded-xl border border-edge-default bg-surface-raised shadow-sm">
+          <section className="rounded-xl bg-surface-raised">
             <div className="flex flex-wrap items-center gap-2 border-b border-edge-subtle px-3 py-2">
               <Segmented<'results' | 'chart'>
                 ariaLabel="Result view"
@@ -463,12 +596,16 @@ export function SqlEditor() {
                   {chartOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               ) : null}
+              {view === 'results' && rows.length && !err ? (
+                <SearchInput value={resultFilter} onChange={setResultFilter} placeholder="Filter rows… (col:value)" className="w-64" />
+              ) : null}
               <div className="ml-auto flex items-center gap-3 text-[12px] text-content-muted">
                 {run.status === 'running' ? (
                   <span className="inline-flex items-center gap-1.5"><Spinner size={12} /> Running… {((elapsed ?? 0) / 1000).toFixed(1)}s</span>
                 ) : run.status === 'done' && !err ? (
                   <>
-                    <span className="inline-flex items-center gap-1 text-content"><Icon name="check" size={13} className="text-emerald-600 dark:text-emerald-400" /> {(ds?.row_count ?? rows.length).toLocaleString()} row{(ds?.row_count ?? rows.length) === 1 ? '' : 's'}{truncated ? ' (first 2,000)' : ''}</span>
+                    <span className="inline-flex items-center gap-1 text-content"><Icon name="check" size={13} className="text-emerald-600 dark:text-emerald-400" /> {filtering ? `${shown.length.toLocaleString()} of ` : ''}{(ds?.row_count ?? rows.length).toLocaleString()} row{(ds?.row_count ?? rows.length) === 1 ? '' : 's'}</span>
+                    {truncated ? <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300" title="Ad-hoc queries return at most 2,000 rows. Add a LIMIT, a filter or an aggregate to see the rest."><Icon name="warning" size={11} /> First 2,000 rows only</span> : null}
                     {ds?.running_time != null ? <span title="Time in the database" className="tabular-nums">db {ds.running_time.toLocaleString()} ms</span> : null}
                     {elapsed != null ? <span title="Round trip from the browser" className="tabular-nums">total {elapsed.toLocaleString()} ms</span> : null}
                   </>
@@ -476,7 +613,7 @@ export function SqlEditor() {
                   <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300"><Icon name="warning" size={13} /> Failed</span>
                 ) : null}
                 <Menu
-                  trigger={(_o, t) => <IconButton icon="download" label="Export results" onClick={t} disabled={!rows.length || !!err} />}
+                  trigger={(_o, t) => <IconButton icon="download" label={filtering ? 'Export the filtered rows' : 'Export results'} onClick={t} disabled={!shown.length || !!err} />}
                   items={[
                     { label: 'Download CSV', icon: 'download', onSelect: () => exportAs('csv') },
                     { label: 'Download JSON', icon: 'download', onSelect: () => exportAs('json') },
@@ -503,8 +640,13 @@ export function SqlEditor() {
                   <div style={{ height: 380 }}>
                     <Visualization display={activeChart} dataset={ds} height={380} />
                   </div>
+                ) : shown.length ? (
+                  <DataGrid cols={cols} rows={shown} height={380} />
                 ) : rows.length ? (
-                  <DataGrid cols={cols} rows={rows} height={380} />
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 text-[13px] text-content-muted">
+                    No rows match “{resultFilter.trim()}”.
+                    <Button size="xs" onClick={() => setResultFilter('')}>Clear filter</Button>
+                  </div>
                 ) : (
                   <div className="flex h-40 items-center justify-center text-[13px] text-content-muted">The query ran and returned no rows.</div>
                 )
@@ -523,9 +665,21 @@ export function SqlEditor() {
                 onRetry={() => meta.refetch()}
                 onInsert={insertText}
                 onPreview={(t) => {
-                  const q = `SELECT *\nFROM ${qualified(t, db?.engine)}\nLIMIT 100`
+                  const q = selectSql(t, db?.engine)
                   setSql(q)
                   void execute(q)
+                }}
+              />
+            ) : side === 'saved' ? (
+              <SavedPanel
+                dbId={dbId}
+                openIds={tabs.map((t) => t.questionId).filter((x): x is number => x != null)}
+                currentId={tab.questionId}
+                onOpen={(c) => {
+                  const open = tabs.find((t) => t.questionId === c.id)
+                  if (open) return selectTab(open.id)
+                  clearMarkers()
+                  setParams({ question: String(c.id), ...(c.dataset_query?.database ? { db: String(c.dataset_query.database) } : {}) })
                 }}
               />
             ) : side === 'history' ? (
@@ -655,11 +809,6 @@ function registerSqlCompletion(
   })
 }
 
-function qualified(t: metabase.MbTable, engine?: string): string {
-  const q = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? s : engine === 'mysql' || engine === 'bigquery-cloud-sdk' ? `\`${s}\`` : `"${s.replace(/"/g, '""')}"`)
-  return t.schema ? `${q(t.schema)}.${q(t.name)}` : q(t.name)
-}
-
 /* ─────────── panels ─────────── */
 
 function VariablesBar({
@@ -756,7 +905,7 @@ function SchemaBrowser({
       .sort((a, b) => (a.schema ?? '').localeCompare(b.schema ?? '') || a.name.localeCompare(b.name))
   }, [meta, schema, q])
   return (
-    <div className="flex max-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
+    <div className="flex max-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-xl bg-surface-raised">
       <div className="space-y-2 border-b border-edge-subtle p-2.5">
         <div className="flex items-center justify-between">
           <span className="text-[12px] font-semibold text-content">Schema</span>
@@ -830,9 +979,63 @@ export function fieldIcon(f: Pick<metabase.MbField, 'base_type' | 'semantic_type
   return k === 'time' ? 'calendar' : k === 'number' ? 'hash' : k === 'boolean' ? 'toggle' : 'text'
 }
 
+/** Saved questions written in SQL — open one to edit it in a tab. */
+function SavedPanel({ dbId, openIds, currentId, onOpen }: { dbId?: number; openIds: number[]; currentId?: number; onOpen(c: metabase.MbCard): void }) {
+  const cards = useCards()
+  const [q, setQ] = useState('')
+  const [allDbs, setAllDbs] = useState(false)
+  const native = (cards.data ?? []).filter((c) => !c.archived && (c.query_type === 'native' || c.dataset_query?.type === 'native'))
+  const f = q.trim().toLowerCase()
+  const list = native
+    .filter((c) => allDbs || dbId == null || c.dataset_query?.database == null || c.dataset_query.database === dbId)
+    .filter((c) => !f || c.name.toLowerCase().includes(f) || (c.description ?? '').toLowerCase().includes(f))
+    .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))
+  const elsewhere = native.length - native.filter((c) => dbId == null || c.dataset_query?.database == null || c.dataset_query.database === dbId).length
+  return (
+    <div className="flex max-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-xl bg-surface-raised">
+      <div className="space-y-2 border-b border-edge-subtle p-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[12px] font-semibold text-content">Saved SQL questions</span>
+          {elsewhere > 0 ? (
+            <button type="button" onClick={() => setAllDbs((v) => !v)} className="text-[11px] font-medium text-content-muted hover:text-content">
+              {allDbs ? 'This database only' : 'All databases'}
+            </button>
+          ) : null}
+        </div>
+        <SearchInput value={q} onChange={setQ} placeholder="Find a question…" />
+      </div>
+      <ul className="min-h-0 flex-1 overflow-y-auto p-1">
+        {cards.isLoading ? (
+          <li className="flex justify-center p-6"><Spinner /></li>
+        ) : cards.isError ? (
+          <li><InlineError error={cards.error} onRetry={() => cards.refetch()} /></li>
+        ) : list.length === 0 ? (
+          <li className="p-4 text-center text-[12px] text-content-muted">
+            {native.length ? 'No saved SQL question matches.' : 'No question has been saved from SQL yet. Write a query and choose “Save as question”.'}
+          </li>
+        ) : (
+          list.map((c) => (
+            <li key={c.id}>
+              <button type="button" onClick={() => onOpen(c)} aria-current={c.id === currentId ? 'true' : undefined} className={cn('flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left', c.id === currentId ? 'bg-brand-500/10' : 'hover:bg-surface-hover')}>
+                <Icon name={c.type === 'model' ? 'model' : c.type === 'metric' ? 'metric' : 'question'} size={14} className="mt-0.5 shrink-0 text-content-subtle" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] font-medium text-content">{c.name}</span>
+                  <span className="block truncate text-[10.5px] text-content-subtle">
+                    {openIds.includes(c.id) && c.id !== currentId ? 'Open in a tab · ' : ''}{c.collection?.name ?? 'Our analytics'}{c.updated_at ? ` · ${formatRelative(c.updated_at)}` : ''}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
+    </div>
+  )
+}
+
 function HistoryPanel({ history, dbs, onPick, onClear }: { history: HistoryEntry[]; dbs: metabase.MbDatabase[]; onPick(h: HistoryEntry): void; onClear(): void }) {
   return (
-    <div className="flex max-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
+    <div className="flex max-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-xl bg-surface-raised">
       <div className="flex items-center justify-between border-b border-edge-subtle p-2.5">
         <span className="text-[12px] font-semibold text-content">History <span className="font-normal text-content-subtle">· this browser</span></span>
         {history.length ? <button type="button" onClick={onClear} className="text-[11px] font-medium text-content-muted hover:text-content">Clear</button> : null}
@@ -862,7 +1065,7 @@ function HistoryPanel({ history, dbs, onPick, onClear }: { history: HistoryEntry
 
 function SnippetsPanel({ snippets, loading, error, onInsert, onNew }: { snippets: metabase.MbSnippet[]; loading: boolean; error: unknown; onInsert(s: metabase.MbSnippet): void; onNew(): void }) {
   return (
-    <div className="flex max-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
+    <div className="flex max-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-xl bg-surface-raised">
       <div className="flex items-center justify-between border-b border-edge-subtle p-2.5">
         <span className="text-[12px] font-semibold text-content">Snippets <span className="font-normal text-content-subtle">· shared in Metabase</span></span>
         <button type="button" onClick={onNew} className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300">

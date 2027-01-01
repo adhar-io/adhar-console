@@ -219,6 +219,10 @@ export interface MetabaseClient {
   /** Sends the subscription once, now, to its recipients. */
   testSubscription(input: MbPulseInput): Promise<void>
   pulseFormInput(): Promise<MbPulseFormInput>
+  /** Takes the signed-in user off a subscription's recipients; anyone may do this for themselves. */
+  unsubscribeSubscription(id: number): Promise<void>
+  /** Takes the signed-in user off an alert's recipients. */
+  unsubscribeAlert(id: number): Promise<void>
   listAlerts(): Promise<MbAlert[]>
   createAlert(input: MbAlertInput): Promise<MbAlert>
   updateAlert(id: number, patch: Partial<MbAlertInput> & { archived?: boolean }): Promise<MbAlert>
@@ -426,6 +430,12 @@ function build51(http: HttpClient, list: <T>(path: string) => Promise<T[]>) {
       await http.post<unknown>(`/api/pulse/test`, input, { timeoutMs: 120_000 })
     },
     pulseFormInput: () => http.get<MbPulseFormInput>(`/api/pulse/form_input`),
+    unsubscribeSubscription: async (id: number) => {
+      await http.delete<unknown>(`/api/pulse/${id}/subscription`)
+    },
+    unsubscribeAlert: async (id: number) => {
+      await http.delete<unknown>(`/api/alert/${id}/subscription`)
+    },
     listAlerts: () => list<MbAlert>(`/api/alert`),
     createAlert: (input: MbAlertInput) => http.post<MbAlert>(`/api/alert`, input),
     updateAlert: (id: number, patch: Partial<MbAlertInput> & { archived?: boolean }) => http.put<MbAlert>(`/api/alert/${id}`, patch),
@@ -988,6 +998,8 @@ function stub51(runQuery: (db: number, sql: string) => Promise<QueryResult>) {
       return p
     },
     testSubscription: async () => {},
+    unsubscribeSubscription: async () => {},
+    unsubscribeAlert: async () => {},
     pulseFormInput: async (): Promise<MbPulseFormInput> => ({ channels: { email: { configured: true }, slack: { configured: false } } }),
     listAlerts: async () => alerts.filter((a) => !a.archived),
     createAlert: async (input: MbAlertInput) => {

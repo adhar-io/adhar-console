@@ -60,7 +60,7 @@ export function Questions() {
 }
 
 type TypeFilter = 'all' | 'question' | 'model' | 'metric'
-type SortKey = 'recent' | 'views' | 'name'
+type SortKey = 'recent' | 'updated' | 'views' | 'name'
 
 function cardCollection(c: metabase.MbCard): number | 'root' {
   const id = c.collection_id ?? c.collection?.id ?? null
@@ -117,10 +117,13 @@ function QuestionBrowser() {
       .filter((c) => !f || c.name.toLowerCase().includes(f) || (c.description ?? '').toLowerCase().includes(f))
     return out.sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name)
-      if (sort === 'views') return (b.view_count ?? 0) - (a.view_count ?? 0)
+      if (sort === 'views') return (b.view_count ?? 0) - (a.view_count ?? 0) || a.name.localeCompare(b.name)
+      if (sort === 'updated') return Date.parse(b.updated_at ?? '') - Date.parse(a.updated_at ?? '') || a.name.localeCompare(b.name)
       return Date.parse(b.last_used_at ?? b.updated_at ?? '') - Date.parse(a.last_used_at ?? a.updated_at ?? '') || a.name.localeCompare(b.name)
     })
   }, [all, q, type, collection, onlyStarred, starred, sort])
+
+  const favCount = all.filter((c) => starred.has(c.id)).length
 
   if (cards.isLoading) return <BiSkeletonRows rows={8} />
   if (cards.isError) return <MetabaseUnavailable resource="saved questions" error={cards.error} onRetry={() => cards.refetch()} retrying={cards.isFetching} />
@@ -173,16 +176,33 @@ function QuestionBrowser() {
             { value: 'metric', label: <><Icon name="metric" size={13} /> Metrics {typeCounts.metric}</> },
           ]}
         />
-        <IconButton icon="star" filled={onlyStarred} active={onlyStarred} label={onlyStarred ? 'Show all' : 'Favourites only'} onClick={() => setOnlyStarred((s) => !s)} />
+        <button
+          type="button"
+          aria-pressed={onlyStarred}
+          title={onlyStarred ? 'Show everything' : 'Show only your favourites'}
+          onClick={() => setOnlyStarred((s) => !s)}
+          className={cn(
+            'inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+            onlyStarred ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-surface-raised text-content-muted hover:text-content',
+          )}
+        >
+          <Icon name="star" size={13} filled={onlyStarred} /> Favourites{favCount ? <span className="tabular-nums opacity-80">{favCount}</span> : null}
+        </button>
         <div className="ml-auto flex items-center gap-2">
           <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-9 rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content">
             <option value="recent">Recently used</option>
+            <option value="updated">Recently updated</option>
             <option value="views">Most viewed</option>
             <option value="name">Name</option>
           </select>
         </div>
       </div>
       <PageActions>
+        {mbUrl ? (
+          <a href={mbUrl} target="_blank" rel="noopener noreferrer" className="hidden h-9 items-center gap-1.5 rounded-md border border-edge-default bg-surface-raised px-3 text-xs font-medium text-content hover:bg-surface-hover/60 sm:inline-flex">
+            Metabase <Icon name="external" size={13} />
+          </a>
+        ) : null}
         <Button variant="primary" leading={<Icon name="sql" size={14} />} onClick={() => go('sql')}>
           New SQL query
         </Button>
@@ -208,13 +228,13 @@ function QuestionBrowser() {
               action={all.length === 0 ? <Button variant="primary" size="sm" onClick={() => go('sql')}>Open the SQL editor</Button> : undefined}
             />
           ) : (
-            <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm">
+            <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl bg-surface-raised">
               {list.map((c) => {
                 const native = c.query_type === 'native' || c.dataset_query?.type === 'native'
                 const isStar = starred.has(c.id)
                 const href = mbLink(mbUrl, c.type === 'model' ? 'model' : c.type === 'metric' ? 'metric' : 'question', c.id)
                 return (
-                  <li key={c.id} className="group flex items-center gap-3 px-3 py-2.5 hover:bg-surface-sunken/50 sm:px-4">
+                  <li key={c.id} className="group flex items-center gap-3 px-3 py-2.5 hover:bg-surface-hover/40 sm:px-4">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-content-muted">
                       <Icon name={c.type && c.type !== 'question' ? cardTypeIcon(c.type) : displayIcon(c.display)} size={16} />
                     </span>
@@ -230,6 +250,7 @@ function QuestionBrowser() {
                         <span className="hidden sm:inline"><Meta icon={displayIcon(c.display)}>{c.display}</Meta></span>
                         {c.updated_at ? <span className="hidden md:inline"><Meta icon="clock">{formatRelative(c.updated_at)}</Meta></span> : null}
                         {c.view_count != null ? <span className="hidden md:inline"><Meta>{c.view_count.toLocaleString()} views</Meta></span> : null}
+                        {c.description ? <span className="hidden min-w-0 truncate text-[11.5px] text-content-subtle xl:inline">{c.description}</span> : null}
                       </div>
                     </button>
                     <IconButton
@@ -256,9 +277,6 @@ function QuestionBrowser() {
               })}
             </ul>
           )}
-          <div className="mt-2 text-[11px] text-content-subtle">
-            {list.length} of {all.length}
-          </div>
         </div>
       </div>
       <ConfirmDialog
@@ -500,6 +518,7 @@ function QuestionViewer({ id }: { id: number }) {
             trigger={(_o, t) => <IconButton icon="more" label="More" onClick={t} />}
             items={[
               { label: 'Save as new…', icon: 'save', onSelect: () => setSaveAs(true) },
+              { label: 'Create an alert…', icon: 'bell', onSelect: () => go('pulses', { view: 'alerts', question: String(c.id) }) },
               { label: 'Move…', icon: 'move', onSelect: () => setMoving(true), disabled: c.can_write === false },
               ...(mbHref ? [{ label: 'Open in Metabase', icon: 'external' as const, onSelect: () => void globalThis.open(mbHref, '_blank', 'noopener') }] : []),
               'sep' as const,

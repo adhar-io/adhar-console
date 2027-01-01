@@ -215,6 +215,7 @@ export function ChaosView({ namespace }: { namespace?: string }) {
       {launching && canLaunch ? (
         <LaunchWizard
           installed={faults.installed}
+          unavailable={faults.unavailable}
           initialFault={launching.fault}
           taken={allEngines.map((e) => e.metadata.name)}
           onClose={() => setLaunching(null)}

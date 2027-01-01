@@ -262,6 +262,17 @@ export const SCENARIOS: Scenario[] = [
   },
 ]
 
+/**
+ * Whether a game day can run the scenario. A game day's steps create their
+ * engines as `adhar-chaos-gameday`, and adhar-chaosengine-guardrails refuses
+ * every node fault from that account — a node carries other teams' pods — so
+ * a node scenario in a game day is a step that is always denied. Node faults
+ * run from Experiments, as platform staff, against a named worker.
+ */
+export function gameDayCanRun(s: Pick<Scenario, 'fault'>): boolean {
+  return !faultById(s.fault)?.node
+}
+
 export function scenarioById(id: string): Scenario | undefined {
   return SCENARIOS.find((s) => s.id === id)
 }

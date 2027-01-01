@@ -11,12 +11,15 @@ import {
   faultById,
   type FaultFamily,
   modeLabel,
+  needsNamedNode,
   type TargetMode,
 } from '../data/chaos-kinds.ts'
-import { createChaosEngine, useChaosCluster, useTargetNamespaces } from '../data/chaos.ts'
+import { createChaosEngine, PLATFORM_PROMETHEUS, PROM_CRITERIA, type PromCriteria, type SteadyStateProbe, useChaosCluster, useChaosNodes, useTargetNamespaces } from '../data/chaos.ts'
 import { useTargetPods } from '../data/chaos-live-hooks.ts'
 import { rerunName } from '../data/chaos-live.ts'
-import { fieldErrors, type Guard, isProtectedNamespace, LABEL_SELECTOR, launchAllowed, MAX_FAULT_SECONDS, reviewLaunch } from '../data/chaos-safety.ts'
+import { fieldErrors, type Guard, isProtectedNamespace, LABEL_SELECTOR, launchAllowed, MAX_FAULT_SECONDS, reviewLaunch, splitNames } from '../data/chaos-safety.ts'
+import { useSafety } from '../gamedays/data/hooks.ts'
+import { activeBlackout } from '../gamedays/data/catalogue.ts'
 
 /**
  * New experiment — a three-step guided flow with the blast radius on screen
@@ -41,8 +44,10 @@ export const BLAST_TONE: Record<ChaosFault['blast'], 'emerald' | 'amber' | 'rose
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
 
-export function LaunchWizard({ installed, initialFault, taken = [], onClose, onLaunched }: {
+export function LaunchWizard({ installed, unavailable = [], initialFault, taken = [], onClose, onLaunched }: {
   installed: ChaosFault[]
+  /** Installed faults this cluster cannot run, with why — listed, never offered. */
+  unavailable?: Array<{ fault: ChaosFault; reason: string }>
   initialFault?: string
   /** Engine names that exist already. */
   taken?: string[]
@@ -54,6 +59,8 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
   const qc = useQueryClient()
   const { cluster } = useChaosCluster()
   const namespaces = useTargetNamespaces()
+  const nodes = useChaosNodes()
+  const safety = useSafety()
   const startFault = installed.find((f) => f.id === initialFault)?.id ?? installed[0]?.id ?? 'pod-delete'
   const [step, setStep] = useState<Step>(initialFault && installed.some((f) => f.id === initialFault) ? 'target' : 'fault')
   const [family, setFamily] = useState<FaultFamily | 'all'>('all')
@@ -70,6 +77,12 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
   const [env, setEnv] = useState<Record<string, string>>({})
   const [probeUrl, setProbeUrl] = useState('')
   const [probeCode, setProbeCode] = useState('200')
+  const [probeKind, setProbeKind] = useState<'http' | 'prom'>('http')
+  const [promEndpoint, setPromEndpoint] = useState(PLATFORM_PROMETHEUS)
+  const [promQuery, setPromQuery] = useState('')
+  const [promCriteria, setPromCriteria] = useState<PromCriteria>('<=')
+  const [promValue, setPromValue] = useState('')
+  const [podsText, setPodsText] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -104,6 +117,12 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
   const suggested = taken.includes(base) ? rerunName(base, taken) : base
   const runName = nameTouched ? name : suggested
   const nsLabels = namespaces.data?.find((n) => n.name === targetNs)?.labels
+  const pods = fault?.node ? [] : splitNames(podsText)
+  const nodeName = node.trim()
+  const nodeInfo = nodes.data?.find((n) => n.name === nodeName)
+  const hasProbe = probeKind === 'prom' ? !!promQuery.trim() : !!probeUrl.trim()
+  const settings = safety.data
+  const blackout = settings ? activeBlackout(settings, Date.now()) : undefined
 
   const guards = useMemo(() => reviewLaunch({
     name: runName,
@@ -114,16 +133,25 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
     percent,
     blast: fault?.blast ?? 'low',
     seconds: Number(duration),
-    hasProbe: !!probeUrl.trim(),
+    hasProbe,
     node: !!fault?.node,
     taken,
-  }), [runName, fault, targetNs, nsLabels, label, mode, percent, duration, probeUrl, taken])
+    pods,
+    nodeName,
+    nodeRequired: !!fault && needsNamedNode(fault),
+    nodeControlPlane: !!nodeInfo?.controlPlane,
+    ...(settings ? { lever: { engaged: settings.lever === 'engaged', reason: settings.reason } } : {}),
+    ...(blackout ? { blackout: { to: blackout.to, reason: blackout.reason } } : {}),
+    // pods is derived from podsText; listing the text keeps the memo stable.
+  }), [runName, fault, targetNs, nsLabels, label, mode, percent, duration, hasProbe, taken, podsText, nodeName, nodeInfo, settings, blackout])
   const blocked = guards.filter((g) => g.level === 'block')
   const needsConfirm = guards.some((g) => g.level === 'confirm')
   const allowed = launchAllowed(guards, confirm, runName)
 
   const blastSentence = fault?.node
-    ? `${fault.label} on ${node.trim() ? `node ${node.trim()}` : 'a node the runner picks'} for ${duration}s`
+    ? `${fault.label} on ${nodeName ? `node ${nodeName}` : 'a node the runner picks'} for ${duration}s`
+    : targetNs && pods.length
+    ? `${fault?.label ?? faultId} on pod${pods.length === 1 ? '' : 's'} ${pods.join(', ')} in ${targetNs} for ${duration}s`
     : targetNs
     ? `${fault?.label ?? faultId} on ${modeLabel(mode, percent)} in ${targetNs}${label.trim() ? ` matching ${label.trim()}` : ' (any pod)'}${matched.data && probeSel.ns === targetNs && probeSel.label === label.trim() ? ` — ${matched.data.total} pod${matched.data.total === 1 ? '' : 's'} match now` : ''} for ${duration}s`
     : 'Choose a target namespace.'
@@ -132,6 +160,9 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
     setBusy(true)
     try {
       const code = Number(probeCode)
+      const steadyState: SteadyStateProbe | undefined = probeKind === 'prom'
+        ? (promQuery.trim() ? { kind: 'prom', endpoint: promEndpoint.trim(), query: promQuery.trim(), criteria: promCriteria, value: promValue.trim(), intervalSeconds: 5 } : undefined)
+        : (probeUrl.trim() ? { url: probeUrl.trim(), statusCode: code, intervalSeconds: 5 } : undefined)
       const created = await createChaosEngine({
         fault: faultId,
         name: runName,
@@ -140,9 +171,10 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
         appKind,
         mode,
         percent: mode === 'percent' ? percent : undefined,
-        node: fault?.node ? node.trim() || undefined : undefined,
+        node: fault?.node ? nodeName || undefined : undefined,
+        ...(pods.length ? { pods } : {}),
         env,
-        ...(probeUrl.trim() ? { steadyState: { url: probeUrl.trim(), statusCode: code, intervalSeconds: 5 } } : {}),
+        ...(steadyState ? { steadyState } : {}),
       }, cluster)
       toast.success(`${created.metadata.name} launched — Litmus is selecting targets`)
       void qc.invalidateQueries({ queryKey: ['chaos'] })
@@ -161,8 +193,8 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
     mode: fault?.node ? undefined : mode,
     percent,
     label: fault?.node ? undefined : label,
-    probeUrl,
-    probeCode,
+    ...(probeKind === 'http' ? { probeUrl, probeCode } : promQuery.trim() || promValue.trim() ? { promEndpoint, promQuery, promValue } : {}),
+    ...(fault?.node ? {} : { pods: podsText }),
   })
   const targetValid = Object.keys(errors).length === 0
   const targetReady = !!(fault?.node || (targetNs && !isProtectedNamespace(targetNs))) && targetValid
@@ -240,8 +272,16 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
               </button>
             ))}
           </div>
-          {CHAOS_FAULTS.length > installed.length ? (
-            <div className="text-[11px] text-content-subtle">{CHAOS_FAULTS.length - installed.length} catalogued fault{CHAOS_FAULTS.length - installed.length === 1 ? ' is' : 's are'} not installed on this cluster and not offered.</div>
+          {unavailable.length ? (
+            <details className="rounded-lg border border-edge-default px-3 py-2 text-[11.5px]">
+              <summary className="cursor-pointer text-content-muted">{unavailable.length} installed fault{unavailable.length === 1 ? '' : 's'} cannot run on this cluster</summary>
+              <ul className="mt-1.5 space-y-1">
+                {unavailable.map(({ fault: f, reason }) => <li key={f.id}><span className="font-semibold text-content">{f.label}</span> <span className="text-content-muted">— {reason}</span></li>)}
+              </ul>
+            </details>
+          ) : null}
+          {CHAOS_FAULTS.length > installed.length + unavailable.length ? (
+            <div className="text-[11px] text-content-subtle">{CHAOS_FAULTS.length - installed.length - unavailable.length} catalogued fault{CHAOS_FAULTS.length - installed.length - unavailable.length === 1 ? ' is' : 's are'} not installed on this cluster and not offered.</div>
           ) : null}
         </div>
       ) : null}
@@ -254,9 +294,12 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
             <span className="min-w-0 text-content-muted sm:truncate">{fault.blurb}</span>
           </div>
           {fault.node ? (
-            <Field label="Node" hint="Empty lets the runner pick one. Name a node to be precise.">
-              <Input value={node} onChange={(e) => setNode(e.target.value)} placeholder="production-worker-workers-2" />
-            </Field>
+            <NodePicker
+              value={node}
+              onChange={setNode}
+              nodes={nodes.data}
+              required={needsNamedNode(fault)}
+            />
           ) : (
             <>
               <Field label="Target namespace" hint="Where the pods being broken live. Platform namespaces cannot be targeted from here.">
@@ -277,9 +320,19 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
                   <Select value={appKind} onChange={(e) => setAppKind(e.target.value as AppKind)} options={APP_KINDS.map((k) => ({ value: k, label: k }))} />
                 </Field>
               </div>
+              <Field label="Specific pods" hint="Optional. Pod names in this namespace, comma separated — they replace the share below." error={errors.pods}>
+                <Input value={podsText} onChange={(e) => setPodsText(e.target.value)} placeholder="checkout-7d9f8c-abcde" aria-invalid={!!errors.pods || undefined} />
+              </Field>
+              {matched.data && matched.data.raw.length && probeSel.ns === targetNs ? (
+                <div className="flex flex-wrap gap-1">
+                  {matched.data.raw.slice(0, 8).map((p) => p.metadata.name).filter((n) => !pods.includes(n)).map((n) => (
+                    <button key={n} type="button" onClick={() => setPodsText([...pods, n].join(', '))} className="min-h-7 rounded-full bg-surface-sunken px-2.5 font-mono text-[10.5px] text-content-muted hover:text-content">+ {n}</button>
+                  ))}
+                </div>
+              ) : null}
               {targetNs ? <TargetMatch namespace={targetNs} label={label.trim()} settled={probeSel.ns === targetNs && probeSel.label === label.trim()} selectorOk={selectorOk} pods={matched.data?.total} loading={matched.isLoading} error={matched.error as Error | null} detected={detectedKind} kind={appKind} /> : null}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="How much of it">
+                <Field label="How much of it" hint={pods.length ? 'The named pods are targeted instead.' : undefined}>
                   <Select value={mode} onChange={(e) => setMode(e.target.value as TargetMode)} options={MODES.map((m) => ({ value: m, label: modeLabel(m, percent) }))} />
                 </Field>
                 {mode === 'percent' ? (
@@ -295,12 +348,33 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
               </Field>
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_120px]">
-            <Field label="Steady-state probe" hint="Polled every 5s through the fault. One failed poll fails the run — that is the hypothesis being tested." error={errors.probeUrl}>
-              <Input value={probeUrl} onChange={(e) => setProbeUrl(e.target.value)} placeholder="http://checkout.payments.svc.cluster.local/health" aria-invalid={!!errors.probeUrl || undefined} />
-            </Field>
-            <Field label="Expect status" error={errors.probeCode}><Input inputMode="numeric" value={probeCode} onChange={(e) => setProbeCode(e.target.value)} aria-invalid={!!errors.probeCode || undefined} /></Field>
+          <div className="flex items-center gap-1 text-[11px]" role="group" aria-label="Steady-state probe kind">
+            <span className="mr-1 font-medium text-content-muted">Steady state from</span>
+            {(['http', 'prom'] as const).map((k) => (
+              <button key={k} type="button" aria-pressed={probeKind === k} onClick={() => setProbeKind(k)} className={cn('min-h-7 rounded-full px-2.5 font-medium', probeKind === k ? 'bg-brand-600 text-white' : 'bg-surface-sunken text-content-muted hover:text-content')}>
+                {k === 'http' ? 'HTTP check' : 'Prometheus query'}
+              </button>
+            ))}
           </div>
+          {probeKind === 'http' ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_120px]">
+              <Field label="Steady-state probe" hint="Polled every 5s through the fault. One failed poll fails the run — that is the hypothesis being tested." error={errors.probeUrl}>
+                <Input value={probeUrl} onChange={(e) => setProbeUrl(e.target.value)} placeholder="http://checkout.payments.svc.cluster.local/health" aria-invalid={!!errors.probeUrl || undefined} />
+              </Field>
+              <Field label="Expect status" error={errors.probeCode}><Input inputMode="numeric" value={probeCode} onChange={(e) => setProbeCode(e.target.value)} aria-invalid={!!errors.probeCode || undefined} /></Field>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <Field label="PromQL" hint="Evaluated every 5s through the fault; it must return one number. One breach fails the run." error={errors.promQuery}>
+                <Input value={promQuery} onChange={(e) => setPromQuery(e.target.value)} className="font-mono" placeholder={`sum(rate(http_requests_total{namespace="${targetNs || 'shop-test'}",code=~"5.."}[1m])) / sum(rate(http_requests_total{namespace="${targetNs || 'shop-test'}"}[1m]))`} aria-invalid={!!errors.promQuery || undefined} />
+              </Field>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_90px_120px]">
+                <Field label="Prometheus" error={errors.promEndpoint}><Input value={promEndpoint} onChange={(e) => setPromEndpoint(e.target.value)} aria-invalid={!!errors.promEndpoint || undefined} /></Field>
+                <Field label="Must stay"><Select value={promCriteria} onChange={(e) => setPromCriteria(e.target.value as PromCriteria)} options={PROM_CRITERIA.map((c) => ({ value: c, label: c }))} /></Field>
+                <Field label="Value" error={errors.promValue}><Input inputMode="decimal" value={promValue} onChange={(e) => setPromValue(e.target.value)} placeholder="0.01" aria-invalid={!!errors.promValue || undefined} /></Field>
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -313,6 +387,7 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
             <div className="text-[10px] font-semibold uppercase tracking-wide opacity-70">Blast radius</div>
             <div className="mt-0.5 font-medium">This will: {blastSentence}.</div>
           </div>
+          {safety.isError ? <p className="text-[12px] text-amber-700 dark:text-amber-400">The platform's chaos safety lever could not be read, so the console cannot tell whether chaos is paused. Check Game days before launching.</p> : null}
           {guards.length ? <ul className="space-y-1.5">{guards.map((g, i) => <GuardRow key={i} g={g} />)}</ul> : (
             <div className="text-[12px] text-emerald-700 dark:text-emerald-400">Bounded, probed and labelled — nothing to confirm.</div>
           )}
@@ -324,6 +399,46 @@ export function LaunchWizard({ installed, initialFault, taken = [], onClose, onL
         </div>
       ) : null}
     </Modal>
+  )
+}
+
+/**
+ * The node a node fault hits, picked from the cluster's nodes. The control
+ * plane is listed but cannot be chosen (the review blocks it too); a fault
+ * that must not pick its own node has no "let Litmus pick" option. Falls back
+ * to typing the name when nodes cannot be listed (cluster-scoped read).
+ */
+function NodePicker({ value, onChange, nodes, required }: {
+  value: string
+  onChange(v: string): void
+  nodes?: Array<{ name: string; controlPlane: boolean; ready: boolean; unschedulable: boolean }>
+  required: boolean
+}) {
+  const hint = required
+    ? 'Required: with none, Litmus picks a node itself — possibly the control plane.'
+    : 'Empty lets the runner pick a node. Name one to be precise.'
+  if (!nodes?.length) {
+    return (
+      <Field label="Node" hint={hint}>
+        <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="adhar-workers-2" />
+      </Field>
+    )
+  }
+  return (
+    <Field label="Node" hint={hint}>
+      <Select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        options={[
+          { value: '', label: required ? 'Choose a node…' : 'Let the runner pick' },
+          ...nodes.map((n) => ({
+            value: n.name,
+            disabled: n.controlPlane,
+            label: `${n.name}${n.controlPlane ? ' — control plane, not allowed' : ''}${!n.ready ? ' — NotReady' : ''}${n.unschedulable ? ' — cordoned' : ''}`,
+          })),
+        ]}
+      />
+    </Field>
   )
 }
 

@@ -35,7 +35,7 @@ export function ensureBiStyles(): void {
   const decl = (arr: string[]) => arr.map((c, i) => `--bi-viz-${i + 1}:${c};`).join('')
   el.textContent = `:root{${decl(VIZ_LIGHT)}--bi-grid:color-mix(in oklab, var(--color-edge-default) 70%, transparent);}` +
     `.dark{${decl(VIZ_DARK)}}` +
-    `.bi-fullscreen{position:fixed;inset:0;z-index:70;overflow:auto;background:var(--color-surface-app);padding:16px}`
+    `.bi-fullscreen{position:fixed;inset:0;z-index:70;overflow:auto;background:var(--color-surface-canvas);padding:16px}`
   document.head.appendChild(el)
 }
 
@@ -230,7 +230,7 @@ export function IconButton({
       onClick={onClick}
       className={cn(
         'inline-flex h-8 w-8 items-center justify-center rounded-md text-content-subtle transition-colors hover:bg-surface-sunken hover:text-content disabled:pointer-events-none disabled:opacity-40',
-        active && 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
+        active && 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
         className,
       )}
     >

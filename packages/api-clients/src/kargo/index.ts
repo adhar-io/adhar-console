@@ -403,7 +403,8 @@ function build(_http: HttpClient): KargoClient {
     abortPromotion: async (project, promotion) => {
       await k8s.patch<unknown>(
         `${API}/namespaces/${encodeURIComponent(project)}/promotions/${encodeURIComponent(promotion)}`,
-        { metadata: { annotations: { 'kargo.akuity.io/abort': promotion } } },
+        // The value is an abort request, not a name: Kargo ignores anything but a known action.
+        { metadata: { annotations: { 'kargo.akuity.io/abort': JSON.stringify({ action: 'terminate' }) } } },
         { headers: MERGE_PATCH },
       )
     },

@@ -540,3 +540,129 @@ export function formatRate(rate: number | null | undefined): string {
   if (rate == null || !Number.isFinite(rate)) return '—'
   return `${(rate * 100).toFixed(rate < 0.1 && rate > 0 ? 1 : 0)} %`
 }
+
+/* ─────────── next tier ─────────── */
+
+export type KeyId = 'deploys' | 'lead' | 'cfr' | 'restore'
+
+const BAND_ORDER: Band[] = ['low', 'medium', 'high', 'elite']
+
+/** The band above `band`, with the threshold copy that reaches it; null at elite (or with no band). */
+export function nextTier(key: KeyId, band: Band | null): { band: Band; target: string } | null {
+  if (!band || band === 'elite') return null
+  const next = BAND_ORDER[BAND_ORDER.indexOf(band) + 1]
+  const bench = key === 'deploys' ? BENCHMARKS.deployFrequency : key === 'lead' ? BENCHMARKS.leadTime : key === 'cfr' ? BENCHMARKS.changeFailure : BENCHMARKS.restore
+  return { band: next, target: bench[next] }
+}
+
+/* ─────────── the deploys behind change failure ─────────── */
+
+export interface FailedDeploy {
+  deploy: DeployEvent
+  /** The next good deploy of the same app+env, when there is one. */
+  restoredBy?: DeployEvent
+  /** Failure → that good deploy; null while it is still open. */
+  hours: number | null
+}
+
+/**
+ * Every failed / rolled-back deploy in [from, to), newest first, each with the
+ * good deploy of the same app+env that followed it (which may be after `to`).
+ */
+export function failedDeploys(deploys: DeployEvent[], from: number, to: number): FailedDeploy[] {
+  const groups = new Map<string, DeployEvent[]>()
+  for (const d of deploys) {
+    const k = `${d.project}|${d.env}|${d.app}`
+    groups.set(k, [...(groups.get(k) ?? []), d])
+  }
+  const out: FailedDeploy[] = []
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.at - b.at)
+    list.forEach((d, i) => {
+      if (d.outcome === 'succeeded' || !inWindow(d.at, from, to)) return
+      const restoredBy = list.slice(i + 1).find((x) => x.outcome === 'succeeded')
+      out.push({ deploy: d, restoredBy, hours: restoredBy ? Math.max(0, restoredBy.at - d.at) / HOUR : null })
+    })
+  }
+  return out.sort((a, b) => b.deploy.at - a.deploy.at)
+}
+
+/* ─────────── environments ─────────── */
+
+export interface EnvSummary {
+  env: string
+  deploys: number
+  failed: number
+  changeFailureRate: number | null
+  apps: number
+  lastAt: number | null
+}
+
+/** Deploys per environment over [from, to), in promotion order (dev → prod). Events with no env are left out. */
+export function envSummary(deploys: DeployEvent[], from: number, to: number): EnvSummary[] {
+  const m = new Map<string, { deploys: number; failed: number; apps: Set<string>; lastAt: number }>()
+  for (const d of deploys) {
+    if (!d.env || !inWindow(d.at, from, to)) continue
+    const g = m.get(d.env) ?? { deploys: 0, failed: 0, apps: new Set<string>(), lastAt: 0 }
+    g.deploys++
+    if (d.outcome !== 'succeeded') g.failed++
+    g.apps.add(`${d.project}/${d.app}`)
+    g.lastAt = Math.max(g.lastAt, d.at)
+    m.set(d.env, g)
+  }
+  return [...m.entries()]
+    .map(([env, g]) => ({ env, deploys: g.deploys, failed: g.failed, changeFailureRate: g.deploys ? g.failed / g.deploys : null, apps: g.apps.size, lastAt: g.lastAt || null }))
+    .sort((a, b) => envRank(a.env) - envRank(b.env) || a.env.localeCompare(b.env))
+}
+
+/* ─────────── highlights ─────────── */
+
+export interface Highlight {
+  tone: 'good' | 'warn' | 'bad' | 'neutral'
+  text: string
+  /** The key metric it is about, so the page can focus it. */
+  key?: KeyId
+}
+
+const pctChange = (cur: number, prev: number) => (prev ? (cur - prev) / Math.abs(prev) : null)
+
+/**
+ * What stands out in the period, in plain words: band changes and moves of
+ * 20 % or more against the previous period, where the failures concentrate,
+ * and failures still open. At most `max`, worst first.
+ */
+export function highlights(
+  input: { current: KeyMetrics; previous: KeyMetrics; byApp: BreakdownRow[]; open: number },
+  max = 4,
+): Highlight[] {
+  const { current: c, previous: p } = input
+  const out: Highlight[] = []
+  if (input.open) out.push({ tone: 'bad', key: 'restore', text: `${input.open} ${input.open === 1 ? 'failure is' : 'failures are'} still open — not yet followed by a good deploy or a resolved alert.` })
+
+  const worst = [...input.byApp].filter((r) => r.failed > 0).sort((a, b) => b.failed - a.failed)[0]
+  if (worst && c.failed >= 2 && worst.failed / c.failed >= 0.5 && input.byApp.filter((r) => r.deploys).length > 1) {
+    out.push({ tone: 'warn', key: 'cfr', text: `${worst.key} accounts for ${worst.failed} of the ${c.failed} failed deploys.` })
+  }
+
+  const move = (key: KeyId, label: string, cur: number | null, prev: number | null, goodWhenUp: boolean, fmt: (v: number) => string, bc: Band | null, bp: Band | null) => {
+    if (cur == null || prev == null) return
+    if (bc && bp && bc !== bp) {
+      const up = BAND_ORDER.indexOf(bc) > BAND_ORDER.indexOf(bp)
+      // Values either side of a threshold can round to the same text; then the bands say it all.
+      const values = fmt(prev) === fmt(cur) ? '' : ` (${fmt(prev)} → ${fmt(cur)})`
+      out.push({ tone: up ? 'good' : 'bad', key, text: `${label} moved from ${BAND_LABEL[bp]} to ${BAND_LABEL[bc]}${values}.` })
+      return
+    }
+    const ch = pctChange(cur, prev)
+    if (ch == null || Math.abs(ch) < 0.2) return
+    const good = ch > 0 === goodWhenUp
+    out.push({ tone: good ? 'good' : 'warn', key, text: `${label} ${good ? 'improved' : 'worsened'}: ${fmt(prev)} → ${fmt(cur)}.` })
+  }
+  move('deploys', 'Deploy frequency', c.deploys ? c.perDay : null, p.deploys ? p.perDay : null, true, formatPerDay, c.deployBand, p.deployBand)
+  move('lead', 'Lead time', c.leadP50, p.leadP50, false, formatHours, c.leadBand, p.leadBand)
+  move('cfr', 'Change failure rate', c.changeFailureRate, p.changeFailureRate, false, formatRate, c.changeFailureBand, p.changeFailureBand)
+  move('restore', 'Time to restore', c.restoreP50, p.restoreP50, false, formatHours, c.restoreBand, p.restoreBand)
+
+  const rank = { bad: 0, warn: 1, good: 2, neutral: 3 }
+  return out.sort((a, b) => rank[a.tone] - rank[b.tone]).slice(0, max)
+}

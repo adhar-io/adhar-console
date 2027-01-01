@@ -6,6 +6,12 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.232] - 2027-01-01
+
+### Fixed
+
+- Fix ai assistance
+
 ## [0.1.231] - 2027-01-01
 
 ### Changed

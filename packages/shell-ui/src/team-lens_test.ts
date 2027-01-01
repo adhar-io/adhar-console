@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { lensOrAll, teamProjectLens, teamProjectNames } from './team-lens.ts'
+import { lensOrAll, orgOwns, teamGiteaOrgs, teamNamespaces, teamOwns, teamProjectLens, teamProjectNames } from './team-lens.ts'
 
 Deno.test('lensOrAll narrows while something matches', () => {
   assertEquals(lensOrAll([1, 2, 3, 4], (n) => n % 2 === 0), [2, 4])
@@ -39,4 +39,46 @@ Deno.test('teamProjectNames: the control-plane names of one team, or of the whol
   assertEquals([...teamProjectNames(owners, 'web')], ['acme-web', 'acme-ops'])
   assertEquals([...teamProjectNames(owners, 'research')], [])
   assertEquals(teamProjectNames(owners, '').size, 3)
+})
+
+const owners = [
+  { project: 'adhar', teams: ['platform'], namespaces: ['adhar', 'adhar-dev'] },
+  { project: 'pariksha', teams: ['pariksha'], namespaces: ['pariksha', 'pariksha-dev', 'pariksha-prod'] },
+  { project: 'legacy', teams: ['pariksha'] },
+]
+
+Deno.test('teamNamespaces: the namespaces of one team\'s projects, or of the whole organization', () => {
+  assertEquals([...teamNamespaces(owners, 'pariksha')], ['pariksha', 'pariksha-dev', 'pariksha-prod', 'legacy'])
+  assertEquals(teamNamespaces(owners, '').size, 6)
+  assertEquals([...teamNamespaces(owners, 'ops')], [])
+})
+
+Deno.test('teamOwns: a selected team sees what its projects own, by project or by namespace, and nothing of nobody', () => {
+  const lens = { filtering: true, projectNames: teamProjectNames(owners, 'pariksha'), namespaces: teamNamespaces(owners, 'pariksha') }
+  assertEquals(teamOwns(lens, { project: 'pariksha' }), true)
+  assertEquals(teamOwns(lens, { namespace: 'pariksha-prod' }), true)
+  assertEquals(teamOwns(lens, { project: 'adhar' }), false)
+  assertEquals(teamOwns(lens, { namespace: 'adhar-dev' }), false)
+  // A platform package belongs to no project.
+  assertEquals(teamOwns(lens, { project: 'default', namespace: 'adhar-system' }), false)
+  assertEquals(teamOwns(lens, {}), false)
+  assertEquals(teamOwns({ ...lens, filtering: false }, { project: 'default' }), true)
+})
+
+Deno.test('orgOwns: only the organization\'s projects, and everything while they are unknown', () => {
+  const org = teamProjectNames(owners, '')
+  assertEquals([orgOwns(org, 'pariksha'), orgOwns(org, 'acme-web'), orgOwns(org, undefined)], [true, false, false])
+  assertEquals(orgOwns(null, 'acme-web'), true)
+})
+
+Deno.test('teamGiteaOrgs: a project\'s own Gitea organisation, not one another team shares', () => {
+  const o = [
+    { project: 'adhar', teams: ['platform'], giteaOrganisation: 'adhar' },
+    { project: 'shop', teams: ['payments'], giteaOrganisation: 'adhar' },
+    { project: 'pariksha', teams: ['pariksha'], giteaOrganisation: 'pariksha' },
+    { project: 'old', teams: ['pariksha'] },
+  ]
+  assertEquals([...teamGiteaOrgs(o, 'pariksha')], ['pariksha'])
+  assertEquals([...teamGiteaOrgs(o, 'platform')], [])
+  assertEquals([...teamGiteaOrgs(o, '')], [])
 })

@@ -21,6 +21,7 @@ import { cn } from '@adhar/utils'
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts'
 import { StatTile } from '../components/list-kit.tsx'
 import { useApplications, useProjects } from '../data/functions.ts'
+import { candidateNamespaces, scopeList } from '../data/tenant-scope.ts'
 import { PLATFORM_ENVIRONMENTS } from '../data/functions-model.ts'
 import { useBatchJobList, useBatchRuns, useNamespaceWatches, useNextSchedules, useRunRows } from '../data/batch.ts'
 import {
@@ -110,11 +111,12 @@ export function Batch({ view = 'jobs', framed = false }: { view?: BatchView; fra
   const projects = useProjects()
   const apps = useApplications()
   const candidates = useMemo(
-    () => [...projects.envNamespaces, ...PLATFORM_ENVIRONMENTS, ...(shellNamespace ? [shellNamespace] : [])],
-    [projects.envNamespaces, shellNamespace],
+    () => candidateNamespaces(projects.envNamespaces, PLATFORM_ENVIRONMENTS, shellNamespace, projects.filtering),
+    [projects.envNamespaces, shellNamespace, projects.filtering],
   )
   const listQ = useBatchJobList(candidates)
-  const list = listQ.data
+  // Cluster-wide, so every organisation's: only the selected organisation's and team's (tenant-scope.ts).
+  const list = useMemo(() => scopeList(listQ.data, projects.scope), [listQ.data, projects.scope])
   const runsQ = useBatchRuns(list)
   const anyActive = useMemo(() => (runsQ.data?.runs ?? []).some((r) => isActivePhase(runPhaseOf(r))), [runsQ.data])
   const now = useNow(anyActive)

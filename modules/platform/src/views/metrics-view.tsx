@@ -15,6 +15,7 @@ import { useNodeMetrics, useNodes, usePodMetrics, usePods } from '../data/hooks.
 import { formatBytes, formatCpu, nodeRoles, parseQuantity } from '../data/format.ts'
 import { CapacityDetail, NamespaceDetail, StorageDetail, TrendsDetail } from './metrics-detail.tsx'
 import { ListError } from './list-shell.tsx'
+import { LoadingRows } from '../components/loading-skeleton.tsx'
 
 /**
  * Cluster metrics dashboard — live CPU + memory utilization sourced from
@@ -376,9 +377,7 @@ function TopPods({
             description="Install metrics-server to see live CPU / memory usage per pod."
           />
         ) : loading && sorted.length === 0 ? (
-          <div className="flex items-center gap-2 p-5 text-sm text-content-muted">
-            <Spinner size={14} /> Loading…
-          </div>
+          <LoadingRows label="Loading pod metrics" rows={5} className="p-5" />
         ) : sorted.length === 0 ? (
           <EmptyState compact title="No data" />
         ) : (

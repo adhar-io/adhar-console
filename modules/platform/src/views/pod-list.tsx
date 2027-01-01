@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  Button,
   DataTable,
   EmptyState,
   StatusBadge,
@@ -190,6 +191,11 @@ export function PodsView({ namespace }: { namespace?: string }) {
                   : namespace
                     ? `Namespace "${namespace}" has no pods.`
                     : 'The cluster has no running pods.'
+              }
+              action={
+                search || phase !== 'all'
+                  ? <Button size="sm" onClick={() => { setSearch(''); setPhase('all') }}>Clear filters</Button>
+                  : undefined
               }
             />
           }

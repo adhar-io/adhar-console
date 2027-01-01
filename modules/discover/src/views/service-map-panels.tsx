@@ -151,7 +151,7 @@ export function Chip({ on, onClick, children, title }: { on: boolean; onClick():
       className={cn(
         'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition-colors',
         on
-          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
+          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
       )}
     >

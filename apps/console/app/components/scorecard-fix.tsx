@@ -270,7 +270,7 @@ function ModeToggle({ mode, onChange }: { mode: 'pr' | 'commit'; onChange(m: 'pr
       aria-pressed={mode === m}
       className={cn(
         'flex min-w-0 flex-1 flex-col items-start rounded-md px-2.5 py-1.5 text-left ring-1 ring-inset transition-colors',
-        mode === m ? 'bg-brand-50 ring-transparent dark:bg-brand-500/10' : 'ring-edge-default hover:bg-surface-sunken',
+        mode === m ? 'bg-brand-500/10 ring-transparent' : 'ring-edge-default hover:bg-surface-sunken',
       )}
     >
       <span className="text-[12px] font-medium text-content">{label}</span>

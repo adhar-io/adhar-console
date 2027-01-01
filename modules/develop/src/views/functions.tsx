@@ -30,6 +30,7 @@ import {
   useProjects,
   watchOf,
 } from '../data/functions.ts'
+import { candidateNamespaces, scopeList } from '../data/tenant-scope.ts'
 import {
   cellFor,
   environmentColumns,
@@ -101,11 +102,12 @@ export function Functions({ mode = 'develop' }: { mode?: FunctionsMode } = {}) {
   // environment namespaces, the platform's own environments, and whatever
   // namespace the shell has selected.
   const candidates = useMemo(
-    () => [...projects.envNamespaces, ...PLATFORM_ENVIRONMENTS, ...(shellNamespace ? [shellNamespace] : [])],
-    [projects.envNamespaces, shellNamespace],
+    () => candidateNamespaces(projects.envNamespaces, PLATFORM_ENVIRONMENTS, shellNamespace, projects.filtering),
+    [projects.envNamespaces, shellNamespace, projects.filtering],
   )
   const listQ = useFunctionList(candidates)
-  const list = listQ.data
+  // Cluster-wide, so every organisation's: only the selected organisation's and team's (tenant-scope.ts).
+  const list = useMemo(() => scopeList(listQ.data, projects.scope), [listQ.data, projects.scope])
   const index = useKnativeIndex(list)
 
   const groups = useMemo(

@@ -303,7 +303,7 @@ export function NewIssueModal({
           </select>
           <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Template">
             {templates.map((t) => (
-              <button key={t.id} type="button" role="radio" aria-checked={templateId === t.id} onClick={() => applyTemplate(t.id)} className={cn('rounded-full border px-2.5 py-0.5 text-[12px] font-medium', templateId === t.id ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:text-content')}>
+              <button key={t.id} type="button" role="radio" aria-checked={templateId === t.id} onClick={() => applyTemplate(t.id)} className={cn('rounded-full border px-2.5 py-0.5 text-[12px] font-medium', templateId === t.id ? 'border-transparent bg-brand-500/10 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:text-content')}>
                 {t.name}
               </button>
             ))}
@@ -337,7 +337,7 @@ export function NewIssueModal({
             <div className="flex items-center gap-1 border-b border-edge-subtle px-2 pt-1">
               <button type="button" onClick={() => setPreview(false)} className={cn('px-2 pb-1 text-[11.5px] font-medium', !preview ? 'text-content' : 'text-content-subtle')}>Write</button>
               <button type="button" onClick={() => setPreview(true)} className={cn('px-2 pb-1 text-[11.5px] font-medium', preview ? 'text-content' : 'text-content-subtle')}>Preview</button>
-              <button type="button" onClick={() => setAiOpen((o) => !o)} aria-expanded={aiOpen} className={cn('mb-1 ml-auto inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10', aiOpen && 'bg-brand-50 dark:bg-brand-500/10')}>
+              <button type="button" onClick={() => setAiOpen((o) => !o)} aria-expanded={aiOpen} className={cn('mb-1 ml-auto inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium text-brand-700 hover:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/10', aiOpen && 'bg-brand-500/10 dark:bg-brand-500/10')}>
                 <SparkIcon size={12} /> Write with AI
               </button>
               <span className="pb-1 pl-1 text-[11px] text-content-subtle">Markdown{req('description') ? ' · required' : ''}</span>

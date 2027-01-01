@@ -195,9 +195,10 @@ function CommitRow({ commit: c, active, onOpen, onAuthor }: { commit: gitea.Comm
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen();
+        // Only the row's own key: Enter on a control inside it is that control's.
+        if (e.key === 'Enter' && e.target === e.currentTarget) onOpen();
       }}
-      className={cn('group flex cursor-pointer items-start gap-3 px-4 py-2.5 transition-colors hover:bg-surface-sunken/50 focus-visible:outline-none', active && 'bg-brand-50/60 dark:bg-brand-500/10')}
+      className={cn('group flex cursor-pointer items-start gap-3 px-4 py-2.5 transition-colors hover:bg-surface-sunken/50 focus-visible:outline-none', active && 'bg-brand-500/10')}
     >
       <span className='mt-0.5'><Avatar login={c.author.login} url={c.author.avatar_url} size={26} /></span>
       <div className='min-w-0 flex-1'>

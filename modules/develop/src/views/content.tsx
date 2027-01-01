@@ -210,7 +210,7 @@ function TypeList({ types, selected, onSelect }: { types: ContentType[]; selecte
                     aria-current={t.uid === selected ? 'true' : undefined}
                     className={cn(
                       'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors',
-                      t.uid === selected ? 'bg-brand-50 font-medium text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content hover:bg-surface-sunken',
+                      t.uid === selected ? 'bg-brand-500/10 font-medium text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content hover:bg-surface-sunken',
                     )}
                   >
                     <span className="truncate">{t.schema.displayName}</span>

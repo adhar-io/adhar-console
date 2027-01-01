@@ -768,7 +768,7 @@ function PinMenu({ blocks, pinned, onPin, onUnpin, onPinAll }: { blocks: UiBlock
       trigger={(open, toggle) => (
         <ToolBtn onClick={toggle} active={open} disabled={!blocks.length} title={blocks.length ? 'Pin visuals from this conversation' : 'No visuals in this conversation yet'}>
           <IconPin size={13} /><span className="hidden md:inline">Visuals</span>
-          {left ? <span className="rounded-full bg-brand-50 px-1.5 text-[10px] tabular-nums text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{left}</span> : null}
+          {left ? <span className="rounded-full bg-brand-500/10 px-1.5 text-[10px] tabular-nums text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{left}</span> : null}
         </ToolBtn>
       )}
     >
@@ -776,7 +776,7 @@ function PinMenu({ blocks, pinned, onPin, onUnpin, onPinAll }: { blocks: UiBlock
         <>
           <div className="flex items-center justify-between border-b border-edge-subtle px-3 py-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">This conversation · {blocks.length}</span>
-            {left ? <button type="button" onClick={() => { onPinAll(); close() }} className="rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10">Pin all</button> : null}
+            {left ? <button type="button" onClick={() => { onPinAll(); close() }} className="rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/10">Pin all</button> : null}
           </div>
           <ul className="max-h-72 overflow-y-auto p-1">
             {blocks.slice().reverse().map((b) => {

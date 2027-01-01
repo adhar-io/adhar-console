@@ -2,9 +2,10 @@ import { useMemo } from 'react'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { kargo } from '@adhar/api-clients'
 import { kube } from '@adhar/api-clients/k8s'
-import { canResource, type LiveWatchRef, useAccessReview, useWatchSignal } from '@adhar/shell-ui'
+import { canResource, type LiveWatchRef, useAccessReview, useTeamProjects, useWatchSignal } from '@adhar/shell-ui'
 import { giteaClient } from './git.ts'
 import { queryRange } from './perf-metrics.ts'
+import { namespaceScope, type NamespaceScope, scopeApplications, scopeProjects } from './tenant-scope.ts'
 import {
   type ApplicationXR,
   APPLICATIONS_GVR,
@@ -91,11 +92,19 @@ export interface ProjectInfo {
   environments: string[]
   /** Project → its environments, in order. */
   byProject: Map<string, kargo.ProjectEnv[]>
-  /** The Project XRs themselves (their organisation and team name a team's batch queues). */
+  /** The organisation's Project XRs, every team's (their organisation and team name a team's batch queues). */
   items: kargo.ProjectLike[]
+  /** Which namespaces the lists show (tenant-scope.ts). */
+  scope: NamespaceScope
+  /** A team is selected: the platform's own environments are not its. */
+  filtering: boolean
 }
 
-/** Project XRs → where each environment lives. `[]` when unreadable or not installed. */
+/**
+ * Project XRs → where each environment lives, for the selected organisation
+ * and team only (the control plane holds every organisation's; tenant-scope.ts).
+ * `[]` when unreadable or not installed.
+ */
 export function useProjects() {
   const queryKey = ['functions', 'projects']
   const q = useQuery({
@@ -113,11 +122,13 @@ export function useProjects() {
     staleTime: 30_000,
     retry: 1,
   })
+  const team = useTeamProjects()
   const info = useMemo((): ProjectInfo => {
     const envByNamespace = new Map<string, string>()
     const byProject = new Map<string, kargo.ProjectEnv[]>()
     const order: string[] = []
-    for (const p of q.data ?? []) {
+    const { org, mine } = scopeProjects(q.data ?? [], team)
+    for (const p of mine) {
       const envs = kargo.projectEnvironments(p)
       byProject.set(p.metadata.name, envs)
       for (const e of envs) {
@@ -126,13 +137,25 @@ export function useProjects() {
       }
     }
     order.sort((a, b) => kargo.envOrder(a) - kargo.envOrder(b))
-    return { envByNamespace, envNamespaces: [...envByNamespace.keys()], environments: order, byProject, items: q.data ?? [] }
-  }, [q.data])
+    return { envByNamespace, envNamespaces: [...envByNamespace.keys()], environments: order, byProject, items: org, scope: namespaceScope(q.data ?? [], team), filtering: team.filtering }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q.data, team.key])
   return { ...info, isLoading: q.isLoading }
 }
 
-/** Application XRs (adhar-system) — function apps not yet deployed, and every app's source repository. */
+/**
+ * Application XRs (adhar-system) — function apps not yet deployed, and every
+ * app's source repository — of the selected organisation and team only.
+ */
 export function useApplications() {
+  const team = useTeamProjects()
+  const q = useApplicationXRs()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => (q.data ? scopeApplications(q.data, team) : undefined), [q.data, team.key])
+  return { ...q, data }
+}
+
+function useApplicationXRs() {
   const queryKey = ['functions', 'applications']
   return useQuery({
     queryKey,

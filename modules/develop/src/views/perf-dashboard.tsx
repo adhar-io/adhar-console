@@ -87,7 +87,7 @@ export function PerfDashboard({ insights, runs, onOpenTest, onOpenRun, onOpenRes
   return (
     <div className="space-y-5">
       {live.length ? (
-        <section className="rounded-xl bg-brand-50/40 p-3 dark:bg-brand-500/5">
+        <section className="rounded-xl bg-brand-500/5 p-3 dark:bg-brand-500/5">
           <h3 className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-content">
             <span className="h-2 w-2 animate-pulse rounded-full bg-brand-500" /> Running now · {live.length}
           </h3>

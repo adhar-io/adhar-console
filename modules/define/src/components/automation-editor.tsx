@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Checkbox, EmptyState, Field, Input, Modal, PageActions, Select, useGiteaOrg, useToast, IconPlus } from '@adhar/shell-ui'
+import { Button, Checkbox, EmptyState, Field, Input, Modal, PageActions, Select, giteaRepoListQuery, useGiteaOrgs, useToast, IconPlus } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { gitea } from '@adhar/api-clients'
 import { planeError, useLabels, useProject, useProjectMembers, useProjects, useStates } from '../data/plane.ts'
@@ -388,20 +388,21 @@ function CopyRulesModal({ projectId, states, labels, onClose, onCopy }: {
 }
 
 function RepoWatch({ projectId, repos, action, identifier }: { projectId: string; repos: string[]; action?: ReactNode; identifier?: string }) {
-  const org = useGiteaOrg()
+  const orgs = useGiteaOrgs()
+  const org = orgs.home
   const save = usePatchAutomation()
   const toast = useToast()
   const [pick, setPick] = useState('')
+  const repoList = giteaRepoListQuery(giteaClient, orgs)
   const list = useQuery({
-    queryKey: ['gitea', 'repos', org],
-    queryFn: () => giteaClient.listRepos(org),
-    enabled: !!org,
+    ...repoList,
+    enabled: !!org && repoList.enabled,
     staleTime: 5 * 60_000,
     retry: false,
   })
   const write = (next: string[]) =>
     save.mutate({ id: projectId, fn: (cur) => ({ ...(cur ?? { rules: [] }), rules: cur?.rules ?? [], repos: next }) }, { onError: (e) => toast.error(storeError(e)) })
-  const options = (list.data ?? []).map((r) => `${org}/${r.name}`).filter((r) => !repos.includes(r))
+  const options = (list.data ?? []).map((r) => gitea.repoFullName(r.name, org)).filter((r) => !repos.includes(r))
   return (
     <section>
       <SectionTitle actions={action}>Pull requests · Gitea</SectionTitle>

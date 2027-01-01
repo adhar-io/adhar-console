@@ -8,7 +8,7 @@ import { assertEquals } from 'jsr:@std/assert@1'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { APP_CONFIG_QUERY_KEY, setActiveTeam } from '@adhar/shell-ui'
+import { APP_CONFIG_QUERY_KEY, giteaOrgsQueryKey, setActiveTeam } from '@adhar/shell-ui'
 import { type CatalogResult, useCatalog } from './catalog.ts'
 import type { ProjectOwnership } from './catalog-ownership.ts'
 import { k8sListKey } from './live-k8s.ts'
@@ -23,7 +23,9 @@ function catalog(org: string, team: string, owners: ProjectOwnership[] | undefin
   qc.setQueryData(APP_CONFIG_QUERY_KEY, { giteaOrg: org, integrations: {}, tools: {} })
   if (owners) qc.setQueryData(['catalog', 'project-owners'], owners)
   qc.setQueryData(['catalog', 'registered'], [])
-  qc.setQueryData(['catalog', 'live', 'gitea-repos', org], repos.map((n) => ({ name: n, full_name: `${org}/${n}`, html_url: `https://gitea.example.com/${org}/${n}` })))
+  // The organisations read for repositories: here the tenancy one alone.
+  qc.setQueryData(giteaOrgsQueryKey(org), [org])
+  qc.setQueryData(['catalog', 'live', 'gitea-repos', org, org], repos.map((n) => ({ name: n, full_name: `${org}/${n}`, html_url: `https://gitea.example.com/${org}/${n}` })))
   // The cluster answers with every organisation's.
   qc.setQueryData(['catalog', 'live', 'applications'], [application('reactapp', 'adhar', 'adhar'), application('exam', 'pariksha', 'anvita')])
   const running = [{ metadata: { name: 'reactapp', namespace: 'dev', labels: { 'adhar.io/application': 'reactapp' } } }]

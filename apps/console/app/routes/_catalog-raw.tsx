@@ -258,7 +258,7 @@ function ChipTable({ title, entries, empty }: { title: string; entries: Array<[s
   const LIMIT = 12
   const shown = expanded ? entries : entries.slice(0, LIMIT)
   const copy = (text: string, what: string) =>
-    navigator.clipboard.writeText(text).then(() => toast.success(`Copied ${what}`)).catch(() => toast.error('Could not copy'))
+    (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard unavailable'))).then(() => toast.success(`Copied ${what}`)).catch(() => toast.error('Could not copy'))
   const asMap = () => (entries.every(([, v]) => v === '') ? entries.map(([k]) => k).join('\n') : toYaml(Object.fromEntries(entries)))
   return (
     <section>

@@ -248,7 +248,7 @@ export function CodeEditor({
     document.body.appendChild(a)
     a.click()
     a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const format = () => {
@@ -379,7 +379,7 @@ function ToolBtn({
       className={cn(
         'inline-flex h-7 w-7 items-center justify-center rounded-md transition',
         active
-          ? 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'bg-brand-500/10 text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300'
           : 'text-content-subtle hover:bg-surface-sunken hover:text-content',
       )}
     >

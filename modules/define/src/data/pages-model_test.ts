@@ -25,7 +25,7 @@ import {
   safeImage,
   wordCount,
   TEMPLATES,
-  toggleTaskAt,
+  toggleTaskAt, flattenTree, sortTree, treeKeyMove,
 } from './pages-model.ts'
 
 const page = (id: string, parent: string | null, title = id, order = 0, excerpt = ''): PageMeta => ({
@@ -200,4 +200,52 @@ Deno.test('word count, reading time, labels, backlinks and review reasons', () =
 Deno.test('search matches labels too', () => {
   const pages = [{ ...page('a', null, 'Rotate keys', 0, 'how to rotate'), labels: ['security'] }, page('b', null, 'Other')]
   assertEquals(searchPages(pages, 'security').map((h) => h.page.id), ['a'])
+})
+
+Deno.test('the page list sorts every level and keeps manual order by default', () => {
+  const pages = [
+    { ...page('b', null, 'Beta', 0), updatedAt: '2026-01-03' },
+    { ...page('a', null, 'alpha', 1), updatedAt: '2026-01-01' },
+    { ...page('a2', 'a', 'Zed', 0), updatedAt: '2026-01-02' },
+    { ...page('a1', 'a', 'Item 10', 1), updatedAt: '2026-01-05' },
+    { ...page('a0', 'a', 'Item 9', 2), updatedAt: '2026-01-04' },
+  ]
+  const tree = buildTree(pages)
+  assertEquals(sortTree(tree, 'manual'), tree)
+  const byTitle = sortTree(tree, 'title')
+  assertEquals(byTitle.map((n) => n.page.id), ['a', 'b'])
+  assertEquals(byTitle[0].children.map((n) => n.page.id), ['a0', 'a1', 'a2'])
+  const byDate = sortTree(tree, 'updated')
+  assertEquals(byDate.map((n) => n.page.id), ['b', 'a'])
+  assertEquals(byDate[1].children.map((n) => n.page.id), ['a1', 'a0', 'a2'])
+  // The input is not mutated.
+  assertEquals(tree.map((n) => n.page.id), ['b', 'a'])
+})
+
+Deno.test('visible rows follow what is expanded, and the arrow keys walk them', () => {
+  const tree = buildTree([page('a', null, 'A', 0), page('a1', 'a', 'A1', 0), page('a1x', 'a1', 'A1x', 0), page('b', null, 'B', 1)])
+  assertEquals(flattenTree(tree, new Set()).map((r) => r.id), ['a', 'b'])
+  const rows = flattenTree(tree, new Set(['a']))
+  assertEquals(rows.map((r) => [r.id, r.depth, r.parent, r.hasChildren, r.open]), [
+    ['a', 0, null, true, true],
+    ['a1', 1, 'a', true, false],
+    ['b', 0, null, false, false],
+  ])
+  assertEquals(treeKeyMove(rows, 'a', 'ArrowDown'), { focus: 'a1' })
+  assertEquals(treeKeyMove(rows, 'b', 'ArrowDown'), { focus: 'b' })
+  assertEquals(treeKeyMove(rows, 'a', 'ArrowUp'), { focus: 'a' })
+  assertEquals(treeKeyMove(rows, 'a1', 'End'), { focus: 'b' })
+  assertEquals(treeKeyMove(rows, 'b', 'Home'), { focus: 'a' })
+  // Right: open a closed branch, step into an open one, nothing on a leaf.
+  assertEquals(treeKeyMove(rows, 'a1', 'ArrowRight'), { expand: 'a1' })
+  assertEquals(treeKeyMove(rows, 'a', 'ArrowRight'), { focus: 'a1' })
+  assertEquals(treeKeyMove(rows, 'b', 'ArrowRight'), null)
+  // Left: close an open branch, else step out to the parent.
+  assertEquals(treeKeyMove(rows, 'a', 'ArrowLeft'), { collapse: 'a' })
+  assertEquals(treeKeyMove(rows, 'a1', 'ArrowLeft'), { focus: 'a' })
+  assertEquals(treeKeyMove(rows, 'b', 'ArrowLeft'), null)
+  // A row that is not in the list starts from the top; other keys are ignored.
+  assertEquals(treeKeyMove(rows, undefined, 'ArrowDown'), { focus: 'a' })
+  assertEquals(treeKeyMove(rows, 'a', 'Enter'), null)
+  assertEquals(treeKeyMove([], 'a', 'ArrowDown'), null)
 })

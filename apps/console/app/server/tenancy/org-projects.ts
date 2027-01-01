@@ -69,6 +69,12 @@ export interface ProjectOwnership {
   project: string
   teams: string[]
   namespaces: string[]
+  /**
+   * The Gitea organisation holding the project's repositories, when its XR
+   * says (`status.giteaOrganisation`) — what the console's repository lists
+   * read besides the organisation's own.
+   */
+  giteaOrganisation?: string
 }
 
 interface RecordedProject {
@@ -124,11 +130,17 @@ export function projectOwnership(
       project,
       teams: [...new Set([...(had?.teams ?? []), ...effectiveTeams(doc.teams, teams, xr?.team)])],
       namespaces: xr?.namespaces ?? [project],
+      ...(xr?.giteaOrganisation ? { giteaOrganisation: xr.giteaOrganisation } : {}),
     })
   }
   for (const xr of xrs) {
     if (xr.organisation !== org || out.has(xr.name)) continue
-    out.set(xr.name, { project: xr.name, teams: xr.team ? [xr.team] : [], namespaces: xr.namespaces ?? [xr.name] })
+    out.set(xr.name, {
+      project: xr.name,
+      teams: xr.team ? [xr.team] : [],
+      namespaces: xr.namespaces ?? [xr.name],
+      ...(xr.giteaOrganisation ? { giteaOrganisation: xr.giteaOrganisation } : {}),
+    })
   }
   return [...out.values()].sort((a, b) => a.project.localeCompare(b.project))
 }

@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { plane } from '@adhar/api-clients'
-import { useAppConfigSettled, usePlaneWorkspace, useToolPublicUrl } from '@adhar/shell-ui'
+import { useAppConfigSettled, usePlaneWorkspace, useTeamScope, useToolPublicUrl } from '@adhar/shell-ui'
 import { activeProjectKey } from './active-project.ts'
 import { workspacePending } from './plane-error.ts'
+import { KIND, patchDoc, type ProjectMeta, useProjectMetas } from './planning-store.ts'
+import { planeProjectsOfTeam } from './team-plane-projects.ts'
+import { useAdharProjects } from './workspace-projects.ts'
 
 /**
  * Plane.so client + per-resource hooks for the Define module.
@@ -53,7 +56,33 @@ export function setStoredProjectId(workspace: string, id: string) {
 
 /* ───── queries ───── */
 
+/**
+ * The Plane projects of the selected team (every one when no team is
+ * selected): what every Define page lists, picks from and counts. The
+ * organisation's one workspace holds every team's projects, so without this
+ * the Pariksha team saw the Platform Team's (team-plane-projects.ts).
+ */
 export function useProjects() {
+  const all = useWorkspaceProjects()
+  const organisation = usePlaneWorkspace()
+  const { team, filtering } = useTeamScope()
+  const metas = useProjectMetas()
+  const owned = useAdharProjects(filtering)
+  // Ownership that cannot be read narrows nothing, as for services (team-scope.tsx).
+  if (!filtering || !all.data || owned.isError) return all
+  // Not narrowed yet is not "none": keep loading rather than flash an empty list.
+  const pending = metas.isLoading || owned.isLoading
+  const metaById = new Map((metas.data ?? []).map((d) => [d.id, d.data] as const))
+  const data = pending ? undefined : planeProjectsOfTeam(all.data, metaById, owned.data, organisation, team)
+  return { ...all, data, isLoading: pending, isPending: pending }
+}
+
+/**
+ * Every Plane project of the organisation's workspace, whatever team is
+ * selected. Only for resolving one project by id (a link may name another
+ * team's); lists use `useProjects`.
+ */
+export function useWorkspaceProjects() {
   const WORKSPACE_SLUG = usePlaneWorkspace()
   // Not before the config names the organisation's workspace: the default is
   // the platform's, and every project-scoped query follows from this list.
@@ -244,10 +273,19 @@ export function useDeleteIssue(projectId?: string) {
 
 export function useCreateProject() {
   const WORKSPACE_SLUG = usePlaneWorkspace()
+  const { team } = useTeamScope()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: Partial<plane.Project>) => planeClient.createProject(WORKSPACE_SLUG, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['plane', 'projects', WORKSPACE_SLUG] }),
+    mutationFn: async (body: Partial<plane.Project>) => {
+      const created = await planeClient.createProject(WORKSPACE_SLUG, body)
+      // Made while a team is selected: it is that team's, or it would vanish from its list at once.
+      if (team) await patchDoc<ProjectMeta>(KIND.project, created.id, (cur) => ({ ...(cur ?? {}), teams: [...new Set([...(cur?.teams ?? []), team])] })).catch(() => {})
+      return created
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['plane', 'projects', WORKSPACE_SLUG] })
+      qc.invalidateQueries({ queryKey: ['define-store', KIND.project] })
+    },
   })
 }
 

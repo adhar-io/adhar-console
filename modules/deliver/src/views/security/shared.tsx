@@ -114,7 +114,7 @@ export function Tile({
       aria-pressed={onClick ? Boolean(active) : undefined}
       className={cn(
         'min-w-0 rounded-xl border px-3.5 py-3 text-left transition-colors',
-        active ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised',
+        active ? 'border-transparent bg-brand-500/10 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised',
         onClick ? 'hover:border-edge-strong' : 'cursor-default',
       )}
     >

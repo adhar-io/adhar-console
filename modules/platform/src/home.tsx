@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { dynamicXrPlural, k8sCategoryOf, k8sPageOf, PageHeader, Spinner, XR_SECTION_BY_ID } from '@adhar/shell-ui'
 import { CategoryPage } from './components/category-page.tsx'
+import { categoryTabIcon } from './views/category-tab-icons.tsx'
 import { ConnectionGate } from './components/connection-banner.tsx'
 import { ChaosView } from './views/chaos.tsx'
 import { PlatformDashboard } from './views/dashboard.tsx'
@@ -436,7 +437,7 @@ function PlatformSection({ section }: { section?: string }) {
       {category ? (
         <CategoryPage
           title={category.label}
-          tabs={category.pages.map((p) => ({ id: p.id, label: p.label, description: p.description }))}
+          tabs={category.pages.map((p) => ({ id: p.id, label: p.label, description: p.description, icon: categoryTabIcon(p.id, p.label) }))}
           active={active}
         >
           <SectionBody active={active} namespace={namespace} />

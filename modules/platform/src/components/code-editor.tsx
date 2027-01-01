@@ -200,6 +200,13 @@ export function CodeEditor({
   }, [ready, readOnly, minimap, wordWrap])
 
   // Re-layout when toggling fullscreen.
+  // The language is an option of the MODEL, not the editor: a viewer reused for
+  // another file (a ConfigMap's next key) kept the first file's highlighting.
+  useEffect(() => {
+    const model = editorRef.current?.getModel()
+    if (ready && model) monacoRef.current?.editor.setModelLanguage?.(model, language)
+  }, [ready, language])
+
   useEffect(() => {
     if (ready) requestAnimationFrame(() => editorRef.current?.layout())
   }, [ready, fullscreen])
@@ -214,13 +221,13 @@ export function CodeEditor({
   }, [])
 
   const copy = () => {
-    try {
-      navigator.clipboard?.writeText(editorRef.current?.getValue() ?? value)
+    // writeText rejects asynchronously when the clipboard is blocked; say "Copied" only once it is.
+    const done = navigator.clipboard?.writeText(editorRef.current?.getValue() ?? value)
+    if (!done) return
+    done.then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    } catch {
-      /* clipboard blocked */
-    }
+    }, () => {/* clipboard blocked */})
   }
 
   const download = () => {
@@ -235,7 +242,8 @@ export function CodeEditor({
     document.body.appendChild(a)
     a.click()
     a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
+    // Not at once: Safari cancels a download whose URL is revoked in the same task.
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const format = () => {
@@ -306,7 +314,11 @@ export function CodeEditor({
             Editor failed to load ({failed}) — showing plain text.
           </div>
           <textarea
-            readOnly
+            // An editable editor stays editable without Monaco; only a viewer is read-only.
+            readOnly={readOnly || !onChange}
+            onChange={(e) => onChange?.(e.target.value)}
+            spellCheck={false}
+            aria-label={typeof title === 'string' ? title : 'Contents'}
             value={value}
             className="flex-1 resize-none bg-surface-sunken p-3 font-mono text-[11px] leading-relaxed text-content outline-none"
           />
@@ -366,7 +378,7 @@ function ToolBtn({
       className={cn(
         'inline-flex h-7 w-7 items-center justify-center rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40',
         active
-          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300'
           : 'text-content-subtle hover:bg-surface-sunken hover:text-content',
       )}
     >

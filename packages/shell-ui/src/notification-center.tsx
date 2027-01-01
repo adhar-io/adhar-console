@@ -443,7 +443,7 @@ export function NotificationCard({
             <button type="button" onClick={onTicket} disabled={ticketPending} className="ml-auto inline-flex items-center gap-1 rounded-md border border-edge-default px-2 py-0.5 font-medium text-content-muted hover:bg-surface-sunken disabled:opacity-60">{ticketPending ? 'Creating ticket…' : 'Create support ticket'}</button>
           ) : null}
           {onAsk ? (
-            <button type="button" onClick={onAsk} className={cn(!onTicket && 'ml-auto', 'inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/15')}><IconSpark /> Ask Adhar AI</button>
+            <button type="button" onClick={onAsk} className={cn(!onTicket && 'ml-auto', 'inline-flex items-center gap-1 rounded-md bg-brand-500/10 px-2 py-0.5 font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/15')}><IconSpark /> Ask Adhar AI</button>
           ) : null}
         </div>
         {open ? (

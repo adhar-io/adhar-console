@@ -477,7 +477,7 @@ export function ArgoApps() {
 
       {/* ── bulk bar ── */}
       {selected.size > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50/60 px-3 py-2 text-[12px] dark:bg-brand-500/10">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-500/10 px-3 py-2 text-[12px] dark:bg-brand-500/10">
           <span className="font-medium text-content">{selected.size} selected</span>
           <Button size="sm" variant="primary" onClick={bulkSync} loading={sync.isPending} leading={<IconSync />}>
             Sync selected
@@ -1439,7 +1439,7 @@ function HistoryRow({
     <li
       className={cn(
         'flex items-center gap-3 rounded-lg border p-2.5',
-        h.current ? 'border-transparent bg-brand-50/40 dark:bg-brand-500/10' : 'border-edge-subtle bg-surface-raised',
+        h.current ? 'border-transparent bg-brand-500/5 dark:bg-brand-500/10' : 'border-edge-subtle bg-surface-raised',
       )}
     >
       <div className="min-w-0 flex-1">

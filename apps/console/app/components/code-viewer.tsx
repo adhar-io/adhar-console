@@ -90,8 +90,7 @@ export function CodeViewer({
   const shownPath = pathAt(hoverLine ?? cursor.line)
 
   const copyText = (t: string, what: string, description?: string) =>
-    navigator.clipboard
-      .writeText(t)
+    (navigator.clipboard?.writeText(t) ?? Promise.reject(new Error('Clipboard unavailable')))
       .then(() => toast.success(`Copied ${what}`, { description }))
       .catch(() => toast.error('Could not copy to the clipboard'))
   const copyPath = (line = cursor.line) => {
@@ -359,7 +358,7 @@ export function ToggleChip({ on, onClick, title, children }: { on: boolean; onCl
       className={cn(
         'rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
         on
-          ? 'bg-brand-50 text-brand-700 ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-400/30'
+          ? 'bg-brand-500/10 text-brand-700 ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-400/30'
           : 'text-content-muted ring-edge-default hover:bg-surface-sunken hover:text-content',
       )}
     >

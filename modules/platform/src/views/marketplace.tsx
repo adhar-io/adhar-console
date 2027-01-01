@@ -582,7 +582,7 @@ function CategoryChip({
       className={cn(
         'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition-colors',
         on
-          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >
@@ -773,11 +773,11 @@ const FOOTER_TEXT: Record<PackagePhase, string> = {
 
 const PILL_TONE: Record<PackagePhase, string> = {
   disabled: 'bg-surface-sunken text-content-subtle ring-edge-subtle',
-  enabling: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+  enabling: 'bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
   enabled: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
   updating: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
   failed: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
-  disabling: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+  disabling: 'bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
 }
 
 const PILL_DOT: Partial<Record<PackagePhase, string>> = {
@@ -916,7 +916,7 @@ function AppDrawer({ app, onClose }: { app: MarketplaceApp; onClose(): void }) {
             </div>
 
             {app.state.settling && app.state.phase !== 'updating' ? (
-              <div className="mt-3 flex items-center gap-2 rounded-lg bg-brand-50 dark:bg-brand-500/10 px-3 py-2 text-[12px] text-brand-800 dark:text-brand-300">
+              <div className="mt-3 flex items-center gap-2 rounded-lg bg-brand-500/10 px-3 py-2 text-[12px] text-brand-800 dark:text-brand-300">
                 <Spinner size={12} /> {toggle.isPending ? 'Committing to Gitea…' : app.state.detail ?? 'Argo CD is reconciling this change.'}
               </div>
             ) : null}
@@ -1115,7 +1115,7 @@ function AppIcon({ app, size = 40 }: { app: MarketplaceApp; size?: number }) {
 }
 
 const SOURCE_CHIP: Record<ChartSource, string> = {
-  core: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+  core: 'bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
   partner: 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-transparent',
   community: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
 }

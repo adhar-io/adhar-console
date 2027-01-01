@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { Button, interactiveCardClass, Modal, SearchInput, segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
+import { Button, interactiveCardClass, Modal, SearchInput, segmentClass, segmentedTrackClass, tabIconsFor } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { SIZE_LABEL, type WidgetCategory, type WidgetDef, WIDGETS, type WidgetType } from '../data/dashboard-layout.ts'
 
@@ -18,6 +18,7 @@ export function WidgetPicker({ open, onClose, present, onAdd, onRemove }: {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<WidgetCategory | 'all'>('all')
   const cats = useMemo(() => [...new Set(WIDGETS.map((w) => w.category))], [])
+  const catIcons = useMemo(() => tabIconsFor(['all', ...cats].map((c) => ({ id: c, label: c === 'all' ? 'All' : c }))), [cats])
   const f = q.trim().toLowerCase()
   const shown = WIDGETS.filter((w) => (cat === 'all' || w.category === cat) && (!f || `${w.title} ${w.description}`.toLowerCase().includes(f)))
   const available = WIDGETS.filter((w) => !present.has(w.type)).length
@@ -44,8 +45,9 @@ export function WidgetPicker({ open, onClose, present, onAdd, onRemove }: {
                 role="tab"
                 aria-selected={cat === c}
                 onClick={() => setCat(c)}
-                className={segmentClass(cat === c, { size: 'sm' })}
+                className={segmentClass(cat === c, { size: 'sm', className: 'gap-1.5' })}
               >
+                {catIcons.get(c)}
                 {c === 'all' ? 'All' : c}
               </button>
             ))}
@@ -71,7 +73,7 @@ function PickerCard({ def, on, onAdd, onRemove }: { def: WidgetDef; on: boolean;
         on ? 'border-edge-default' : cn('border-edge-default', interactiveCardClass),
       )}
     >
-      <div className={cn('relative flex h-28 items-end justify-center border-b pb-3 border-edge-subtle', on ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'bg-surface-sunken/50')}>
+      <div className={cn('relative flex h-28 items-end justify-center border-b pb-3 border-edge-subtle', on ? 'bg-brand-500/10 dark:bg-brand-500/10' : 'bg-surface-sunken/50')}>
         <WidgetPreview type={def.type} />
         {on
           ? (

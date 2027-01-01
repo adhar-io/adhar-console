@@ -2,7 +2,7 @@ import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1'
 import {
   composedRefs, compositionOf,
   attentionItems, changeLog, cloneManifest, cloneName, filterXrs, groupXrs, ownership, ownershipPatch,
-  pausePatch, protectPatch, toCsv, toYamlBundle, validLabelValue, type XrLike, xrState,
+  pausePatch, protectPatch, toCsv, toYamlBundle, validLabelValue, type XrLike, xrProject, xrState, xrVisible,
 } from './xr-ops.ts'
 
 const NOW = Date.parse('2026-10-11T12:00:00Z')
@@ -132,4 +132,24 @@ Deno.test('compositionOf reads the Crossplane v2 location first, then v1', () =>
   assertEquals(compositionOf(v2sel), 'provider=local')
   assertEquals(compositionOf(xr('v1', {}, undefined, { compositionRef: { name: 'pg-small' } })), 'pg-small')
   assertEquals(compositionOf(xr('none')), '')
+})
+
+Deno.test('xrVisible: a selected team sees its projects\' resources, nobody else\'s and not the platform\'s', () => {
+  const xr = (name: string, namespace: string, labels: Record<string, string> = {}, project?: string) => ({ metadata: { name, namespace, labels }, spec: project ? { parameters: { project } } : {} })
+  const team = { filtering: true, projectNames: new Set(['pariksha']), namespaces: new Set(['pariksha', 'pariksha-dev']), orgProjectNames: new Set(['adhar', 'pariksha']) }
+  const rows = [
+    xr('p-bucket', 'adhar-system', { 'adhar.io/project': 'pariksha' }),
+    xr('p-db', 'pariksha-dev'),
+    xr('p-cache', 'adhar-system', {}, 'pariksha'),
+    xr('a-bucket', 'adhar-system', { 'adhar.io/project': 'adhar' }),
+    xr('platform-db', 'adhar-system'),
+    xr('acme-db', 'adhar-system', { 'adhar.io/project': 'acme-web' }),
+  ]
+  assertEquals(rows.filter((r) => xrVisible(r, team)).map((r) => r.metadata.name), ['p-bucket', 'p-db', 'p-cache'])
+  // No team: the organisation's and the platform's, never another organisation's.
+  assertEquals(rows.filter((r) => xrVisible(r, { ...team, filtering: false })).map((r) => r.metadata.name), ['p-bucket', 'p-db', 'p-cache', 'a-bucket', 'platform-db'])
+  // Not known yet: nothing is hidden for belonging elsewhere.
+  assertEquals(rows.filter((r) => xrVisible(r, { ...team, filtering: false, orgProjectNames: null })).length, 6)
+  assertEquals(xrProject(rows[0]), 'pariksha')
+  assertEquals(xrProject(rows[4]), undefined)
 })

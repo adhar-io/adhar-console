@@ -1064,7 +1064,7 @@ function EnvCard({ ctx, row, step, onPromote }: { ctx: Ctx; row: EnvRow; step: n
                 onClick={onPromote}
                 disabled={kargo!.busyWithOther}
                 title={kargo!.busyWithOther ? `Another application's promotion is running in ${stage.name}` : `Promote ${ctx.appName} in ${row.label}`}
-                className="rounded px-1.5 py-0.5 font-semibold text-brand-700 transition-colors hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10 pointer-coarse:py-2"
+                className="rounded px-1.5 py-0.5 font-semibold text-brand-700 transition-colors hover:bg-brand-500/10 dark:text-brand-300 pointer-coarse:py-2"
               >
                 Promote…
               </button>

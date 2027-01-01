@@ -11,7 +11,7 @@ import { PlanDesigner } from './designer.tsx'
 import { ProgramView, useCoverageApps } from './program.tsx'
 import { QuickGameDayDialog } from './quick.tsx'
 import { CompareDrawer, ReportDrawer } from './report.tsx'
-import { Kpi, LeverBanner, RunBadge, Section, VerdictBadge, VerdictDots } from './ui.tsx'
+import { Kpi, LeverBanner, RunBadge, Section, TabIcon, VerdictBadge, VerdictDots } from './ui.tsx'
 
 type Tab = 'overview' | 'plans' | 'history' | 'program'
 type NewPlan = { name?: string; parameters: GameDayParameters; labels?: Record<string, string>; annotations?: Record<string, string> }
@@ -62,7 +62,7 @@ export function GameDaysHome({ onOpenRun, initialQuick, onQuickClosed }: { onOpe
         value={tab}
         onChange={setTab}
         ariaLabel="Game days"
-        tabs={[{ id: 'overview', label: 'Overview' }, { id: 'plans', label: 'Plans', badge: plans.length || undefined }, { id: 'history', label: 'History' }, { id: 'program', label: 'Program' }]}
+        tabs={[{ id: 'overview', label: 'Overview', icon: <TabIcon d="M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z" /> }, { id: 'plans', label: 'Plans', icon: <TabIcon d="M9 5h10M9 12h10M9 19h10M4.5 5h.01M4.5 12h.01M4.5 19h.01" />, badge: plans.length || undefined }, { id: 'history', label: 'History', icon: <TabIcon d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" /> }, { id: 'program', label: 'Program', icon: <TabIcon d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" /> }]}
       />
       {plansQ.error ? <EmptyState tone="error" title="Plans could not be read" description={(plansQ.error as Error).message} /> : null}
       {tab === 'overview' ? <Overview plans={plans} runs={runs} reports={reports} loading={plansQ.isLoading || runsQ.isLoading} onOpenRun={onOpenRun} onOpenPlan={(ns, n) => patch({ gdplan: `${ns}/${n}` })} scope={scope} /> : null}
@@ -110,7 +110,7 @@ function Overview({ plans, runs, reports, loading, onOpenRun, onOpenPlan, scope 
         {live.length === 0 ? <p className="text-[12px] text-content-subtle">No game day is running.</p> : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {live.map((r) => (
-              <li key={`${r.namespace}/${r.name}`} className="rounded-xl border border-edge-default p-3">
+              <li key={`${r.namespace}/${r.name}`} className="rounded-lg bg-surface-sunken/60 p-3">
                 <div className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-content">{r.snapshot?.displayName || r.plan}</span>
                   <RunBadge phase={r.phase} live />

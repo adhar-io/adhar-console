@@ -89,7 +89,7 @@ export function GateDetails({ gate, previous, waivers, compact = false }: { gate
       ) : null}
 
       {builderOnly ? (
-        <p className="rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2 text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
+        <p className="rounded-lg bg-sky-50/60 px-3 py-2 text-sky-900 dark:bg-sky-500/10 dark:text-sky-100">
           Every failing finding comes from the build platform (buildpack or run-image layers), not from this repository's code or dependencies. The app team cannot fix them; a newer builder will.
         </p>
       ) : null}

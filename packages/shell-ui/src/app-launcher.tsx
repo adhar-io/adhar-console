@@ -750,7 +750,7 @@ export function AppLauncher({ apps = DEFAULT_APP_LINKS }: AppLauncherProps) {
         className={cn(
           'relative flex h-9 w-9 items-center justify-center rounded-lg transition-all duration-150',
           open
-            ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 shadow-sm'
+            ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300 shadow-sm'
             : 'text-content-muted hover:bg-surface-sunken hover:text-content',
         )}
       >

@@ -10,8 +10,13 @@ import {
   segmentedTrackClass,
   Select,
   Spinner,
+  toPublicUrl,
   useClickOutside,
+  useGiteaOrg,
+  useGiteaOrgs,
+  usePublicBaseDomain,
   useTeamProjects,
+  useToolPublicUrl,
   useToast,
   DrawerWidenButton,
   useDrawerWidth,
@@ -27,7 +32,9 @@ import {
   useCiRuns,
   useGiteaCommits,
   useGiteaPulls,
+  useGiteaRepo,
   useGiteaRepos,
+  type RepoListing,
   useImageArtifacts,
   useProjectXRs,
 } from '../data/flow.ts';
@@ -63,6 +70,7 @@ import {
   type FlowApp,
   type FlowStage,
   fmtDuration,
+  giteaOwners,
   imageRepoFor,
   type LeadTimeBreakdown,
   leadTimes,
@@ -72,8 +80,12 @@ import {
   ok,
   type PackageRow,
   platformPackages,
+  projectOwnersOf,
   readRun,
   relTime,
+  repoCandidates,
+  type RepoLink,
+  repoOwnerOf,
   resolveRepo,
   runIsForApp,
   type RunView,
@@ -293,6 +305,8 @@ const HEALTH_WORD: Record<AppSummary['health'], string> = {
 
 /* ─────────── root ─────────── */
 
+const NO_REPOS: RepoListing['repos'] = [];
+
 export function DeliveryFlow() {
   const params = useFlowParams();
   const setParams = useSetFlowParams();
@@ -302,7 +316,18 @@ export function DeliveryFlow() {
   const xrs = useApplicationXRs();
   const projects = useProjectXRs();
   const argo = useAllArgoApps();
-  const repos = useGiteaRepos();
+  const org = useGiteaOrg();
+  // A project keeps its repositories in its own Gitea organisation; list every one an app may live in.
+  const projectOwners = useMemo(() => projectOwnersOf(projects.data ?? []), [projects.data]);
+  const owners = useMemo(
+    () => giteaOwners({ defaultOwner: org, projectOwners, xrs: xrs.data }),
+    [org, projectOwners, xrs.data],
+  );
+  // Wait for the sources that name the organisations, so the list is read once and whole.
+  const ownersKnown = !projects.isLoading && !xrs.isLoading;
+  const repos = useGiteaRepos(owners, ownersKnown);
+  const repoList = repos.data?.repos ?? NO_REPOS;
+  const reposSettled = ownersKnown && !repos.isLoading && !repos.isPlaceholderData;
   const runsQ = useCiRuns();
   const stages = useStages();
   const freight = useFreight();
@@ -315,10 +340,12 @@ export function DeliveryFlow() {
       collectApps({
         xrs: xrs.data ?? [],
         argoApps: argo.data ?? [],
-        repos: repos.data ?? [],
+        repos: repoList,
         projects: (projects.data ?? []).map((p) => p.metadata.name),
+        projectOwners,
+        defaultOwner: org,
       }),
-    [xrs.data, argo.data, repos.data, projects.data],
+    [xrs.data, argo.data, repoList, projects.data, projectOwners, org],
   );
   // Keyed on content: useTeamProjects returns a fresh set every render.
   const names = [...team.projectNames].map((v) => v.toLowerCase()).sort().join(',');
@@ -358,7 +385,7 @@ export function DeliveryFlow() {
         v,
       ): v is string => Boolean(v));
       const fr = appFreight(freight.data ?? [], app, extraWh);
-      const hasRepo = Boolean(resolveRepo(app, repos.data ?? []));
+      const hasRepo = Boolean(resolveRepo(app, repoList));
       out.set(app.key, {
         envs,
         runs,
@@ -376,7 +403,7 @@ export function DeliveryFlow() {
     argo.data,
     rollouts.data,
     runPairs,
-    repos.data,
+    repoList,
   ]);
 
   const app = findApp(apps, params.app) ?? apps[0];
@@ -388,15 +415,33 @@ export function DeliveryFlow() {
     return boardRow(a, c ?? { envs: [], runs: [], freight: [], summary: summarizeApp(a, { envs: [], runs: [], freight: [], hasRepo: false }) });
   }), [apps, ctx]);
 
-  const listLoading = team.loading || ((xrs.isLoading || argo.isLoading || repos.isLoading) && !allApps.length);
-  const listErrors = [
+  const repoNames = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const a of apps) {
+      const r = resolveRepo(a, repoList);
+      if (r) out.set(a.key, r.full_name || r.name);
+    }
+    return out;
+  }, [apps, repoList]);
+
+  const listLoading = team.loading || ((xrs.isLoading || argo.isLoading || (ownersKnown && repos.isLoading)) && !allApps.length);
+  const unread = repos.data?.unread ?? [];
+  const sourceErrors = [
     xrs.isError && !xrs.data ? sourceProblem('Application resources', toSrc(xrs)) : undefined,
     argo.isError && !argo.data ? sourceProblem('Argo CD', toSrc(argo)) : undefined,
     repos.isError && !repos.data ? sourceProblem('Gitea', toSrc(repos)) : undefined,
+  ];
+  const listErrors = [
+    ...sourceErrors,
+    unread.length
+      ? `Gitea would not list the repositories of ${unread.map((u) => u.owner).join(', ')}${
+        unread.every((u) => u.status === 401 || u.status === 403) ? ' — you are not allowed to read them' : ''
+      }. Applications built there may show no repository.`
+      : undefined,
   ].filter((v): v is string => Boolean(v));
   // Every source failed and none has cached data: that is "couldn't read", not
   // "no applications yet" — say so and offer a retry instead of an empty state.
-  const listFailed = listErrors.length === 3 && !allApps.length;
+  const listFailed = sourceErrors.every(Boolean) && !allApps.length;
   const retryList = () => {
     void xrs.refetch();
     void argo.refetch();
@@ -453,23 +498,16 @@ export function DeliveryFlow() {
         <Button variant='secondary' onClick={copyLink} disabled={!app && !showPlatform}>Copy link</Button>
       </PageActions>
 
-      {platform.length && !showPlatform
-        ? (
-          <p className='-mt-2 text-[11.5px] text-content-subtle'>
-            {platform.length}{' '}
-            platform packages are not shown — they are installed from the platform's release channel
-            and synced by Argo CD, not built per commit.
-          </p>
-        )
-        : null}
-
       {listErrors.length
         ? (
           <div
             role='status'
             className='rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-900 [overflow-wrap:anywhere] dark:bg-amber-500/10 dark:text-amber-200'
           >
-            <div className='font-medium'>The application list may be incomplete</div>
+            <div className='flex items-center justify-between gap-3'>
+              <div className='font-medium'>The application list may be incomplete</div>
+              <Button size='xs' variant='ghost' onClick={retryList}>Retry</Button>
+            </div>
             <ul className={cn('mt-1 space-y-0.5', listErrors.length > 1 && 'list-disc pl-4')}>
               {listErrors.map((e) => <li key={e}>{e}</li>)}
             </ul>
@@ -487,6 +525,8 @@ export function DeliveryFlow() {
         ? (
           <AllApps
             rows={board}
+            repos={repoNames}
+            reposSettled={reposSettled && !repos.isError}
             state={params.state}
             q={params.q ?? ''}
             setParams={setParams}
@@ -506,6 +546,7 @@ export function DeliveryFlow() {
                 summary: summarizeApp(app, { envs: [], runs: [], freight: [], hasRepo: false }),
               }}
             repos={toSrc(repos)}
+            reposSettled={reposSettled}
             runsSrc={toSrc(runsQ)}
             freightSrc={toSrc(freight)}
             warehouses={toSrc(warehouses)}
@@ -530,7 +571,7 @@ export function DeliveryFlow() {
         : (
           <EmptyState
             title={team.filtering ? `The ${team.team} team has no applications yet` : 'No team applications yet'}
-            description={`The delivery flow follows the applications your teams build, from commit to production. An application appears here once it exists as an Application resource (create one from a template in the catalog), is deployed by Argo CD with the adhar.io/application label, or has its own repository in the Gitea org.${
+            description={`The delivery flow follows the applications your teams build, from commit to production. An application appears here once it exists as an Application resource (create one from a template in the catalog), is deployed by Argo CD with the adhar.io/application label, or has its own repository in ${owners.length > 1 ? 'one of the Gitea organisations read here' : `the ${org} Gitea organisation`}.${
               platform.length
                 ? ` The ${platform.length} platform packages are excluded — use “Show platform packages” to see their GitOps status.`
                 : ''
@@ -566,7 +607,7 @@ function AppPicker({ apps, selected, summaries, onPick }: {
         aria-haspopup='listbox'
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className='flex h-9 max-w-full items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 text-left text-sm shadow-sm hover:border-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40'
+        className='flex h-9 max-w-full items-center gap-2 rounded-lg border border-edge-default bg-surface-raised px-3 text-left text-sm hover:border-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40'
       >
         <span
           className={cn('h-2 w-2 shrink-0 rounded-full', HEALTH_DOT[sel?.health ?? 'unknown'])}
@@ -713,7 +754,9 @@ function PlatformToggle(
 interface AppFlowProps {
   app: FlowApp;
   c: { envs: EnvView[]; runs: RunView[]; freight: kargo.Freight[]; summary: AppSummary };
-  repos: Src<Awaited<ReturnType<typeof useGiteaRepos>>['data']>;
+  repos: Src<RepoListing>;
+  /** False while the organisations to read are still being worked out, or a wider list is on its way. */
+  reposSettled: boolean;
   runsSrc: Src<unknown>;
   freightSrc: Src<unknown>;
   warehouses: Src<kargo.Warehouse[]>;
@@ -728,9 +771,28 @@ interface AppFlowProps {
 
 function AppFlow(p: AppFlowProps) {
   const { app, c } = p;
-  const repo = p.repos.status === 'ok' ? resolveRepo(app, p.repos.data ?? []) : undefined;
-  const commitsQ = useGiteaCommits(repo?.name, repo?.default_branch);
-  const pullsQ = useGiteaPulls(repo?.name);
+  const org = useGiteaOrg().toLowerCase();
+  const giteaUrl = useToolPublicUrl('gitea');
+  const baseDomain = usePublicBaseDomain();
+  const listed = p.repos.status === 'ok' ? resolveRepo(app, p.repos.data?.repos ?? []) : undefined;
+  // The source names `owner/name` outright and no list holds it (a user's repository, an
+  // organisation that would not list): ask Gitea for exactly that one.
+  const askDirect = !listed && Boolean(app.repoOwner && app.repo) && (p.reposSettled || p.repos.status !== 'loading');
+  const directQ = useGiteaRepo(app.repoOwner, app.repo, askDirect);
+  const repo = listed ?? directQ.data ?? undefined;
+  const owner = repo ? repoOwnerOf(repo) || org : undefined;
+  const { orgs: developOrgs } = useGiteaOrgs();
+  // Develop lists the tenancy organisation and those of the caller's projects, and opens a
+  // repository of the latter by its address (`owner/name`). One anywhere else opens in Gitea itself.
+  const repoLink: RepoLink | undefined = !repo || !owner
+    ? undefined
+    : owner === org
+    ? repo.name
+    : developOrgs.includes(owner.toLowerCase())
+    ? `${owner}/${repo.name}`
+    : { name: repo.name, external: toPublicUrl(repo.html_url, { toolUrl: giteaUrl, tool: 'gitea', baseDomain }) };
+  const commitsQ = useGiteaCommits(owner, repo?.name, repo?.default_branch);
+  const pullsQ = useGiteaPulls(owner, repo?.name);
   const warehouse = p.warehouses.status === 'ok'
     ? (p.warehouses.data ?? []).find((w) => w.project === app.project && w.name === app.name) ??
       null
@@ -743,9 +805,20 @@ function AppFlow(p: AppFlowProps) {
   });
   const artifactsQ = useImageArtifacts(imageRepo);
 
-  const repoSrc: Src<NonNullable<typeof repo> | null> = p.repos.status === 'ok'
-    ? ok(repo ?? null)
-    : { status: p.repos.status, message: p.repos.message };
+  const repoSrc: Src<NonNullable<typeof repo> | null> = repo
+    ? ok(repo)
+    : askDirect && directQ.isLoading
+    ? { status: 'loading' }
+    : askDirect && directQ.isError
+    ? toSrc(directQ)
+    : askDirect && directQ.data === null
+    ? ok(null)
+    : p.repos.status !== 'ok'
+    ? { status: p.repos.status, message: p.repos.message }
+    : p.reposSettled
+    ? ok(null)
+    : { status: 'loading' };
+  const unreadOwners = (p.repos.data?.unread ?? []).map((u) => u.owner);
   const commitsSrc = repo ? toSrc(commitsQ) : ok([]);
   const pullsSrc = repo ? toSrc(pullsQ) : ok([]);
   const artifactsSrc = imageRepo ? toSrc(artifactsQ) : ok([]);
@@ -759,6 +832,8 @@ function AppFlow(p: AppFlowProps) {
   const stages = buildFlow({
     app,
     repo: repoSrc,
+    repoLink,
+    unreadOwners,
     commits: commitsSrc,
     pulls: pullsSrc,
     runs: p.runsSrc.status === 'ok'
@@ -781,7 +856,7 @@ function AppFlow(p: AppFlowProps) {
   const commits = commitsQ.data ?? [];
   const traceInput = {
     app,
-    repo: repo?.name,
+    repo: repoLink,
     commits,
     pulls: pullsQ.data ?? [],
     runs: c.runs,
@@ -811,8 +886,12 @@ function AppFlow(p: AppFlowProps) {
         app={app}
         latest={recent[0]}
         stop={stop}
-        repo={repo?.full_name}
+        repo={repo ? (repo.full_name || `${owner}/${repo.name}`) : undefined}
+        repoHref={repoLink ? links.repo(repoLink) : undefined}
+        repoState={repoSrc.status === 'loading' ? 'loading' : repoSrc.status === 'ok' ? 'ok' : 'unavailable'}
         branch={repo?.default_branch}
+        envs={c.envs.length}
+        health={c.summary.health}
         onOpen={setOpen}
       />
 
@@ -825,7 +904,7 @@ function AppFlow(p: AppFlowProps) {
           Environments
           {app.project
             ? (
-              <span className='font-normal normal-case tracking-normal text-content-subtle'>
+              <span className='ml-1.5 font-normal normal-case tracking-normal text-content-subtle'>
                 · project {app.project}
               </span>
             )
@@ -853,13 +932,16 @@ function AppFlow(p: AppFlowProps) {
         commits={commits}
         loading={Boolean(repo) && commitsQ.isLoading}
         repo={repo?.name}
+        finding={repoSrc.status === 'loading'}
+        lookedFor={repoCandidates(app)}
+        onWhy={() => setOpen('code')}
         trace={followed}
         selected={followSha}
         onPick={(sha) => p.setParams({ commit: sha })}
         lookup={(raw) => resolveLookup(raw, { commits, pulls: pullsQ.data ?? [], runs: c.runs, artifacts: artifactsQ.data ?? [] })}
       />
 
-      <LeadTime lead={lead} envs={envNames} changes={recent.length} />
+      {recent.length ? <LeadTime lead={lead} envs={envNames} changes={recent.length} /> : null}
 
       {open
         ? (
@@ -886,21 +968,54 @@ function RailTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function Headline({ app, latest, stop, repo, branch, onOpen }: {
+function Chip({ children, title, tone = 'plain' }: { children: ReactNode; title?: string; tone?: 'plain' | 'warn' }) {
+  return (
+    <span
+      title={title}
+      className={cn(
+        'inline-flex h-6 max-w-full items-center gap-1.5 rounded-md px-2 text-[11.5px]',
+        tone === 'warn'
+          ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200'
+          : 'bg-surface-sunken text-content-muted',
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function RepoGlyph() {
+  return (
+    <svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' className='shrink-0' aria-hidden>
+      <circle cx='6' cy='6' r='2.5' />
+      <circle cx='6' cy='18' r='2.5' />
+      <circle cx='18' cy='8' r='2.5' />
+      <path d='M6 8.5v7M18 10.5c0 3-3 4-6 4.5s-6 1-6 1' />
+    </svg>
+  );
+}
+
+function Headline({ app, latest, stop, repo, repoHref, repoState, branch, envs, health, onOpen }: {
   app: FlowApp;
   latest?: CommitTrace;
   stop?: FlowStage;
   repo?: string;
+  repoHref?: string;
+  repoState: 'ok' | 'loading' | 'unavailable';
   branch?: string;
+  envs: number;
+  health: AppSummary['health'];
   onOpen(id: string): void;
 }) {
   const tone: Tone = !stop ? 'done' : stop.tone;
   return (
-    <div className='flex flex-col gap-x-6 gap-y-1.5 sm:flex-row sm:items-start sm:justify-between'>
-      <div className='min-w-0 flex-1'>
-        <div className='flex items-start gap-2'>
-          <ToneIcon tone={latest ? toneOfHeadline(latest) : tone} size={16} />
-          <p className='min-w-0 flex-1 text-[15px] font-semibold leading-snug tracking-tight text-content'>
+    <div className='rounded-xl bg-surface-raised p-4'>
+      <div className='flex items-start gap-2.5'>
+        <span className='mt-0.5'>
+          <ToneIcon tone={latest ? toneOfHeadline(latest) : tone} size={18} />
+        </span>
+        <div className='min-w-0 flex-1'>
+          <p className='text-[15px] font-semibold leading-snug tracking-tight text-content'>
             {latest
               ? (
                 <>
@@ -920,37 +1035,56 @@ function Headline({ app, latest, stop, repo, branch, onOpen }: {
                 'Every stage is clear'
               )}
           </p>
+          {stop && stop.why[0]
+            ? (
+              <button
+                type='button'
+                onClick={() => onOpen(stop.id)}
+                className='mt-1 block max-w-full text-left text-[12.5px] text-content-muted hover:text-content'
+              >
+                <span className='line-clamp-2 [overflow-wrap:anywhere]'>{stop.why[0]}</span>
+                <span className='text-brand-700 dark:text-brand-300'>See details →</span>
+              </button>
+            )
+            : null}
         </div>
-        {stop && stop.why[0]
-          ? (
-            <button
-              type='button'
-              onClick={() => onOpen(stop.id)}
-              className='mt-1 block max-w-full truncate text-left text-[12px] text-content-muted hover:text-content'
-            >
-              {stop.why[0]} <span className='text-brand-700 dark:text-brand-300'>Details →</span>
-            </button>
-          )
-          : null}
       </div>
-      <div className='text-[11.5px] text-content-subtle'>
+      <div className='mt-3 flex flex-wrap items-center gap-1.5 border-t border-edge-subtle pt-3'>
         {repo
           ? (
-            <>
-              <code className='font-mono text-content-muted'>{repo}</code>
-              {branch
-                ? (
-                  <>
-                    @ <code className='font-mono text-content-muted'>{branch}</code>
-                  </>
-                )
-                : null}
-            </>
+            <a
+              {...(repoHref ? linkProps(repoHref) : {})}
+              {...(repoHref && /^https?:/.test(repoHref) ? { target: '_blank', rel: 'noreferrer' } : {})}
+              title='Open the repository'
+              className='inline-flex h-6 max-w-full items-center gap-1.5 rounded-md bg-surface-sunken px-2 text-[11.5px] text-content-muted hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40'
+            >
+              <RepoGlyph />
+              <code className='truncate font-mono text-content'>{repo}</code>
+              {branch ? <span className='shrink-0 text-content-subtle'>@ {branch}</span> : null}
+            </a>
+          )
+          : repoState === 'loading'
+          ? <Chip><Spinner size={10} /> Finding the repository…</Chip>
+          : repoState === 'unavailable'
+          ? (
+            <button type='button' onClick={() => onOpen('code')} className='rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40'>
+              <Chip tone='warn'><RepoGlyph /> Gitea could not be read</Chip>
+            </button>
           )
           : (
-            'no repository'
+            <button type='button' onClick={() => onOpen('code')} title='See where it was looked for' className='rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40'>
+              <Chip tone='warn'><RepoGlyph /> No repository found</Chip>
+            </button>
           )}
-        {app.xr ? ' · Application resource' : ''}
+        {app.project ? <Chip title='Project'>Project <span className='font-medium text-content'>{app.project}</span></Chip> : <Chip title='No project names this application'>No project</Chip>}
+        <Chip title='Health across its environments'>
+          <span className={cn('h-1.5 w-1.5 rounded-full', HEALTH_DOT[health])} aria-hidden />
+          {HEALTH_WORD[health]}
+        </Chip>
+        {envs ? <Chip>{envs} environment{envs === 1 ? '' : 's'}</Chip> : null}
+        <Chip title='Where this application is known from'>
+          {app.xr ? 'Application resource' : app.from.includes('argo') ? 'Argo CD only' : 'Repository only'}
+        </Chip>
       </div>
     </div>
   );
@@ -990,7 +1124,7 @@ function Rail(
     <div className='-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]'>
       <ol className='flex min-w-max items-stretch md:min-w-0' onKeyDown={onKeyDown}>
         {stages.map((s, i) => (
-          <li key={s.id} className={cn('flex shrink-0 items-stretch md:flex-1 md:shrink', minW)}>
+          <li key={s.id} className={cn('flex shrink-0 items-stretch md:shrink', stages.length === 1 ? 'md:w-96 md:flex-none' : 'md:flex-1', minW)}>
             <StageCard stage={s} active={active === s.id} onOpen={() => onOpen(s.id)} env={env} />
             {i < stages.length - 1 ? <Connector tone={s.tone} /> : null}
           </li>
@@ -1442,8 +1576,11 @@ const RUN_TONE_OF: Record<string, Tone> = { succeeded: 'done', failed: 'failed',
 
 /* ─────────── all applications ─────────── */
 
-function AllApps({ rows, state, q, setParams, onOpen }: {
+function AllApps({ rows, repos, reposSettled, state, q, setParams, onOpen }: {
   rows: BoardRow[];
+  /** App key → the `owner/name` of the repository found for it. */
+  repos: Map<string, string>;
+  reposSettled: boolean;
   state?: string;
   q: string;
   setParams: ReturnType<typeof useSetFlowParams>;
@@ -1492,10 +1629,11 @@ function AllApps({ rows, state, q, setParams, onOpen }: {
         )
         : (
           <div className='overflow-x-auto rounded-xl bg-surface-raised'>
-            <table className='w-full min-w-[720px] text-[12.5px]'>
+            <table className='w-full min-w-[860px] text-[12.5px]'>
               <thead>
                 <tr className='border-b border-edge-subtle'>
                   <th className={th}>Application</th>
+                  <th className={th}>Repository</th>
                   <th className={th}>State</th>
                   <th className={th}>Last build</th>
                   {envs.map((e) => <th key={e} className={th}>{envTitle(e)}</th>)}
@@ -1520,6 +1658,13 @@ function AllApps({ rows, state, q, setParams, onOpen }: {
                     <td className='px-3 py-2.5'>
                       <div className='font-medium text-content'>{r.displayName ?? r.name}</div>
                       <div className='text-[11px] text-content-subtle'>{r.project || 'no project'} · {r.furthestLabel}</div>
+                    </td>
+                    <td className='max-w-64 px-3 py-2.5'>
+                      {repos.get(r.key)
+                        ? <code className='font-mono text-[11.5px] text-content-muted [overflow-wrap:anywhere]'>{repos.get(r.key)}</code>
+                        : reposSettled
+                        ? <span className='text-amber-700 dark:text-amber-300'>Not found</span>
+                        : <span className='text-content-subtle'>—</span>}
                     </td>
                     <td className='max-w-80 px-3 py-2.5'>
                       <div className='flex items-center gap-1.5'>
@@ -1597,22 +1742,9 @@ function Changes({ app, traces, envs, lead, loading, selected, state, onState, o
   if (loading || !traces.length) return null;
   return (
     <section aria-label='Changes' className='space-y-3'>
-      <div className='flex flex-wrap items-end justify-between gap-x-4 gap-y-2'>
-        <div>
-          <h3 className='text-[14px] font-semibold tracking-tight text-content'>Changes</h3>
-          <p className='text-[11.5px] text-content-subtle'>the latest commits on the default branch and how far each got — pick one to follow it</p>
-        </div>
-        <Button
-          size='sm'
-          leading={<DownloadIcon />}
-          disabled={!shown.length}
-          onClick={() => {
-            downloadCsv(`${app.name}-changes-${new Date().toISOString().slice(0, 10)}.csv`, changesCsv(shown, envs, lead));
-            toast.success(`Exported ${shown.length} change${shown.length === 1 ? '' : 's'}`, { description: 'With the time each step took, in seconds.' });
-          }}
-        >
-          Export CSV
-        </Button>
+      <div>
+        <h3 className='text-[14px] font-semibold tracking-tight text-content'>Changes</h3>
+        <p className='text-[11.5px] text-content-subtle'>The latest commits on the default branch and how far each got. Pick one to follow it.</p>
       </div>
       <div className='flex flex-wrap items-center gap-2'>
         <StatePills<ChangeState>
@@ -1625,6 +1757,18 @@ function Changes({ app, traces, envs, lead, loading, selected, state, onState, o
           ]}
         />
         <SearchInput value={q} onChange={setQ} placeholder='Search SHA, message, author…' className='w-72' />
+        <Button
+          size='sm'
+          className='ml-auto'
+          leading={<DownloadIcon />}
+          disabled={!shown.length}
+          onClick={() => {
+            downloadCsv(`${app.name}-changes-${new Date().toISOString().slice(0, 10)}.csv`, changesCsv(shown, envs, lead));
+            toast.success(`Exported ${shown.length} change${shown.length === 1 ? '' : 's'}`, { description: 'With the time each step took, in seconds.' });
+          }}
+        >
+          Export CSV
+        </Button>
       </div>
       {!shown.length
         ? (
@@ -1713,10 +1857,14 @@ function Changes({ app, traces, envs, lead, loading, selected, state, onState, o
 
 /* ─────────── follow a commit ─────────── */
 
-function FollowCommit({ commits, loading, repo, trace, selected, onPick, lookup }: {
+function FollowCommit({ commits, loading, repo, finding, lookedFor, onWhy, trace, selected, onPick, lookup }: {
   commits: Array<{ sha: string; message: string; created: string }>;
   loading: boolean;
   repo?: string;
+  /** The repository is still being looked for. */
+  finding: boolean;
+  lookedFor: string[];
+  onWhy(): void;
   trace?: CommitTrace;
   selected?: string;
   onPick(sha: string): void;
@@ -1738,7 +1886,7 @@ function FollowCommit({ commits, loading, repo, trace, selected, onPick, lookup 
         <div>
           <h3 className='text-[14px] font-semibold tracking-tight text-content'>Follow a commit</h3>
           <p className='text-[11.5px] text-content-subtle'>
-            where one change is now, from build to the last environment
+            Where one change is now, from build to the last environment.
           </p>
         </div>
         <div className='flex w-full flex-wrap items-center gap-2 sm:w-auto'>
@@ -1790,20 +1938,21 @@ function FollowCommit({ commits, loading, repo, trace, selected, onPick, lookup 
         </div>
       </div>
 
-      {loading
+      {loading || finding
         ? (
           <div className='flex items-center gap-2 text-sm text-content-muted'>
-            <Spinner size={14} /> Reading commits…
+            <Spinner size={14} /> {finding ? 'Finding the repository…' : 'Reading commits…'}
           </div>
         )
         : !trace
         ? (
           <EmptyState
             compact
-            title='No commit to follow'
+            title={repo ? 'No commit to follow' : 'No repository found for this application'}
             description={repo
-              ? 'The default branch has no commits yet.'
-              : 'This app has no repository, so there is no commit to follow. Paste a SHA to trace a build by its commit.'}
+              ? 'The default branch has no commits yet. Push a first commit to start the flow.'
+              : `Looked for ${lookedFor.join(', ')} in Gitea. Without its repository there are no commits to list — paste a SHA above to trace a build by its commit.`}
+            action={repo ? undefined : <Button size='sm' onClick={onWhy}>See where it was looked for</Button>}
           />
         )
         : (
@@ -1929,8 +2078,8 @@ function LeadTime(
         <div>
           <h3 className='text-[14px] font-semibold tracking-tight text-content'>Lead time</h3>
           <p className='text-[11.5px] text-content-subtle'>
-            median time per step over the last{' '}
-            {changes === 1 ? 'commit' : `${changes} commits`}, from real timestamps only
+            Median time per step over the last{' '}
+            {changes === 1 ? 'commit' : `${changes} commits`}, from real timestamps only.
           </p>
         </div>
         <div className='flex flex-wrap gap-x-5 gap-y-1 text-[12px]'>
@@ -2096,13 +2245,7 @@ function PlatformPackages({ rows, argo }: { rows: PackageRow[]; argo: argocd.App
             packages{attention ? ` · ${attention} need attention` : ''}
           </p>
         </div>
-        <Input
-          aria-label='Filter packages'
-          placeholder='Filter packages'
-          value={q}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.currentTarget.value)}
-          className='h-8 w-full text-xs sm:w-56'
-        />
+        <SearchInput value={q} onChange={setQ} placeholder='Search packages…' className='w-full sm:w-64' />
       </div>
       {!argo.length
         ? (
@@ -2113,7 +2256,7 @@ function PlatformPackages({ rows, argo }: { rows: PackageRow[]; argo: argocd.App
           />
         )
         : (
-          <ul className='divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-sm'>
+          <ul className='divide-y divide-edge-subtle overflow-hidden rounded-xl bg-surface-raised'>
             {shown.map((r) => {
               const syncTone: Tone = r.sync === 'Synced'
                 ? 'done'

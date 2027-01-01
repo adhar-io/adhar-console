@@ -194,7 +194,7 @@ function Templates({ onNewPlan }: { onNewPlan(i: { name?: string; parameters: Ga
       <ul className="grid gap-2 sm:grid-cols-2">
         {list.map(({ template, available, reason }) => (
           <li key={template.id}>
-            <button type="button" disabled={!available} onClick={() => setPicked(template.id)} className={cn('h-full w-full rounded-xl border p-3 text-left', picked === template.id ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-edge-default', available ? 'bg-surface-raised hover:border-edge-strong' : 'cursor-not-allowed bg-surface-sunken opacity-70')}>
+            <button type="button" disabled={!available} onClick={() => setPicked(template.id)} className={cn('h-full w-full rounded-xl border p-3 text-left', picked === template.id ? 'border-edge-strong ring-2 ring-brand-500/40' : 'border-edge-default', available ? 'bg-surface-raised hover:border-edge-strong' : 'cursor-not-allowed bg-surface-sunken opacity-70')}>
               <div className="text-[13px] font-semibold text-content">{template.title}</div>
               <p className="mt-0.5 text-[12px] text-content-muted">{template.description}</p>
               {!available ? <p className="mt-1 text-[11px] text-amber-700">{reason}</p> : null}

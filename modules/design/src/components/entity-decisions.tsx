@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { StatusBadge, type StatusKind } from '@adhar/shell-ui'
+import { Skeleton, StatusBadge, type StatusKind } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { KIND, type Listed, useCollection } from '../data/store.ts'
 import { type AdrDoc, formatAdrNumber, STATUS_LABEL } from '../data/adr.ts'
@@ -46,7 +46,14 @@ export function adrHref(id: string): string {
 export function EntityDecisions({ entityRef, limit = 8, emptyText }: { entityRef: string; limit?: number; emptyText?: string }) {
   const { decisions, isLoading, error } = useEntityDecisions(entityRef)
   const inApp = useInAppClick()
-  if (isLoading) return <div className="text-[12px] text-content-subtle">Loading decisions…</div>
+  if (isLoading) {
+    return (
+      <div className="space-y-1.5" role="status" aria-busy="true" aria-label="Loading decisions">
+        <Skeleton height={14} width="70%" />
+        <Skeleton height={14} width="50%" />
+      </div>
+    )
+  }
   if (error) return <div className="text-[12px] text-rose-600 dark:text-rose-400">Decisions unavailable: {error.message}</div>
   if (!decisions.length) {
     return <div className="text-[12px] text-content-subtle">{emptyText ?? 'No architecture decisions are linked to this entity.'}</div>

@@ -398,7 +398,7 @@ function OwnerCard({ resolved }: { resolved: Resolved }) {
             Managed by
           </div>
           <div className="mt-0.5 flex items-center gap-2">
-            <span className="rounded-md bg-brand-50 dark:bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
+            <span className="rounded-md bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
               {kind}
             </span>
             <span className="truncate text-sm font-semibold text-content">{resolved.name}</span>

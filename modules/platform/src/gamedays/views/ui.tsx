@@ -55,6 +55,11 @@ export function Kpi({ label, value, sub, tone }: { label: string; value: ReactNo
   )
 }
 
+/** One glyph per tab: the row reads by shape as well as by word. */
+export function TabIcon({ d }: { d: string }) {
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+}
+
 export function Section({ title, sub, right, children, className }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cn('rounded-xl border border-edge-default bg-surface-raised p-3.5 sm:p-4', className)}>

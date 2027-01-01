@@ -22,7 +22,7 @@ export function Avatar({ member, size = 20, title }: { member?: plane.Member; si
     return <img src={src} alt="" title={title ?? name} style={style} className="shrink-0 rounded-full object-cover ring-2 ring-surface-raised" />
   }
   return (
-    <span title={title ?? name} style={style} className="flex shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-800 ring-2 ring-surface-raised dark:bg-brand-500/20 dark:text-brand-200">
+    <span title={title ?? name} style={style} className="flex shrink-0 items-center justify-center rounded-full bg-brand-500/15 font-semibold text-brand-800 ring-2 ring-surface-raised dark:bg-brand-500/20 dark:text-brand-200">
       {member ? memberInitials(member) : '?'}
     </span>
   )

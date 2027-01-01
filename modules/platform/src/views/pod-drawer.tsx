@@ -32,16 +32,18 @@ import { PodMetricsPanel } from './pod-metrics.tsx'
 import { WorkloadOpsPanel } from './workload-ops.tsx'
 import { AccessDenied } from '../components/role-gate.tsx'
 import { afterRender, podController, podDeleteRisk, podDeleteSummary, podFacts } from '../data/assist-facts.ts'
+import { TabIcon } from './tab-icons.tsx'
+import { LoadingDetail, LoadingRows } from '../components/loading-skeleton.tsx'
 
 type Sub = 'overview' | 'operations' | 'metrics' | 'logs' | 'shell' | 'yaml' | 'events'
 const TABS: readonly TabDef<Sub>[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'operations', label: 'Operations' },
-  { id: 'metrics', label: 'Metrics' },
-  { id: 'logs', label: 'Logs' },
-  { id: 'shell', label: 'Shell' },
-  { id: 'yaml', label: 'YAML' },
-  { id: 'events', label: 'Events' },
+  { id: 'overview', label: 'Overview', icon: TabIcon.overview },
+  { id: 'operations', label: 'Operations', icon: TabIcon.operations },
+  { id: 'metrics', label: 'Metrics', icon: TabIcon.metrics },
+  { id: 'logs', label: 'Logs', icon: TabIcon.logs },
+  { id: 'shell', label: 'Shell', icon: TabIcon.shell },
+  { id: 'yaml', label: 'YAML', icon: TabIcon.yaml },
+  { id: 'events', label: 'Events', icon: TabIcon.events },
 ]
 
 interface Props {
@@ -327,7 +329,7 @@ function Overview({
   pod?: Awaited<ReturnType<typeof client.getPod>>
   loading: boolean
 }) {
-  if (loading) return <Centered>Loading…</Centered>
+  if (loading) return <LoadingDetail label="Loading pod" />
   if (!pod) return null
   return (
     <div className="space-y-6">
@@ -679,7 +681,7 @@ function Events({ namespace, name }: { namespace: string; name: string }) {
       e.involvedObject.name === name &&
       e.involvedObject.kind === 'Pod',
   )
-  if (q.isLoading) return <Centered>Loading events…</Centered>
+  if (q.isLoading) return <LoadingRows label="Loading events" rows={5} rowClassName="h-10" />
   if (filtered.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-edge-default bg-surface-sunken p-6 text-center text-sm text-content-muted">
@@ -761,7 +763,7 @@ function ChainNode({ kind, name, current }: { kind: string; name: string; curren
       className={cn(
         'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono',
         current
-          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
           : 'border-edge-default bg-surface-sunken text-content-muted',
       )}
     >
@@ -790,7 +792,7 @@ function RecentEvents({ namespace, name, kind }: { namespace: string; name: stri
   return (
     <Section title="Recent events">
       {q.isLoading ? (
-        <div className="px-4 py-3 text-xs text-content-muted">Loading…</div>
+        <LoadingRows label="Loading events" rows={3} rowClassName="h-4" className="px-4 py-3" />
       ) : events.length === 0 ? (
         <div className="px-4 py-3 text-xs text-content-subtle">No recent events. See the Events tab for the full stream.</div>
       ) : (
@@ -854,10 +856,6 @@ function KeyValueList({ obj }: { obj?: Record<string, string> }) {
       ))}
     </div>
   )
-}
-
-function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex items-center justify-center p-8 text-sm text-content-muted">{children}</div>
 }
 
 function ConfirmBar({

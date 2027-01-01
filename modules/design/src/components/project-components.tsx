@@ -165,7 +165,7 @@ function RepoBlock({
                   <span className="block truncate font-mono text-[10.5px] text-content-subtle" title={c.path}>{c.path}</span>
                 </span>
                 {href ? (
-                  <a href={href} target="_blank" rel="noreferrer" className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10">Source</a>
+                  <a href={href} target="_blank" rel="noreferrer" className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/10 dark:text-brand-300">Source</a>
                 ) : null}
               </li>
             )

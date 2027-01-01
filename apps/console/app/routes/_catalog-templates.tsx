@@ -537,7 +537,7 @@ function TemplateRow({
       className={cn(
         'group relative flex w-full items-center gap-3 px-3 py-2 text-left transition',
         active
-          ? 'bg-brand-50/60 dark:bg-brand-500/10'
+          ? 'bg-brand-500/10'
           : 'hover:bg-surface-sunken/60',
       )}
     >
@@ -922,7 +922,7 @@ function TemplateDetail({
                 {i < template.actions.length - 1 ? (
                   <span aria-hidden className="absolute bottom-0 left-3 top-7 w-px bg-edge-subtle" />
                 ) : null}
-                <span className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold tabular-nums text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                <span className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-[11px] font-semibold tabular-nums text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
                   {i + 1}
                 </span>
                 <div className="min-w-0 pt-0.5">
@@ -1015,7 +1015,7 @@ function TemplatesLoading({ gitea, onRetry }: { gitea: GiteaTemplateStatus; onRe
         className="relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised px-4 py-3.5 shadow-sm"
       >
         <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:items-center">
-          <span className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+          <span className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-700 dark:text-brand-300">
             <IconRepoBook />
             <span aria-hidden className="pulse-ring absolute inset-0 rounded-xl" />
           </span>
@@ -1754,7 +1754,7 @@ function Stepper({
               l.complete
                 ? 'border-transparent bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                 : l.current
-                  ? 'border-transparent bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
+                  ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
                   : 'border-edge-default bg-surface-raised text-content-subtle',
             )}
           >
@@ -1899,7 +1899,7 @@ function renderInput(
                 className={cn(
                   'rounded-full border px-2 py-0.5 text-[11px] font-medium transition',
                   active
-                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
+                    ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
                     : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
                 )}
               >
@@ -2023,7 +2023,7 @@ interface ScaffoldResult {
 function runScaffoldReal(
   template: CatalogTemplate,
   values: Record<string, unknown>,
-  setRun: (r: ScaffoldRun | ((prev: ScaffoldRun | null) => ScaffoldRun)) => void,
+  setRun: (r: ScaffoldRun | ((prev: ScaffoldRun | null) => ScaffoldRun | null)) => void,
   done: (result: ScaffoldResult | null) => void,
 ) {
   const str = (k: string) => (typeof values[k] === 'string' ? (values[k] as string) : undefined)

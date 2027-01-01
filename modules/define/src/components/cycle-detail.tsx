@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, Field, Input, Modal, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast, IconPlus } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Input, Modal, SearchInput, StatusBadge, type StatusKind, Tabs, Textarea, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { plane } from '@adhar/api-clients'
 import { planeError, useCreateIssue, useCycleLifecycle, useCycles, useDeleteCycle, useProject, useProjectMembers } from '../data/plane.ts'
@@ -31,6 +31,7 @@ import {
 } from './planning-ui.tsx'
 import { type CarryChoice, carryProblem, CarryTo, initialCarry } from './carry-to.tsx'
 import { confirmAction } from './confirm.tsx'
+import { copyAndToast } from '../data/clipboard.ts'
 
 /**
  * Sprint detail (a Plane cycle): goal, burndown / burnup, scope changes,
@@ -665,7 +666,7 @@ function RetroTab({ cycle, projectId, meta, error }: { cycle: plane.Cycle; proje
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-[12px] text-content-muted">Team mood</span>
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" aria-pressed={mood === n} onClick={() => setMood(mood === n ? 0 : n)} className={cn('h-7 w-7 rounded-md border text-[12px] tabular-nums', mood === n ? 'border-transparent bg-brand-50 text-content dark:bg-brand-500/15' : 'border-edge-default text-content-muted')}>
+          <button key={n} type="button" aria-pressed={mood === n} onClick={() => setMood(mood === n ? 0 : n)} className={cn('h-7 w-7 rounded-md border text-[12px] tabular-nums', mood === n ? 'border-transparent bg-brand-500/10 text-content dark:bg-brand-500/15' : 'border-edge-default text-content-muted')}>
             {n}
           </button>
         ))}
@@ -724,8 +725,7 @@ function ReportTab({ cycle, data, identifier }: { cycle: plane.Cycle; data: Spri
         <Button
           size="sm"
           onClick={() => {
-            void navigator.clipboard?.writeText(md)
-            toast.success('Report copied as Markdown')
+            copyAndToast(toast, md, 'Report copied as Markdown')
           }}
         >
           Copy as Markdown

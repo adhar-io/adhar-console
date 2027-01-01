@@ -40,19 +40,20 @@ export function projectNamespaces(p: ProjectXR): ScopeNamespace[] {
 
 /**
  * The namespaces to show, in a stable order (project, then home before its
- * environments). `projectFilter`, when given, keeps only those projects — the
- * team lens; a filter that would leave nothing keeps everything (team-lens.ts).
+ * environments). The control plane holds every organisation's projects, so
+ * `orgProjects` (the selected organisation's, null while unknown) keeps only
+ * those. `projectFilter`, when given, is the team lens: only the team's
+ * projects, none when it owns none (no fallback to the organisation, as for
+ * services — team-lens.ts), and no platform namespace, which is nobody's team.
  */
 export function scopeNamespaces(
   projects: readonly ProjectXR[],
-  opts: { selected?: string; platform?: boolean; projectFilter?: ReadonlySet<string> } = {},
+  opts: { selected?: string; platform?: boolean; projectFilter?: ReadonlySet<string>; orgProjects?: ReadonlySet<string> | null } = {},
 ): ScopeNamespace[] {
   if (opts.selected) return [{ namespace: opts.selected, role: 'selected' }]
   let chosen = [...projects]
-  if (opts.projectFilter && opts.projectFilter.size) {
-    const narrowed = chosen.filter((p) => opts.projectFilter!.has(p.metadata.name))
-    if (narrowed.length) chosen = narrowed
-  }
+  if (opts.orgProjects) chosen = chosen.filter((p) => opts.orgProjects!.has(p.metadata.name))
+  if (opts.projectFilter) chosen = chosen.filter((p) => opts.projectFilter!.has(p.metadata.name))
   chosen.sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
   const seen = new Set<string>()
   const out: ScopeNamespace[] = []
@@ -63,7 +64,7 @@ export function scopeNamespaces(
       out.push(n)
     }
   }
-  if (opts.platform && !seen.has(CONTROL_PLANE_NS)) out.push({ namespace: CONTROL_PLANE_NS, role: 'platform' })
+  if (opts.platform && !opts.projectFilter && !seen.has(CONTROL_PLANE_NS)) out.push({ namespace: CONTROL_PLANE_NS, role: 'platform' })
   return out
 }
 

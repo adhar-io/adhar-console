@@ -20,9 +20,17 @@ Deno.test('the top-bar namespace narrows to it alone; platform staff also see ad
   assertEquals(scopeNamespaces(PROJECTS, { platform: true }).at(-1), { namespace: 'adhar-system', role: 'platform' })
 })
 
-Deno.test('the team lens narrows to its projects, and never to nothing', () => {
+Deno.test('the team lens narrows to its projects, and a team that owns none sees none', () => {
   assertEquals(scopeNamespaces(PROJECTS, { projectFilter: new Set(['shop']) }).map((n) => n.namespace), ['shop', 'shop-dev', 'shop-prod'])
-  assertEquals(scopeNamespaces(PROJECTS, { projectFilter: new Set(['ghost']) }).length, 5)
+  assertEquals(scopeNamespaces(PROJECTS, { projectFilter: new Set(['ghost']) }).length, 0)
+  // adhar-system is nobody's team.
+  assertEquals(scopeNamespaces(PROJECTS, { projectFilter: new Set(['shop']), platform: true }).some((n) => n.role === 'platform'), false)
+})
+
+Deno.test('only the selected organisation\'s projects, everything while they are unknown', () => {
+  const all = scopeNamespaces(PROJECTS).length
+  assertEquals(scopeNamespaces(PROJECTS, { orgProjects: new Set(['shop']) }).map((n) => n.project), ['shop', 'shop', 'shop'])
+  assertEquals(scopeNamespaces(PROJECTS, { orgProjects: null }).length, all)
 })
 
 Deno.test('production is recognised by tier or environment name', () => {

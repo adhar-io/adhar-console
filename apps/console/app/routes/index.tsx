@@ -21,8 +21,9 @@ import {
 import { cn, formatRelative } from '@adhar/utils'
 import { PENDING_USER, useOptionalSession } from '@adhar/auth'
 import { type SourceState, summarizeCluster, useClusterSignals } from '~/data/cluster-signals.ts'
-import { appWorkloads, useDoraApps } from '~/data/platform-signals.ts'
-import { useDoraLeadTime, useDoraOps } from '~/data/dora-ops.ts'
+import { appWorkloads } from '~/data/platform-signals.ts'
+import { useDoraLeadTime } from '~/data/dora-ops.ts'
+import { useTeamDoraApps, useTeamDoraOps } from '~/data/team-signals.ts'
 import {
   changeFailureRate,
   type DeployEvent,
@@ -1703,8 +1704,9 @@ const DORA_COLOR: Record<DoraStat['tone'], string> = {
  * reports what is firing at this instant.
  */
 function DoraPanel() {
-  const q = useDoraApps()
-  const ops = useDoraOps()
+  // The selected team's applications and incidents (team-signals.ts).
+  const q = useTeamDoraApps()
+  const ops = useTeamDoraOps()
   const flow = useDoraLeadTime(q.data)
 
   const stats = useMemo(() => {
@@ -2413,7 +2415,7 @@ function CustomizeSheet({
                       <li
                         key={id}
                         className={`rounded-lg border px-3 py-2.5 transition-colors ${
-                          on ? 'border-transparent bg-brand-50/40 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised'
+                          on ? 'border-transparent bg-brand-500/10' : 'border-edge-default bg-surface-raised'
                         }`}
                       >
                         <div className="flex items-start gap-3">
@@ -2464,7 +2466,7 @@ function CustomizeSheet({
                                 onClick={() => setSize(id, s)}
                                 className={
                                   size === s
-                                    ? 'rounded-md bg-brand-100 dark:bg-brand-500/15 px-2 py-0.5 text-[10px] font-semibold text-brand-700 dark:text-brand-300'
+                                    ? 'rounded-md bg-brand-500/15 px-2 py-0.5 text-[10px] font-semibold text-brand-700 dark:text-brand-300'
                                     : 'rounded-md px-2 py-0.5 text-[10px] text-content-muted hover:bg-surface-sunken'
                                 }
                                 title={SIZE_LABEL[s]}

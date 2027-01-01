@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { EmptyState, Spinner } from '@adhar/shell-ui'
-import { getStoredRepo, setStoredRepo, useRepos } from '../data/git.ts'
+import { getStoredRepo, setStoredRepo, useRepoAddress, useRepos } from '../data/git.ts'
 import { useDevelopParams, useSetDevelopParams } from '../data/nav.ts'
 import { RepoPicker } from './repo-picker.tsx'
 
@@ -15,8 +15,10 @@ export function useScopedRepo() {
   const setParams = useSetDevelopParams()
   const names = repos.data?.map((r) => r.name) ?? []
   const stored = getStoredRepo()
-  const repo = params.repo && names.includes(params.repo)
-    ? params.repo
+  // `?repo=cart` may name a repository that lives in a project's organisation (`shop/cart`).
+  const linked = useRepoAddress(params.repo)
+  const repo = linked && names.includes(linked)
+    ? linked
     : stored && names.includes(stored)
     ? stored
     : names[0]

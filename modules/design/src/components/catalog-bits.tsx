@@ -15,7 +15,7 @@ export const KIND_TONE: Record<PKind, string> = {
   API: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
   Resource: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
   System: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
-  Domain: 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300',
+  Domain: 'bg-brand-500/10 text-brand-700 dark:text-brand-300',
   Group: 'bg-surface-sunken text-content-muted',
 }
 

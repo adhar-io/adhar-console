@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { argocd, gitea, kargo } from '@adhar/api-clients'
-import { useGiteaOrg } from '@adhar/shell-ui'
+import { giteaRepoListQuery, useGiteaOrgs } from '@adhar/shell-ui'
 import { type BuildRun, type RawRun, toBuildRun } from './builds-model.ts'
 import {
   breakdown,
@@ -244,7 +244,20 @@ export interface DoraDataset {
 export const appKey = (x: { project: string; app: string }) => `${x.project ? `${x.project}/` : ''}${x.app || '(unknown)'}`
 
 export function useDora(scope: DecideScope, envParam?: string, appParam?: string): DoraDataset {
-  const org = useGiteaOrg()
+  const giteaOrgs = useGiteaOrgs()
+  const org = giteaOrgs.home
+  // Which organisation holds each repository — a project keeps its own outside the tenancy one.
+  const repoList = useQuery({ ...giteaRepoListQuery(giteaClient, giteaOrgs), staleTime: 5 * 60_000, retry: false })
+  const ownerOf = useMemo(() => {
+    const owners = new Map<string, string>()
+    for (const r of repoList.data ?? []) {
+      const at = gitea.parseRepoAddress(r.name, org)
+      const key = at.name.toLowerCase()
+      // The tenancy organisation wins a name two organisations share (rows arrive tenancy first).
+      if (!owners.has(key)) owners.set(key, at.owner)
+    }
+    return (repo: string) => owners.get(repo.toLowerCase())
+  }, [repoList.data, org])
   const env = normalizeEnv(envParam) || 'prod'
   const days = scope.range.days
   // A minute-stable clock keeps memoised windows from shifting every render.
@@ -276,7 +289,7 @@ export function useDora(scope: DecideScope, envParam?: string, appParam?: string
     const envDeploys = all.filter((e) => (env === 'prod' ? isProd(e.env) : e.env === env))
     const refs = new Map<string, ChangeRef>()
     for (const d of envDeploys) {
-      const r = changeRefFor(d, { freightById, runs: runs.data ?? [], org, argoRepo: argoRepo.get(d.name) })
+      const r = changeRefFor(d, { freightById, runs: runs.data ?? [], org, argoRepo: argoRepo.get(d.name), ownerOf })
       if (r) refs.set(d.id, r)
     }
     const scopedRuns = (runs.data ?? []).filter((r) => {
@@ -285,7 +298,7 @@ export function useDora(scope: DecideScope, envParam?: string, appParam?: string
       return !!p && scope.matches(p)
     })
     return { all, envDeploys, refs, scopedRuns, apps: appKeys, app }
-  }, [apps.data, promotions.data, stages.data, freight.data, runs.data, scope, env, appParam, prevFrom, org])
+  }, [apps.data, promotions.data, stages.data, freight.data, runs.data, scope, env, appParam, prevFrom, org, ownerOf])
 
   const repos = useMemo(() => [...new Set([...base.refs.values()].map((r) => r.repo))].sort().slice(0, 30), [base.refs])
   const commits = useRepoCommits(repos)

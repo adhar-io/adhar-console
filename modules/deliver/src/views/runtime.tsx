@@ -685,7 +685,7 @@ function FilterChip({
       className={cn(
         'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium capitalize transition-colors',
         on
-          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
+          ? 'border-transparent bg-brand-500/10 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >

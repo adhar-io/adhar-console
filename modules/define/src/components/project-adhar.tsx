@@ -5,6 +5,7 @@ import { formatRelative } from '@adhar/utils'
 import { useAdharLink } from '../data/adhar-projects.ts'
 import { appRows, appsSummary, healthTone, repoRows } from '../data/project-adhar.ts'
 import { AppLink } from './app-link.tsx'
+import { DefineSkeleton } from './skeletons.tsx'
 
 /**
  * The Adhar side of a Plane project: what its linked Adhar project deploys
@@ -62,7 +63,7 @@ export function ProjectAdharPanel({ projectId, onLink }: { projectId: string; on
               {!argoProject
                 ? <p className="text-[12px] text-content-subtle">This Adhar project has no Argo CD project yet.</p>
                 : apps.isLoading
-                ? <p className="text-[12px] text-content-subtle">Loading applications…</p>
+                ? <DefineSkeleton variant="widget" rows={2} label="Loading applications…" />
                 : apps.isError
                 ? <p className="text-[12px] text-content-muted">Argo CD could not be reached.</p>
                 : rows.length
@@ -89,7 +90,7 @@ export function ProjectAdharPanel({ projectId, onLink }: { projectId: string; on
               {!org
                 ? <p className="text-[12px] text-content-subtle">This Adhar project has no Git organisation yet.</p>
                 : repos.isLoading
-                ? <p className="text-[12px] text-content-subtle">Loading repositories…</p>
+                ? <DefineSkeleton variant="widget" rows={2} label="Loading repositories…" />
                 : repos.isError
                 ? <p className="text-[12px] text-content-muted">Gitea could not be reached.</p>
                 : repo.rows.length

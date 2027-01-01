@@ -124,7 +124,7 @@ export function Avatar({ person, size = 20, title }: { person?: Person; size?: n
   return (
     <span
       title={title ?? label}
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-50 font-semibold text-brand-700 ring-2 ring-surface-raised dark:bg-brand-500/15 dark:text-brand-200"
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-500/10 font-semibold text-brand-700 ring-2 ring-surface-raised dark:bg-brand-500/15 dark:text-brand-200"
       style={{ width: size, height: size, fontSize: Math.max(9, size * 0.42) }}
     >
       {person?.avatar ? <img src={person.avatar} alt="" className="h-full w-full object-cover" /> : (person?.initials ?? '?')}

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { useLiveRefetch, useWatchSignal } from '@adhar/shell-ui'
 import { k8s } from '@adhar/api-clients'
 import { kube } from '@adhar/api-clients/k8s'
@@ -7,6 +8,8 @@ import { LABEL_TEST } from './perf-format.ts'
 import { LABEL_RUNNER, LABEL_SCHEDULE, LABEL_TRIGGER } from './perf-results.ts'
 import { withPinnedImages } from './k6-images.ts'
 import { withTrendStats } from './k6-trend-stats.ts'
+import { useProjects } from './functions.ts'
+import { inNamespaceScope } from './tenant-scope.ts'
 
 // The pure half — parser, naming, formatting — lives next door so it can be
 // tested without React. Re-exported here so views have one import.
@@ -147,7 +150,18 @@ export const isCrdMissing = isNotFound
 
 /* ─────────── reads ─────────── */
 
+/**
+ * TestRuns of the selected organisation and team (they are listed
+ * cluster-wide, so every organisation's otherwise; tenant-scope.ts).
+ */
 export function useTestRuns(enabled = true) {
+  const q = useAllTestRuns(enabled)
+  const { scope } = useProjects()
+  const data = useMemo(() => q.data?.filter((r) => inNamespaceScope(scope, r.metadata.namespace)), [q.data, scope])
+  return { ...q, data }
+}
+
+function useAllTestRuns(enabled: boolean) {
   const queryKey = ['k6', 'testruns', 'all']
   return useQuery({
     queryKey,

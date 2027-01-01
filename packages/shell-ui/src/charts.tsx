@@ -90,6 +90,9 @@ export function AreaChart({
   className?: string
 }) {
   const data = useMemo(() => normalize(points), [points])
+  // Before the early return: a hook after it changed the hook count when a
+  // series went from under two points to two or more, which React refuses.
+  const uniqueId = useMemo(() => `grad-${Math.random().toString(36).slice(2, 9)}`, [])
   const W = 320
   const H = height
   if (data.length < 2) {
@@ -108,7 +111,6 @@ export function AreaChart({
   const ys = data.map((d) => H - (d.v / max) * (H - 6) - 3)
   const path = ys.map((y, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(2)},${y.toFixed(2)}`).join(' ')
   const area = `${path} L${W},${H} L0,${H} Z`
-  const uniqueId = useMemo(() => `grad-${Math.random().toString(36).slice(2, 9)}`, [])
   return (
     <div className={className}>
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">

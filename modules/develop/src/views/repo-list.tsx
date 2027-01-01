@@ -15,13 +15,14 @@ import {
   RefreshButton,
 } from '@adhar/shell-ui';
 import { cn, formatRelative } from '@adhar/utils';
-import type { gitea } from '@adhar/api-clients';
+import { gitea } from '@adhar/api-clients';
 import { groupByOwner, repoOwner } from '../data/repo-grouping.ts';
 import {
   useCreateRepo,
   useDeleteRepo,
   useOpenPrCounts,
   usePrefetchRepo,
+  useRepoAddress,
   useRepos,
   useUpdateRepo,
 } from '../data/git.ts';
@@ -123,7 +124,7 @@ export function RepoList() {
   const setParams = useSetDevelopParams();
   // The open repository (and its drawer tab) live in the URL, so the dashboard
   // and the other Develop pages can link straight to a repository's details.
-  const openName = params.repo ?? null;
+  const openName = useRepoAddress(params.repo) ?? null;
   const setOpenName = useCallback((name: string | null) => setParams({ repo: name ?? undefined, tab: undefined }), [setParams]);
   // Typing stays at keyboard speed: the input updates now, the filtered and
   // sorted list follows as a low-priority render.
@@ -437,7 +438,7 @@ export function RepoList() {
           <RepoTable rows={shown} prCount={prCount} sort={prefs.sort} dir={prefs.dir} onSort={setSort} actions={actions} openName={openName} />
         )}
 
-      {open ? <RepoDrawer repo={open} tab={params.tab} onTab={(t) => setParams({ tab: t === 'overview' ? undefined : t })} onClose={() => setOpenName(null)} onDeleted={() => setOpenName(null)} /> : null}
+      {open ? <RepoDrawer key={open.name} repo={open} tab={params.tab} onTab={(t) => setParams({ tab: t === 'overview' ? undefined : t })} onClose={() => setOpenName(null)} onDeleted={() => setOpenName(null)} /> : null}
 
       <CreateRepoModal open={creating} onClose={() => setCreating(false)} onCreated={(r) => { setCreating(false); setOpenName(r.name); }} />
 
@@ -650,7 +651,8 @@ function RepoName({ repo: r, className }: { repo: gitea.Repo; className?: string
       {owner
         ? <span className='font-normal text-content-subtle'>{owner}/</span>
         : null}
-      {r.name}
+      {/* A project-organisation repository's `name` is its address (`shop/cart`): the owner is already written. */}
+      {gitea.repoShortName(r.name)}
     </span>
   );
 }
@@ -680,11 +682,11 @@ const RepoCard = memo(function RepoCard({ repo: r, prs, selected, actions }: { r
       tabIndex={0}
       aria-current={selected || undefined}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(); } }}
       {...intent}
       className={cn(
         'group relative flex h-full min-h-56 flex-col overflow-hidden rounded-xl border bg-surface-raised text-left shadow-sm transition-colors duration-150 hover:border-edge-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
-        selected ? 'border-brand-400 ring-2 ring-brand-500/25' : r.archived ? 'border-edge-subtle opacity-80' : 'border-edge-default',
+        selected ? 'border-edge-strong ring-2 ring-brand-500/25' : r.archived ? 'border-edge-subtle opacity-80' : 'border-edge-default',
       )}
     >
       <span aria-hidden className='absolute inset-y-0 left-0 w-1' style={{ background: langColor(r.language) }} />
@@ -723,7 +725,7 @@ const RepoCard = memo(function RepoCard({ repo: r, prs, selected, actions }: { r
       </div>
       <div className='mt-auto flex items-center justify-between gap-3 border-t border-edge-subtle bg-surface-sunken/40 px-4 py-2 pl-5 text-[11px] text-content-muted'>
         <span className='min-w-0 truncate' title={r.updated_at}>Updated {formatRelative(r.updated_at)}{r.size !== undefined ? ` · ${fmtKb(r.size)}` : ''}</span>
-        {r.empty || r.archived ? null : <CloudEnvLaunch repo={r.name} cloneUrl={r.clone_url ?? `${r.html_url}.git`} compact />}
+        {r.empty || r.archived ? null : <CloudEnvLaunch repo={gitea.repoShortName(r.name)} cloneUrl={r.clone_url ?? `${r.html_url}.git`} compact />}
       </div>
     </div>
   );
@@ -742,9 +744,9 @@ const RepoRow = memo(function RepoRow({ repo: r, prs, selected, actions }: { rep
       tabIndex={0}
       aria-current={selected || undefined}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(); } }}
       {...intent}
-      className={cn('group flex items-center gap-3 px-3 py-2 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-sunken/50 active:bg-surface-sunken', selected && 'bg-brand-50/70 dark:bg-brand-500/10', r.archived && 'opacity-70')}
+      className={cn('group flex items-center gap-3 px-3 py-2 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-sunken/50 active:bg-surface-sunken', selected && 'bg-brand-500/10', r.archived && 'opacity-70')}
     >
       <RepoMark name={r.name} />
       <div className='min-w-0 flex-1'>
@@ -761,7 +763,7 @@ const RepoRow = memo(function RepoRow({ repo: r, prs, selected, actions }: { rep
         <span title='Stars'>★ {r.stars_count}</span>
         <span className='w-20 text-right text-content-subtle' title={r.updated_at}>{formatRelative(r.updated_at)}</span>
       </div>
-      {r.empty || r.archived ? null : <CloudEnvLaunch repo={r.name} cloneUrl={r.clone_url ?? `${r.html_url}.git`} compact />}
+      {r.empty || r.archived ? null : <CloudEnvLaunch repo={gitea.repoShortName(r.name)} cloneUrl={r.clone_url ?? `${r.html_url}.git`} compact />}
       <RepoMenu repo={r} onOpen={onOpen} onArchive={onArchive} onDelete={onDelete} />
     </div>
   );
@@ -832,7 +834,7 @@ const RepoTableRow = memo(function RepoTableRow({ repo: r, prs, selected, action
       aria-current={selected || undefined}
       className={cn(
         'group cursor-pointer transition-colors hover:bg-surface-sunken/40 active:bg-surface-sunken/70',
-        selected && 'bg-brand-50/70 hover:bg-brand-50 dark:bg-brand-500/10 dark:hover:bg-brand-500/15',
+        selected && 'bg-brand-500/10 hover:bg-brand-500/10 dark:hover:bg-brand-500/15',
         r.archived && 'opacity-70',
       )}
       onClick={() => actions.open(r)}
@@ -864,7 +866,7 @@ const RepoTableRow = memo(function RepoTableRow({ repo: r, prs, selected, action
       <td className='hidden truncate px-3 py-2 text-content-muted sm:table-cell' title={r.updated_at}>{formatRelative(r.updated_at)}</td>
       <td className='px-2 py-2' onClick={(e) => e.stopPropagation()}>
         <div className='flex items-center justify-end gap-0.5'>
-          {r.empty || r.archived ? null : <CloudEnvLaunch repo={r.name} cloneUrl={r.clone_url ?? `${r.html_url}.git`} compact />}
+          {r.empty || r.archived ? null : <CloudEnvLaunch repo={gitea.repoShortName(r.name)} cloneUrl={r.clone_url ?? `${r.html_url}.git`} compact />}
           <RepoMenu repo={r} onOpen={() => actions.open(r)} onArchive={() => actions.archive(r)} onDelete={() => actions.remove(r)} />
         </div>
       </td>

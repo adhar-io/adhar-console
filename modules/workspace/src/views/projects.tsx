@@ -7,6 +7,7 @@ import {
   Modal,
   StatusBadge,
   useCan,
+  useTeamProjects,
   useToast,
 } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
@@ -41,11 +42,13 @@ export function Projects() {
   const [editing, setEditing] = useState<WsProject | null>(null)
   const [pendingDelete, setPendingDelete] = useState<WsProject | null>(null)
 
-  // This is the organization's project register (an admin settings page titled
-  // "All projects"), so the active-team lens does not narrow it: hiding
-  // projects here, with nothing on the page saying so, would read as missing
-  // data. Each row's Teams column shows ownership.
-  const all = q.data ?? []
+  // With a team selected, only that team's projects (2027-01-01: the Pariksha
+  // team saw every project of the organization). The card title says which
+  // team, so the narrowing never reads as missing data; with no team it is
+  // the organization's whole register.
+  const team = useTeamProjects()
+  const mine = new Set(team.projects.map((p) => p.id))
+  const all = team.filtering ? (q.data ?? []).filter((p) => mine.has(p.id)) : (q.data ?? [])
 
   const openCreate = () => {
     setEditing(null)
@@ -83,7 +86,7 @@ export function Projects() {
             <StatTile label="Teams involved" value={new Set(all.flatMap((p) => p.teams)).size} />
           </div>
 
-          <SettingsCard title="All projects">
+          <SettingsCard title={team.filtering ? `Projects of team ${team.team}` : 'All projects'}>
             <DataTable
               tableId="workspace.projects"
               features
@@ -92,7 +95,7 @@ export function Projects() {
               rowKey={(p) => p.id}
               empty={
                 <EmptyState
-                  title="No projects yet"
+                  title={team.filtering ? `Team ${team.team} owns no projects` : 'No projects yet'}
                   description={canCreate ? 'Create one to wire up CI/CD.' : 'Ask a workspace admin to create a project to wire up CI/CD.'}
                   action={canCreate ? (
                     <PrimaryButton onClick={openCreate}>
@@ -348,7 +351,7 @@ function ChipToggle({
       onClick={onClick}
       className={
         on
-          ? 'rounded-lg border border-transparent bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
+          ? 'rounded-lg border border-transparent bg-brand-500/10 px-2.5 py-1 text-[12px] font-medium text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
           : 'rounded-lg border border-edge-default bg-surface-raised px-2.5 py-1 text-[12px] text-content-muted hover:bg-surface-sunken'
       }
     >

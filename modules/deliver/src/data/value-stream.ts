@@ -146,6 +146,13 @@ export interface FlowApp {
   argoApps: argocd.Application[];
   /** The Gitea repository the app is built from, when one can be named. */
   repo?: string;
+  /** The Gitea organisation (or user) its source names outright — authoritative when set. */
+  repoOwner?: string;
+  /**
+   * Where the repository may live, most likely first: the owner its source
+   * names, its project's own Gitea organisation, the tenancy organisation.
+   */
+  repoOwners?: string[];
 }
 
 const lower = (v: string | undefined) => (v ?? '').trim().toLowerCase();
@@ -162,6 +169,29 @@ export function repoNameOf(url: string | undefined): string | undefined {
   const s = url.trim().replace(/\.git$/, '').replace(/\/+$/, '');
   const last = s.split('/').filter(Boolean).pop();
   return last ? last.toLowerCase() : undefined;
+}
+
+/** `https://gitea.x/org/repo.git` (or `git@host:org/repo`) → `{ owner: 'org', name: 'repo' }`. */
+export function repoRefOf(url: string | undefined): { owner?: string; name: string } | undefined {
+  if (!url) return undefined;
+  const path = url.trim().replace(/\.git$/, '').replace(/\/+$/, '')
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+\//i, '').replace(/^[^/@]+@[^:/]+:/, '');
+  const parts = path.split('/').filter(Boolean);
+  const name = parts.pop();
+  if (!name) return undefined;
+  const owner = parts.pop();
+  return { name: name.toLowerCase(), ...(owner ? { owner: owner.toLowerCase() } : {}) };
+}
+
+/** Is this URL on the platform's Gitea (public `gitea.<domain>` or the in-cluster service)? */
+export function isGiteaUrl(url: string | undefined): boolean {
+  const host = /^[a-z][a-z0-9+.-]*:\/\/([^/:]+)/i.exec((url ?? '').trim())?.[1] ?? '';
+  return /^gitea([.-]|$)/i.test(host);
+}
+
+/** The Gitea organisation a repository row belongs to. */
+export function repoOwnerOf(r: { owner?: { login?: string }; full_name?: string }): string {
+  return lower(r.owner?.login ?? (r.full_name?.includes('/') ? r.full_name.split('/')[0] : ''));
 }
 
 /** Environment names the platform uses — for reading unlabelled `<project>-<app>-<env>` names. */
@@ -199,9 +229,20 @@ export function isServiceBootstrap(app: argocd.Application): boolean {
 export interface CollectInput {
   xrs: readonly AppXR[];
   argoApps: readonly argocd.Application[];
-  repos: readonly Pick<gitea.Repo, 'name' | 'mirror' | 'template' | 'archived' | 'empty'>[];
+  repos: readonly (
+    & Pick<gitea.Repo, 'name' | 'mirror' | 'template' | 'archived' | 'empty'>
+    & { owner?: { login?: string }; full_name?: string }
+  )[];
   /** Project names known from Project XRs (to read unlabelled Argo CD app names). */
   projects?: readonly string[];
+  /**
+   * Project → the Gitea organisation holding its repositories (Project
+   * `status.giteaOrganisation`). A project created since 2026-12-31 has one of
+   * its own, named after it; older ones share the tenancy organisation.
+   */
+  projectOwners?: Readonly<Record<string, string>>;
+  /** The tenancy Gitea organisation (`giteaOrg` of the console config). */
+  defaultOwner?: string;
 }
 
 /**
@@ -231,8 +272,12 @@ export function collectApps(input: CollectInput): FlowApp[] {
     mark(a, 'xr');
     // The XR's source may be the app's repository — or a GitOps repo the
     // platform seeds, which is not where the app is built from.
-    const fromSource = repoNameOf(x.spec?.parameters?.source?.repoURL);
-    if (fromSource && !isPlatformRepo(fromSource)) a.repo = fromSource;
+    const src = x.spec?.parameters?.source?.repoURL;
+    const ref = repoRefOf(src);
+    if (ref && !isPlatformRepo(ref.name)) {
+      a.repo = ref.name;
+      if (ref.owner && isGiteaUrl(src)) a.repoOwner = ref.owner;
+    }
   }
 
   const projects = new Set(
@@ -270,16 +315,53 @@ export function collectApps(input: CollectInput): FlowApp[] {
     mark(a, 'argo');
   }
 
+  const def = lower(input.defaultOwner);
+  const ownerOf = new Map<string, string>();
+  const projectOf = new Map<string, string>();
+  for (const [p, o] of Object.entries(input.projectOwners ?? {})) {
+    if (!lower(o)) continue;
+    ownerOf.set(lower(p), lower(o));
+    // Only a project's OWN organisation names the project; the shared one names none.
+    if (lower(o) !== def) projectOf.set(lower(o), lower(p));
+  }
+
+  // `owner/name` an app already accounts for; `*` when nothing says where it lives.
   const claimed = new Set<string>();
   for (const a of byKey.values()) {
-    claimed.add(a.name);
-    if (a.repo) claimed.add(a.repo);
+    // An app the control plane never described: its Argo CD source may still name the repository.
+    if (!a.repo) {
+      for (const app of a.argoApps) {
+        const spec = app.spec as { source?: { repoURL?: string }; sources?: Array<{ repoURL?: string }> };
+        const url = [spec.source?.repoURL, ...(spec.sources ?? []).map((s) => s.repoURL)].find((u) => isGiteaUrl(u));
+        const ref = repoRefOf(url);
+        if (!ref || isPlatformRepo(ref.name)) continue;
+        a.repo = ref.name;
+        a.repoOwner = ref.owner;
+        break;
+      }
+    }
+    const owners = [...new Set([a.repoOwner, ownerOf.get(a.project), def].filter((v): v is string => Boolean(v)))];
+    if (owners.length) a.repoOwners = owners;
+    for (const n of [a.name, a.repo]) {
+      if (!n) continue;
+      // A named owner claims only there: the same name elsewhere is another repository.
+      for (const o of a.repoOwner ? [a.repoOwner] : owners.length ? owners : ['*']) claimed.add(`${o}/${n}`);
+      claimed.add(`?/${n}`);
+    }
   }
   for (const r of input.repos) {
     const name = lower(r.name);
-    if (!name || r.archived || isPlatformRepo(name, r) || claimed.has(name)) continue;
-    const a = get('', name);
+    if (!name || r.archived || isPlatformRepo(name, r)) continue;
+    const owner = repoOwnerOf(r);
+    // A row that does not say whose it is can only be matched by name.
+    if (claimed.has(`${owner || '?'}/${name}`) || claimed.has(`*/${name}`)) continue;
+    const a = get(projectOf.get(owner) ?? '', name);
+    if (a.repo) continue;
     a.repo = name;
+    if (owner) {
+      a.repoOwner = owner;
+      a.repoOwners = [owner];
+    }
     mark(a, 'repo');
   }
 
@@ -288,13 +370,75 @@ export function collectApps(input: CollectInput): FlowApp[] {
   );
 }
 
+/** Project → its Gitea organisation, from the Project XRs' `status.giteaOrganisation`. */
+export function projectOwnersOf(
+  projects: readonly { metadata: { name: string }; status?: Record<string, unknown> }[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of projects) {
+    const o = p.status?.giteaOrganisation;
+    if (typeof o === 'string' && o.trim()) out[lower(p.metadata.name)] = lower(o);
+  }
+  return out;
+}
+
+/** Most organisations read in one visit; past it the rest are resolved one repository at a time. */
+export const MAX_GITEA_OWNERS = 40;
+
+/**
+ * Every Gitea organisation to list repositories of: the tenancy one first,
+ * then each project's own and each owner an Application's source names.
+ */
+export function giteaOwners(input: {
+  defaultOwner?: string;
+  projectOwners?: Readonly<Record<string, string>>;
+  xrs?: readonly AppXR[];
+}): string[] {
+  const out = new Set<string>();
+  const add = (o?: string) => {
+    const v = lower(o);
+    // A Gitea name: nothing that could be read as a path.
+    if (v && /^[a-z0-9][a-z0-9._-]*$/.test(v)) out.add(v);
+  };
+  add(input.defaultOwner);
+  for (const o of Object.values(input.projectOwners ?? {})) add(o);
+  for (const x of input.xrs ?? []) {
+    const url = x.spec?.parameters?.source?.repoURL;
+    if (isGiteaUrl(url)) add(repoRefOf(url)?.owner);
+  }
+  return [...out].slice(0, MAX_GITEA_OWNERS);
+}
+
 /** The Gitea repository an app is built from — only one that actually exists. */
-export function resolveRepo<R extends Pick<gitea.Repo, 'name'>>(
+export function resolveRepo<
+  R extends Pick<gitea.Repo, 'name'> & { owner?: { login?: string }; full_name?: string },
+>(
   app: FlowApp,
   repos: readonly R[],
 ): R | undefined {
-  const find = (n?: string) => (n ? repos.find((r) => lower(r.name) === lower(n)) : undefined);
-  return find(app.repo) ?? find(app.name);
+  const names = [app.repo, app.name].filter((v): v is string => Boolean(v)).map(lower);
+  // The source names the owner outright: a same-named repository elsewhere is not it.
+  const owners = app.repoOwner ? [lower(app.repoOwner)] : (app.repoOwners ?? []).map(lower);
+  for (const o of owners) {
+    for (const n of names) {
+      const hit = repos.find((r) => lower(r.name) === n && repoOwnerOf(r) === o);
+      if (hit) return hit;
+    }
+  }
+  if (app.repoOwner) return undefined;
+  // Nothing says where it lives: a name is enough only while it is unambiguous.
+  for (const n of names) {
+    const hits = repos.filter((r) => lower(r.name) === n);
+    if (hits.length === 1 || (hits.length > 1 && hits.every((r) => !repoOwnerOf(r)))) return hits[0];
+  }
+  return undefined;
+}
+
+/** `owner/name` candidates the app's repository was looked for under — for saying so. */
+export function repoCandidates(app: FlowApp): string[] {
+  const names = [...new Set([app.repo, app.name].filter((v): v is string => Boolean(v)).map(lower))];
+  const owners = app.repoOwner ? [lower(app.repoOwner)] : (app.repoOwners ?? []).map(lower);
+  return owners.length ? owners.flatMap((o) => names.map((n) => `${o}/${n}`)) : names;
 }
 
 /**
@@ -846,17 +990,37 @@ export interface FlowInput {
   stages: Src<kargo.Stage[]>;
   argo: Src<argocd.Application[]>;
   envs: EnvView[];
+  /** Where the repository's links go (see `RepoLink`); its name in Develop when omitted. */
+  repoLink?: RepoLink;
+  /** Gitea organisations whose repository list could not be read. */
+  unreadOwners?: readonly string[];
   now?: number;
 }
 
+/**
+ * A repository to link to. A string opens in Develop: the bare name for one in
+ * the tenancy organisation, its address (`owner/name`) for one in a project's
+ * own organisation. One Develop does not list (a user's repository, a foreign
+ * organisation) carries its page in Gitea instead (`external`, no trailing slash).
+ */
+export type RepoLink = string | { name: string; external?: string };
+const repoName = (r: RepoLink) => (typeof r === 'string' ? r : r.name);
+const repoExt = (r: RepoLink) => (typeof r === 'string' ? undefined : r.external?.replace(/\/+$/, '') || undefined);
+
 export const links = {
-  repo: (repo: string) => `/develop?section=repos&repo=${encodeURIComponent(repo)}`,
-  commit: (repo: string, sha: string) =>
-    `/develop?section=commits&repo=${encodeURIComponent(repo)}&sha=${
-      encodeURIComponent(JSON.stringify(sha))
-    }`,
-  prs: (repo: string) => `/develop?section=prs&repo=${encodeURIComponent(repo)}`,
-  pr: (repo: string, n: number) => `/develop?section=prs&pr=${encodeURIComponent(`${repo}/${n}`)}`,
+  repo: (repo: RepoLink) => repoExt(repo) ?? `/develop?section=repos&repo=${encodeURIComponent(repoName(repo))}`,
+  commit: (repo: RepoLink, sha: string) =>
+    repoExt(repo)
+      ? `${repoExt(repo)}/commit/${encodeURIComponent(sha)}`
+      : `/develop?section=commits&repo=${encodeURIComponent(repoName(repo))}&sha=${
+        encodeURIComponent(JSON.stringify(sha))
+      }`,
+  prs: (repo: RepoLink) =>
+    repoExt(repo) ? `${repoExt(repo)}/pulls` : `/develop?section=prs&repo=${encodeURIComponent(repoName(repo))}`,
+  pr: (repo: RepoLink, n: number) =>
+    repoExt(repo)
+      ? `${repoExt(repo)}/pulls/${n}`
+      : `/develop?section=prs&pr=${encodeURIComponent(`${repoName(repo)}/${n}`)}`,
   builds: () => '/develop?section=builds',
   run: (ns: string, name: string) =>
     `/develop?section=builds&run=${encodeURIComponent(`${ns}/${name}`)}`,
@@ -938,19 +1102,23 @@ function codeStage(i: FlowInput): FlowStage {
       label: 'No repository',
       detail: 'No Gitea repository found for this app',
       why: [
-        i.app.xr?.spec?.parameters?.source?.repoURL
-          ? `The Application's source is ${i.app.xr.spec.parameters.source.repoURL}, and no repository named "${
-            i.app.repo ?? i.app.name
-          }" exists in the Gitea org.`
-          : `No repository named "${i.app.name}" exists in the Gitea org.`,
+        `${
+          i.app.xr?.spec?.parameters?.source?.repoURL
+            ? `The Application's source is ${i.app.xr.spec.parameters.source.repoURL}. `
+            : ''
+        }Looked for ${repoCandidates(i.app).join(', ')} in Gitea and found none of them.`,
+        ...(i.unreadOwners?.length
+          ? [`The repositories of ${i.unreadOwners.join(', ')} could not be listed, so it may exist there.`]
+          : []),
       ],
       facts: [],
       items: [],
-      links: [],
+      links: [{ label: 'Repositories in Develop', href: '/develop?section=repos' }],
     };
   }
+  const rl = i.repoLink ?? repo.name;
   const facts: Fact[] = [
-    { label: 'Repository', value: repo.full_name, mono: true, href: links.repo(repo.name) },
+    { label: 'Repository', value: repo.full_name, mono: true, href: links.repo(rl) },
     { label: 'Default branch', value: repo.default_branch, mono: true },
   ];
   if (i.commits.status !== 'ok') {
@@ -968,7 +1136,7 @@ function codeStage(i: FlowInput): FlowStage {
       why: ['The repository is empty — push a first commit to start the flow.'],
       facts,
       items: [],
-      links: [{ label: 'Open repository', href: links.repo(repo.name) }],
+      links: [{ label: 'Open repository', href: links.repo(rl) }],
     };
   }
   return {
@@ -982,7 +1150,7 @@ function codeStage(i: FlowInput): FlowStage {
       label: 'Latest commit',
       value: `${short(latest.sha)} by ${latest.author?.login ?? 'unknown'}`,
       mono: false,
-      href: links.commit(repo.name, latest.sha),
+      href: links.commit(rl, latest.sha),
     }],
     items: commits.slice(0, 10).map((c) => ({
       id: c.sha,
@@ -991,9 +1159,9 @@ function codeStage(i: FlowInput): FlowStage {
       tone: 'done' as Tone,
       label: short(c.sha),
       at: c.created,
-      href: links.commit(repo.name, c.sha),
+      href: links.commit(rl, c.sha),
     })),
-    links: [{ label: 'Open repository', href: links.repo(repo.name) }],
+    links: [{ label: 'Open repository', href: links.repo(rl) }],
   };
 }
 
@@ -1016,6 +1184,7 @@ function prStage(i: FlowInput): FlowStage {
     return unavailable(base.id, base.group, base.title, 'Gitea', i.pulls);
   }
   const repo = i.repo.data!;
+  const rl = i.repoLink ?? repo.name;
   const pulls = [...(i.pulls.data ?? [])].sort((a, b) =>
     (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at)
   );
@@ -1029,13 +1198,13 @@ function prStage(i: FlowInput): FlowStage {
     tone: p.merged ? 'done' : p.state === 'open' ? (p.draft ? 'waiting' : 'running') : 'none',
     label: p.merged ? 'Merged' : p.state === 'open' ? (p.draft ? 'Draft' : 'Open') : 'Closed',
     at: p.merged_at ?? p.updated_at ?? p.created_at,
-    href: links.pr(repo.name, p.number),
+    href: links.pr(rl, p.number),
   }));
   const facts: Fact[] = [
     { label: 'Open', value: String(open.length) },
     { label: 'Merged', value: String(merged.length) },
   ];
-  const link = [{ label: 'Pull requests in Develop', href: links.prs(repo.name) }];
+  const link = [{ label: typeof rl === 'string' || !rl.external ? 'Pull requests in Develop' : 'Pull requests in Gitea', href: links.prs(rl) }];
   if (open.length) {
     return {
       ...base,
@@ -1850,7 +2019,7 @@ function promotionAfter(env: EnvView, committedAt: string | undefined, phases: s
 
 export interface TraceInput {
   app: FlowApp;
-  repo?: string;
+  repo?: RepoLink;
   commits: readonly gitea.Commit[];
   pulls: readonly gitea.PullRequest[];
   runs: readonly RunView[];

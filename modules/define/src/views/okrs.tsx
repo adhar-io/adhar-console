@@ -49,6 +49,7 @@ import { CarryOverModal } from '../components/okr-carry.tsx'
 import { Avatar, ConsoleSideBadge, Loading, SourceNote, Stat } from '../components/insights-ui.tsx';
 import { LineChart, Meter, useSeriesColor } from '../components/insights-viz.tsx';
 import { confirmAction } from '../components/confirm.tsx'
+import { copyAndToast } from '../data/clipboard.ts';
 
 /**
  * OKRs — objectives → key results, aligned company → team → individual,
@@ -202,11 +203,12 @@ export function Okrs({ projectId }: { projectId?: string }) {
         : (
           <>
             <div className='grid grid-cols-2 gap-2 sm:grid-cols-5'>
-              <Stat label='Objectives' value={visible.length} />
-              <Stat label='Avg progress' value={visible.length ? `${summary.avg}%` : '—'} />
-              <Stat label='On track' value={summary.on} />
-              <Stat label='At risk' value={summary.risk} tone={summary.risk ? 'warn' : undefined} />
+              <Stat surface='raised' label='Objectives' value={visible.length} />
+              <Stat surface='raised' label='Avg progress' value={visible.length ? `${summary.avg}%` : '—'} />
+              <Stat surface='raised' label='On track' value={summary.on} />
+              <Stat surface='raised' label='At risk' value={summary.risk} tone={summary.risk ? 'warn' : undefined} />
               <Stat
+                surface='raised'
                 label={closed ? 'Off track · closed' : 'Off track'}
                 value={summary.off}
                 tone={summary.off ? 'bad' : undefined}
@@ -503,10 +505,7 @@ function ObjectiveDetail(
               <Button
                 size='sm'
                 variant='ghost'
-                onClick={() =>
-                  void navigator.clipboard?.writeText(defineLink({ objective: o.id })).then(() =>
-                    toast.success('Link copied')
-                  )}
+                onClick={() => copyAndToast(toast, defineLink({ objective: o.id }), 'Link copied')}
               >
                 Copy link
               </Button>

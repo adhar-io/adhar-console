@@ -462,3 +462,60 @@ export function kargoErrorKind(e: unknown): 'not-installed' | 'forbidden' | 'err
   if (status === 401 || status === 403) return 'forbidden'
   return 'error'
 }
+
+/* ─────────── pipeline canvas ─────────── */
+
+/** A Go duration as Kargo writes it (`5m0s`, `1h0m0s`) without its zero parts: `5m`, `1h`, `1h 30m`. */
+export function shortInterval(raw: string | undefined): string {
+  const parts = [...(raw ?? '').matchAll(/(\d+(?:\.\d+)?)(h|ms|m|s)/g)].filter((m) => Number(m[1]) !== 0)
+  return parts.length ? parts.map((m) => `${m[1]}${m[2]}`).join(' ') : (raw ?? '')
+}
+
+/** What a stage's latest verification says, in the words the pipeline shows. */
+export function verificationWord(phase: string | undefined): { label: string; state: 'passed' | 'running' | 'failed' | 'unknown' } | undefined {
+  switch (phase) {
+    case undefined:
+    case '':
+      return undefined
+    case 'Successful':
+      return { label: 'Verified', state: 'passed' }
+    case 'Running':
+    case 'Pending':
+      return { label: 'Verifying', state: 'running' }
+    case 'Failed':
+    case 'Error':
+      return { label: 'Verification failed', state: 'failed' }
+    case 'Aborted':
+      return { label: 'Verification aborted', state: 'unknown' }
+    default:
+      return { label: `Verification ${phase.toLowerCase()}`, state: 'unknown' }
+  }
+}
+
+/**
+ * The node an arrow key moves to from `from` on the pipeline canvas: the
+ * closest one lying in that direction, preferring the same row (for ← →) or
+ * the same column (for ↑ ↓). Undefined at the edge of the graph.
+ */
+export function nearestNode(
+  pos: ReadonlyMap<string, { x: number; y: number }>,
+  from: string,
+  key: string,
+): string | undefined {
+  const dir = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] } as Record<string, [number, number]>)[key]
+  const a = pos.get(from)
+  if (!dir || !a) return undefined
+  let best: { id: string; score: number } | undefined
+  for (const [id, b] of pos) {
+    if (id === from) continue
+    const along = (b.x - a.x) * dir[0] + (b.y - a.y) * dir[1]
+    if (along <= 0) continue
+    const across = Math.abs((b.x - a.x) * dir[1]) + Math.abs((b.y - a.y) * dir[0])
+    // Mostly sideways is not "in that direction": ↑ from a lone node must not jump a column over.
+    if (across > along) continue
+    // Off-axis distance costs double, so a neighbour in line wins over a nearer diagonal one.
+    const score = along + across * 2
+    if (!best || score < best.score) best = { id, score }
+  }
+  return best?.id
+}

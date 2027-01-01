@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { gitea, metabase } from '@adhar/api-clients'
-import { useGiteaOrg } from '@adhar/shell-ui'
+import { giteaRepoListQuery, useGiteaOrgs } from '@adhar/shell-ui'
 
 /**
  * Platform adoption + BI highlights for the overview.
@@ -28,11 +28,10 @@ export function useWorkspaceTeams() {
   })
 }
 
+/** Repositories of the tenancy organisation and of every organisation the caller's projects keep theirs in. */
 export function useOrgRepos() {
-  const org = useGiteaOrg()
   return useQuery({
-    queryKey: ['decide', 'gitea', 'repos', org],
-    queryFn: () => giteaClient.listRepos(org),
+    ...giteaRepoListQuery(giteaClient, useGiteaOrgs()),
     staleTime: 5 * 60_000,
     retry: false,
   })

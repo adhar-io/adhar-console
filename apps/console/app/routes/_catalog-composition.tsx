@@ -6,7 +6,6 @@ import { GraphView, LEVEL_KIND, StatusPill, SyncMark, TreeTable } from '~/compon
 import { cardExtra, ResourceDetail } from '~/components/resource-detail.tsx'
 import { type CompositionRoots, useCompositionGraph } from '~/data/catalog-composition.ts'
 import {
-  age,
   deriveStatus,
   type HealthLevel,
   intersectVisible,
@@ -220,7 +219,7 @@ export function CompositionView({ roots, scope }: {
           Resolved from {[...new Set(roots.roots.map((r) => r.via))].join(' · ')}
           {g?.truncated ? ' · the walk stopped at its size limit; some resources are not shown' : ''}
         </span>
-        {updatedAt ? <span>Updated {age(new Date(updatedAt).toISOString(), now)} ago{graph.error ? ' · last refresh failed' : ''}</span> : null}
+        {updatedAt && graph.error ? <span>Last refresh failed</span> : null}
       </div>
 
       {selected && g?.nodes[selected] ? (

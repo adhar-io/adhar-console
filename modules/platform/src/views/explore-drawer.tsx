@@ -36,6 +36,7 @@ import { AccessDenied } from '../components/role-gate.tsx'
 import { EventsTimeline } from './events-timeline.tsx'
 import { PodYamlPanel } from './pod-yaml.tsx'
 import { exploreDeleteSummary, exploreFacts } from '../data/assist-facts.ts'
+import { TabIcon } from './tab-icons.tsx'
 
 /**
  * Detail drawer for any object the Explore page lists. Overview shows what is
@@ -122,9 +123,9 @@ export function ExploreDrawer({ kind, kinds, live, target, printer, onClose, onO
   const status = obj ? deriveStatus(obj) : null
   const isEvent = kind.kind === 'Event'
   const tabs: TabDef<Sub>[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'yaml', label: 'YAML' },
-    { id: 'events', label: 'Events', hidden: isEvent },
+    { id: 'overview', label: 'Overview', icon: TabIcon.overview },
+    { id: 'yaml', label: 'YAML', icon: TabIcon.yaml },
+    { id: 'events', label: 'Events', icon: TabIcon.events, hidden: isEvent },
   ]
   const ai = {
     group: kind.group,
@@ -431,7 +432,8 @@ function Overview({
       </Panel>
 
       <Panel title="Annotations">
-        <Chips map={m.annotations} max={8} />
+        {/* kubectl keeps the applied manifest — a Secret's values — in one annotation: never shown while values are hidden. */}
+        <Chips map={secretKeys && m.annotations && LAST_APPLIED in m.annotations ? { ...m.annotations, [LAST_APPLIED]: '<redacted>' } : m.annotations} max={8} />
       </Panel>
 
       {finalizers.length ? (
@@ -510,6 +512,8 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
     </div>
   )
 }
+
+const LAST_APPLIED = 'kubectl.kubernetes.io/last-applied-configuration'
 
 function Chips({ map, max = 12, onPick }: { map?: Record<string, string>; max?: number; onPick?(k: string, v: string): void }) {
   const [all, setAll] = useState(false)

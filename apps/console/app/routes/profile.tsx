@@ -117,7 +117,7 @@ function ProfilePage() {
       <Tabs
         tabs={SECTION_TABS}
         value={section}
-        onChange={setSection}
+        onChange={(id) => setSection(id as SectionId)}
         orientation="vertical"
         ariaLabel="Profile settings"
       >
@@ -707,7 +707,7 @@ function AppearanceSection({ prefs, loading }: { prefs: ProfilePrefs; loading: b
                   onClick={() => set({ themeId: t.id })}
                   className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                     active
-                      ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                      ? 'border-transparent bg-brand-500/10'
                       : 'border-edge-default bg-surface-raised hover:border-edge-strong hover:bg-surface-sunken'
                   }`}
                 >
@@ -1159,7 +1159,7 @@ function CreateTokenModal({
                   onClick={() => toggleScope(s)}
                   className={
                     on
-                      ? 'flex items-center justify-between rounded-lg bg-brand-50 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
+                      ? 'flex items-center justify-between rounded-lg bg-brand-500/10 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
                       : 'flex items-center justify-between rounded-lg border border-edge-default bg-surface-raised px-2.5 py-1.5 text-left font-mono text-[11px] text-content-muted hover:bg-surface-sunken'
                   }
                 >

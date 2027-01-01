@@ -47,3 +47,66 @@ export function teamProjectLens<P extends { teams?: string[] }>(
   if (!filtering || !team) return { filtering: false, projects: [...all] }
   return { filtering: true, projects: all.filter((p) => (p.teams ?? []).includes(team)) }
 }
+
+/** What an item carries that ties it to a team: its control-plane project, or the namespace it lives in. */
+export interface TeamRef {
+  project?: string | null
+  namespace?: string | null
+}
+
+/** The lens as `useTeamProjects` hands it out, enough to decide one item. */
+export interface TeamLensState {
+  /** A team is selected and its ownership is known. */
+  filtering: boolean
+  projectNames: ReadonlySet<string>
+  namespaces: ReadonlySet<string>
+}
+
+/**
+ * The namespaces of the projects `team` owns (of every project of the
+ * organization with no team): where a team's workloads, runs, reports and
+ * resources live.
+ */
+export function teamNamespaces(owners: readonly { project: string; teams: string[]; namespaces?: string[] }[], team: string): Set<string> {
+  return new Set(owners.filter((o) => !team || o.teams.includes(team)).flatMap((o) => o.namespaces?.length ? o.namespaces : [o.project]))
+}
+
+/**
+ * Whether an item shows under the team lens: everything with no team selected;
+ * otherwise only what one of the team's projects owns, by project or by the
+ * namespace it lives in. Something no project owns (a platform package, a
+ * cluster-wide report) is nobody's service and stays out, with no fallback to
+ * the organization (see `teamProjectLens`).
+ */
+export function teamOwns(lens: TeamLensState, ref: TeamRef): boolean {
+  if (!lens.filtering) return true
+  return Boolean((ref.project && lens.projectNames.has(ref.project)) || (ref.namespace && lens.namespaces.has(ref.namespace)))
+}
+
+/**
+ * Whether an item belongs to the selected ORGANIZATION (team or not), for lists
+ * read straight from the control plane, which holds every organization's
+ * projects. `orgProjects` is null while unknown or unreadable: nothing to
+ * narrow by, so everything shows (as RBAC allows) rather than nothing.
+ */
+export function orgOwns(orgProjects: ReadonlySet<string> | null, project: string | null | undefined): boolean {
+  if (!orgProjects) return true
+  return Boolean(project && orgProjects.has(project))
+}
+
+/**
+ * The Gitea organisations that hold only `team`'s repositories: each project's
+ * own (`giteaOrganisation`), unless another team's project shares it (an
+ * organisation's Gitea holds every team's older repositories, so it names no
+ * team). What a CI run's `adhar.io/repo-owner` is matched against.
+ */
+export function teamGiteaOrgs(owners: readonly { project: string; teams: string[]; giteaOrganisation?: string | null }[], team: string): Set<string> {
+  const out = new Set<string>()
+  for (const o of owners) {
+    const g = o.giteaOrganisation
+    if (!g || !o.teams.includes(team)) continue
+    if (owners.some((x) => x.giteaOrganisation === g && !x.teams.includes(team))) continue
+    out.add(g)
+  }
+  return out
+}

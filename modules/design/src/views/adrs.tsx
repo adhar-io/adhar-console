@@ -487,7 +487,7 @@ export function Adrs() {
                       onClick={() => select(a.id)}
                       aria-current={selected?.id === a.id}
                       className={`block w-full px-3.5 py-2.5 text-left transition ${
-                        selected?.id === a.id ? 'bg-brand-50/70 dark:bg-brand-500/10' : 'hover:bg-surface-sunken/60'
+                        selected?.id === a.id ? 'bg-brand-500/10' : 'hover:bg-surface-sunken/60'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -606,7 +606,7 @@ function Overview({ adrs, onOpen, onFilter }: { adrs: Doc[]; onOpen(id: string):
   return (
     <div className="hidden overflow-hidden rounded-xl border border-edge-default bg-surface-raised shadow-xs lg:block">
       <div className="flex items-start gap-3 px-5 pb-4 pt-5">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
           <Icon name="decision" size={18} />
         </span>
         <div className="min-w-0">
@@ -870,7 +870,7 @@ function AdrView({
                 <div className="flex flex-wrap gap-1.5">
                   {(adr.deciders?.length ? adr.deciders : adr.authors).map((p) => (
                     <span key={p} className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunken py-0.5 pl-0.5 pr-2 text-[11.5px] text-content">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-100 text-[9px] font-semibold uppercase text-brand-700 dark:bg-brand-500/20 dark:text-brand-200">{p.slice(0, 2)}</span>
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-500/15 text-[9px] font-semibold uppercase text-brand-700 dark:bg-brand-500/20 dark:text-brand-200">{p.slice(0, 2)}</span>
                       {p}
                     </span>
                   ))}
@@ -1500,7 +1500,7 @@ function CreateAdrModal({
                 onClick={() => setTpl(t.id)}
                 className={`rounded-lg border p-3 text-left transition ${
                   tpl === t.id
-                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                    ? 'border-transparent bg-brand-500/10'
                     : 'border-edge-default bg-surface-raised hover:border-edge-strong'
                 }`}
               >

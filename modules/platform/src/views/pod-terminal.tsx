@@ -864,7 +864,7 @@ function TermBtn({
       className={cn(
         'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         active
-          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
           : 'border-transparent text-content-muted hover:border-edge-default hover:bg-surface-raised hover:text-content',
       )}
     >

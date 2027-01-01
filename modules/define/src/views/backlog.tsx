@@ -204,7 +204,7 @@ export function Backlog({ projectId }: { projectId?: string }) {
                   </button>
                   {c ? (
                     <>
-                      <span className={cn('rounded-full px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wider', c.status === 'current' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : c.status === 'upcoming' ? 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300' : 'bg-surface-sunken text-content-muted')}>
+                      <span className={cn('rounded-full px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wider', c.status === 'current' ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : c.status === 'upcoming' ? 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300' : 'bg-surface-sunken text-content-muted')}>
                         {c.status === 'current' ? 'active' : c.status}
                       </span>
                       <span className="text-[12px] text-content-muted">{c.start_date ? `${fmt(c.start_date)} – ${fmt(c.end_date)}` : 'No dates'}</span>
@@ -411,7 +411,7 @@ function StartSprintModal({ cycle, hasActive, goal, busy, onClose, onStart }: { 
         {hasActive ? <p className="rounded-lg bg-amber-50 p-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Another sprint is active. Plane allows overlapping cycles, but the team's focus may not.</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-content-muted">Duration</span>
-          {[1, 2, 3, 4].map((w) => <button key={w} type="button" onClick={() => { setWeeks(w); setEnd(plusDays(start, w * 7 - 1)) }} className={cn('rounded-full border px-2 py-0.5 text-[12px]', weeks === w ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted')}>{w} week{w > 1 ? 's' : ''}</button>)}
+          {[1, 2, 3, 4].map((w) => <button key={w} type="button" onClick={() => { setWeeks(w); setEnd(plusDays(start, w * 7 - 1)) }} className={cn('rounded-full border px-2 py-0.5 text-[12px]', weeks === w ? 'border-transparent bg-brand-500/10 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted')}>{w} week{w > 1 ? 's' : ''}</button>)}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div className="text-[12px] text-content-muted">Start<p className="mt-1 flex h-9 items-center px-1 text-[13px] text-content">Now</p></div>

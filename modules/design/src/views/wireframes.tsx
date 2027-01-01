@@ -201,7 +201,7 @@ export function Wireframes() {
           title={all.items.length ? `No wireframes in ${scope.label}` : 'No wireframes yet'}
           description="Sketch a screen — pick a template, describe it to Adhar AI, or start blank. Editing opens in the Visual Designer."
           action={
-            <Button size="sm" onClick={() => setCreateOpen(true)} leading={<IconPlus />}>New frame</Button>
+            <Button size="sm" onClick={() => { setAiCreate(false); setCreateOpen(true) }} leading={<IconPlus />}>New frame</Button>
           }
         />
       ) : filtered.length === 0 ? (
@@ -261,7 +261,8 @@ export function Wireframes() {
         apps={apps}
         existingFlows={Array.from(new Set(list.map((f) => f.flow)))}
         onCreate={({ name, flow, notes, templateId, component, builder, blocks }) => {
-          const orderInFlow = list.filter((f) => f.flow === flow).length + 1
+          // Past the highest step, not the count: after a delete the count repeats an order, and two equal orders cannot be swapped.
+          const orderInFlow = Math.max(...list.filter((f) => f.flow === flow).map((f) => f.order), 0) + 1
           const tpl = FRAME_TEMPLATES.find((t) => t.id === templateId) ?? FRAME_TEMPLATES[0]
           createFrame({
             id: newId('wf'),
@@ -752,7 +753,7 @@ function CreateFrameModal({
                   aria-pressed={on}
                   className={cn(
                     'rounded-lg border p-3 text-left',
-                    on ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
+                    on ? 'border-transparent bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
                   )}
                 >
                   <div className="text-sm font-semibold text-content">{t.label}</div>

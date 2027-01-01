@@ -156,7 +156,7 @@ export function Composer({
             title={attachContext ? 'The resource you are looking at is attached — click to send the question on its own' : 'Attach the resource you are looking at to the question'}
             className={cn(
               'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors',
-              attachContext ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-subtle hover:bg-surface-sunken hover:text-content',
+              attachContext ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-subtle hover:bg-surface-sunken hover:text-content',
             )}
           >
             <IconPin size={12} /> Context
@@ -206,7 +206,7 @@ export function Composer({
             {menu === 'slash'
               ? slashMatches.map((c, i) => (
                   <li key={c.cmd}>
-                    <button type="button" onMouseEnter={() => setMenuIndex(i)} onClick={() => pickSlash(c)} className={cn('flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left', i === menuIndex ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}>
+                    <button type="button" onMouseEnter={() => setMenuIndex(i)} onClick={() => pickSlash(c)} className={cn('flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left', i === menuIndex ? 'bg-brand-500/10' : 'hover:bg-surface-sunken')}>
                       <span className="w-24 shrink-0 font-mono text-[12px] font-medium text-content">{c.cmd}</span>
                       <span className="min-w-0 flex-1 truncate text-[12px] text-content-muted">{c.hint}</span>
                       {i === menuIndex ? <span className="text-content-subtle"><IconReturn size={11} /></span> : null}
@@ -215,7 +215,7 @@ export function Composer({
                 ))
               : agentMatches.map((a, i) => (
                   <li key={a.id}>
-                    <button type="button" onMouseEnter={() => setMenuIndex(i)} onClick={() => pickAgent(a)} className={cn('flex w-full items-start gap-3 rounded-lg px-2.5 py-1.5 text-left', i === menuIndex ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}>
+                    <button type="button" onMouseEnter={() => setMenuIndex(i)} onClick={() => pickAgent(a)} className={cn('flex w-full items-start gap-3 rounded-lg px-2.5 py-1.5 text-left', i === menuIndex ? 'bg-brand-500/10' : 'hover:bg-surface-sunken')}>
                       <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full', accentDot(a.accent))} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[12px] font-medium text-content">{a.name}{a.id === agentId ? <span className="ml-1.5 text-[10px] font-normal text-content-subtle">current</span> : null}</span>
@@ -440,7 +440,7 @@ function AgentMenu({ agents, agentId, busy, onPick }: { agents: AgentInfo[]; age
                   role="option"
                   aria-selected={a.id === agentId}
                   onClick={() => { onPick(a.id); setOpen(false) }}
-                  className={cn('flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors', a.id === agentId ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}
+                  className={cn('flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors', a.id === agentId ? 'bg-brand-500/10' : 'hover:bg-surface-sunken')}
                 >
                   <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', accentDot(a.accent))} />
                   <span className="min-w-0 flex-1">

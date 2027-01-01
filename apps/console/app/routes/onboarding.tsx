@@ -622,7 +622,7 @@ function StepAccount({
             {sortRolesByPrivilege(session.user.roles).map((r) => (
               <span
                 key={r}
-                className="rounded-full bg-brand-50 dark:bg-brand-500/10 px-2 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300"
+                className="rounded-full bg-brand-500/10 px-2 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300"
               >
                 {r}
               </span>
@@ -809,7 +809,7 @@ function StepAccount({
             className="rounded-xl border border-edge-subtle bg-surface-sunken/50 p-4 transition-colors hover:border-edge-default hover:bg-surface-sunken/80"
           >
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 dark:bg-brand-500/10 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-500/10 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
                 {i + 1}
               </span>
               <div className="text-[13px] font-semibold text-content">{h.title}</div>
@@ -1001,7 +1001,7 @@ function StepInvitation({
   return (
     <div className="max-w-2xl space-y-5">
       {!signedIn ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-50/60 px-4 py-3 text-[13px] text-brand-900 dark:bg-brand-500/10 dark:text-brand-100">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-500/10 px-4 py-3 text-[13px] text-brand-900 dark:text-brand-100">
           <IconShieldMini />
           <span className="min-w-0 flex-1">Sign in first. Your invitation is checked against your account.</span>
           <Button size="sm" variant="primary" onClick={onSignIn}>Sign in</Button>
@@ -1129,7 +1129,7 @@ function StepReview({
         </p>
       </div>
       {needsSignIn ? (
-        <div className="flex items-start gap-2.5 rounded-xl bg-brand-50/60 px-3.5 py-3 text-[12px] leading-snug text-brand-900 dark:bg-brand-500/10 dark:text-brand-100">
+        <div className="flex items-start gap-2.5 rounded-xl bg-brand-500/10 px-3.5 py-3 text-[12px] leading-snug text-brand-900 dark:text-brand-100">
           <span className="mt-px shrink-0">
             <IconShieldMini />
           </span>

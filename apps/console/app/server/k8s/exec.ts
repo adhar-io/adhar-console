@@ -1,6 +1,5 @@
-import { audit, canI, originOk, resolveIdentity, usingServiceAccountAuth } from './gateway.ts'
+import { audit, canI, originOk, resolveClusterBase, resolveIdentity, usingServiceAccountAuth } from './gateway.ts'
 import { getK8sServiceToken } from '../tool-registry.ts'
-import { env } from '@adhar/utils'
 import { connectH1WebSocket } from './ws-h1.ts'
 
 /**
@@ -21,9 +20,16 @@ import { connectH1WebSocket } from './ws-h1.ts'
 
 const CHANNEL_PROTOCOL = 'v5.channel.k8s.io'
 
-function apiServerWss(): string {
-  const base = (env('K8S_API_URL') ?? 'https://kubernetes.default.svc').replace(/\/$/, '')
-  return base.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:')
+/**
+ * The WebSocket base of the cluster the request names — the SAME one the
+ * access review below is asked of. It used to be the default cluster always,
+ * so with `?cluster=<other>` the permission was checked on one cluster and the
+ * shell opened on another. Null for a cluster that is not configured.
+ */
+export function apiServerWss(cluster?: string | null): string | null {
+  const base = resolveClusterBase(cluster)
+  if (base === null) return null
+  return base.replace(/\/$/, '').replace(/^http:/, 'ws:').replace(/^https:/, 'wss:')
 }
 
 function b64url(s: string): string {
@@ -50,6 +56,9 @@ export async function handleExec(req: Request): Promise<Response> {
   const namespace = q.get('namespace')
   const pod = q.get('pod')
   if (!namespace || !pod) return new Response('namespace + pod required', { status: 400 })
+  const cluster = q.get('cluster') ?? undefined
+  const wssBase = apiServerWss(cluster)
+  if (wssBase === null) return new Response('unknown cluster', { status: 400 })
 
   // Build the apiserver exec URL. `command` may repeat.
   const upstream = new URLSearchParams()
@@ -73,7 +82,7 @@ export async function handleExec(req: Request): Promise<Response> {
   for (const c of command) upstream.append('command', c)
   const verb = q.get('attach') === 'true' ? 'attach' : 'exec'
   const execUrl =
-    `${apiServerWss()}/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(pod)}/${verb}?${upstream}`
+    `${wssBase}/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(pod)}/${verb}?${upstream}`
 
   let clientWs: WebSocket
   let response: Response
@@ -117,7 +126,7 @@ export async function handleExec(req: Request): Promise<Response> {
     const allowed = await canI(
       id,
       { verb: 'create', resource: 'pods', subresource: verb, namespace, name: pod },
-      q.get('cluster') ?? undefined,
+      cluster,
     )
     if (!allowed.allowed) {
       audit({ user: id.user.id, action: `${verb}.denied`, namespace, pod, reason: allowed.reason ?? 'forbidden' })

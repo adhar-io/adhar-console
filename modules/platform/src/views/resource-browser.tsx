@@ -6,7 +6,7 @@ import {
   EmptyState,
   PageActions,
   POLL_FLOOR_MS,
-  
+  Select,
   StatusBadge,
   useMediaQuery,
   useToast,
@@ -266,7 +266,7 @@ function QuickKinds({
             className={cn(
               'shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors pointer-coarse:py-2',
               on
-                ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
                 : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
             )}
           >
@@ -553,7 +553,7 @@ function KindView({
           />
           {filtered.length > rows.length ? (
             <div className="flex flex-wrap items-center justify-center gap-2 py-1 text-xs text-content-muted">
-              Showing {rows.length} of {filtered.length} — search or filter to narrow it down, or
+              {filtered.length - rows.length} more not drawn, to keep the page fast — search or filter to narrow it down, or
               <button type="button" onClick={() => setShowAll(true)} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
                 render all
               </button>
@@ -848,24 +848,20 @@ function NamespaceSelect({ value, onChange }: { value?: string; onChange(ns?: st
     return all.sort()
   }, [q.data, value])
   return (
-    <div className="relative w-[42%] shrink-0 sm:w-48">
-      <select
-        value={value ?? ''}
-        onChange={(e) => onChange(e.target.value || undefined)}
-        aria-label="Namespace"
-        className={cn(FIELD, 'appearance-none truncate border-edge-default pl-2.5 pr-7')}
-      >
-        <option value="">All namespaces</option>
-        {names.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
-      <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-content-subtle">
-        <ChevronDown />
-      </span>
-    </div>
+    <Select
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value || undefined)}
+      aria-label="Namespace"
+      wrapperClassName="w-[42%] shrink-0 sm:w-48"
+      className="truncate"
+    >
+      <option value="">All namespaces</option>
+      {names.map((n) => (
+        <option key={n} value={n}>
+          {n}
+        </option>
+      ))}
+    </Select>
   )
 }
 
@@ -887,14 +883,6 @@ function ClearGlyph() {
   )
 }
 
-
-function ChevronDown() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  )
-}
 
 function SwapGlyph() {
   return (

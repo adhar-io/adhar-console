@@ -4,13 +4,16 @@ import { cn } from '@adhar/utils'
 import { memberDisplayName, useMembers } from '../data/plane.ts'
 import { IssueSearch } from './issue-search.tsx'
 import { type MarkdownHooks, PageMarkdown } from './page-markdown.tsx'
+import { readMinutes, wordCount } from '../data/pages-model.ts'
 
 /**
  * Markdown editor for Define pages: toolbar, keyboard shortcuts (⌘B / ⌘I /
  * ⌘K / ⌘S), a `/` command menu for documentation blocks, `@` mention
  * autocomplete from Plane members, an issue picker that inserts live issue
  * references, a local draft backup, and a sanitised live preview (side by side
- * on wide screens, a toggle on phones).
+ * on wide screens, a toggle on phones). The writing area grows with the text
+ * (no inner scrollbar where the browser supports `field-sizing`), the toolbar
+ * can stay pinned while the page scrolls, and a footer counts the words.
  */
 
 type Mode = 'write' | 'preview' | 'split'
@@ -58,6 +61,7 @@ export function PageEditor({
   autoFocus,
   draftKey,
   baseline,
+  stickyTop,
 }: {
   value: string
   onChange(v: string): void
@@ -68,6 +72,8 @@ export function PageEditor({
   draftKey?: string
   /** The saved text; a backup equal to it is stale and dropped. */
   baseline?: string
+  /** Pin the toolbar this many pixels below the top of the scrolling page (wide screens). */
+  stickyTop?: number
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [mode, setMode] = useState<Mode>(() => (typeof matchMedia !== 'undefined' && matchMedia('(min-width: 1024px)').matches ? 'split' : 'write'))
@@ -122,6 +128,7 @@ export function PageEditor({
     return SLASH_COMMANDS.map((c) => [c, rank(c)] as const).filter(([, r]) => r < 9).sort((a, b) => a[1] - b[1]).map(([c]) => c).slice(0, 10)
   }, [slash])
 
+  const words = useMemo(() => wordCount(value), [value])
   const names = useMemo(() => (members.data ?? []).map((m) => memberDisplayName(m)).filter(Boolean), [members.data])
   const suggestions = mention ? names.filter((n) => n.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6) : []
 
@@ -265,7 +272,10 @@ export function PageEditor({
 
   return (
     <div className="rounded-xl border border-edge-default bg-surface-raised">
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-edge-subtle px-2 py-1.5">
+      <div
+        className={cn('flex flex-wrap items-center gap-0.5 rounded-t-xl border-b border-edge-subtle bg-surface-raised px-2 py-1.5', stickyTop !== undefined && 'lg:sticky lg:z-10')}
+        style={stickyTop !== undefined ? { top: stickyTop } : undefined}
+      >
         {tools.map((t) => (
           <button key={t.title} type="button" title={t.title} aria-label={t.title} onClick={t.run} className="min-w-7 rounded px-1.5 py-1 text-[12px] font-semibold text-content-muted hover:bg-surface-sunken hover:text-content">
             {t.label}
@@ -343,7 +353,7 @@ export function PageEditor({
                   }, 150)}
                 spellCheck
                 aria-label="Page content (markdown)"
-                className="block min-h-112 w-full resize-y bg-transparent p-4 font-mono text-[13px] leading-relaxed text-content placeholder:text-content-subtle focus:outline-none"
+                className="block min-h-112 w-full resize-y bg-transparent p-4 [field-sizing:content] font-mono text-[13px] leading-relaxed text-content placeholder:text-content-subtle focus:outline-none"
                 placeholder="Write in markdown. / for blocks, @ to mention, KEY-123 to reference an issue, [[Page]] to link a page."
               />
               {slash && slashItems.length
@@ -394,6 +404,10 @@ export function PageEditor({
             </div>
           )
           : null}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-edge-subtle px-3 py-1.5 text-[11px] text-content-subtle">
+        <span className="tabular-nums">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}{words ? ` · ${readMinutes(words)} min read` : ''}</span>
+        <span className="hidden sm:inline">⌘S save · ⌘B bold · ⌘I italic · ⌘K link · / blocks · @ mention</span>
       </div>
     </div>
   )

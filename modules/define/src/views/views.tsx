@@ -133,7 +133,7 @@ export function Views({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={() => navigateTo(v.data.layout === 'board' ? defineHref('board', { q: v.data.jql }) : defineHref('issues', { view: v.id }))} className="truncate text-[13.5px] font-semibold text-content hover:text-brand-700 dark:hover:text-brand-300">{v.data.name}</button>
-                    {defaultId === v.id ? <span className="rounded-full bg-brand-50 px-1.5 text-[10.5px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">default</span> : null}
+                    {defaultId === v.id ? <span className="rounded-full bg-brand-500/10 px-1.5 text-[10.5px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">default</span> : null}
                     <span className="rounded-full bg-surface-sunken px-1.5 text-[10.5px] text-content-muted">{v.data.visibility === 'personal' ? 'only me' : 'shared'}</span>
                     <span className="text-[11px] text-content-subtle">{project(v.data.projectId)}</span>
                   </div>

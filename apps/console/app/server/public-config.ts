@@ -71,7 +71,9 @@ async function selfRegistrationAllowed(): Promise<boolean> {
     url.searchParams.set('response_type', 'code')
     url.searchParams.set('scope', 'openid')
     url.searchParams.set('redirect_uri', `${consolePublicUrl()}/api/auth/callback`)
-    const res = await fetch(url, { redirect: 'manual' })
+    // /api/config is the first thing every page load waits on: a Keycloak that
+    // accepts the connection and never answers must not hold it open.
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5_000) })
     // 400 is Keycloak's "registration not allowed". Anything else means the
     // form is reachable; a network failure is not evidence either way, so it is
     // treated as unavailable rather than advertising a door that may not open.

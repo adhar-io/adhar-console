@@ -52,7 +52,8 @@ function WorkItemRules() {
       return
     }
     linkApplied.current = true
-    if (projectId) return
+    // One picked before the team changed stands only if this team owns it too.
+    if (projectId && has(projectId)) return
     const stored = getStoredProjectId(workspace)
     setProjectIdState(has(stored) ? stored! : projects.data[0].id)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -261,7 +261,7 @@ export function LaunchWizard({ installed, unavailable = [], initialFault, taken 
                 type="button"
                 aria-pressed={f.id === faultId}
                 onClick={() => pickFault(f.id)}
-                className={cn('rounded-lg border px-3 py-2 text-left transition-colors', f.id === faultId ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
+                className={cn('rounded-lg border px-3 py-2 text-left transition-colors', f.id === faultId ? 'border-transparent bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
               >
                 <div className="flex items-center gap-2">
                   <span className="text-[12.5px] font-semibold text-content">{f.label}</span>

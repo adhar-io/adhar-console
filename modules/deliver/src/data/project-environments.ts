@@ -2,7 +2,19 @@ import { useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { kargo, type k8s } from '@adhar/api-clients'
 import { useTeamProjects } from '@adhar/shell-ui'
-import { argocdClient, k8sClient, useArgoAppsSignal, useFreight, usePromotions, useStages } from './delivery.ts'
+import {
+  APPLICATION_XR_WATCH,
+  type AppXR,
+  k8sClient,
+  PROJECT_XR_WATCH,
+  useAllArgoApps,
+  useApplicationXRs,
+  useFreight,
+  usePromotions,
+  useProjectXRs,
+  useStages,
+  xrProject,
+} from './delivery.ts'
 import { useWatchSignal } from './live.ts'
 
 /**
@@ -15,80 +27,12 @@ import { useWatchSignal } from './live.ts'
  * catalog's Deployment tab.
  */
 
-const CONTROL_PLANE_NS = 'adhar-system'
-
-const PROJECT_GVR: k8s.GVR = { group: 'platform.adhar.io', version: 'v1alpha1', resource: 'projects', namespaced: true }
-const APPLICATION_GVR: k8s.GVR = { group: 'platform.adhar.io', version: 'v1alpha1', resource: 'applications', namespaced: true }
-
-/**
- * Watches for the control plane's XRs in `adhar-system`. Exported so Flow's
- * XR queries subscribe with the identical params (one upstream watch).
- */
-export const PROJECT_XR_WATCH = { group: PROJECT_GVR.group, version: PROJECT_GVR.version, resource: PROJECT_GVR.resource, namespace: CONTROL_PLANE_NS }
-export const APPLICATION_XR_WATCH = { group: APPLICATION_GVR.group, version: APPLICATION_GVR.version, resource: APPLICATION_GVR.resource, namespace: CONTROL_PLANE_NS }
-
 const statusOf = (e: unknown) => (e as { status?: number } | null)?.status
 
-/** Project XRs; `[]` when the CRD is not served (an install without the control plane). */
-export function useProjectXRs() {
-  return useQuery({
-    queryKey: ['deliver', 'xr', 'projects'],
-    queryFn: async (): Promise<kargo.ProjectLike[]> => {
-      try {
-        return (await k8sClient.listGeneric(undefined, PROJECT_GVR, CONTROL_PLANE_NS)) as unknown as kargo.ProjectLike[]
-      } catch (e) {
-        if (statusOf(e) === 404 || statusOf(e) === 403) return []
-        throw e
-      }
-    },
-    refetchInterval: useWatchSignal(PROJECT_XR_WATCH, [['deliver', 'xr', 'projects']]),
-    placeholderData: keepPreviousData,
-    retry: 1,
-  })
-}
-
-interface AppXR {
-  metadata: { name: string; labels?: Record<string, string> }
-  spec?: { parameters?: { project?: string } }
-}
-
-/** Application XRs — names the apps of a project before anything is deployed. */
-export function useApplicationXRs() {
-  return useQuery({
-    queryKey: ['deliver', 'xr', 'applications'],
-    queryFn: async (): Promise<AppXR[]> => {
-      try {
-        return (await k8sClient.listGeneric(undefined, APPLICATION_GVR, CONTROL_PLANE_NS)) as unknown as AppXR[]
-      } catch (e) {
-        if (statusOf(e) === 404 || statusOf(e) === 403) return []
-        throw e
-      }
-    },
-    refetchInterval: useWatchSignal(APPLICATION_XR_WATCH, [['deliver', 'xr', 'applications']]),
-    placeholderData: keepPreviousData,
-    retry: 1,
-  })
-}
-
-/**
- * Every Argo CD Application, across AppProjects. The control plane's apps
- * (`<project>-<app>-<env>`) live in the project's own AppProject, not in the
- * console's configured one, so the project-scoped list would miss them.
- */
-export function useAllArgoApps() {
-  return useQuery({
-    queryKey: ['argocd', 'apps', '*all*'],
-    queryFn: () => argocdClient.listApplications(),
-    refetchInterval: useArgoAppsSignal(),
-    placeholderData: keepPreviousData,
-  })
-}
-
-/** The project an Application XR belongs to (the control plane maps `default`/empty to `adhar`). */
-export function xrProject(x: AppXR): string {
-  const p = (x.spec?.parameters?.project ?? x.metadata.labels?.['adhar.io/project'] ?? '').trim()
-  return !p || p === 'default' ? 'adhar' : p
-}
+// The control plane's XR queries live in `delivery.ts` now (its team-scoped
+// hooks need them, and it cannot import this file back); re-exported so
+// existing imports keep working.
+export { APPLICATION_XR_WATCH, type AppXR, PROJECT_XR_WATCH, useAllArgoApps, useApplicationXRs, useProjectXRs, xrProject }
 
 export interface ProjectOption {
   name: string

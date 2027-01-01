@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@adhar/utils';
 import { useRepos } from '../data/git.ts';
+import { autofocusSearch } from '@adhar/shell-ui';
 import { Popover, ToolbarBtn } from './list-kit.tsx';
 
 /** "All repositories" / one-repo scope picker for the org-wide tracker lists. */
@@ -18,10 +19,11 @@ export function RepoFilter({ value, onChange }: { value?: string; onChange(repo:
       </ToolbarBtn>
       <Popover open={open} onClose={close} width='w-72'>
         <input
-          autoFocus
+          autoFocus={autofocusSearch()}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder='Filter repositories…'
+          aria-label='Filter repositories'
           className='mb-1 block h-8 w-full rounded-md border border-edge-default bg-surface-app px-2 text-[12px] text-content focus:border-brand-400 focus:outline-none'
         />
         <ul className='max-h-72 overflow-y-auto'>

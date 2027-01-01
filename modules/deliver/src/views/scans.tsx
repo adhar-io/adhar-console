@@ -401,7 +401,7 @@ function SevStat({
       className={cn(
         'rounded-xl border px-3.5 py-3 text-left transition-colors',
         active
-          ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10'
+          ? 'border-transparent bg-brand-500/10 dark:bg-brand-500/10'
           : 'border-edge-default bg-surface-raised hover:border-edge-strong',
       )}
     >
@@ -445,7 +445,7 @@ function Stat({
       className={cn(
         'rounded-xl border px-3.5 py-3 text-left transition-colors',
         active
-          ? 'border-transparent bg-brand-50/70 dark:bg-brand-500/10'
+          ? 'border-transparent bg-brand-500/10 dark:bg-brand-500/10'
           : 'border-edge-default bg-surface-raised',
         onClick ? 'hover:border-edge-strong' : 'cursor-default',
       )}
@@ -534,7 +534,7 @@ function VulnDrawer({ artifact: a, onClose }: { artifact: ScannedArtifact; onClo
               className={cn(
                 'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition-colors',
                 fixableOnly
-                  ? 'bg-brand-50 text-brand-800 ring-transparent dark:bg-brand-500/15 dark:text-brand-200'
+                  ? 'bg-brand-500/10 text-brand-800 ring-transparent dark:bg-brand-500/15 dark:text-brand-200'
                   : 'bg-surface-sunken text-content-muted ring-edge-subtle',
               )}
             >

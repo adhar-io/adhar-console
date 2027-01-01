@@ -378,7 +378,7 @@ function ActiveChips({
           type="button"
           onClick={() => onRemove(c.facetId, c.value)}
           title={`Remove ${c.facetLabel}: ${c.label}`}
-          className="group inline-flex max-w-56 items-center gap-1 rounded-full bg-brand-50 py-0.5 pl-2 pr-1 text-[11px] text-brand-800 transition-colors dark:bg-brand-500/10 dark:text-brand-200"
+          className="group inline-flex max-w-56 items-center gap-1 rounded-full bg-brand-500/10 py-0.5 pl-2 pr-1 text-[11px] text-brand-800 transition-colors dark:bg-brand-500/10 dark:text-brand-200"
         >
           <span className="text-brand-600/70 dark:text-brand-300/70">{c.facetLabel}</span>
           <span className="truncate font-medium">{c.label}</span>

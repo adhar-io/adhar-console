@@ -38,7 +38,6 @@ import {
   edgeBetween,
   GraphCanvas,
   layoutLayers,
-  statusHex,
   type CanvasEdge,
 } from '../components/canvas.tsx'
 import {
@@ -61,22 +60,19 @@ import {
   formatDuration,
   freightHistory,
   kargoErrorKind,
+  nearestNode,
   type PromotionPhaseFilter,
   promotionMs,
   type RawStageFull,
+  shortInterval,
   stageConfig,
   verificationActions,
+  verificationWord,
 } from '../data/kargo-detail.ts'
 import { AutoBadge, ConfirmAction, type ConfirmRequest, FreightDrawer, KIcon, PromotionSteps, StageConfigTab, StageEventsTab, StageHistoryTab, type StageTab, StageTabs } from './kargo-extras.tsx'
 import { kargoAbortCheck, kargoApproveCheck, kargoPromoteChecks, kargoRefreshStageCheck, kargoRefreshWarehouseCheck } from '../data/access.ts'
 import { afterRender, heldFreight, kargoStageFacts, promoteRisk, promoteSummary, resolveFreight, stageFreightChoices } from '../data/assist-facts.ts'
 
-const HEALTH_KIND: Record<string, StatusKind> = {
-  Healthy: 'healthy',
-  Unhealthy: 'degraded',
-  Progressing: 'progressing',
-  Unknown: 'unknown',
-}
 const PROMO_KIND: Record<string, StatusKind> = {
   Succeeded: 'healthy',
   Running: 'progressing',
@@ -118,34 +114,50 @@ function multiApp(s: kargo.Stage): boolean {
   return kargo.isSharedStage(s) && Object.keys(s.freightByOrigin ?? {}).length + (s.origins?.length ?? 0) > 1
 }
 
-/** `app  alias` lines for a shared stage. */
+/** Where a stage takes its freight from, short enough for a card's second line. */
+function stageSource(s: kargo.Stage): { short: string; full: string } | undefined {
+  if (s.upstream?.length) return { short: s.upstream.join(', '), full: `Takes freight from ${s.upstream.length === 1 ? 'stage' : 'stages'} ${s.upstream.join(', ')}` }
+  const wh = [...new Set([...(s.origins ?? []), ...(s.warehouse ? [s.warehouse] : [])])]
+  if (!wh.length) return undefined
+  // The column to the left already says these are warehouses; the name alone fits the line.
+  return { short: wh.length > 1 ? `${wh.length} warehouses` : wh[0], full: `Takes freight straight from ${wh.length === 1 ? 'warehouse' : 'warehouses'} ${wh.join(', ')}` }
+}
+
+/** One line per application of a shared stage: the app, then the version it runs there. */
 function AppFreightList({ stage: s, freightList, max = 4 }: { stage: kargo.Stage; freightList: kargo.Freight[]; max?: number }) {
   const apps = [...new Set([...(s.origins ?? []), ...Object.keys(s.freightByOrigin ?? {})])].sort()
+  // The last line gives way to "+N more" only when something is actually left out.
+  const shown = apps.length > max ? apps.slice(0, max - 1) : apps
   return (
-    <ul className="space-y-0.5">
-      {apps.slice(0, max).map((app) => {
+    <ul className="space-y-1">
+      {shown.map((app) => {
         const id = s.freightByOrigin?.[app]
         const f = id ? freightList.find((x) => x.id === id) : undefined
+        const name = f ? kargo.freightDisplayName(f) : id?.slice(0, 12)
+        // The freight is named after its app; on the app's own line only the version is news.
+        const version = name?.startsWith(`${app} `) || name?.startsWith(`${app}-`) ? name.slice(app.length + 1) : name
         return (
-          <li key={app} className="flex min-w-0 items-center gap-1.5 text-[10px]">
-            <span className="max-w-[55%] shrink-0 truncate text-content-muted" title={app}>{app}</span>
+          <li key={app} className="flex min-w-0 items-center justify-between gap-2 text-[11.5px]">
+            <span className="min-w-0 truncate text-content-muted" title={app}>{app}</span>
             {id
-              ? <code className="truncate rounded bg-surface-sunken px-1 font-mono font-semibold text-content" title={id}>{f ? kargo.freightDisplayName(f) : id.slice(0, 12)}</code>
-              : <span className="text-content-subtle">no freight</span>}
+              ? <code className="max-w-[60%] shrink-0 truncate rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] font-medium text-content" title={name}>{version}</code>
+              : <span className="shrink-0 text-[11px] text-content-subtle">no freight</span>}
           </li>
         )
       })}
-      {apps.length > max ? <li className="text-[10px] text-content-subtle">+{apps.length - max} more</li> : null}
+      {apps.length > shown.length ? <li className="text-[11px] text-content-subtle">+{apps.length - shown.length} more</li> : null}
     </ul>
   )
 }
 
 /* ─────────── canvas layout constants ─────────── */
 
-const NODE_W = 268
-const NODE_H = 142
-const COL_GAP = 96
-const ROW_GAP = 26
+const NODE_W = 276
+const NODE_H = 158
+const COL_GAP = 64
+const ROW_GAP = 28
+/** Room above the first row for the column captions. */
+const CAPTION_H = 30
 
 /* ─────────── view preference ─────────── */
 
@@ -618,13 +630,19 @@ export function KargoStages() {
     },
   }, canAbort && !!detail?.currentPromotion)
 
-  if (stages.isLoading || freight.isLoading) {
-    return (
-      <div className="flex items-center gap-2 rounded-xl bg-surface-raised p-6 text-sm text-content-muted">
-        <Spinner size={14} /> Loading Kargo…
-      </div>
-    )
+  /** ← → ↑ ↓ walk the canvas by position (Tab order follows the list, not the layout). */
+  const onCanvasKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = (e.target as HTMLElement).closest<HTMLElement>('[data-node-id]')
+    const to = at ? nearestNode(graph.layout.pos, at.dataset.nodeId ?? '', e.key) : undefined
+    if (!to) return
+    const next = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-node-id]')].find((n) => n.dataset.nodeId === to)
+    if (!next) return
+    e.preventDefault()
+    // The canvas pans the node into view itself (GraphCanvas, on focus).
+    next.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
   }
+
+  if (stages.isLoading || freight.isLoading) return <PipelineSkeleton />
   if (stages.isError) {
     const kind = kargoErrorKind(stages.error)
     const retry = <Button size="sm" variant="secondary" onClick={() => stages.refetch()} loading={stages.isFetching}>Retry</Button>
@@ -690,31 +708,47 @@ export function KargoStages() {
       </div>
 
       {/* ── pipeline ── */}
-      <section>
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-semibold text-content">Promotion pipeline</h2>
-          <span className="text-[11px] text-content-subtle">
-            tiers follow upstream subscriptions · newest freight flows left → right
-            {hiddenCount ? ` · ${hiddenCount} dimmed by filter` : ''}
-          </span>
-          <div className="ml-auto">
-            {narrow ? null : <ViewToggle value={prefs.view} onChange={(view) => setPrefs({ view })} />}
+      <section aria-label="Promotion pipeline">
+        <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-content">Promotion pipeline</h2>
+            <p className="text-[12px] text-content-subtle">
+              {stageList.length === 0
+                ? 'Freight moves from a warehouse through each stage in turn.'
+                : `${graph.sources.length ? `${graph.sources.length} warehouse${graph.sources.length === 1 ? '' : 's'} → ` : ''}${stageList.length} stage${stageList.length === 1 ? '' : 's'} in ${graph.tiers.length} tier${graph.tiers.length === 1 ? '' : 's'}, left to right`}
+            </p>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            {phaseF !== 'all' ? (
+              <Button size="sm" variant="ghost" onClick={() => setPhaseF('all')} title={`${hiddenCount} stage${hiddenCount === 1 ? '' : 's'} dimmed by the filter`}>
+                Clear filter
+              </Button>
+            ) : null}
+            {narrow || stageList.length === 0 ? null : <ViewToggle value={prefs.view} onChange={(view) => setPrefs({ view })} />}
           </div>
         </div>
 
         {stageList.length === 0 ? (
-          <EmptyState compact title="No stages yet" description="Create Kargo Stages in this project to build a promotion pipeline." />
+          <EmptyState
+            compact
+            title="No stages in this project yet"
+            description="A stage takes freight from a warehouse or from the stage before it. The project gets its chain when its first application is created."
+            action={<a {...inAppLink('/deliver?section=environments')} className="inline-flex h-8 items-center rounded-md border border-edge-default bg-surface-raised px-3 text-xs font-medium text-content hover:bg-surface-hover">Open Environments</a>}
+          />
         ) : prefs.view === 'canvas' && !narrow ? (
           <GraphCanvas
             width={graph.layout.width}
             height={graph.layout.height}
             edges={graph.edges}
             legend={legend}
-            // As tall as the pipeline needs — a single row of stages used to
-            // float in the middle of 520px of dotted ground.
-            className={graph.layout.height <= NODE_H + ROW_GAP ? 'h-[300px]' : graph.layout.height <= 2 * (NODE_H + ROW_GAP) ? 'h-[420px]' : 'h-[540px]'}
-            plain
-            ariaLabel={`Promotion pipeline — ${graph.sources.length} warehouses feeding ${stageList.length} stages across ${graph.tiers.length} tiers`}
+            // As tall as the pipeline needs, within reason: one row of stages
+            // should not float in a tall empty box, and six should still fit.
+            className=""
+            style={{ height: Math.min(680, Math.max(300, graph.layout.height + CAPTION_H + 112)) }}
+            // Below this a node's text cannot be read; a longer chain starts
+            // at its warehouses and is panned (drag, swipe, ‹ ›, or arrow keys).
+            minFitZoom={0.8}
+            ariaLabel={`Promotion pipeline — ${graph.sources.length} warehouses feeding ${stageList.length} stages across ${graph.tiers.length} tiers. Arrow keys move between them.`}
             toolbar={
               <>
                 <CanvasBtn
@@ -734,20 +768,25 @@ export function KargoStages() {
               </>
             }
           >
-            {/* Tier captions sit above each column. */}
-            {graph.shift ? (
-              <div aria-hidden className="absolute text-[10px] font-semibold uppercase tracking-wider text-content-subtle" style={{ left: 0, top: -22, width: NODE_W }}>
-                warehouses
-              </div>
-            ) : null}
-            {graph.tiers.map((t, col) => (
+           <div className="contents" onKeyDown={onCanvasKey}>
+            {/* Column captions: what each column is, and how many sit in it. */}
+            {[
+              ...(graph.shift ? [{ key: 'wh', col: 0, label: 'Warehouses', count: graph.sources.length }] : []),
+              ...graph.tiers.map((t, col) => ({
+                key: `tier-${t.depth}`,
+                col: col + graph.shift,
+                label: graph.tiers.length === 1 ? 'Stages' : col === 0 ? 'First stage' : col === graph.tiers.length - 1 ? 'Last stage' : `Stage ${col + 1}`,
+                count: t.stages.length,
+              })),
+            ].map((c) => (
               <div
-                key={`tier-${t.depth}`}
+                key={c.key}
                 aria-hidden
-                className="absolute text-[10px] font-semibold uppercase tracking-wider text-content-subtle"
-                style={{ left: (col + graph.shift) * (NODE_W + COL_GAP), top: -22, width: NODE_W }}
+                className="absolute flex items-center gap-1.5 text-[11px] font-medium text-content-subtle"
+                style={{ left: c.col * (NODE_W + COL_GAP) + 2, top: -CAPTION_H, width: NODE_W }}
               >
-                {graph.shift ? `stage tier ${t.depth + 1}` : t.depth === 0 ? 'from warehouse' : `tier ${t.depth}`}
+                <span className="uppercase tracking-wider">{c.label}</span>
+                {c.count > 1 ? <span className="rounded-full bg-surface-raised px-1.5 text-[10.5px] tabular-nums text-content-muted ring-1 ring-edge-subtle">{c.count}</span> : null}
               </div>
             ))}
             {graph.sources.map((w) => {
@@ -757,6 +796,7 @@ export function KargoStages() {
                 <div key={whId(w.name)} className="adhar-node-in absolute" style={{ left: p.x, top: p.y, width: graph.layout.nodeWidth, height: graph.layout.nodeHeight }}>
                   <WarehouseNode
                     warehouse={w}
+                    id={whId(w.name)}
                     lastFreight={w.lastFreight ? freightName(freightList, w.lastFreight) : undefined}
                     count={freightList.filter((f) => f.warehouse === w.name).length}
                     active={warehouseF === w.name}
@@ -788,20 +828,25 @@ export function KargoStages() {
                     freightList={freightList}
                     auto={autoOf(s.name)}
                     selected={selected === s.name}
+                    promoting={s.currentPromotionFreight ? freightName(freightList, s.currentPromotionFreight) : undefined}
                     onOpen={() => setSelected(s.name)}
                   />
                 </div>
               )
             })}
+           </div>
           </GraphCanvas>
         ) : (
-          <div className="overflow-x-auto pb-2">
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start">
+          <div className="-mx-1 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]">
+            <ol className="flex flex-col items-stretch sm:flex-row sm:items-stretch">
               {graph.tiers.map((tier, i) => (
-                <div key={tier.depth} className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start">
-                  <div className="flex flex-col gap-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">
-                      {tier.depth === 0 ? 'from warehouse' : `tier ${tier.depth}`}
+                <li key={tier.depth} className="flex flex-col items-stretch sm:flex-row">
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-content-subtle">
+                      <span className="uppercase tracking-wider">
+                        {graph.tiers.length === 1 ? 'Stages' : i === 0 ? 'First stage' : i === graph.tiers.length - 1 ? 'Last stage' : `Stage ${i + 1}`}
+                      </span>
+                      {tier.stages.length > 1 ? <span className="rounded-full bg-surface-raised px-1.5 text-[10.5px] tabular-nums text-content-muted">{tier.stages.length}</span> : null}
                     </div>
                     {tier.stages.map((s) => (
                       <StageCard
@@ -819,10 +864,10 @@ export function KargoStages() {
                       />
                     ))}
                   </div>
-                  {i < graph.tiers.length - 1 ? <FlowArrow /> : null}
-                </div>
+                  {i < graph.tiers.length - 1 ? <FlowArrow flowing={tier.stages.some(isBusy)} /> : null}
+                </li>
               ))}
-            </div>
+            </ol>
           </div>
         )}
       </section>
@@ -1104,59 +1149,109 @@ function useNarrowScreen(): boolean {
   return narrow
 }
 
+/** Loading: the stats strip and a pipeline-shaped placeholder, so the page does not jump when Kargo answers. */
+function PipelineSkeleton() {
+  return (
+    <div className="space-y-5" role="status" aria-label="Loading Kargo">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+        {Array.from({ length: 7 }, (_, i) => <div key={i} className="h-[74px] animate-pulse rounded-xl bg-surface-raised" />)}
+      </div>
+      <div>
+        <div className="mb-2.5 h-9 w-56 animate-pulse rounded-md bg-surface-raised" />
+        <div className="flex h-[300px] items-center gap-6 overflow-hidden rounded-xl bg-surface-raised px-8 sm:gap-10">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className={cn('h-[120px] w-56 shrink-0 animate-pulse rounded-xl bg-surface-sunken', i > 1 && 'hidden md:block')} style={{ animationDelay: `${i * 120}ms` }} />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * What every canvas node shares: a flat white card on the tinted ground. Under
+ * the pointer only its outline firms up; the open one carries the brand ring.
+ */
+const NODE_CLASS =
+  'group relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-left transition-colors hover:border-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60'
+
+function NodeIcon({ kind }: { kind: 'warehouse' | 'stage' }) {
+  return (
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-content-muted">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {kind === 'warehouse'
+          ? <><path d="M3 9.5 12 4l9 5.5V20H3V9.5Z" /><path d="M8 20v-6h8v6M8 17h8" /></>
+          : <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>}
+      </svg>
+    </span>
+  )
+}
+
 /**
  * Where a chain starts: the warehouse watching a repository or registry.
  * Clicking it filters the freight inventory to what it produced.
  */
 function WarehouseNode({
   warehouse: w,
+  id,
   lastFreight,
   count,
   active,
   onOpen,
 }: {
   warehouse: kargo.Warehouse
+  id: string
   lastFreight?: string
   count: number
   active: boolean
   onOpen(): void
 }) {
   const failing = !!w.issues?.length
+  const subs = w.subscriptions ?? []
+  const every = shortInterval(w.interval)
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-pressed={active}
+      data-node-id={id}
+      aria-label={`Warehouse ${w.name}${failing ? ', failing' : ''}. ${count} freight. Show its freight`}
       title={`Show freight from ${w.name}`}
-      className={cn(
-        'card-hover relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-dashed border-edge-strong bg-surface-raised px-3 py-2.5 text-left',
-        active && 'ring-2 ring-brand-400/50',
-      )}
+      className={cn(NODE_CLASS, active && 'ring-2 ring-brand-400/60')}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-[13px] font-semibold leading-tight text-content">{w.name}</div>
-          <div className="truncate text-[10px] text-content-subtle">warehouse{w.interval ? ` · checks every ${w.interval}` : ''}</div>
+      <div className="flex items-start gap-2.5 px-3.5 pt-3">
+        <NodeIcon kind="warehouse" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13.5px] font-semibold leading-tight text-content">{w.name}</div>
+          <div className="mt-0.5 truncate text-[11px] text-content-subtle">{every ? `Checks every ${every}` : 'Checks on demand'}</div>
         </div>
-        {failing ? <span title={w.issues!.join('\n')}><StatusBadge kind="failed">Failing</StatusBadge></span> : null}
+        {failing ? <span title={w.issues!.join('\n')} className="shrink-0"><StatusBadge kind="failed">Failing</StatusBadge></span> : null}
       </div>
-      <div className="mt-2 min-w-0 space-y-0.5">
-        {(w.subscriptions ?? []).slice(0, 2).map((sub, i) => (
-          <div key={i} className="truncate font-mono text-[10px] text-content-muted" title={sub.repoURL}>
-            <span className="text-content-subtle">{sub.kind} </span>{sub.repoURL.replace(/^https?:\/\//, '').split('/').slice(-2).join('/')}
-          </div>
+      <ul className="mt-2.5 min-w-0 space-y-1 px-3.5">
+        {subs.slice(0, subs.length > 2 ? 1 : 2).map((sub, i) => (
+          <li key={i} className="flex min-w-0 items-center gap-1.5 text-[11px]" title={sub.repoURL}>
+            <span className="w-11 shrink-0 rounded bg-surface-sunken py-0.5 text-center text-[9.5px] font-semibold uppercase tracking-wide text-content-muted">{sub.kind}</span>
+            <span className="min-w-0 truncate font-mono text-content-muted">{sub.repoURL.replace(/^https?:\/\//, '').replace(/\.git$/, '').split('/').slice(-2).join('/')}</span>
+          </li>
         ))}
-        {(w.subscriptions?.length ?? 0) > 2 ? <div className="text-[10px] text-content-subtle">+{w.subscriptions!.length - 2} more</div> : null}
-      </div>
-      <div className="mt-auto flex items-center gap-2 pt-1.5 text-[10px] text-content-subtle">
-        <span className="truncate">{lastFreight ? <>latest <span className="font-mono text-content-muted">{lastFreight}</span></> : 'no freight yet'}</span>
-        <span className="ml-auto shrink-0">{count} freight</span>
+        {subs.length > 2 ? <li className="text-[11px] text-content-subtle">+{subs.length - 1} more sources</li> : null}
+        {!subs.length ? <li className="text-[11px] text-content-subtle">Watches nothing yet</li> : null}
+      </ul>
+      <div className="mt-auto flex items-center gap-2 border-t border-edge-subtle px-3.5 py-2 text-[11px] text-content-subtle">
+        <span className="min-w-0 truncate">
+          {lastFreight ? <>Latest <span className="font-mono font-medium text-content">{lastFreight}</span></> : 'No freight yet'}
+        </span>
+        <span className="ml-auto shrink-0 tabular-nums">{count} freight</span>
       </div>
     </button>
   )
 }
 
 function ViewToggle({ value, onChange }: { value: PipelineView; onChange(v: PipelineView): void }) {
+  const icon = {
+    canvas: <><circle cx="5" cy="12" r="2.5" /><circle cx="19" cy="6" r="2.5" /><circle cx="19" cy="18" r="2.5" /><path d="M7.5 11 16.5 7M7.5 13l9 4" /></>,
+    list: <><rect x="3" y="5" width="7" height="14" rx="1.5" /><rect x="14" y="5" width="7" height="14" rx="1.5" /></>,
+  }
   return (
     <div className={segmentedTrackClass} role="group" aria-label="Pipeline layout">
       {(['canvas', 'list'] as const).map((v) => (
@@ -1165,26 +1260,55 @@ function ViewToggle({ value, onChange }: { value: PipelineView; onChange(v: Pipe
           type="button"
           onClick={() => onChange(v)}
           aria-pressed={value === v}
-          className={segmentClass(value === v, { size: 'sm', className: 'capitalize' })}
+          title={v === 'canvas' ? 'The pipeline as a graph' : 'One card per stage, with its actions'}
+          className={segmentClass(value === v, { size: 'sm' })}
         >
-          {v}
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{icon[v]}</svg>
+          {v === 'canvas' ? 'Graph' : 'Cards'}
         </button>
       ))}
     </div>
   )
 }
 
+const VERIFY_TEXT = {
+  passed: 'text-emerald-700 dark:text-emerald-300',
+  running: 'text-indigo-700 dark:text-indigo-300',
+  failed: 'text-rose-700 dark:text-rose-300',
+  unknown: 'text-content-muted',
+} as const
+
+/** The latest verification as an icon and a word — never a bare coloured dot. */
+function VerifyMark({ phase, short = false }: { phase?: string; short?: boolean }) {
+  const v = verificationWord(phase)
+  if (!v) return null
+  return (
+    <span className={cn('inline-flex shrink-0 items-center gap-1 font-medium', VERIFY_TEXT[v.state])} title={`Verification: ${phase}`}>
+      {v.state === 'running' ? <Spinner size={10} /> : (
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {v.state === 'passed'
+            ? <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3zM9 12l2 2 4-4" />
+            : v.state === 'failed'
+            ? <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3zM9.5 9.5l5 5M14.5 9.5l-5 5" />
+            : <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z" />}
+        </svg>
+      )}
+      {short ? v.label.replace(/^Verification /, '').replace(/^./, (c) => c.toUpperCase()) : v.label}
+    </span>
+  )
+}
+
 /**
- * Canvas node. Same facts as the list card, at the size a graph node can carry:
- * health rail, name + upstream, phase / health, current freight and its lead
- * artifact, then a footer of last promotion + verification. Everything else
- * lives one click away in the detail panel.
+ * Canvas node: the stage and its status, what it runs now, then a footer of
+ * how freight gets in (auto / manual), when it last did, and the verification.
+ * Everything else lives one click away in the detail panel.
  */
 function StageNode({
   stage: s,
   freightList,
   auto,
   selected,
+  promoting,
   onOpen,
 }: {
   stage: kargo.Stage
@@ -1192,71 +1316,80 @@ function StageNode({
   /** Undefined until the stage's own status has loaded. */
   auto?: boolean
   selected: boolean
+  /** Name of the freight a running promotion is bringing in. */
+  promoting?: string
   onOpen(): void
 }) {
   const current = freightList.find((f) => f.id === s.currentFreight)
   const busy = isBusy(s)
+  const status = stageStatus(s)
   const alias = (current ? kargo.freightDisplayName(current) : undefined) ?? s.currentFreightAlias ?? (s.currentFreight ? s.currentFreight.slice(0, 12) : null)
   const image = current?.images[0]
-  const vKind = s.verification ? verificationKind(s.verification.phase) : null
+  const issues = s.issues?.length ?? 0
+  const from = stageSource(s)
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-pressed={selected}
-      className={cn(
-        // Status is the badge and the issue count — no coloured rail or border.
-        'card-hover relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised px-3 py-2.5 text-left',
-        selected && 'ring-2 ring-brand-400/50',
-      )}
+      data-node-id={s.name}
+      aria-label={`Stage ${s.name}, ${status.label}${issues ? `, ${issues} issue${issues === 1 ? '' : 's'}` : ''}. Open details`}
+      // Status is the badge and the footer — no coloured rail or border.
+      className={cn(NODE_CLASS, selected && 'ring-2 ring-brand-400/60')}
     >
-
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-[13px] font-semibold leading-tight text-content">{s.name}</div>
-          <div className="truncate text-[10px] text-content-subtle">
-            {s.upstream?.length ? `← ${s.upstream.join(', ')}` : s.warehouse ? `← warehouse ${s.warehouse}` : 'no upstream'}
-          </div>
+      <div className="flex items-start gap-2.5 px-3.5 pt-3">
+        <NodeIcon kind="stage" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13.5px] font-semibold leading-tight text-content">{s.name}</div>
+          <div className="mt-0.5 truncate text-[11px] text-content-subtle" title={from?.full}>{from ? `from ${from.short}` : 'no upstream'}</div>
         </div>
-        <StatusBadge kind={stageStatus(s).kind}>
-          {busy ? <span className="inline-flex items-center gap-1"><Spinner size={9} /> {stageStatus(s).label}</span> : stageStatus(s).label}
+        <StatusBadge kind={status.kind}>
+          {busy ? <span className="inline-flex items-center gap-1"><Spinner size={9} /> {status.label}</span> : status.label}
         </StatusBadge>
       </div>
 
-      <div className="mt-2 min-w-0 space-y-0.5">
+      <div className="mt-2.5 min-w-0 px-3.5">
         {multiApp(s) ? (
-          <AppFreightList stage={s} freightList={freightList} max={3} />
+          <AppFreightList stage={s} freightList={freightList} max={2} />
         ) : alias ? (
-          <div className="flex items-center gap-1.5">
-            <code className="truncate rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] font-semibold text-content">{alias}</code>
-            {current ? <span className="shrink-0 text-[10px] text-content-subtle" title={formatAbsolute(current.created)}>{formatRelative(current.created)}</span> : null}
+          <div className="space-y-1">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <code className="min-w-0 truncate rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-content" title={alias}>{alias}</code>
+              {current ? <span className="shrink-0 text-[11px] text-content-subtle" title={`Freight created ${formatAbsolute(current.created)}`}>{formatRelative(current.created)}</span> : null}
+            </div>
+            {image ? (
+              <div className="truncate font-mono text-[11px] text-content-muted" title={`${image.repoURL}:${image.tag}`}>
+                {image.repoURL.replace(/^https?:\/\//, '').split('/').slice(-1)[0]}:<span className="text-content">{image.tag}</span>
+              </div>
+            ) : null}
           </div>
         ) : (
-          <div className="text-[11px] text-content-subtle">no freight yet</div>
+          <div className="text-[11.5px] text-content-subtle">No freight here yet</div>
         )}
-        {image && !multiApp(s) ? (
-          <div className="truncate font-mono text-[10px] text-content-muted" title={`${image.repoURL}:${image.tag}`}>
-            {image.repoURL.replace(/^https?:\/\//, '').split('/').slice(-1)[0]}:<span className="text-content">{image.tag}</span>
-          </div>
-        ) : null}
       </div>
 
-      <div className="mt-auto flex items-center gap-2 pt-1.5 text-[10px] text-content-subtle">
+      <div className="mt-auto flex items-center gap-2 border-t border-edge-subtle px-3.5 py-2 text-[11px] text-content-subtle">
         <AutoBadge auto={auto} />
-        <span className="truncate" title={s.lastPromoted ? formatAbsolute(s.lastPromoted) : ''}>
-          {s.lastPromoted ? `promoted ${formatRelative(s.lastPromoted)}` : 'never promoted'}
+        {s.currentPromotion ? (
+          <span className="inline-flex min-w-0 items-center gap-1 text-indigo-700 dark:text-indigo-300" title={`Promotion ${s.currentPromotion} is running`}>
+            <Spinner size={10} />
+            <span className="truncate">Promoting{promoting ? ` ${promoting}` : ''}</span>
+          </span>
+        ) : (
+          <span className="min-w-0 truncate" title={s.lastPromoted ? `Last promoted ${formatAbsolute(s.lastPromoted)}` : ''}>
+            {s.lastPromoted ? formatRelative(s.lastPromoted) : 'Never promoted'}
+          </span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {issues ? (
+            <span className="inline-flex items-center gap-1 font-medium text-rose-700 dark:text-rose-300" title={s.issues!.join('\n')}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" /></svg>
+              {issues}
+            </span>
+          ) : null}
+          {/* While freight is still arriving, the last verification is about what is being replaced. */}
+          {s.currentPromotion ? null : <VerifyMark phase={s.verification?.phase} short={s.verification?.phase === 'Failed' || s.verification?.phase === 'Error'} />}
         </span>
-        {vKind ? (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-1" title={`Verification: ${s.verification!.phase}`}>
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: statusHex(vKind) }} />
-            verify
-          </span>
-        ) : null}
-        {s.issues?.length ? (
-          <span className={cn('shrink-0 font-medium text-rose-600 dark:text-rose-300', !vKind && 'ml-auto')}>
-            {s.issues.length} issue{s.issues.length === 1 ? '' : 's'}
-          </span>
-        ) : null}
       </div>
     </button>
   )
@@ -1582,98 +1715,101 @@ function StageCard({
   promoting: boolean
   auto?: boolean
 }) {
-  const tone = stageStatus(s).kind
+  const status = stageStatus(s)
   const current = freightList.find((f) => f.id === s.currentFreight)
   const lastPromo = promotions.find((p) => p.stage === s.name)
+  const lastPhase = s.lastPromotionPhase ?? lastPromo?.phase
   const busy = isBusy(s)
+  const from = stageSource(s)
+  const vAt = s.verification?.finishTime ?? s.verification?.startTime
+  const dt = 'text-content-subtle'
   return (
-    <Card className={cn('relative w-full shrink-0 overflow-hidden transition-opacity sm:w-[300px]', dimmed && 'opacity-35')}>
-      <CardHeader>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <button type="button" onClick={onOpen} className="block max-w-full truncate text-left text-sm font-semibold text-content hover:underline">{s.name}</button>
-            <div className="truncate text-[11px] text-content-subtle">
-              {s.upstream?.length ? `← ${s.upstream.join(', ')}` : s.warehouse ? `← warehouse ${s.warehouse}` : 'no upstream'}
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-col items-end gap-1">
-            <StatusBadge kind={tone}>{busy ? <span className="inline-flex items-center gap-1"><Spinner size={9} /> {stageStatus(s).label}</span> : stageStatus(s).label}</StatusBadge>
-            {/* The status badge already prefers health; a second one only when it says something else. */}
-            {s.health && s.health !== stageStatus(s).label ? <StatusBadge kind={HEALTH_KIND[s.health] ?? 'unknown'}>{s.health}</StatusBadge> : null}
-            <AutoBadge auto={auto} />
-          </div>
+    <article
+      aria-label={`Stage ${s.name}`}
+      className={cn('flex w-full shrink-0 flex-col rounded-xl bg-surface-raised p-4 text-[12px] transition-opacity sm:w-[308px]', dimmed && 'opacity-35')}
+    >
+      <div className="flex items-start gap-2.5">
+        <NodeIcon kind="stage" />
+        <div className="min-w-0 flex-1">
+          <button type="button" onClick={onOpen} className="block max-w-full truncate rounded text-left text-sm font-semibold text-content hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50">{s.name}</button>
+          <div className="truncate text-[11px] text-content-subtle" title={from?.full}>{from ? `from ${from.short}` : 'no upstream'}</div>
         </div>
-      </CardHeader>
-      <CardBody className="space-y-3 pl-4 text-[12px]">
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{multiApp(s) ? 'Current freight, per application' : 'Current freight'}</div>
-          {multiApp(s) ? (
-            <div className="mt-1"><AppFreightList stage={s} freightList={freightList} /></div>
-          ) : current ? (
-            <div className="mt-1 space-y-1">
-              <div className="flex items-center gap-1.5">
-                <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] font-semibold text-content">{kargo.freightDisplayName(current)}</code>
-                <span className="text-[10px] text-content-subtle" title={formatAbsolute(current.created)}>{formatRelative(current.created)}</span>
+        <StatusBadge kind={status.kind}>{busy ? <span className="inline-flex items-center gap-1"><Spinner size={9} /> {status.label}</span> : status.label}</StatusBadge>
+      </div>
+
+      <div className="mt-3.5">
+        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-content-subtle">{multiApp(s) ? 'Running now, per application' : 'Running now'}</div>
+        {multiApp(s) ? (
+          <div className="mt-1.5"><AppFreightList stage={s} freightList={freightList} max={6} /></div>
+        ) : current ? (
+          <div className="mt-1.5 space-y-1">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <code className="min-w-0 truncate rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-content">{kargo.freightDisplayName(current)}</code>
+              <span className="shrink-0 text-[11px] text-content-subtle" title={formatAbsolute(current.created)}>{formatRelative(current.created)}</span>
+            </div>
+            {current.images.map((img, i) => (
+              <div key={i} className="truncate font-mono text-[11px] text-content-muted" title={`${img.repoURL}:${img.tag}`}>
+                {img.repoURL.replace(/^https?:\/\//, '').split('/').slice(-1)[0]}:<span className="text-content">{img.tag}</span>
               </div>
-              {current.images.map((img, i) => (
-                <div key={i} className="truncate font-mono text-[11px] text-content-muted" title={`${img.repoURL}:${img.tag}`}>
-                  {img.repoURL.replace(/^https?:\/\//, '').split('/').slice(-1)[0]}:<span className="text-content">{img.tag}</span>
-                </div>
-              ))}
-              {(current.commits ?? []).slice(0, 1).map((c, i) => (
-                <div key={i} className="truncate font-mono text-[11px] text-content-muted" title={c.message}>{c.id.slice(0, 8)}{c.message ? ` ${c.message}` : ''}</div>
-              ))}
-              {(current.charts ?? []).map((c, i) => (
-                <div key={i} className="truncate font-mono text-[11px] text-content-muted">{c.name ?? 'chart'}@{c.version}</div>
-              ))}
-            </div>
-          ) : (
-            <span className="text-content-subtle">none yet</span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-          <div className="text-content-subtle">Last promoted</div>
-          <div className="text-content" title={s.lastPromoted ? formatAbsolute(s.lastPromoted) : ''}>{s.lastPromoted ? formatRelative(s.lastPromoted) : '—'}</div>
-          <div className="text-content-subtle">Last result</div>
-          <div>{s.lastPromotionPhase ?? lastPromo?.phase ? <StatusBadge kind={PROMO_KIND[s.lastPromotionPhase ?? lastPromo!.phase] ?? 'unknown'}>{s.lastPromotionPhase ?? lastPromo!.phase}</StatusBadge> : <span className="text-content-subtle">—</span>}</div>
-          <div className="text-content-subtle">Verification</div>
-          <div>
-            {s.verification ? (
-              <span className="inline-flex items-center gap-1" title={s.verification.message}>
-                <StatusBadge kind={verificationKind(s.verification.phase)}>{s.verification.phase}</StatusBadge>
-                {s.verification.finishTime ?? s.verification.startTime ? <span className="text-content-subtle">{formatRelative(s.verification.finishTime ?? s.verification.startTime!)}</span> : null}
-              </span>
-            ) : (
-              <span className="text-content-subtle">none</span>
-            )}
+            ))}
+            {(current.commits ?? []).slice(0, 1).map((c, i) => (
+              <div key={i} className="truncate font-mono text-[11px] text-content-muted" title={c.message}>{c.id.slice(0, 8)}{c.message ? ` ${c.message}` : ''}</div>
+            ))}
+            {(current.charts ?? []).map((c, i) => (
+              <div key={i} className="truncate font-mono text-[11px] text-content-muted">{c.name ?? 'chart'}@{c.version}</div>
+            ))}
           </div>
-        </div>
+        ) : (
+          <div className="mt-1.5 text-content-subtle">No freight here yet</div>
+        )}
+      </div>
 
-        {s.issues?.length || s.message ? (
-          <p className="line-clamp-3 text-[11px] text-rose-700 dark:text-rose-300" title={(s.issues ?? [s.message!]).join('\n')}>{(s.issues ?? [s.message!]).join(' · ')}</p>
+      <dl className="mt-3.5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 border-t border-edge-subtle pt-3">
+        <dt className={dt}>Promotion</dt>
+        <dd className="flex min-w-0 items-center gap-1.5">
+          {auto === undefined ? <span className="text-content-subtle">—</span> : <AutoBadge auto={auto} />}
+        </dd>
+        <dt className={dt}>Last promoted</dt>
+        <dd className="flex min-w-0 items-center gap-1.5 text-content" title={s.lastPromoted ? formatAbsolute(s.lastPromoted) : ''}>
+          <span className="truncate">{s.lastPromoted ? formatRelative(s.lastPromoted) : <span className="text-content-subtle">Never</span>}</span>
+          {/* Only a result worth a second look; "Succeeded" on every card is noise. */}
+          {lastPhase && lastPhase !== 'Succeeded' ? <StatusBadge kind={PROMO_KIND[lastPhase] ?? 'unknown'}>{lastPhase}</StatusBadge> : null}
+        </dd>
+        <dt className={dt}>Verification</dt>
+        <dd className="flex min-w-0 items-center gap-1.5" title={s.verification?.message}>
+          {s.verification ? (
+            <>
+              <VerifyMark phase={s.verification.phase} short />
+              {vAt ? <span className="truncate text-content-subtle" title={formatAbsolute(vAt)}>{formatRelative(vAt)}</span> : null}
+            </>
+          ) : <span className="text-content-subtle">None</span>}
+        </dd>
+      </dl>
+
+      {s.issues?.length || s.message ? (
+        <p className="mt-3 line-clamp-3 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11.5px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" title={(s.issues ?? [s.message!]).join('\n')}>{(s.issues ?? [s.message!]).join(' · ')}</p>
+      ) : null}
+
+      <div className="mt-auto flex items-center gap-1.5 pt-3.5">
+        {onAbort ? (
+          <Button size="sm" variant="secondary" onClick={onAbort}>Abort</Button>
+        ) : onPromote && !promoting ? (
+          <Button size="sm" variant="primary" onClick={onPromote} disabled={freightList.length === 0}>Promote…</Button>
         ) : null}
-
-        <div className="flex items-center gap-1.5">
-          {onAbort ? (
-            <Button size="sm" variant="secondary" onClick={onAbort}>Abort</Button>
-          ) : onPromote && !promoting ? (
-            <Button size="sm" variant="primary" onClick={onPromote} disabled={freightList.length === 0}>Promote…</Button>
-          ) : null}
-          {onRefresh ? <Button size="sm" variant="ghost" onClick={onRefresh}>Refresh</Button> : null}
-          <Button size="sm" variant="ghost" onClick={onOpen} className="ml-auto">Details</Button>
-        </div>
-      </CardBody>
-    </Card>
+        {onRefresh ? <Button size="sm" variant="ghost" onClick={onRefresh}>Refresh</Button> : null}
+        <Button size="sm" variant="secondary" onClick={onOpen} className="ml-auto">Details</Button>
+      </div>
+    </article>
   )
 }
 
-function FlowArrow() {
+/** The hand-off between two tiers of the card view: across on a wide screen, down on a phone. */
+function FlowArrow({ flowing = false }: { flowing?: boolean }) {
   return (
-    <div className="flex shrink-0 rotate-90 items-center self-center sm:rotate-0 sm:pt-6" aria-hidden>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--color-content-subtle)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 12h14" />
-        <path d="m12 5 7 7-7 7" />
+    <div className={cn('flex shrink-0 items-center justify-center py-1.5 sm:w-12 sm:py-0 sm:pt-6', flowing ? 'text-indigo-500' : 'text-content-subtle')} aria-hidden>
+      <svg width="28" height="20" viewBox="0 0 28 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="rotate-90 sm:rotate-0">
+        <path d="M2 10h22" strokeDasharray={flowing ? '4 4' : undefined} />
+        <path d="m18 4 6 6-6 6" />
       </svg>
     </div>
   )
@@ -1791,7 +1927,7 @@ function PromoteModal({
               onClick={() => setPicked(f.id)}
               className={cn(
                 'flex w-full items-start gap-3 rounded-lg border p-3 text-left',
-                on ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
+                on ? 'border-transparent bg-brand-500/10 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong',
                 !ok && 'opacity-70',
               )}
             >
@@ -1858,7 +1994,7 @@ function ApproveModal({
               key={s.name}
               type="button"
               onClick={() => setPicked(s.name)}
-              className={cn('flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-[12px]', picked === s.name ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong')}
+              className={cn('flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-[12px]', picked === s.name ? 'border-transparent bg-brand-500/10 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong')}
             >
               <span className="font-semibold text-content">{s.name}</span>
               <StatusBadge kind={stageStatus(s).kind}>{stageStatus(s).label}</StatusBadge>

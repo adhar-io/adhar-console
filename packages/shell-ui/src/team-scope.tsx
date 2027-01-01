@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTeamScope } from './selection-store.ts'
-import { teamProjectLens, teamProjectNames } from './team-lens.ts'
+import { teamGiteaOrgs, teamNamespaces, teamProjectLens, teamProjectNames } from './team-lens.ts'
 
 /**
  * Applying the active team as a lens over what a view shows.
@@ -47,6 +47,17 @@ export interface TeamProjects {
    * organization when not filtering): what to match applications by.
    */
   projectNames: Set<string>
+  /**
+   * Namespaces of the team's projects (of every project of the organization
+   * when not filtering): what to match runs, reports and resources by.
+   */
+  namespaces: Set<string>
+  /** Gitea organisations holding only the team's repositories (none with no team): teamGiteaOrgs. */
+  giteaOrgs: Set<string>
+  /** Control-plane names of every project of the organization; null until known (or when unreadable). */
+  orgProjectNames: Set<string> | null
+  /** Changes only when the lens does: a memo key (the sets are fresh every render). */
+  key: string
   /** Total projects in the organization, for "showing N of M" copy. */
   total: number
   ready: boolean
@@ -63,7 +74,7 @@ export interface TeamProjects {
 export function useTeamProjects(): TeamProjects {
   const { team, filtering } = useTeamScope()
   const [all, setAll] = useState<TeamProject[]>([])
-  const [owners, setOwners] = useState<Array<{ project: string; teams: string[] }>>([])
+  const [owners, setOwners] = useState<Array<{ project: string; teams: string[]; namespaces?: string[]; giteaOrganisation?: string | null }>>([])
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -77,7 +88,7 @@ export function useTeamProjects(): TeamProjects {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.json()
       })
-      .then((body: { items?: TeamProject[]; owners?: Array<{ project: string; teams: string[] }> }) => {
+      .then((body: { items?: TeamProject[]; owners?: Array<{ project: string; teams: string[]; namespaces?: string[]; giteaOrganisation?: string | null }> }) => {
         if (cancelled) return
         setAll(body.items ?? [])
         setOwners(body.owners ?? [])
@@ -94,6 +105,7 @@ export function useTeamProjects(): TeamProjects {
   }, [])
 
   const projectNames = teamProjectNames(owners, filtering ? team : '')
+  const namespaces = teamNamespaces(owners, filtering ? team : '')
   // A record can name a team that is gone; the server's `owners` says who owns it now.
   const owned = (p: TeamProject) => projectNames.has(p.xrName ?? p.argoProject ?? p.slug)
   const lens = teamProjectLens(all.map((p) => (filtering && owned(p) ? { ...p, teams: [...new Set([...(p.teams ?? []), team])] } : p)), team, filtering && !failed)
@@ -104,6 +116,10 @@ export function useTeamProjects(): TeamProjects {
     projects: scoped,
     argoProjects: new Set(scoped.map((p) => p.argoProject).filter((v): v is string => Boolean(v))),
     projectNames,
+    namespaces,
+    giteaOrgs: teamGiteaOrgs(owners, filtering ? team : ''),
+    orgProjectNames: ready ? teamProjectNames(owners, '') : null,
+    key: `${lens.filtering ? team : ''}|${ready}|${[...projectNames].sort().join(',')}|${[...namespaces].sort().join(',')}|${[...teamGiteaOrgs(owners, filtering ? team : '')].sort().join(',')}`,
     total: all.length,
     ready,
     loading: !ready && !failed,

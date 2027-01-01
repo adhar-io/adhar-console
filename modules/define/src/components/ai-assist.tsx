@@ -3,7 +3,7 @@ import { Button, Checkbox, Modal, useToast } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
 import { memberDisplayName, planeError, useComments, useCreateComment, useCreateIssue } from '../data/plane.ts'
 import { askAdharAi, useAiConfigured } from '../data/ai.ts'
-import { type AiContextEntry, aiPrompt, type AiTask, extractFenced, itemContext, taskLines } from '../data/ai-text.ts'
+import { type AiContextEntry, aiPrompt, type AiTask, extractFenced, fieldText, itemContext, markdownSource, taskLines } from '../data/ai-text.ts'
 import { markdownToHtml } from '../data/work-text.ts'
 import { PageMarkdown } from './page-markdown.tsx'
 import { Segmented } from './planning-ui.tsx'
@@ -135,7 +135,7 @@ export function AiDraftModal({ task, title, description, placeholder, initialReq
         <div className="space-y-3">
           <textarea autoFocus rows={3} value={request} onChange={(e) => setRequest(e.target.value)} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && can && void ai.run(task, request, context)} placeholder={placeholder} aria-label="Request" className={`resize-y ${INPUT}`} />
           <Grounding context={context} />
-          {ai.error ? <div className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">{ai.error}</div> : null}
+          {ai.error ? <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">{ai.error}</div> : null}
           {ai.reply ? <Draft busy={ai.busy}><PageMarkdown text={text} className="text-[13px]" /></Draft> : null}
         </div>
       )}
@@ -143,27 +143,133 @@ export function AiDraftModal({ task, title, description, placeholder, initialReq
   )
 }
 
-type ItemMode = 'describe' | 'summary' | 'breakdown'
-const MODE: Record<ItemMode, { label: string; placeholder: string; hint: string }> = {
-  describe: { label: 'Write description', placeholder: 'Anything to add? e.g. "it is a bug seen on Safari", "must work offline"…', hint: 'Drafts a description with acceptance criteria from the title, the current description and the discussion.' },
-  summary: { label: 'Summarise', placeholder: 'Optional focus, e.g. "what is still blocking this?"', hint: 'Sums up the item and its comments: status, what was decided, what is open.' },
-  breakdown: { label: 'Break into sub-tasks', placeholder: 'Optional guidance, e.g. "backend first", "include tests and docs"…', hint: 'Proposes sub-tasks; you choose which ones to create.' },
+/* ─────────── one field of a form ─────────── */
+
+type FieldMode = 'write' | 'improve'
+
+/**
+ * "Write with AI" beside a text field. It opens a small dialog — what to
+ * write, what Adhar AI reads, the streamed draft — and puts the text in the
+ * field only when the person presses apply. When the field already holds
+ * text, the dialog offers to improve that instead of starting over.
+ *
+ * `format` is what the field takes: `markdown` for a rich description or a
+ * comment (the caller converts to HTML where it needs to), `text` for a plain
+ * text box.
+ */
+export function AiWrite({ task, format, noun, context, current, onApply, label = 'Write with AI', disabled }: {
+  task: AiTask
+  format: 'markdown' | 'text'
+  /** What is being written, for the dialog's title: "description", "sprint goal". */
+  noun: string
+  /** Read when the dialog opens, so it reflects the form as it is then. */
+  context: AiContextEntry[] | (() => AiContextEntry[])
+  /** The field's text now (or how to read it); enables "Improve what I wrote". */
+  current?: string | (() => string)
+  onApply(text: string): void
+  label?: string
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState<{ context: AiContextEntry[]; current: string } | null>(null)
+  return (
+    <>
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={disabled}
+        leading={<SparkIcon size={12} />}
+        onClick={() => setOpen({ context: typeof context === 'function' ? context() : context, current: (typeof current === 'function' ? current() : current ?? '').trim() })}
+      >
+        {label}
+      </Button>
+      {open ? <AiFieldModal task={task} format={format} noun={noun} context={open.context} current={open.current} onApply={onApply} onClose={() => setOpen(null)} /> : null}
+    </>
+  )
 }
 
-/** Adhar AI for one work item: write its description, summarise it, or break it down. */
-export function ItemAiModal({ c, onClose, onDescription }: { c: PanelCtx; onClose(): void; onDescription(html: string): void }) {
-  const toast = useToast()
+function AiFieldModal({ task, format, noun, context, current, onApply, onClose }: {
+  task: AiTask
+  format: 'markdown' | 'text'
+  noun: string
+  context: AiContextEntry[]
+  current: string
+  onApply(text: string): void
+  onClose(): void
+}) {
   const configured = useAiConfigured()
-  const comments = useComments(c.projectId, c.item.id)
-  const createComment = useCreateComment(c.projectId, c.item.id)
-  const createIssue = useCreateIssue(c.projectId)
-  const [mode, setMode] = useState<ItemMode>(c.item.description_stripped ? 'summary' : 'describe')
+  const [mode, setMode] = useState<FieldMode>(current ? 'improve' : 'write')
   const [request, setRequest] = useState('')
-  const [off, setOff] = useState<Set<string>>(new Set())
-  const [creating, setCreating] = useState(false)
   const ai = useAiRun(mode)
-  useEffect(() => setOff(new Set()), [ai.reply])
+  const improving = mode === 'improve'
+  // Revising reads the text itself; writing anew reads only what the form is about.
+  const ctx = improving ? [...context.filter((c) => c.description !== 'Text to improve'), { description: 'Text to improve', value: current.length > 6000 ? `${current.slice(0, 6000)}…` : current }] : context.filter((c) => c.description !== 'Text to improve')
+  const runTask: AiTask = improving ? (format === 'markdown' ? 'improve' : 'improve-text') : task
+  const text = !ai.reply ? '' : format === 'text' ? fieldText('improve-text', ai.reply) : extractFenced(ai.reply, ['markdown', 'md'])
+  // With nothing to read and nothing asked, there is nothing to write from.
+  const can = improving || !!request.trim() || ctx.length > 0
+  const go = () => can && !ai.busy && void ai.run(runTask, request, ctx)
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width="lg"
+      branded
+      title={<span className="inline-flex items-center gap-2"><SparkIcon /> {improving ? `Improve the ${noun}` : `Write the ${noun}`}</span>}
+      description="Adhar AI drafts it; nothing changes until you use the text."
+      footer={
+        <>
+          <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
+          {configured
+            ? (
+              <>
+                <Button size="sm" loading={ai.busy} disabled={ai.busy || !can} leading={ai.busy ? undefined : <SparkIcon />} onClick={go}>{ai.reply ? 'Regenerate' : 'Generate'}</Button>
+                <Button size="sm" variant="primary" disabled={ai.busy || !text} onClick={() => { onApply(text); onClose() }}>{current ? 'Replace text' : 'Use this text'}</Button>
+              </>
+            )
+            : null}
+        </>
+      }
+    >
+      {configured === false ? <AiNotConfigured /> : (
+        <div className="space-y-3">
+          {current
+            ? (
+              <Segmented<FieldMode>
+                label="What should Adhar AI do?"
+                value={mode}
+                onChange={setMode}
+                options={[{ value: 'improve', label: 'Improve what I wrote' }, { value: 'write', label: 'Write it anew' }]}
+              />
+            )
+            : null}
+          <textarea
+            autoFocus
+            rows={2}
+            value={request}
+            onChange={(e) => setRequest(e.target.value)}
+            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && go()}
+            placeholder={improving ? 'Optional — how to change it, e.g. "shorter", "more formal", "add acceptance criteria"' : ctx.length ? 'Optional — anything to add or stress' : `What should the ${noun} say? A few rough notes are enough.`}
+            aria-label="Request"
+            className={`resize-y ${INPUT}`}
+          />
+          <Grounding context={ctx} />
+          {ai.error ? <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">{ai.error}</div> : null}
+          {ai.reply
+            ? (
+              <Draft busy={ai.busy}>
+                {format === 'markdown' ? <PageMarkdown text={text} className="text-[13px]" /> : <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-content">{text}</p>}
+              </Draft>
+            )
+            : null}
+        </div>
+      )}
+    </Modal>
+  )
+}
 
+/** What Adhar AI reads about one work item: its fields, sub-tasks and discussion. */
+function useItemContext(c: PanelCtx): { context: AiContextEntry[]; children: plane.Issue[] } {
+  const comments = useComments(c.projectId, c.item.id)
   const name = (id?: string | null) => (id && c.memberById.get(id) ? memberDisplayName(c.memberById.get(id)) : undefined)
   const children = c.siblings.filter((i) => i.parent === c.item.id)
   const parent = c.item.parent ? c.siblings.find((i) => i.id === c.item.parent) : undefined
@@ -179,6 +285,53 @@ export function ItemAiModal({ c, onClose, onDescription }: { c: PanelCtx; onClos
     subtasks: children.map((i) => i.name),
     comments: (comments.data ?? []).map((m) => ({ by: name((m as plane.Comment & { actor?: string; created_by?: string }).actor ?? (m as { created_by?: string }).created_by), at: m.created_at, html: m.comment_html })),
   })
+  return { context, children }
+}
+
+/**
+ * "Write with AI" for a work item's own text: its description (a user story's
+ * acceptance criteria and all) or a comment on it, grounded in the item and
+ * its discussion.
+ */
+export function ItemAiWrite({ c, kind, current, onApply }: { c: PanelCtx; kind: 'description' | 'comment'; current?: string | (() => string); onApply(markdown: string): void }) {
+  const { context } = useItemContext(c)
+  return (
+    <AiWrite
+      task={kind === 'comment' ? 'comment' : 'describe'}
+      format="markdown"
+      noun={kind}
+      // The editor's text, not the saved description, is what is being revised.
+      context={kind === 'description' ? context.filter((e) => e.description !== 'Description') : context}
+      current={current}
+      onApply={onApply}
+    />
+  )
+}
+
+/** HTML from an editor as the text to revise. */
+export const editorText = (html: string) => markdownSource(html, 6000)
+
+type ItemMode = 'describe' | 'summary' | 'breakdown'
+const MODE: Record<ItemMode, { label: string; placeholder: string; hint: string }> = {
+  describe: { label: 'Write description', placeholder: 'Anything to add? e.g. "it is a bug seen on Safari", "must work offline"…', hint: 'Drafts a description with acceptance criteria from the title, the current description and the discussion.' },
+  summary: { label: 'Summarise', placeholder: 'Optional focus, e.g. "what is still blocking this?"', hint: 'Sums up the item and its comments: status, what was decided, what is open.' },
+  breakdown: { label: 'Break into sub-tasks', placeholder: 'Optional guidance, e.g. "backend first", "include tests and docs"…', hint: 'Proposes sub-tasks; you choose which ones to create.' },
+}
+
+/** Adhar AI for one work item: write its description, summarise it, or break it down. */
+export function ItemAiModal({ c, onClose, onDescription }: { c: PanelCtx; onClose(): void; onDescription(html: string): void }) {
+  const toast = useToast()
+  const configured = useAiConfigured()
+  const createComment = useCreateComment(c.projectId, c.item.id)
+  const createIssue = useCreateIssue(c.projectId)
+  const [mode, setMode] = useState<ItemMode>(c.item.description_stripped ? 'summary' : 'describe')
+  const [request, setRequest] = useState('')
+  const [off, setOff] = useState<Set<string>>(new Set())
+  const [creating, setCreating] = useState(false)
+  const ai = useAiRun(mode)
+  useEffect(() => setOff(new Set()), [ai.reply])
+
+  const { context, children } = useItemContext(c)
   const md = ai.reply && mode !== 'breakdown' ? extractFenced(ai.reply, ['markdown', 'md']) : ''
   const tasks = ai.reply && mode === 'breakdown' ? taskLines(ai.reply, children.map((i) => i.name)) : []
   const picked = tasks.filter((t) => !off.has(t))
@@ -246,7 +399,7 @@ export function ItemAiModal({ c, onClose, onDescription }: { c: PanelCtx; onClos
         <div className="space-y-3">
           <Segmented<ItemMode> label="What should Adhar AI do?" value={mode} onChange={setMode} options={(Object.keys(MODE) as ItemMode[]).map((m) => ({ value: m, label: MODE[m].label }))} />
           <p className="text-[12px] text-content-muted">{MODE[mode].hint}</p>
-          <textarea rows={2} value={request} onChange={(e) => setRequest(e.target.value)} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && void ai.run(mode, request, context)} placeholder={MODE[mode].placeholder} aria-label="Request" className={`resize-y ${INPUT}`} />
+          <textarea rows={2} value={request} onChange={(e) => setRequest(e.target.value)} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && !ai.busy && !creating && void ai.run(mode, request, context)} placeholder={MODE[mode].placeholder} aria-label="Request" className={`resize-y ${INPUT}`} />
           <Grounding context={context} />
           {ai.error ? <div className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">{ai.error}</div> : null}
           {ai.reply

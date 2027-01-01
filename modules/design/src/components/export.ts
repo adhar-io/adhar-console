@@ -11,7 +11,8 @@ export function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  // Not in the same tick as the click: Safari can cancel a download whose URL is already gone.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function downloadText(text: string, filename: string, type = 'text/plain') {

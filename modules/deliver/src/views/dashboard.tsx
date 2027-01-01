@@ -500,7 +500,7 @@ const SEVERITY_KIND: Record<RuntimeSeverity, StatusKind> = {
 
 function EventRow({ event: e }: { event: RuntimeEvent }) {
   return (
-    <li className="px-5 py-3 transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/10">
+    <li className="px-5 py-3 transition-colors hover:bg-brand-500/5 dark:hover:bg-brand-500/10">
       <div className="flex items-center gap-2">
         <StatusBadge kind={SEVERITY_KIND[e.severity]}>{e.severity}</StatusBadge>
         <span className="truncate text-sm font-semibold text-content">{e.title}</span>
@@ -611,7 +611,7 @@ function QuickStartCard({
   tone: 'brand' | 'amber' | 'violet' | 'rose'
 }) {
   const accent = {
-    brand: 'border-transparent bg-brand-50/30 dark:bg-brand-500/10',
+    brand: 'border-transparent bg-brand-500/5 dark:bg-brand-500/10',
     amber: 'border-transparent bg-amber-50/30 dark:bg-amber-500/10',
     violet: 'border-transparent bg-violet-50/30 dark:bg-violet-500/10',
     rose: 'border-transparent bg-rose-50/30 dark:bg-rose-500/10',

@@ -638,7 +638,7 @@ function AddPeopleModal({ teams, groups, canEmail, onClose }: { teams: WsTeam[];
                           key={t.id}
                           className={
                             on
-                              ? 'inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-brand-50 px-2 py-1 text-[12px] font-medium text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+                              ? 'inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-brand-500/10 px-2 py-1 text-[12px] font-medium text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
                               : 'inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-surface-sunken px-2 py-1 text-[12px] text-content-muted ring-1 ring-edge-subtle hover:text-content'
                           }
                         >

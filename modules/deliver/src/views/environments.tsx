@@ -14,10 +14,11 @@ import {
   useOverlayDismiss,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
-import { FilterBar, interactiveCardClass } from '@adhar/shell-ui'
+import { FilterBar, interactiveCardClass, useTeamProjects } from '@adhar/shell-ui'
 import { StatTile } from '../components/stat-tile.tsx'
 import type { argocd } from '@adhar/api-clients'
 import { useApplications, useStages } from '../data/delivery.ts'
+import { teamClusterRows } from '../data/team-deliver.ts'
 import { ProjectEnvironments } from './project-environments.tsx'
 import {
   endpointOf,
@@ -82,7 +83,10 @@ export function Environments() {
   const nodes = useLocalNodes()
   const namespaces = useLocalNamespaces()
 
-  const model = useEnvironmentModel(clusters.data, apps.data, nodes.data)
+  const team = useTeamProjects()
+  // The apps are the team's already (useApplications); so must the clusters' counts be.
+  const allClusters = useEnvironmentModel(clusters.data, apps.data, nodes.data)
+  const model = useMemo(() => teamClusterRows(allClusters, team.filtering), [allClusters, team.filtering])
 
   const [search, setSearch] = useState('')
   const [healthF, setHealthF] = useState<HealthFilter>('all')

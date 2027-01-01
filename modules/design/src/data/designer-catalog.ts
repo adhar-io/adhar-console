@@ -173,7 +173,8 @@ export function judgeRepos<R extends RepoFacts & { owner?: { login?: string } | 
   apps: CatalogApp[],
 ): Array<{ repo: R; apps: CatalogApp[]; verdict: UiVerdict }> {
   return repos.filter((r) => !notEditableReason(r)).map((r) => {
-    const matched = matchApps(apps, { name: r.name, owner: r.owner?.login })
+    // A row's name may be an `owner/name` address; an Application's source names the bare repository.
+    const matched = matchApps(apps, { name: r.name.slice(r.name.lastIndexOf('/') + 1), owner: r.owner?.login })
     return { repo: r, apps: matched, verdict: uiVerdict(r, matched) }
   })
 }

@@ -36,7 +36,7 @@ export type DevelopSection =
   | 'workers';
 
 export interface DevelopParams {
-  /** Repository name (bare, within the configured org). */
+  /** Repository: its bare name in the tenancy org, or `owner/name` for one in a project's own org. */
   repo?: string;
   /** Repo drawer tab. */
   tab?: string;
@@ -71,9 +71,15 @@ export interface DevelopParams {
   worker?: string;
   /** Durable workers: show the workers of one namespace (a notification's link); one worker there opens. */
   ns?: string;
+  /** Durable workers: the list's search text, project and environment filters (`state` is its state filter). */
+  q?: string;
+  project?: string;
+  env?: string;
+  /** Durable workers: the time window of a worker's runs and failures (`1h`, `24h`, `7d`, `30d`). */
+  range?: string;
 }
 
-const KEYS = ['repo', 'tab', 'pr', 'issue', 'sha', 'branch', 'state', 'conn', 'view', 'suite', 'run', 'report', 'app', 'fn', 'job', 'runTab', 'worker', 'ns'] as const;
+const KEYS = ['repo', 'tab', 'pr', 'issue', 'sha', 'branch', 'state', 'conn', 'view', 'suite', 'run', 'report', 'app', 'fn', 'job', 'runTab', 'worker', 'ns', 'q', 'project', 'env', 'range'] as const;
 
 function clean(o: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};

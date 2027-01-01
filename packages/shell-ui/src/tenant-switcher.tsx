@@ -233,7 +233,7 @@ function Menu({
                 onClick={() => onSelect(t.id)}
                 className={cn(
                   'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors',
-                  isActive ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-hover/60',
+                  isActive ? 'bg-brand-500/10' : 'hover:bg-surface-hover/60',
                 )}
               >
                 <OrgAvatar name={t.name} />
@@ -275,7 +275,7 @@ function Menu({
                       onClick={() => onSelectTeam(t.id)}
                       className={cn(
                         'flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left transition-colors',
-                        isActive ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-hover/60',
+                        isActive ? 'bg-brand-500/10' : 'hover:bg-surface-hover/60',
                       )}
                     >
                       <span
@@ -287,7 +287,7 @@ function Menu({
                           large organization's list stays navigable. */}
                       {t.mine
                         ? (
-                          <span className="shrink-0 rounded bg-brand-50 px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                          <span className="shrink-0 rounded bg-brand-500/10 px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
                             You
                           </span>
                         )

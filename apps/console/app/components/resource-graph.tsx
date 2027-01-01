@@ -979,7 +979,7 @@ export function TreeTable({ graph, visible, collapsed, onToggle, selected, onSel
                 aria-selected={selected === n.id}
                 className={cn(
                   'cursor-pointer [&>td]:border-b [&>td]:border-edge-subtle',
-                  selected === n.id ? 'bg-brand-50/70 dark:bg-brand-500/10' : 'hover:bg-surface-sunken/70',
+                  selected === n.id ? 'bg-brand-500/10' : 'hover:bg-surface-sunken/70',
                   active && 'outline outline-2 -outline-offset-2 outline-brand-500/60',
                 )}
               >
@@ -1171,7 +1171,7 @@ export function NodeSidePanel<T extends string>({ node, tabs, tab, onTab, onClos
     return () => globalThis.removeEventListener('keydown', onKey, true)
   }, [onClose])
   const copy = (v: string) =>
-    navigator.clipboard.writeText(v).then(() => toast.success('Copied name', { description: v })).catch(() => toast.error('Could not copy'))
+    (navigator.clipboard?.writeText(v) ?? Promise.reject(new Error('Clipboard unavailable'))).then(() => toast.success('Copied name', { description: v })).catch(() => toast.error('Could not copy'))
 
   const panel = (
     // Above the drawer (z-50) and its own overlays; below toasts.

@@ -209,7 +209,7 @@ export interface ChangeRef {
 /** Which source commit a deploy put in production, and how we know. */
 export function changeRefFor(
   d: DeployEvent,
-  ctx: { freightById: Map<string, FreightLike>; runs: BuildRun[]; org: string; argoRepo?: string },
+  ctx: { freightById: Map<string, FreightLike>; runs: BuildRun[]; org: string; argoRepo?: string; ownerOf?: (repo: string) => string | undefined },
 ): ChangeRef | null {
   if (d.source === 'kargo' && d.freight) {
     const f = ctx.freightById.get(d.freight)
@@ -219,7 +219,8 @@ export function changeRefFor(
       const sha = shaInTag(img.tag)
       if (!sha) continue
       const run = ctx.runs.find((r) => shaMatch(r.commit, sha))
-      if (run?.repo) return { repo: `${ctx.org}/${run.repo}`.toLowerCase(), sha: run.commit!, via: 'image-tag', run }
+      // A build names its repository without the owner: the Gitea listing says which organisation holds it.
+      if (run?.repo) return { repo: `${ctx.ownerOf?.(run.repo) ?? ctx.org}/${run.repo}`.toLowerCase(), sha: run.commit!, via: 'image-tag', run }
     }
     return null
   }

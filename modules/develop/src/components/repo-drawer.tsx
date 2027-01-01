@@ -27,7 +27,7 @@ import {
 import { dirOf, resolveReadmeImage } from '../data/readme-assets.ts';
 import { readmeHtmlToMarkdown } from '../data/readme-html.ts';
 import { cn, formatRelative } from '@adhar/utils';
-import type { gitea } from '@adhar/api-clients';
+import { gitea } from '@adhar/api-clients';
 import {
   useAddCollaborator,
   useBranchProtections,
@@ -136,7 +136,7 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
             </div>
           </div>
           <div className='flex w-full shrink-0 items-center gap-1.5 sm:w-auto'>
-            <CloudEnvLaunch repo={r.name} cloneUrl={cloneUrl} />
+            <CloudEnvLaunch repo={gitea.repoShortName(r.name)} cloneUrl={cloneUrl} />
             <Button size='sm' variant='secondary' onClick={() => copy(cloneUrl, toast)} title={cloneUrl}>
               <IconCopy /> Clone
             </Button>
@@ -345,8 +345,8 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
                 images='show'
                 resolveSrc={(src) =>
                   resolveReadmeImage(src, {
-                    owner: org,
-                    repo: r.name,
+                    owner: gitea.parseRepoAddress(r.name, org).owner,
+                    repo: gitea.repoShortName(r.name),
                     ref: r.default_branch,
                     dir: dirOf(readme.data!.path),
                   })}
@@ -399,7 +399,7 @@ function OverviewTab({ repo: r, prs, onGo }: { repo: gitea.Repo; prs: number; on
               : (topics.data?.length
                 ? (
                   <div className='flex flex-wrap gap-1.5'>
-                    {topics.data.map((t) => <span key={t} className='max-w-full truncate rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'>{t}</span>)}
+                    {topics.data.map((t) => <span key={t} className='max-w-full truncate rounded-full bg-brand-500/10 px-2.5 py-0.5 text-xs font-medium text-brand-700 dark:text-brand-300'>{t}</span>)}
                   </div>
                 )
                 : <p className='text-sm text-content-muted'>No topics yet.</p>)}
@@ -1216,7 +1216,9 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
   const update = useUpdateRepo();
   const del = useDeleteRepo();
   const act = useAct();
-  const [name, setName] = useState(r.name);
+  // The form edits the repository's OWN name; `r.name` may be an `owner/name` address.
+  const ownName = gitea.repoShortName(r.name);
+  const [name, setName] = useState(ownName);
   const [description, setDescription] = useState(r.description ?? '');
   const [website, setWebsite] = useState(r.website ?? '');
   const [priv, setPriv] = useState(r.private);
@@ -1246,14 +1248,14 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
   const [saving, setSaving] = useState<'general' | 'features' | 'merge' | 'archive' | null>(null);
 
   useEffect(() => {
-    setName(r.name);
+    setName(ownName);
     setDescription(r.description ?? '');
     setWebsite(r.website ?? '');
     setPriv(r.private);
     setTemplate(!!r.template);
   }, [r]);
 
-  const dirtyGeneral = name !== r.name || description !== (r.description ?? '') || website !== (r.website ?? '') || priv !== r.private || template !== !!r.template;
+  const dirtyGeneral = name !== ownName || description !== (r.description ?? '') || website !== (r.website ?? '') || priv !== r.private || template !== !!r.template;
 
   // Same rule for all three cards: Save is live only when there is something to save.
   const dirtyFeatures = JSON.stringify(features) !== JSON.stringify(savedFeatures);
@@ -1264,7 +1266,7 @@ function SettingsTab({ repo: r, onDeleted }: { repo: gitea.Repo; onDeleted(): vo
     void act(label, () => update.mutateAsync({ repo: r.name, body })).finally(() => setSaving(null));
   };
   const saveGeneral = () =>
-    save('general', 'Settings saved', { ...(name !== r.name ? { name } : {}), description, website, private: priv, template });
+    save('general', 'Settings saved', { ...(name !== ownName ? { name } : {}), description, website, private: priv, template });
   const saveFeatures = () => save('features', 'Features saved', features);
   const saveMerge = () => save('merge', 'Merge settings saved', merge);
 

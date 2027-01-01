@@ -261,13 +261,14 @@ export function CodeEditor({
   }, [])
 
   const copy = () => {
-    try {
-      navigator.clipboard?.writeText(editorRef.current?.getValue() ?? value)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch {
-      /* clipboard blocked */
-    }
+    // "Copied" only once the write went through; a refused write is not an unhandled rejection.
+    navigator.clipboard?.writeText(editorRef.current?.getValue() ?? value).then(
+      () => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      },
+      () => {/* clipboard blocked */},
+    )
   }
 
   const download = () => {
@@ -282,7 +283,8 @@ export function CodeEditor({
     document.body.appendChild(a)
     a.click()
     a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
+    // Not in the same tick: Safari can cancel a download whose URL is already gone.
+    setTimeout(() => URL.revokeObjectURL(url), 1_000)
   }
 
   const format = () => {
@@ -421,7 +423,7 @@ function ToolBtn({
       className={cn(
         'inline-flex h-7 w-7 items-center justify-center rounded-md transition',
         active
-          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+          ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
           : 'text-content-subtle hover:bg-surface-sunken hover:text-content',
       )}
     >

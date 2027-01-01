@@ -64,6 +64,14 @@ export interface GraphCanvasProps {
   ariaLabel?: string
   /** White ground (dots only) instead of the faint grey tint. */
   plain?: boolean
+  /** Inline size, for a height worked out from the graph (wins over `className`'s). */
+  style?: React.CSSProperties
+  /**
+   * The smallest zoom "fit to view" may pick. Below it a node's text is too
+   * small to read, so a graph wider than that starts at its left edge and is
+   * panned instead. Defaults to the smallest zoom step (always fit).
+   */
+  minFitZoom?: number
 }
 
 /**
@@ -83,15 +91,21 @@ export function GraphCanvas({
   toolbar,
   ariaLabel = 'Pipeline graph',
   plain = false,
+  style,
+  minFitZoom = ZOOM_STEPS[0],
 }: GraphCanvasProps) {
   const [zoomIdx, setZoomIdx] = useState(DEFAULT_ZOOM_INDEX)
   const [full, setFull] = useState(false)
   const [pan, setPan] = useState({ x: 0, y: 0 })
+  /** Viewport size, to know which sides the graph runs off. */
+  const [view, setView] = useState({ w: 0, h: 0 })
   const viewportRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
   // Whether the viewer has moved the camera themselves. Re-fitting on resize is
   // right for a canvas nobody has touched and rude for one somebody is reading.
   const touched = useRef(false)
+  /** A pointer is down inside the canvas — focus that arrives now came from it, not the keyboard. */
+  const pointerHeld = useRef(false)
   const zoom = ZOOM_STEPS[zoomIdx]
 
   useEffect(() => {
@@ -115,14 +129,19 @@ export function GraphCanvas({
     // readout stays one of the values the buttons can return to.
     let idx = 0
     for (let i = 0; i < ZOOM_STEPS.length; i++) if (ZOOM_STEPS[i] <= target) idx = i
+    // Never below the readable floor, and never enlarged past 100%: a short
+    // chain blown up to fill the width reads as a different page.
+    while (idx < DEFAULT_ZOOM_INDEX && ZOOM_STEPS[idx] < minFitZoom) idx++
+    idx = Math.min(idx, DEFAULT_ZOOM_INDEX)
     const z = ZOOM_STEPS[idx]
     setZoomIdx(idx)
     setPan({
       x: Math.max(pad, (el.clientWidth - width * z) / 2),
       y: Math.max(pad, (el.clientHeight - height * z) / 2),
     })
+    setView({ w: el.clientWidth, h: el.clientHeight })
     touched.current = false
-  }, [width, height])
+  }, [width, height, minFitZoom])
 
   // Fit once the graph has a size, and again whenever it changes shape.
   useEffect(() => {
@@ -143,6 +162,7 @@ export function GraphCanvas({
     const el = viewportRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
+      setView({ w: el.clientWidth, h: el.clientHeight })
       if (!touched.current) fit()
     })
     ro.observe(el)
@@ -169,6 +189,53 @@ export function GraphCanvas({
     } catch {
       // pointer already gone
     }
+  }
+
+  /** Sideways scrolling (a trackpad swipe, or Shift + wheel) pans a graph wider than the viewport. */
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX
+    if (!dx || Math.abs(dx) < Math.abs(e.shiftKey ? 0 : e.deltaY)) return
+    touched.current = true
+    setPan((p) => ({ ...p, x: p.x - dx }))
+  }
+
+  /**
+   * A node reached with the keyboard is brought into view. The camera is a
+   * transform, so the browser's own scroll-into-view cannot do it — and when
+   * it tries, it scrolls the clipped box instead, which is undone here.
+   */
+  const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    const el = viewportRef.current
+    const t = e.target as HTMLElement
+    if (!el || t === el) return
+    el.scrollLeft = 0
+    el.scrollTop = 0
+    if (el.parentElement) {
+      el.parentElement.scrollLeft = 0
+      el.parentElement.scrollTop = 0
+    }
+    // A click focuses too, and the node under the pointer is already in view.
+    if (pointerHeld.current) return
+    const v = el.getBoundingClientRect()
+    const r = t.getBoundingClientRect()
+    const m = 24
+    const dx = r.left < v.left + m ? v.left + m - r.left : r.right > v.right - m ? v.right - m - r.right : 0
+    const dy = r.top < v.top + m ? v.top + m - r.top : r.bottom > v.bottom - m ? v.bottom - m - r.bottom : 0
+    if (!dx && !dy) return
+    touched.current = true
+    setPan((p) => ({ x: p.x + dx, y: p.y + dy }))
+  }
+
+  // Which sides the graph continues past — each gets a button that pans there.
+  const offLeft = view.w > 0 && pan.x < -8
+  const offRight = view.w > 0 && pan.x + width * zoom > view.w + 8
+  const nudge = (dir: 1 | -1) => {
+    touched.current = true
+    const step = Math.max(160, view.w * 0.6)
+    setPan((p) => {
+      const min = Math.min(32, view.w - width * zoom - 32)
+      return { ...p, x: Math.max(min, Math.min(32, p.x - dir * step)) }
+    })
   }
 
   const paths = useMemo(
@@ -201,9 +268,11 @@ export function GraphCanvas({
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-xl border border-edge-default bg-surface-raised',
+        // `clip`, not `hidden`: a hidden box can still be scrolled by focus, which slid the whole canvas sideways.
+        'relative overflow-clip rounded-xl border border-edge-default bg-surface-raised',
         full ? 'fixed inset-3 z-50 shadow-2xl' : className ?? 'h-[460px]',
       )}
+      style={full ? undefined : style}
     >
       {/* Canvas ground. */}
       <div
@@ -220,7 +289,7 @@ export function GraphCanvas({
       />
 
       {/* Controls. */}
-      <div className='absolute right-2 top-2 z-20 flex items-center gap-1 rounded-lg border border-edge-default bg-surface-raised/90 p-0.5 shadow-sm backdrop-blur'>
+      <div className='absolute right-2 top-2 z-20 flex items-center gap-0.5 rounded-lg bg-surface-raised/95 p-0.5 ring-1 ring-edge-default backdrop-blur'>
         {toolbar}
         {toolbar ? <span className='mx-0.5 h-4 w-px bg-edge-subtle' /> : null}
         <CanvasBtn
@@ -231,13 +300,13 @@ export function GraphCanvas({
             setZoomIdx((i) => Math.max(0, i - 1))
           }}
         >
-          −
+          <CanvasGlyph d='M5 12h14' />
         </CanvasBtn>
         <button
           type='button'
           onClick={fit}
           title='Fit to view'
-          className='px-1.5 text-[10px] font-semibold tabular-nums text-content-muted hover:text-content'
+          className='min-w-9 rounded px-1 text-center text-[11px] font-medium tabular-nums text-content-muted hover:bg-surface-sunken hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40'
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -249,27 +318,48 @@ export function GraphCanvas({
             setZoomIdx((i) => Math.min(ZOOM_STEPS.length - 1, i + 1))
           }}
         >
-          +
+          <CanvasGlyph d='M12 5v14M5 12h14' />
         </CanvasBtn>
         <span className='mx-0.5 h-4 w-px bg-edge-subtle' />
         <CanvasBtn label='Fit to view' onClick={fit}>
-          ⊡
+          <CanvasGlyph d='M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4' />
         </CanvasBtn>
         <CanvasBtn label={full ? 'Exit full page (Esc)' : 'Full page'} onClick={() => setFull((f) => !f)}>
-          {full ? '⤡' : '⤢'}
+          <CanvasGlyph d={full ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'} />
         </CanvasBtn>
       </div>
 
       {legend?.length ? (
-        <div className='absolute bottom-2 left-2 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-edge-default bg-surface-raised/90 px-2 py-1 text-[10px] text-content-muted shadow-sm backdrop-blur'>
+        <div className='absolute bottom-2 left-2 z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-raised/95 px-2.5 py-1.5 text-[11px] text-content-muted ring-1 ring-edge-default backdrop-blur'>
           {legend.map((l) => (
-            <span key={l.label} className='inline-flex items-center gap-1'>
-              <span className='h-1.5 w-1.5 rounded-full' style={{ background: statusHex(l.kind) }} />
+            <span key={l.label} className='inline-flex items-center gap-1.5'>
+              <span className='h-2 w-2 rounded-full' style={{ background: statusHex(l.kind) }} />
               {l.label}
             </span>
           ))}
         </div>
       ) : null}
+
+      {/* The graph runs on past this edge: one press pans to it. */}
+      {([[offLeft, -1, 'left-2', 'm15 6-6 6 6 6', 'Show what is to the left'], [offRight, 1, 'right-2', 'm9 6 6 6-6 6', 'Show what is to the right']] as const).map(([show, dir, side, d, label]) =>
+        show
+          ? (
+            <button
+              key={side}
+              type='button'
+              onClick={() => nudge(dir)}
+              title={label}
+              aria-label={label}
+              className={cn(
+                'absolute top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-surface-raised/95 text-content-muted ring-1 ring-edge-default backdrop-blur hover:text-content hover:ring-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50',
+                side,
+              )}
+            >
+              <CanvasGlyph d={d} size={15} />
+            </button>
+          )
+          : null
+      )}
 
       {/* Viewport — drag the background to pan. */}
       <div
@@ -280,6 +370,17 @@ export function GraphCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onWheel={onWheel}
+        onFocus={onFocus}
+        onPointerDownCapture={() => {
+          pointerHeld.current = true
+        }}
+        onPointerUpCapture={() => {
+          pointerHeld.current = false
+        }}
+        onPointerCancelCapture={() => {
+          pointerHeld.current = false
+        }}
         className='absolute inset-0 cursor-grab touch-none active:cursor-grabbing'
       >
         <div
@@ -304,16 +405,16 @@ export function GraphCanvas({
                     d={p.d}
                     fill='none'
                     stroke={stroke}
-                    strokeWidth={p.flowing ? 6 : 4}
-                    strokeOpacity={p.flowing ? 0.18 : 0.1}
+                    strokeWidth={p.flowing ? 6 : 0}
+                    strokeOpacity={p.flowing ? 0.16 : 0}
                     strokeLinecap='round'
                   />
                   <path
                     d={p.d}
                     fill='none'
                     stroke={stroke}
-                    strokeWidth={2}
-                    strokeOpacity={p.flowing ? 0.95 : 0.6}
+                    strokeWidth={1.75}
+                    strokeOpacity={p.flowing ? 0.95 : 0.7}
                     strokeLinecap='round'
                     strokeDasharray={p.flowing ? '7 7' : undefined}
                     className={p.flowing ? 'adhar-flow-dash' : undefined}
@@ -324,7 +425,7 @@ export function GraphCanvas({
                   <path
                     d='M-7,-4.5 L0,0 L-7,4.5 Z'
                     fill={stroke}
-                    fillOpacity={p.flowing ? 0.95 : 0.65}
+                    fillOpacity={p.flowing ? 0.95 : 0.8}
                     transform={`translate(${p.arrow.x},${p.arrow.y}) rotate(${p.arrow.deg})`}
                   />
                 </g>
@@ -353,6 +454,14 @@ export function GraphCanvas({
   )
 }
 
+function CanvasGlyph({ d, size = 13 }: { d: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden>
+      <path d={d} />
+    </svg>
+  )
+}
+
 export function CanvasBtn({
   label,
   onClick,
@@ -375,7 +484,7 @@ export function CanvasBtn({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex h-6 w-6 items-center justify-center rounded text-[12px] font-semibold transition-colors disabled:opacity-30',
+        'flex h-7 w-7 items-center justify-center rounded-md text-[12px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:opacity-30',
         active
           ? 'bg-brand-500/15 text-brand-700 dark:text-brand-300'
           : 'text-content-muted hover:bg-surface-sunken hover:text-content',

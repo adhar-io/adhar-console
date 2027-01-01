@@ -78,7 +78,7 @@ export function OpenLink({ href, label = 'Open' }: { href: string; label?: strin
   return (
     <DLink
       href={href}
-      className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-50 hover:underline dark:text-brand-300 dark:hover:bg-brand-500/10"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/10 hover:underline dark:text-brand-300 dark:hover:bg-brand-500/10"
     >
       {label}
       <IconArrow />

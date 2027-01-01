@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AiDraftModal, SparkIcon } from '../components/ai-assist.tsx'
-import { itemsContext } from '../data/ai-text.ts'
+import { AiDraftModal, AiWrite, SparkIcon } from '../components/ai-assist.tsx'
+import { fieldContext, itemsContext } from '../data/ai-text.ts'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { Button, type Column, DataTable, EmptyState, Field, Input, Markdown, Modal, PageActions, SearchInput, Select, StatusBadge, type StatusKind, Tabs, Textarea, useToast, IconPlus } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
@@ -15,6 +15,7 @@ import { safeUrl } from '../data/work-text.ts'
 import { ItemList, PickItemsModal } from '../components/cycle-detail.tsx'
 import { DayLineChart, fmtDate, fmtRange, IDEAL_COLOR, Loading, Meter, Notice, ProblemState, SectionTitle, SidePanel, Stat, usePeople, useSeriesColor } from '../components/planning-ui.tsx'
 import { confirmAction } from '../components/confirm.tsx'
+import { copyAndToast } from '../data/clipboard.ts'
 
 /**
  * Releases (versions). Plane has no versions, so a release is a console
@@ -205,7 +206,7 @@ function ReleaseForm({ projectId, release, onClose, onSaved }: { projectId: stri
             <Input type="date" value={date ?? ''} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
-        <Field label="Description">
+        <Field label="Description" action={<AiWrite task="release-description" format="text" noun="release description" context={() => fieldContext('Release', { Name: name, Starts: start ?? '', 'Release date': date ?? '' })} current={description} onApply={setDescription} />}>
           <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Highlights, audience, risks" />
         </Field>
         <Field label="Epics" hint="Their work items can be added in one step from the release.">
@@ -261,8 +262,8 @@ function ReleaseDetail({ projectId, release, items, plan, onClose }: { projectId
       }),
     [release, inRelease.length, identifier, labels.data, modules.data, items],
   )
-  const write = (fn: (cur: Omit<Release, 'id'>) => Omit<Release, 'id'>, msg: string) =>
-    save.mutate({ id: release.id, fn: (cur) => fn((cur ?? release) as Omit<Release, 'id'>) }, { onSuccess: () => toast.success(msg), onError: (e) => toast.error(storeError(e)) })
+  const write = (fn: (cur: Omit<Release, 'id'>) => Omit<Release, 'id'>, msg: string, then?: () => void) =>
+    save.mutate({ id: release.id, fn: (cur) => fn((cur ?? release) as Omit<Release, 'id'>) }, { onSuccess: () => { toast.success(msg); then?.() }, onError: (e) => toast.error(storeError(e)) })
   const epicItemIds = [...new Set([...(epicIds.ids.values())].flatMap((v) => v ?? []))].filter((id) => !release.issues.includes(id))
   const today = startOfDay(wallNow())
   const due = toMs(release.release_date)
@@ -284,8 +285,9 @@ function ReleaseDetail({ projectId, release, items, plan, onClose }: { projectId
                 variant="primary"
                 onClick={async () => {
                   if (prog.open && !(await confirmAction({ title: `Mark ${release.name} released?`, description: `${prog.open} work item${prog.open === 1 ? ' is' : 's are'} not done yet.`, confirmLabel: 'Mark released', danger: false }))) return
-                  write((c) => ({ ...c, status: 'released', released_at: new Date().toISOString(), notes: c.notes ?? notes }), `${release.name} released`)
-                  notify('releaseShipped', { title: `Released ${release.name}`, description: `${prog.done} work items shipped`, key: `define:release:${release.id}`, href: planningHref('releases', { release: release.id }) })
+                  // Announce it only once the release is saved as released.
+                  write((c) => ({ ...c, status: 'released', released_at: new Date().toISOString(), notes: c.notes ?? notes }), `${release.name} released`, () =>
+                    notify('releaseShipped', { title: `Released ${release.name}`, description: `${prog.done} work items shipped`, key: `define:release:${release.id}`, href: planningHref('releases', { release: release.id }) }))
                 }}
               >
                 Mark released
@@ -348,8 +350,8 @@ function ReleaseDetail({ projectId, release, items, plan, onClose }: { projectId
                       <Button
                         size="sm"
                         onClick={() => {
-                          void navigator.clipboard?.writeText(notes)
-                          toast.success('Release notes copied')
+                          // The notes on screen: the published ones when there are any.
+                          copyAndToast(toast, release.notes || notes, 'Release notes copied')
                         }}
                       >
                         Copy Markdown

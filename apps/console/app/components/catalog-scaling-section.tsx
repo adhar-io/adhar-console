@@ -478,7 +478,7 @@ function Chip({ active, onClick, children, disabled, title }: { active?: boolean
       className={cn(
         'inline-flex min-h-7 items-center rounded-md border px-2 text-[12px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-9',
         active
-          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
+          ? 'border-transparent bg-brand-500/10 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >
@@ -514,7 +514,7 @@ function FixedBlock({ value, controllable, dirty, preview, onChange, onCancel, o
         </div>
       </div>
       {dirty && preview ? (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-50/70 px-2.5 py-1.5 dark:bg-brand-500/10">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-500/10 px-2.5 py-1.5">
           <span className={cn('text-[12px] font-semibold tabular-nums', value === 0 ? 'text-rose-700 dark:text-rose-300' : 'text-brand-800 dark:text-brand-200')}>
             {preview}
             {value === 0 ? <span className="font-normal"> · takes the app offline</span> : null}

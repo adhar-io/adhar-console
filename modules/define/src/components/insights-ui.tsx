@@ -43,7 +43,16 @@ export function Panel({
   )
 }
 
-export function Stat({ label, value, hint, onClick, tone }: { label: string; value: ReactNode; hint?: ReactNode; onClick?(): void; tone?: 'warn' | 'bad' }) {
+export function Stat({ label, value, hint, onClick, tone, surface = 'sunken' }: {
+  label: string
+  value: ReactNode
+  hint?: ReactNode
+  onClick?(): void
+  tone?: 'warn' | 'bad'
+  /** `raised` for a tile that sits on the page canvas (white); `sunken` for one inside a white card. */
+  surface?: 'sunken' | 'raised'
+}) {
+  const fill = surface === 'raised' ? 'bg-surface-raised' : 'bg-surface-sunken/40'
   const body = (
     <>
       <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-content-subtle">{label}</div>
@@ -55,11 +64,11 @@ export function Stat({ label, value, hint, onClick, tone }: { label: string; val
     ? (
       // A button centres its content vertically; in a stretched grid row that
       // dropped the label of hint-less tiles below their neighbours'. Top-align.
-      <button type="button" onClick={onClick} className="flex flex-col justify-start rounded-lg border border-edge-subtle bg-surface-sunken/40 p-3 text-left transition-colors hover:border-edge-strong hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+      <button type="button" onClick={onClick} className={cn('flex flex-col justify-start rounded-lg border border-edge-subtle p-3 text-left transition-colors hover:border-edge-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40', fill, surface === 'sunken' && 'hover:bg-surface-sunken')}>
         {body}
       </button>
     )
-    : <div className="rounded-lg border border-edge-subtle bg-surface-sunken/40 p-3">{body}</div>
+    : <div className={cn('rounded-lg border border-edge-subtle p-3', fill)}>{body}</div>
 }
 
 /** A widget or report section loading: a compact skeleton (see skeletons.tsx). */
@@ -174,7 +183,7 @@ export function initials(name: string): string {
 
 export function Avatar({ name, size = 22 }: { name: string; size?: number }) {
   return (
-    <span title={name} className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand-50 font-semibold text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30" style={{ width: size, height: size, fontSize: Math.max(9, size * 0.42) }}>
+    <span title={name} className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand-500/10 font-semibold text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30" style={{ width: size, height: size, fontSize: Math.max(9, size * 0.42) }}>
       {initials(name)}
     </span>
   )

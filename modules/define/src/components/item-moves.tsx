@@ -8,6 +8,7 @@ import { type ArchivedDoc, moveBody } from '../data/item-extras.ts'
 import { KINDS, storeError, useDocs, useRemoveDoc } from '../data/work-store.ts'
 import { escapeHtml } from '../data/work-text.ts'
 import { EmptyIcon } from './empty-icon.tsx'
+import { DefineSkeleton } from './skeletons.tsx'
 
 /**
  * Two things Plane's public API has no single call for:
@@ -47,7 +48,7 @@ export function ArchivedItemsModal({ projectIds, onClose, onOpen }: { projectIds
   }
   return (
     <Modal open onClose={onClose} title="Archived work items" width="lg">
-      {docs.isLoading ? <p className="text-[13px] text-content-muted">Loading…</p> : docs.isError ? <p className="text-[13px] text-content-muted">{storeError(docs.error)}</p> : rows.length ? (
+      {docs.isLoading ? <DefineSkeleton variant="list" rows={4} label="Loading archived work items…" /> : docs.isError ? <p className="text-[13px] text-content-muted">{storeError(docs.error)}</p> : rows.length ? (
         <div className="space-y-3">
           <ul className="divide-y divide-edge-subtle rounded-lg border border-edge-default">
             {rows.map((d) => (

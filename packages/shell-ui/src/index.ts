@@ -292,7 +292,8 @@ export { useClickOutside } from './use-click-outside.ts'
 export { autofocusSearch, useIsWide, useMediaQuery } from './use-media-query.ts'
 export { useElementWidth } from './use-element-size.ts'
 export { type TeamProject, type TeamProjects, useTeamProjects } from './team-scope.tsx'
-export { lensOrAll, teamProjectLens, teamProjectNames } from './team-lens.ts'
+export { fetchGiteaOrgs, type GiteaOrgs, giteaOrgsQueryKey, giteaRepoListQuery, giteaReposAcrossKey, useGiteaOrgs, useGiteaReposAcross } from './gitea-orgs.ts'
+export { lensOrAll, orgOwns, teamGiteaOrgs, teamNamespaces, type TeamLensState, teamOwns, teamProjectLens, teamProjectNames, type TeamRef } from './team-lens.ts'
 export { type TeamAction, type TeamSummary, useTeams, type UseTeams } from './use-teams.ts'
 export {
   buildMatcher,

@@ -246,13 +246,32 @@ export function Environments() {
     return (
       <div className="space-y-4">
         {header()}
-        <div className="flex items-center gap-2 rounded-xl border border-edge-default bg-surface-raised p-6 text-sm text-content-muted shadow-sm">
-          <Spinner size={14} /> Loading environments…
+        <div role="status" aria-busy="true" aria-label="Loading environments" className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="flex h-[58px] flex-col justify-center gap-1.5 rounded-xl border border-edge-default bg-surface-raised px-3">
+                <span className="skeleton-shimmer block h-2.5 w-16 rounded" style={{ animationDelay: `${i * 50}ms` }} />
+                <span className="skeleton-shimmer block h-4 w-8 rounded" style={{ animationDelay: `${i * 50}ms` }} />
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="space-y-3 rounded-xl border border-edge-default bg-surface-raised p-4">
+                <span className="skeleton-shimmer block h-4 w-1/2 rounded" style={{ animationDelay: `${i * 80}ms` }} />
+                <span className="skeleton-shimmer block h-2.5 w-2/3 rounded" style={{ animationDelay: `${i * 80}ms` }} />
+                <span className="skeleton-shimmer block h-9 w-full rounded-md" style={{ animationDelay: `${i * 80}ms` }} />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     )
   }
-  if (q.isError) {
+  // Only a failure with nothing to show: the list polls, and one failed poll
+  // must not replace the page (and close the open drawer) while Coder's last
+  // answer is still there.
+  if (q.isError && !q.data) {
     return (
       <div className="space-y-4">
         {header()}
@@ -371,8 +390,8 @@ export function Environments() {
         footer={
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={() => setConfirmDelete(null)}>Cancel</Button>
-            <Button size="sm" variant="danger" disabled={remove.isPending} onClick={() => act(`Deleting ${confirmDelete!.name}`, () => remove.mutateAsync({ id: confirmDelete!.id }), () => { setConfirmDelete(null); if (openId === confirmDelete?.id) setOpenId(null) })}>
-              {remove.isPending ? <Spinner size={12} /> : null} Delete environment
+            <Button size="sm" variant="danger" loading={remove.isPending} onClick={() => act(`Deleting ${confirmDelete!.name}`, () => remove.mutateAsync({ id: confirmDelete!.id }), () => { setConfirmDelete(null); if (openId === confirmDelete?.id) setOpenId(null) })}>
+              Delete environment
             </Button>
           </div>
         }
@@ -689,7 +708,7 @@ function CreateWorkspaceModal({ open, initialTemplateId, onClose, templates, onC
             {templates.map((t) => {
               const on = tplId === t.id
               return (
-                <button key={t.id} type="button" onClick={() => { setTplId(t.id); setValues({}); if (t.default_ttl_ms) setTtlHours(Math.max(1, Math.round(t.default_ttl_ms / 3_600_000))) }} disabled={t.deprecated} className={cn('rounded-lg border p-3 text-left', on ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong', t.deprecated && 'opacity-50')}>
+                <button key={t.id} type="button" onClick={() => { setTplId(t.id); setValues({}); if (t.default_ttl_ms) setTtlHours(Math.max(1, Math.round(t.default_ttl_ms / 3_600_000))) }} disabled={t.deprecated} className={cn('rounded-lg border p-3 text-left', on ? 'border-transparent bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong', t.deprecated && 'opacity-50')}>
                   <div className="text-sm font-semibold text-content">{t.display_name || t.name}</div>
                   <div className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-content-muted">{t.description || t.name}</div>
                   <div className="mt-2 flex items-center gap-3 text-[10px] text-content-subtle">
@@ -741,11 +760,13 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
   // Esc via the shared overlay stack: only the topmost overlay closes, and the page behind stops scrolling.
   useOverlayDismiss(true, onClose)
 
+  // Every hook before the early return below.
+  const openIn = useOpenInWorkspace()
+
   if (typeof document === 'undefined') return null
   const { agent } = primaryAgent(w)
   const code = codeApp(agent)
   const jetbrains = jetbrainsApp(agent)
-  const openIn = useOpenInWorkspace()
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try {
       await fn()
@@ -831,7 +852,7 @@ function WorkspaceDrawer({ workspace: w, dashboard, onClose, actions }: { worksp
                                           <div className="mt-2 flex flex-wrap gap-1.5">
                                             {a.apps.map((app) => {
                                               return (
-                                                <button type="button" key={app.slug} onClick={() => openIn(w, a.name, { app: app.slug, label: app.display_name || app.slug })} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-1 text-[11px] font-medium text-brand-700 ring-1 ring-edge-subtle hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10">
+                                                <button type="button" key={app.slug} onClick={() => openIn(w, a.name, { app: app.slug, label: app.display_name || app.slug })} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-1 text-[11px] font-medium text-brand-700 ring-1 ring-edge-subtle hover:bg-brand-500/10 dark:text-brand-300">
                                                   <span className={cn('h-1.5 w-1.5 rounded-full', app.health === 'unhealthy' ? 'bg-rose-500' : app.health === 'initializing' ? 'bg-amber-500' : 'bg-emerald-500')} />
                                                   {app.display_name || app.slug}
                                                 </button>
@@ -944,7 +965,7 @@ function DevServers({ workspace: w, agent, dashboard }: { workspace: coder.Works
           {open.map((p) => {
             const url = coder.portUrl(host.data, dashboard, w, agent.name, p.port)
             return url ? (
-              <a key={p.port} href={url} target="_blank" rel="noopener noreferrer" title={url} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-1 font-mono text-[11px] font-medium text-brand-700 ring-1 ring-edge-subtle hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10">
+              <a key={p.port} href={url} target="_blank" rel="noopener noreferrer" title={url} className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-1 font-mono text-[11px] font-medium text-brand-700 ring-1 ring-edge-subtle hover:bg-brand-500/10 dark:text-brand-300">
                 :{p.port}{p.process_name ? <span className="font-sans text-content-subtle">{p.process_name}</span> : null}<IconExternal />
               </a>
             ) : null

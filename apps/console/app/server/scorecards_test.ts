@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { normaliseScorerConfigMap, PLATFORM_CATEGORIES } from './scorecards.ts'
+import { historyOfServices, normaliseScorerConfigMap, PLATFORM_CATEGORIES, scorecardsOfOrganisation } from './scorecards.ts'
 
 // The scorer grades delivered applications on performance and resilience too,
 // from the resilience runner's automated k6 + Litmus evidence. The console used
@@ -55,4 +55,34 @@ Deno.test('a category nothing applies to is n/a, never a zero', () => {
   assertEquals(kc.categories.performance, null)
   // A real zero stays a zero.
   assertEquals(kc.categories.operations, 0)
+})
+
+// One ConfigMap holds every organisation's grades; a caller who is not platform
+// staff sees their own organisation's services only, with their own average.
+Deno.test('a caller outside platform staff sees only their organisation\'s services', () => {
+  const svc = (name: string, namespace: string, score: number) => ({ name, namespace, score })
+  const p = normaliseScorerConfigMap({
+    'summary.json': JSON.stringify({ services: [svc('exam', 'pariksha-dev', 80), svc('shop', 'acme-web-dev', 20), svc('console', 'adhar-system', 60)] }),
+  }, 'adhar-system', 'adhar-scorecards')
+  const orgs = new Map([['pariksha-dev', 'adhar'], ['acme-web-dev', 'acme']])
+  const of = (org: string | null) => scorecardsOfOrganisation(p, org, (ns) => orgs.get(ns))
+  assertEquals([of('acme').services.map((s) => s.name), of('acme').serviceCount, of('acme').averageScore], [['shop'], 1, 20])
+  // An unlabelled namespace is the platform organisation's.
+  assertEquals([of('adhar').services.map((s) => s.name), of('adhar').averageScore], [['exam', 'console'], 70])
+  assertEquals([of(null).services, of(null).averageScore], [[], undefined])
+})
+
+Deno.test('the score trend a tenant sees holds only its organisation\'s services, recounted', () => {
+  const entries = [{
+    at: '2027-01-01T10:00:00Z',
+    serviceCount: 3,
+    averageScore: 70,
+    grades: { A: 1, B: 1, D: 1 },
+    services: { billing: { score: 90, grade: 'A' as const }, taxonomy: { score: 80, grade: 'B' as const }, 'acme-cart': { score: 40, grade: 'D' as const } },
+  }]
+  const [mine] = historyOfServices(entries, new Set(['billing', 'taxonomy']))
+  assertEquals(Object.keys(mine.services), ['billing', 'taxonomy'])
+  assertEquals([mine.serviceCount, mine.averageScore, mine.grades], [2, 85, { A: 1, B: 1 }])
+  const [none] = historyOfServices(entries, new Set())
+  assertEquals([none.serviceCount, none.averageScore, none.grades, none.services], [0, undefined, {}, {}])
 })

@@ -253,9 +253,13 @@ export function SqlEditor() {
       if (err && activeRef.current === tabId) markError(err, text)
       else if (!chart) setChart(autoDisplay(ds.data?.cols ?? [], ds.data?.rows ?? []) === 'table' ? null : autoDisplay(ds.data?.cols ?? [], ds.data?.rows ?? []))
       if (!label) {
-        const next = pushHistory(history, { sql: text, databaseId: dbId, at: Date.now(), ok: !err, rows: ds.row_count, ms: ds.running_time ?? elapsed })
-        setHistory(next)
-        saveHistory(globalThis.localStorage, userKey, next)
+        const entry = { sql: text, databaseId: dbId, at: Date.now(), ok: !err, rows: ds.row_count, ms: ds.running_time ?? elapsed }
+        // From the latest list: a run in another tab may have finished while this one was out.
+        setHistory((h) => {
+          const next = pushHistory(h, entry)
+          saveHistory(globalThis.localStorage, userKey, next)
+          return next
+        })
       }
     } catch (e) {
       if (seq !== runSeq.current[tabId]) return
@@ -488,7 +492,7 @@ export function SqlEditor() {
           </select>
         </label>
         {editing.data ? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-md bg-brand-50 px-2 py-1 text-[12px] text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-md bg-brand-500/10 px-2 py-1 text-[12px] text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
             <Icon name="edit" size={12} />
             <span className="truncate">Editing “{editing.data.name}”</span>
             <button type="button" aria-label="Stop editing" title="Detach from the saved question" onClick={() => { loadedQuestion.current = null; setWork((w) => ({ ...w, tabs: w.tabs.map((t) => (t.id === w.active ? { id: t.id, name: t.name, sql: t.sql } : t)) })); setParams({ question: undefined }) }} className="ml-0.5 hover:text-content">
@@ -946,7 +950,7 @@ function SchemaBrowser({
                     <span className="truncate">{t.name}</span>
                     {t.schema && !schema ? <span className="truncate text-[10px] text-content-subtle">{t.schema}</span> : null}
                   </button>
-                  <button type="button" onClick={() => onPreview(t)} className="mr-1 hidden rounded px-1.5 py-0.5 text-[10px] font-medium text-brand-700 hover:bg-brand-50 group-hover:block dark:text-brand-300 dark:hover:bg-brand-500/10" title="Run SELECT * … LIMIT 100">
+                  <button type="button" onClick={() => onPreview(t)} className="mr-1 hidden rounded px-1.5 py-0.5 text-[10px] font-medium text-brand-700 hover:bg-brand-500/10 group-hover:block dark:text-brand-300 dark:hover:bg-brand-500/10" title="Run SELECT * … LIMIT 100">
                     Preview
                   </button>
                 </div>

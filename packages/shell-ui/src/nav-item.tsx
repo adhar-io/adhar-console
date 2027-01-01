@@ -41,10 +41,6 @@ export function NavItem({
   expandedId,
   onExpandChange,
 }: Props) {
-  if (item.roles && userRoles && !item.roles.some((r) => userRoles.includes(r))) {
-    return null
-  }
-
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   // shell-ui has no registered router type, so `select`'s result would be
   // inferred as the whole RouterState; the search object is what it returns.
@@ -71,6 +67,12 @@ export function NavItem({
 
   const toggleExpanded = () => {
     onExpandChange?.(expanded ? null : item.id)
+  }
+
+  // After every hook: roles arrive after the first render, and returning
+  // before the hooks then changed the hook count for a row that became hidden.
+  if (item.roles && userRoles && !item.roles.some((r) => userRoles.includes(r))) {
+    return null
   }
 
   if (collapsed) {
@@ -599,7 +601,7 @@ function FlyoutPanel({
                 className={cn(
                   'flex items-center gap-2 px-3 py-1.5 text-[13px] transition-colors',
                   childActive
-                    ? 'bg-brand-50 dark:bg-brand-500/10 font-semibold text-brand-800 dark:text-brand-300'
+                    ? 'bg-brand-500/10 font-semibold text-brand-800 dark:text-brand-300'
                     : 'text-content hover:bg-surface-hover',
                 )}
               >

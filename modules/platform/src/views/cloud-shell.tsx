@@ -3,7 +3,13 @@ import {
   type AccessCheck,
   Button,
   canResource,
+  Checkbox,
+  Input,
+  SearchInput,
+  Select,
+  Skeleton,
   StatusBadge,
+  Textarea,
   useAccessReview,
   useActiveCluster,
   useCan,
@@ -12,6 +18,7 @@ import {
 import { cn } from '@adhar/utils'
 import { segmentClass } from '@adhar/shell-ui'
 import type { KubeObject } from '@adhar/api-clients/k8s'
+import { ConfirmDialog } from '../components/confirm-dialog.tsx'
 import { NamespacePicker } from '../components/namespace-picker.tsx'
 import { AccessDenied } from '../components/role-gate.tsx'
 import { clusterParam } from '../data/client.ts'
@@ -156,6 +163,9 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
   const split = splitId && splitId !== activeId ? sessions.find((s) => s.id === splitId) ?? null : null
   const connected = sessions.filter((s) => s.status === 'connected').length
 
+  // A close that ends a live shell asks first (when the preference says so).
+  const [confirming, setConfirming] = useState<{ title: string; description: string; label: string; run(): void } | null>(null)
+
   /* ── open / close ── */
   const open = useCallback(
     (s: Omit<Session, 'id' | 'status' | 'startedAt'>, opts: { split?: boolean } = {}) => {
@@ -176,7 +186,10 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
     (id: string, force = false) => {
       const s = sessions.find((x) => x.id === id)
       if (!s) return
-      if (!force && prefs.confirmClose && s.status === 'connected' && !globalThis.confirm(`Close "${s.label}"? The shell process will end.`)) return
+      if (!force && prefs.confirmClose && s.status === 'connected') {
+        setConfirming({ title: `Close "${s.label}"?`, description: 'The shell process will end.', label: 'Close session', run: () => close(id, true) })
+        return
+      }
       handles.current.delete(id)
       setSessions((prev) => {
         const next = prev.filter((x) => x.id !== id)
@@ -190,8 +203,17 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
 
   const closeOthers = (id: string) => sessions.filter((s) => s.id !== id).forEach((s) => close(s.id, true))
   const closeAll = () => {
-    if (prefs.confirmClose && connected > 0 && !globalThis.confirm(`Close all ${sessions.length} sessions?`)) return
-    sessions.forEach((s) => close(s.id, true))
+    const all = () => sessions.forEach((s) => close(s.id, true))
+    if (prefs.confirmClose && connected > 0) {
+      setConfirming({
+        title: `Close all ${sessions.length} sessions?`,
+        description: `${connected} ${connected === 1 ? 'is' : 'are'} connected; their shell processes will end.`,
+        label: 'Close all',
+        run: all,
+      })
+      return
+    }
+    all()
   }
   const duplicate = (s: Session) => open({ ...s, label: `${s.label} (2)` })
   const rename = (id: string, label: string) => setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, label: label.trim() || s.label } : s)))
@@ -360,7 +382,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
       )}
     >
       {restorable.length && sessions.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-50/60 px-3 py-2 text-[12px] text-brand-900 dark:bg-brand-500/10 dark:text-brand-100">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-500/10 px-3 py-2 text-[12px] text-brand-900 dark:text-brand-100">
           <IconHistory />
           <span>
             You had <strong>{restorable.length}</strong> session{restorable.length === 1 ? '' : 's'} open last time:{' '}
@@ -498,7 +520,7 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
                     <div className="mb-1 flex items-center gap-1.5 text-[10px] text-content-subtle">
                       <span className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[s.status])} />
                       <span className="truncate font-medium text-content-muted">{s.label}</span>
-                      {s.id === activeId ? <span className="rounded bg-brand-50 px-1 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">active</span> : null}
+                      {s.id === activeId ? <span className="rounded bg-brand-500/10 px-1 text-brand-700 dark:text-brand-300">active</span> : null}
                     </div>
                   ) : null}
                   <PodTerminal
@@ -547,6 +569,20 @@ export function CloudShell({ namespace: initialNs }: { namespace?: string } = {}
           </div>
         </section>
       </div>
+      {confirming ? (
+        <ConfirmDialog
+          title={confirming.title}
+          description={confirming.description}
+          confirmLabel={confirming.label}
+          danger
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            const run = confirming.run
+            setConfirming(null)
+            run()
+          }}
+        />
+      ) : null}
     </div>
   )
 }
@@ -756,15 +792,12 @@ function Launcher({
             <NamespacePicker value={namespace} onChange={(v) => { setNamespace(v); setPod(undefined); setContainer(undefined) }} />
           </Field>
           <Field label={`Pod${running.length ? ` · ${running.length} running` : ''}`}>
-            <input
-              value={podFilter}
-              onChange={(e) => setPodFilter(e.target.value)}
-              placeholder="Filter pods…"
-              className="mb-1.5 h-9 w-full rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[13px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
-            />
+            <SearchInput value={podFilter} onChange={setPodFilter} placeholder="Filter pods…" label="Filter pods" shortcut="" className="mb-1.5" />
             <div className="max-h-56 overflow-y-auto rounded-lg bg-surface-canvas">
               {pods.isLoading ? (
-                <p className="px-3 py-4 text-center text-xs text-content-subtle">Loading pods…</p>
+                <div className="space-y-1.5 p-2" role="status" aria-busy="true" aria-label="Loading pods">
+                  {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full" />)}
+                </div>
               ) : pods.isError && running.length === 0 ? (
                 <p role="alert" className="px-2 py-3 text-[11px] text-rose-700 dark:text-rose-300">
                   Couldn’t list pods{pods.error?.message ? ` — ${pods.error.message}` : ''}.{' '}
@@ -785,7 +818,7 @@ function Launcher({
                         <button
                           type="button"
                           onClick={() => { setPod(name); setContainer(undefined) }}
-                          className={cn('flex w-full flex-col gap-0.5 px-2 py-1.5 text-left transition-colors', on ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}
+                          className={cn('flex w-full flex-col gap-0.5 px-2 py-1.5 text-left transition-colors', on ? 'bg-brand-500/10' : 'hover:bg-surface-sunken')}
                         >
                           <span className={cn('truncate font-mono text-[11px]', on ? 'text-brand-700 dark:text-brand-300' : 'text-content')}>{name}</span>
                           <span className="flex items-center gap-2 text-[10px] text-content-subtle">
@@ -818,11 +851,13 @@ function Launcher({
               ]}
             />
             {shell === 'custom' ? (
-              <input
+              <Input
+                controlSize="sm"
+                aria-label="Custom shell command"
                 value={customShell}
                 onChange={(e) => setCustomShell(e.target.value)}
                 placeholder="/bin/bash -l"
-                className="mt-1 h-8 w-full rounded-md border border-edge-default bg-surface-app px-2 font-mono text-[11px] text-content focus:border-brand-400 focus:outline-none"
+                className="mt-1 font-mono text-[12px]"
               />
             ) : null}
           </Field>
@@ -871,12 +906,7 @@ function Snippets({ active, onPaste }: { active: Session | null; onPaste(text: s
   return (
     <div className="flex h-full flex-col">
       <div className="space-y-1.5 border-b border-edge-subtle p-2">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search commands…"
-          className="h-8 w-full rounded-md border border-edge-default bg-surface-app px-2 text-[12px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
-        />
+        <SearchInput value={q} onChange={setQ} placeholder="Search commands…" label="Search commands" shortcut="" />
         <div className="flex items-center justify-between text-[10px] text-content-subtle">
           <span>
             {active ? (
@@ -898,9 +928,9 @@ function Snippets({ active, onPaste }: { active: Session | null; onPaste(text: s
             }}
             className="space-y-1.5 rounded-md border border-edge-default bg-surface-sunken p-2"
           >
-            <input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Label" className="h-7 w-full rounded border border-edge-default bg-surface-app px-2 text-[11px] text-content" />
-            <input value={draft.group} onChange={(e) => setDraft({ ...draft, group: e.target.value })} placeholder="Group" className="h-7 w-full rounded border border-edge-default bg-surface-app px-2 text-[11px] text-content" />
-            <textarea value={draft.command} onChange={(e) => setDraft({ ...draft, command: e.target.value })} placeholder="Command — use {{namespace}}, {{pod}}, {{container}}" rows={2} className="w-full rounded border border-edge-default bg-surface-app px-2 py-1 font-mono text-[11px] text-content" />
+            <Input controlSize="sm" aria-label="Label" value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Label" className="text-[12px]" />
+            <Input controlSize="sm" aria-label="Group" value={draft.group} onChange={(e) => setDraft({ ...draft, group: e.target.value })} placeholder="Group" className="text-[12px]" />
+            <Textarea aria-label="Command" value={draft.command} onChange={(e) => setDraft({ ...draft, command: e.target.value })} placeholder="Command — use {{namespace}}, {{pod}}, {{container}}" rows={2} className="min-h-0 px-2 py-1.5 font-mono text-[12px]" />
             <div className="flex items-center gap-1.5">
               <SelectBox value={draft.scope} onChange={(v) => setDraft({ ...draft, scope: v as Snippet['scope'] })} options={[['any', 'Any session'], ['cluster', 'Cluster shell'], ['pod', 'Pod exec']]} />
               <Button size="xs" variant="primary" type="submit">Save</Button>
@@ -1079,7 +1109,7 @@ function SessionTab({
             if (e.key === 'Enter') { onRename(label); setEditing(false) }
             if (e.key === 'Escape') { setLabel(session.label); setEditing(false) }
           }}
-          className="h-5 w-32 rounded border border-brand-300 bg-surface-app px-1 text-[11px] text-content focus:outline-none"
+          className="h-5 w-32 rounded border border-edge-strong bg-surface-app px-1 text-[11px] text-content focus:outline-none"
         />
       ) : (
         <button type="button" onClick={onSelect} onDoubleClick={() => { setLabel(session.label); setEditing(true) }} title={`${session.namespace}/${session.pod} · double-click to rename · Alt+${index + 1}`} className="inline-flex items-center gap-1.5">
@@ -1135,12 +1165,14 @@ function BroadcastBar({ count, onSend, onClose }: { count: number; onSend(text: 
       className="flex items-center gap-2 bg-amber-50/70 px-2 py-1.5 dark:bg-amber-500/10"
     >
       <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-200"><IconBroadcast /> Broadcast</span>
-      <input
+      <Input
         autoFocus
+        controlSize="sm"
+        aria-label="Command to broadcast"
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={`Command to run in all ${count} connected session${count === 1 ? '' : 's'}…`}
-        className="h-7 min-w-0 flex-1 rounded-md border border-edge-default bg-surface-app px-2 font-mono text-[11px] text-content placeholder:text-content-subtle focus:border-amber-400 focus:outline-none"
+        className="min-w-0 flex-1 font-mono text-[12px]"
       />
       {sent ? <span className="text-[10px] text-emerald-700 dark:text-emerald-300">{sent}</span> : null}
       <Button size="xs" variant="primary" type="submit" disabled={!text.trim() || count === 0}>Send all</Button>
@@ -1172,13 +1204,14 @@ function SettingsMenu({ prefs, onChange }: { prefs: ShellPrefs; onChange(p: Part
               <span className="mb-1 block text-content-muted">Default shell for pod sessions</span>
               <SelectBox value={prefs.shell} onChange={(v) => onChange({ shell: v as ShellPrefs['shell'] })} options={[['auto', 'bash, else sh'], ['bash', '/bin/bash'], ['sh', '/bin/sh'], ['custom', 'Custom command']]} />
               {prefs.shell === 'custom' ? (
-                <input value={prefs.customShell} onChange={(e) => onChange({ customShell: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-edge-default bg-surface-app px-2 font-mono text-[11px] text-content" />
+                <Input controlSize="sm" aria-label="Custom shell command" value={prefs.customShell} onChange={(e) => onChange({ customShell: e.target.value })} className="mt-1 font-mono text-[12px]" />
               ) : null}
             </label>
-            <label className="flex items-center justify-between gap-3">
-              <span className="text-content-muted">Confirm before closing a live session</span>
-              <input type="checkbox" checked={prefs.confirmClose} onChange={(e) => onChange({ confirmClose: e.target.checked })} className="h-4 w-4 accent-brand-600" />
-            </label>
+            <Checkbox
+              checked={prefs.confirmClose}
+              onChange={(e) => onChange({ confirmClose: e.target.checked })}
+              label={<span className="text-[12px] font-normal text-content-muted">Confirm before closing a live session</span>}
+            />
             <p className="text-[10px] text-content-subtle">Preferences are stored in this browser. New sessions pick them up; open ones keep their toolbar settings.</p>
           </div>
         </Popover>
@@ -1311,11 +1344,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function SelectBox({ value, onChange, options }: { value: string; onChange(v: string): void; options: Array<[string, string]> }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-lg border border-edge-default bg-surface-raised px-2.5 text-[13px] text-content focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20">
-      {options.map(([v, l]) => (
-        <option key={v} value={v}>{l}</option>
-      ))}
-    </select>
+    <Select value={value} onChange={(e) => onChange(e.target.value)} wrapperClassName="min-w-0 flex-1" options={options.map(([v, l]) => ({ value: v, label: l }))} />
   )
 }
 
@@ -1346,7 +1375,7 @@ function IconBtn({ label, onClick, active = false, disabled = false, children }:
       onClick={onClick}
       className={cn(
         'flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:cursor-not-allowed disabled:opacity-40',
-        active ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-muted hover:bg-surface-raised hover:text-content',
+        active ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'text-content-muted hover:bg-surface-raised hover:text-content',
       )}
     >
       {children}

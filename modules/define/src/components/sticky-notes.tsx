@@ -139,7 +139,7 @@ function Note({ note: n }: { note: plane.Sticky }) {
             key={c.id}
             type="button"
             aria-label={`${c.id} note`}
-            onClick={() => m.update.mutate({ id: n.id, patch: { background_color: c.id } })}
+            onClick={() => m.update.mutate({ id: n.id, patch: { background_color: c.id } }, { onError: (e) => toast.error(planeError(e, "Couldn't change the colour.")) })}
             className={cn('h-3.5 w-3.5 rounded-full ring-1 ring-black/10 transition-transform hover:scale-110', c.swatch, (n.background_color ?? 'yellow') === c.id && 'ring-2 ring-content')}
           />
         ))}

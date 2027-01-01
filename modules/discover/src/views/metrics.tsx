@@ -429,7 +429,7 @@ function QueryEditor({
                   e.preventDefault()
                   accept(s)
                 }}
-                className={cn('flex cursor-pointer items-center gap-2 px-2 py-1 text-[11px]', i === sel ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')}
+                className={cn('flex cursor-pointer items-center gap-2 px-2 py-1 text-[11px]', i === sel ? 'bg-brand-500/10 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')}
               >
                 <span className="w-14 shrink-0 text-[9px] uppercase tracking-wide text-content-subtle">{s.kind}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-content">{s.text}</span>
@@ -707,7 +707,7 @@ function MetricBrowser({
                     setPicked(n === picked ? null : n)
                     setLabel(null)
                   }}
-                  className={cn('flex w-full min-w-0 items-center gap-2 px-3 py-1 text-left text-[11px]', n === picked ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')}
+                  className={cn('flex w-full min-w-0 items-center gap-2 px-3 py-1 text-left text-[11px]', n === picked ? 'bg-brand-500/10 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')}
                 >
                   <span className="min-w-0 flex-1 truncate font-mono text-content" title={n}>{n}</span>
                   {meta?.[n] ? <span className={cn('shrink-0 rounded px-1 text-[9px] font-medium', TYPE_TONE[meta[n].type] ?? 'bg-surface-sunken text-content-subtle')}>{meta[n].type}</span> : null}

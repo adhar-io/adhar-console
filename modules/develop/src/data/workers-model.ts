@@ -134,7 +134,7 @@ export interface DurableApprovalObj {
 
 export interface ApplicationLike {
   metadata: Meta
-  spec?: { parameters?: { project?: string; type?: string; displayName?: string } }
+  spec?: { parameters?: { project?: string; type?: string; displayName?: string; source?: { repoURL?: string } } }
 }
 
 /* ─────────────────────────── the worker ─────────────────────────── */
@@ -164,6 +164,18 @@ export interface WorkerView {
   /** `spec.parameters.schemas`, what a signal's `$ref` resolves against. */
   schemas?: Record<string, unknown>
   created?: string
+  /** `spec.parameters.versioning`, when the worker declares how its builds are versioned. */
+  versioning?: string
+  /** The XR's conditions as the control plane reports them (Synced, Ready). */
+  conditions?: WorkerCondition[]
+}
+
+export interface WorkerCondition {
+  type: string
+  status: string
+  reason?: string
+  message?: string
+  since?: string
 }
 
 const condition = (w: DurableWorkerXR, type: string) => w.status?.conditions?.find((c) => c.type === type)
@@ -196,6 +208,18 @@ export function workerView(w: DurableWorkerXR): WorkerView {
     types: w.status?.catalog?.workflowTypes?.length ? w.status.catalog.workflowTypes : p.workflowTypes ?? [],
     ...(p.schemas && typeof p.schemas === 'object' ? { schemas: p.schemas } : {}),
     created: w.metadata.creationTimestamp,
+    ...(p.versioning ? { versioning: p.versioning } : {}),
+    ...(w.status?.conditions?.length
+      ? {
+        conditions: w.status.conditions.filter((c) => c.type).map((c) => ({
+          type: c.type!,
+          status: c.status ?? 'Unknown',
+          ...(c.reason ? { reason: c.reason } : {}),
+          ...(c.message ? { message: c.message } : {}),
+          ...(c.lastTransitionTime ? { since: c.lastTransitionTime } : {}),
+        })),
+      }
+      : {}),
   }
 }
 
@@ -230,6 +254,8 @@ export interface WorkerGroup {
   cells: WorkerCell[]
   /** An Application labelled durable-worker with no DurableWorker anywhere yet (never promoted). */
   pendingApp: boolean
+  /** The application's repository (`spec.parameters.source.repoURL`), when its Application says. */
+  repoUrl?: string
 }
 
 /**
@@ -254,6 +280,11 @@ export function groupWorkers(
   }
   for (const [app, proj] of project) {
     if (!groups.has(app)) groups.set(app, { key: `app:${app}`, application: app, project: proj, cells: [], pendingApp: true })
+  }
+  for (const a of opts.applications ?? []) {
+    const g = isDurableWorkerApp(a) ? groups.get(a.metadata.name) : undefined
+    const url = a.spec?.parameters?.source?.repoURL
+    if (g && url) g.repoUrl = url
   }
   for (const g of groups.values()) g.cells.sort((a, b) => envRank(a.env) - envRank(b.env) || a.env.localeCompare(b.env))
   return [...groups.values()].sort((a, b) => a.application.localeCompare(b.application))

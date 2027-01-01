@@ -36,3 +36,13 @@ Deno.test('with the cluster unreadable the console’s records answer alone', ()
     { project: 'pariksha', teams: ['pariksha'], namespaces: ['pariksha'] },
   ])
 })
+
+Deno.test('projectOwnership: a project names the Gitea organisation its repositories live in', () => {
+  const xrs: ProjectOwner[] = [
+    { name: 'shop', organisation: 'anvita', team: 'web', namespaces: ['shop'], giteaOrganisation: 'shop' },
+    { name: 'old', organisation: 'anvita', team: 'web', namespaces: ['old'], giteaOrganisation: null },
+    { name: 'theirs', organisation: 'other', team: 'x', namespaces: ['theirs'], giteaOrganisation: 'theirs' },
+  ]
+  const out = projectOwnership('anvita', [{ slug: 'shop', xrName: 'shop', teams: ['web'] }], xrs, new Set(['web']))
+  assertEquals(out.map((p) => [p.project, p.giteaOrganisation]), [['old', undefined], ['shop', 'shop']])
+})

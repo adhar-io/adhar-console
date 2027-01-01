@@ -19,6 +19,7 @@ import {
   canResource,
   useCan,
   IconPlus,
+  Checkbox,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { kube } from '@adhar/api-clients/k8s'
@@ -47,6 +48,7 @@ import {
 } from '../data/quotas.ts'
 import { ListEmpty, ListShell, matchesSearch } from './list-shell.tsx'
 import { ManifestEditor } from './manifest-editor.tsx'
+import { TabIcon } from './tab-icons.tsx'
 
 /**
  * Quota & Limits — every ResourceQuota and LimitRange in the cluster, live.
@@ -134,9 +136,9 @@ export function QuotasView({ namespace }: { namespace?: string }) {
       <Tabs<Tab>
         variant="pills"
         tabs={[
-          { id: 'quotas', label: 'Resource quotas', badge: quotasUnread ? undefined : quotaList.length },
-          { id: 'limits', label: 'Limit ranges', badge: limitsUnread ? undefined : limitList.length },
-          { id: 'coverage', label: 'Namespace coverage', badge: quotasUnread ? undefined : tenantNs.length - covered || undefined },
+          { id: 'quotas', label: 'Resource quotas', icon: TabIcon.quota, badge: quotasUnread ? undefined : quotaList.length },
+          { id: 'limits', label: 'Limit ranges', icon: TabIcon.limits, badge: limitsUnread ? undefined : limitList.length },
+          { id: 'coverage', label: 'Namespace coverage', icon: TabIcon.coverage, badge: quotasUnread ? undefined : tenantNs.length - covered || undefined },
         ]}
         value={tab}
         onChange={setTab}
@@ -560,10 +562,7 @@ function CoverageTable({
       onSearchChange={setSearch}
       searchPlaceholder="Search namespaces…"
       filters={
-        <label className="inline-flex items-center gap-1.5 text-[12px] text-content-muted">
-          <input type="checkbox" checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)} className="accent-brand-600" />
-          Include system namespaces
-        </label>
+        <Checkbox checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)} label="Include system namespaces" />
       }
     >
       <DataTable
@@ -825,7 +824,7 @@ function CreateQuotaModal({
                 className={cn(
                   'rounded-lg border px-3 py-2 text-left transition-colors',
                   preset === p.id
-                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                    ? 'border-transparent bg-brand-500/10'
                     : 'border-edge-default bg-surface-raised hover:bg-surface-hover/50',
                 )}
               >
@@ -871,10 +870,7 @@ function CreateQuotaModal({
           <div className="mb-1.5 text-[12px] font-medium text-content">Scopes <span className="font-normal text-content-subtle">(optional — limit which pods count)</span></div>
           <div className="flex flex-wrap gap-3">
             {SCOPES.map((s) => (
-              <label key={s} className="inline-flex items-center gap-1.5 text-[12px] text-content-muted">
-                <input type="checkbox" className="accent-brand-600" checked={scopes.includes(s)} onChange={(e) => setScopes((x) => (e.target.checked ? [...x, s] : x.filter((y) => y !== s)))} />
-                {s}
-              </label>
+              <Checkbox key={s} label={s} checked={scopes.includes(s)} onChange={(e) => setScopes((x) => (e.target.checked ? [...x, s] : x.filter((y) => y !== s)))} />
             ))}
           </div>
         </div>

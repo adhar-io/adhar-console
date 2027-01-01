@@ -358,7 +358,7 @@ export function IssueTable({
                 style={{ position: 'absolute', top, left: 0, right: 0, height: ROW_H, gridTemplateColumns: template }}
                 className={cn(
                   'group grid items-center border-b border-edge-subtle text-[12.5px]',
-                  isSel ? 'bg-brand-50/70 dark:bg-brand-500/10' : 'hover:bg-surface-sunken/40',
+                  isSel ? 'bg-brand-500/10 dark:bg-brand-500/10' : 'hover:bg-surface-sunken/40',
                   isFocus ? 'shadow-[inset_2px_0_0_var(--color-brand-500)]' : '',
                 )}
               >

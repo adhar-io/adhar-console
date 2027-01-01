@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, canResource, useAccessReview } from '@adhar/shell-ui'
+import { Button, canResource, Select, useAccessReview } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { LogConsole, type LogSource, useLogStream } from '../components/log-console.tsx'
 import { clusterParam, useActiveCluster } from '../data/client.ts'
@@ -106,45 +106,51 @@ export function PodLogsPanel({
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-edge-default bg-surface-sunken p-2">
         <Pill>
           <label className="text-[11px] font-medium text-content-subtle">Container</label>
-          <select
+          <Select
             value={container}
             onChange={(e) => setContainer(e.target.value)}
-            className="min-w-0 max-w-[12rem] truncate rounded border border-edge-default bg-surface-raised px-2 py-0.5 text-xs text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+            controlSize="sm"
+            wrapperClassName="min-w-0 max-w-[12rem]"
+            className="h-7 truncate text-xs"
           >
             {containers.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
             ))}
-          </select>
+          </Select>
         </Pill>
         <Pill>
           <label className="text-[11px] font-medium text-content-subtle">Tail</label>
-          <select
+          <Select
             value={tailLines}
             onChange={(e) => setTailLines(Number(e.target.value))}
-            className="min-w-0 max-w-[12rem] truncate rounded border border-edge-default bg-surface-raised px-2 py-0.5 text-xs text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+            controlSize="sm"
+            wrapperClassName="min-w-0 max-w-[12rem]"
+            className="h-7 truncate text-xs"
           >
             {TAIL_OPTIONS.map((n) => (
               <option key={n} value={n}>
                 {n.toLocaleString()}
               </option>
             ))}
-          </select>
+          </Select>
         </Pill>
         <Pill>
           <label className="text-[11px] font-medium text-content-subtle">Since</label>
-          <select
+          <Select
             value={since}
             onChange={(e) => setSince(e.target.value as SinceLabel)}
-            className="min-w-0 max-w-[12rem] truncate rounded border border-edge-default bg-surface-raised px-2 py-0.5 text-xs text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+            controlSize="sm"
+            wrapperClassName="min-w-0 max-w-[12rem]"
+            className="h-7 truncate text-xs"
           >
             {SINCE_OPTIONS.map((s) => (
               <option key={s.label} value={s.label}>
                 {s.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Pill>
         <button
           type="button"

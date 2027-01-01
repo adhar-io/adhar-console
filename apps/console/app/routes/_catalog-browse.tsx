@@ -922,7 +922,7 @@ function CoverageTile({
   icon: React.ReactNode
 }) {
   const tones: Record<typeof tone, { bg: string; text: string; bar: string }> = {
-    brand: { bg: 'bg-brand-50 dark:bg-brand-500/10', text: 'text-brand-700 dark:text-brand-300', bar: 'bg-brand-500' },
+    brand: { bg: 'bg-brand-500/10', text: 'text-brand-700 dark:text-brand-300', bar: 'bg-brand-500' },
     emerald: { bg: 'bg-emerald-50 dark:bg-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-300', bar: 'bg-emerald-500' },
     sky: { bg: 'bg-sky-50 dark:bg-sky-500/10', text: 'text-sky-700 dark:text-sky-300', bar: 'bg-sky-500' },
     amber: { bg: 'bg-amber-50 dark:bg-amber-500/10', text: 'text-amber-800 dark:text-amber-300', bar: 'bg-amber-500' },
@@ -2137,7 +2137,7 @@ function CheckRow({
     <label
       className={cn(
         'flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[12px] transition',
-        checked ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken',
+        checked ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken',
       )}
     >
       <input
@@ -2222,7 +2222,7 @@ function LifecyclePill({
     ? tone === 'healthy'
       ? 'border-transparent bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
       : tone === 'progressing'
-        ? 'border-transparent bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
+        ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
         : tone === 'info'
           ? 'border-transparent bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300'
           : 'border-transparent bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300'
@@ -2259,7 +2259,7 @@ function TagPill({
       className={cn(
         'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition',
         active
-          ? 'bg-brand-100 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300'
+          ? 'bg-brand-500/15 text-brand-700 dark:text-brand-300'
           : 'bg-surface-sunken text-content-muted hover:text-content',
       )}
     >
@@ -3314,7 +3314,7 @@ function QuickLinks({ links, monitorUrl }: { links: Entity['metadata']['links'];
           target="_blank"
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="inline-flex min-h-8 items-center gap-1 rounded-md bg-surface-raised px-2 py-1 text-[10px] font-medium text-content-muted ring-1 ring-edge-default hover:bg-brand-50 dark:hover:bg-brand-500/10 hover:text-brand-700 dark:hover:text-brand-300 sm:min-h-0 sm:px-1.5"
+          className="inline-flex min-h-8 items-center gap-1 rounded-md bg-surface-raised px-2 py-1 text-[10px] font-medium text-content-muted ring-1 ring-edge-default hover:bg-brand-500/10 hover:text-brand-700 dark:hover:text-brand-300 sm:min-h-0 sm:px-1.5"
           title={l.title}
         >
           <LinkGlyph icon={l.icon} />
@@ -3917,7 +3917,7 @@ function EntityDrawer({
                 onClick={() => askAboutEntity(ai, entity)}
                 aria-label="Ask Adhar AI about this entity"
                 title="Ask Adhar AI"
-                className={cn(HEADER_ICON_BTN, 'hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-500/10 dark:hover:text-brand-300')}
+                className={cn(HEADER_ICON_BTN, 'hover:bg-brand-500/10 hover:text-brand-700 dark:hover:text-brand-300')}
               >
                 <IconSparkle />
               </button>
@@ -4420,7 +4420,7 @@ function LinksPanel({
   onTab(t: DrawerTab): void
 }) {
   const links = entity.metadata.links ?? []
-  const kindLabel: Record<NonNullable<Link['icon']>, string> = {
+  const kindLabel: Record<NonNullable<(typeof links)[number]['icon']>, string> = {
     docs: 'Documentation',
     dashboard: 'Dashboard',
     repo: 'Repository',
@@ -4428,7 +4428,7 @@ function LinksPanel({
     chat: 'Chat',
     'on-call': 'On-call',
   }
-  const rows: Array<{ key: string; title: string; kind: string; url: string; icon?: Link['icon']; internal?: DrawerTab }> = links.map((l) => ({
+  const rows: Array<{ key: string; title: string; kind: string; url: string; icon?: (typeof links)[number]['icon']; internal?: DrawerTab }> = links.map((l) => ({
     key: l.url,
     title: l.title,
     kind: l.icon ? kindLabel[l.icon] : 'Link',
@@ -4837,7 +4837,7 @@ function TeamPanel({
                   type="button"
                   onClick={() => onPick(u)}
                   title={`${u.metadata.title ?? u.metadata.name}${u.spec.email ? ` · ${u.spec.email}` : ''}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-sunken text-[10px] font-semibold text-content-muted ring-1 ring-inset ring-edge-default transition-colors hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-sunken text-[10px] font-semibold text-content-muted ring-1 ring-inset ring-edge-default transition-colors hover:bg-brand-500/10 hover:text-brand-700 dark:hover:text-brand-300"
                 >
                   {userInitials(u)}
                 </button>
@@ -5328,7 +5328,7 @@ function StatusStrip({
             title={t.hint}
             className={cn(
               'group/tile min-w-0 rounded-xl border border-edge-default bg-surface-raised px-3.5 py-3 text-left shadow-sm',
-              t.onClick && 'transition-colors hover:bg-brand-50/30 dark:hover:bg-brand-500/5',
+              t.onClick && 'transition-colors hover:bg-brand-500/5',
             )}
           >
             <div className="flex items-center justify-between gap-2">
@@ -5594,7 +5594,7 @@ function EntityRoutesBar({ routes, onSeeAll }: { routes: EntityRoute[]; onSeeAll
 
 const METHOD_TONE: Record<string, string> = {
   GET: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
-  POST: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+  POST: 'bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
   PUT: 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 ring-transparent',
   PATCH: 'bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300 ring-transparent',
   DELETE: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
@@ -6130,7 +6130,7 @@ function DocToolButton({ onClick, pressed, label, title, className, children }: 
       className={cn(
         'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors',
         pressed
-          ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
+          ? 'border-transparent bg-brand-500/10 text-brand-800 dark:text-brand-200'
           : 'border-edge-default bg-surface-raised text-content-muted hover:bg-surface-sunken hover:text-content',
         className,
       )}
@@ -6357,7 +6357,7 @@ function TechDocsTab({ url, entity, monitorUrl, wide, onWide }: { url?: string; 
                         aria-current={on ? 'page' : undefined}
                         className={cn(
                           'block w-full truncate rounded-md px-2 py-1.5 text-left text-[12px] transition-colors',
-                          on ? 'bg-brand-50 font-medium text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
+                          on ? 'bg-brand-500/10 font-medium text-brand-800 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
                         )}
                         title={p.path}
                       >
@@ -6831,7 +6831,7 @@ function KindGlyph({
  * everywhere else in the console.
  */
 const KIND_SOFTWARE =
-  'bg-brand-50 dark:bg-brand-500/12 text-brand-700 dark:text-brand-300'
+  'bg-brand-500/10 dark:bg-brand-500/12 text-brand-700 dark:text-brand-300'
 const KIND_ORG =
   'bg-surface-sunken text-content-muted ring-1 ring-edge-default'
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { EmptyIcon } from '../components/empty-icon.tsx'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, EmptyState, Field, Input, Modal, PageActions, segmentClass, segmentedTrackClass, Select, StatusBadge, type StatusKind, Textarea, usePlaneWorkspace, useToast, IconPlus } from '@adhar/shell-ui'
@@ -29,9 +29,13 @@ import { IssueSearch } from '../components/issue-search.tsx'
 import { SearchInput } from '../components/list-toolbar.tsx'
 import { IssueDrawer } from '../components/issue-drawer.tsx'
 import { RichEditor, RichView } from '../components/rich-editor.tsx'
+import { AiWrite, editorText } from '../components/ai-assist.tsx'
+import { fieldContext } from '../data/ai-text.ts'
+import { markdownToHtml } from '../data/work-text.ts'
 import { useMeMember } from '../data/work-hooks.ts'
 import { IconLink, Loading, Notice, ProblemState } from '../components/planning-ui.tsx'
 import { confirmAction } from '../components/confirm.tsx'
+import { copyAndToast } from '../data/clipboard.ts'
 
 /**
  * Intake — the project's triage queue (Plane Intake). Requests land pending;
@@ -154,12 +158,21 @@ export function Intake({ projectId }: { projectId?: string }) {
     ['duplicate', 'Duplicate', counts.get(2)],
     ['all', 'All', items.length],
   ]
+  // Every tab carries its own icon, like the other tab rows in the console.
+  const TAB_ICON: Record<Tab, ReactNode> = {
+    pending: <><path d="M3 13h5l1.5 3h5L16 13h5" /><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5l2-8Z" /></>,
+    snoozed: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3" /></>,
+    accepted: <><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>,
+    declined: <><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6M9 9l6 6" /></>,
+    duplicate: <><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></>,
+    all: <path d="M4 6h16M4 12h16M4 18h16" />,
+  }
   const selectable = shown.filter((i) => i.status === -2 || i.status === 0)
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className={cn(segmentedTrackClass, 'flex-wrap')} role="tablist">
+        <div className={cn(segmentedTrackClass, 'flex-wrap')} role="tablist" aria-label="Request status">
           {TABS.map(([id, label, n]) => (
             <button
               key={id}
@@ -173,6 +186,7 @@ export function Intake({ projectId }: { projectId?: string }) {
               }}
               className={segmentClass(tab === id, { size: 'sm', className: 'gap-1.5' })}
             >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={tab === id ? 'text-brand-600 dark:text-brand-300' : 'text-content-subtle'}>{TAB_ICON[id]}</svg>
               {label}
               {n ? <span className={cn('tabular-nums', tab === id ? 'opacity-70' : 'text-content-subtle')}>{n}</span> : null}
             </button>
@@ -233,7 +247,7 @@ export function Intake({ projectId }: { projectId?: string }) {
                     const sla = i.status === -2 ? slaState(i.created_at, d?.priority, policy) : null
                     const canCheck = i.status === -2 || i.status === 0
                     return (
-                      <li key={i.id} className={cn('flex items-start gap-2 px-3 py-3 transition-colors', on ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'hover:bg-surface-sunken/50')}>
+                      <li key={i.id} className={cn('flex items-start gap-2 px-3 py-3 transition-colors', on ? 'bg-brand-500/10 dark:bg-brand-500/10' : 'hover:bg-surface-sunken/50')}>
                         {canCheck
                           ? (
                             <input
@@ -325,7 +339,7 @@ function BulkBar({ projectId, ids, onDone }: { projectId: string; ids: string[];
   }
   const week = new Date(Date.now() + 7 * 86_400_000).toISOString()
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50/60 px-3 py-2 dark:bg-brand-500/10">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-500/10 px-3 py-2 dark:bg-brand-500/10">
       <span className="text-[12px] font-medium text-content">{ids.length} selected</span>
       <Button size="xs" variant="primary" loading={busy === 'Accepted'} disabled={!!busy} onClick={() => run('Accepted', (id) => update.mutateAsync({ issue: id, patch: { status: 1 } }))}>Accept</Button>
       <Button size="xs" loading={busy === 'Declined'} disabled={!!busy} onClick={() => run('Declined', (id) => update.mutateAsync({ issue: id, patch: { status: -1 } }))}>Decline</Button>
@@ -344,6 +358,8 @@ function BulkBar({ projectId, ids, onDone }: { projectId: string; ids: string[];
     </div>
   )
 }
+
+const priorityLabel = (v: string) => (v === 'none' ? 'No priority' : v[0].toUpperCase() + v.slice(1))
 
 const SNOOZE: Array<[string, number]> = [['Tomorrow', 1], ['Next week', 7], ['In two weeks', 14], ['Next month', 30]]
 
@@ -423,6 +439,7 @@ function IntakeDetail({ projectId, identifier, item, policy, declined, onOpenIss
           <RichEditor
             initial={d?.description_html}
             placeholder="What is being asked for, and why?"
+            tools={(api) => <AiWrite task="intake-request" format="markdown" noun="request" context={() => fieldContext('Request', { Title: draft.name, Priority: draft.priority === 'none' ? '' : draft.priority })} current={() => editorText(api.getHtml())} onApply={(md) => api.setHtml(markdownToHtml(md))} />}
             saving={update.isPending}
             onCancel={() => setMode(null)}
             onSave={(html) => {
@@ -573,7 +590,7 @@ function AcceptAs({ projectId, item, onDone }: { projectId: string; item: plane.
           />
         </Field>
         <Field label="Priority">
-          <Select value={priority} onChange={(e) => setPriority(e.target.value)} options={['urgent', 'high', 'medium', 'low', 'none'].map((v) => ({ value: v, label: v }))} />
+          <Select value={priority} onChange={(e) => setPriority(e.target.value)} options={['urgent', 'high', 'medium', 'low', 'none'].map((v) => ({ value: v, label: priorityLabel(v) }))} />
         </Field>
         <Field label="Owner">
           <Select value={owner} onChange={(e) => setOwner(e.target.value)} options={[{ value: '', label: 'Unassigned' }, ...(members.data ?? []).map((m) => ({ value: m.id, label: m.display_name || m.email || m.id }))]} />
@@ -607,8 +624,8 @@ function ShareFormModal({ projectId, note, onClose }: { projectId: string; note?
           <Button
             variant="primary"
             onClick={() => {
-              void navigator.clipboard?.writeText(note ? `${note}\n${link}` : link)
-              toast.success('Link copied')
+              // What is typed now, saved or not.
+              copyAndToast(toast, text.trim() ? `${text.trim()}\n${link}` : link, 'Link copied')
             }}
           >
             Copy
@@ -667,7 +684,7 @@ function SlaPolicyModal({ projectId, policy, error, onClose }: { projectId: stri
       {error ? <Notice tone="warn">{storeError(error)}</Notice> : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {keys.map((k) => (
-            <Field key={k} label={k} hint="hours">
+            <Field key={k} label={priorityLabel(k)} hint="hours">
               <Input type="number" min={1} value={hours[k]} onChange={(e) => setHours({ ...hours, [k]: e.target.value })} />
             </Field>
           ))}
@@ -689,7 +706,7 @@ function NewRequestModal({ projectId, open, onClose, onCreated }: { projectId: s
     setPriority('none')
   }
   const submit = () => {
-    if (!name.trim()) return
+    if (!name.trim() || create.isPending) return
     const html = desc.trim() ? desc.trim().split(/\n{2,}/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('') : '<p></p>'
     create.mutate({ name: name.trim(), description_html: html, priority }, {
       onSuccess: (item) => {
@@ -724,11 +741,11 @@ function NewRequestModal({ projectId, open, onClose, onCreated }: { projectId: s
         <Field label="Title" required>
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="What is needed, in one line" />
         </Field>
-        <Field label="Details">
+        <Field label="Details" action={<AiWrite task="intake-request" format="text" noun="request" context={() => fieldContext('New request', { Title: name, Priority: priority === 'none' ? '' : priority })} current={desc} onApply={setDesc} />}>
           <Textarea rows={5} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Context, steps to reproduce, who asked…" />
         </Field>
         <Field label="Priority">
-          <Select value={priority} onChange={(e) => setPriority(e.target.value as plane.Priority)} options={['none', 'low', 'medium', 'high', 'urgent'].map((v) => ({ value: v, label: v }))} />
+          <Select value={priority} onChange={(e) => setPriority(e.target.value as plane.Priority)} options={['none', 'low', 'medium', 'high', 'urgent'].map((v) => ({ value: v, label: priorityLabel(v) }))} />
         </Field>
       </form>
     </Modal>

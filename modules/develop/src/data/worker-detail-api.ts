@@ -1,5 +1,6 @@
 import { kube } from '@adhar/api-clients/k8s'
 import { actorFromReview, DURABLE_RUNS_GVR, SELF_SUBJECT_REVIEWS_GVR } from './workers-model.ts'
+import type { EventIn } from './worker-insight-model.ts'
 import {
   type Caller,
   type DeploymentLike,
@@ -156,6 +157,10 @@ export const listRunActions = (namespace: string) => listIn<DurableRunActionObj>
 /** The application's Deployments in one environment (the worker's image and readiness). */
 export const listAppDeployments = (namespace: string, application: string) =>
   listIn<DeploymentLike>(DEPLOYMENTS_GVR, namespace, `adhar.io/application=${application}`)
+
+const EVENTS_GVR = { group: '', version: 'v1', resource: 'events', namespaced: true } as const
+/** The namespace's Kubernetes events (the page keeps the worker's own). */
+export const listNamespaceEvents = (namespace: string) => listIn<EventIn>(EVENTS_GVR, namespace)
 
 const NAMESPACES_GVR = { group: '', version: 'v1', resource: 'namespaces', namespaced: false } as const
 

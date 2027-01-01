@@ -220,7 +220,7 @@ function QueueTable({ rows, selected, onSelect }: { rows: readonly QueueRow[]; s
               key={r.name}
               onClick={() => onSelect(r.name)}
               aria-selected={selected === r.name}
-              className={cn(ROW_HOVER, selected === r.name && 'bg-brand-50/60 dark:bg-brand-500/10')}
+              className={cn(ROW_HOVER, selected === r.name && 'bg-brand-500/10')}
             >
               <td className={TD}>
                 <div className='font-mono text-[12px] text-content'>{r.name}</div>

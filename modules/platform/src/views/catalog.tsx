@@ -16,6 +16,7 @@ import {
   canResource,
   useCan,
   useOverlayDismiss,
+  Checkbox,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { interactiveCardClass } from '@adhar/shell-ui'
@@ -561,15 +562,11 @@ function Toolbar({
           ))}
         </Select>
       </div>
-      <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[12px] font-medium text-content-muted">
-        <input
-          type="checkbox"
-          checked={withResourcesOnly}
-          onChange={(e) => onWithResourcesOnly(e.target.checked)}
-          className="h-4 w-4 rounded border-edge-default accent-brand-600"
-        />
-        Only kinds with resources
-      </label>
+      <Checkbox
+        checked={withResourcesOnly}
+        onChange={(e) => onWithResourcesOnly(e.target.checked)}
+        label="Only kinds with resources"
+      />
       <span className="ml-auto shrink-0 text-[11px] font-mono tabular-nums text-content-subtle">
         {shown}/{totalKinds} kinds
       </span>

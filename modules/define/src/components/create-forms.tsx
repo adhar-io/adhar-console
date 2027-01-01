@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { CoverGallery } from './cover-picker.tsx'
+import { AiWrite } from './ai-assist.tsx'
+import { fieldContext } from '../data/ai-text.ts'
 import { Button, Modal, useToast } from '@adhar/shell-ui'
 import { usePatchSprintMeta } from '../data/planning-store.ts'
 import type { plane } from '@adhar/api-clients'
@@ -133,7 +135,7 @@ export function CreateProjectModal({
         <Field label="Cover" hint="Optional — more choices, uploads and links are in the project's settings.">
           <CoverGallery compact value={cover} onPick={(u) => setCover(u === cover ? '' : u)} />
         </Field>
-        <Field label="Description">
+        <Field label="Description" action={<AiWrite task="project-description" format="text" noun="project description" context={() => fieldContext('New project', { Name: name, Key: identifier })} current={description} onApply={setDescription} />}>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -255,7 +257,7 @@ export function CreateCycleModal({
               ? 'The end date is before the start date.'
               : 'Leave both empty to save a draft sprint.'}
         </p>
-        <Field label="Sprint goal" hint="What the team commits to deliver. Kept in the console.">
+        <Field label="Sprint goal" hint="What the team commits to deliver. Kept in the console." action={<AiWrite task="sprint-goal" format="text" noun="sprint goal" context={() => fieldContext('New sprint', { Name: name, Starts: start, Ends: end, Notes: description })} current={goal} onApply={(t) => setGoal(t.replace(/\s*\n+\s*/g, ' '))} />}>
           <input
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
@@ -263,7 +265,7 @@ export function CreateCycleModal({
             className="block w-full rounded-lg border border-edge-default bg-surface-raised px-3 py-2 text-sm focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
           />
         </Field>
-        <Field label="Description">
+        <Field label="Description" action={<AiWrite task="sprint-description" format="text" noun="sprint description" context={() => fieldContext('New sprint', { Name: name, Goal: goal, Starts: start, Ends: end })} current={description} onApply={setDescription} />}>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -361,7 +363,7 @@ export function CreateModuleModal({
             className="block w-full rounded-lg border border-edge-default bg-surface-raised px-3 py-2 text-sm focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20"
           />
         </Field>
-        <Field label="Description">
+        <Field label="Description" action={<AiWrite task="epic-description" format="text" noun="epic description" context={() => fieldContext('New epic', { Name: name, Starts: start, 'Target date': target })} current={description} onApply={setDescription} />}>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -638,7 +640,20 @@ const VIEW_SELECT =
 
 /* ───── shared atom ───── */
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({ label, hint, action, children }: { label: string; hint?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  // With a button beside it the label cannot wrap the field: a click on the label would press the button.
+  if (action) {
+    return (
+      <div>
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-subtle">{label}</span>
+          <span className="-my-1 shrink-0">{action}</span>
+        </div>
+        <div className="mt-1.5">{children}</div>
+        {hint ? <span className="mt-1 block text-[11px] text-content-subtle">{hint}</span> : null}
+      </div>
+    )
+  }
   return (
     <label className="block">
       <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-content-subtle">

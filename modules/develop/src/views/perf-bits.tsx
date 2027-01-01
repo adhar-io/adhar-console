@@ -125,7 +125,7 @@ export function Snippet({ title, hint, code }: { title: string; hint?: ReactNode
           size="xs"
           variant="ghost"
           onClick={() =>
-            navigator.clipboard.writeText(code).then(
+            navigator.clipboard?.writeText(code).then(
               () => toast.success(`Copied ${title.toLowerCase()}`),
               (e: Error) => toast.error('Could not copy', { description: e.message }),
             )}

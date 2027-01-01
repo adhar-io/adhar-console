@@ -3,6 +3,9 @@ import { getRequestUser, unauthorized } from './request-user.ts'
 import { apiServerFetch, resolveIdentity } from './k8s/gateway.ts'
 import { requirePermission } from './k8s/access.ts'
 import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
+import { obsCallerOf } from './observability-tenant.ts'
+import { namespaceOrgs } from './tenancy/namespace-orgs.ts'
+import { PLATFORM_ORG_SLUG } from './tenancy/org-access.ts'
 
 /**
  * `GET /api/scorecards` — the platform's **authoritative** production-readiness
@@ -449,6 +452,28 @@ function mergeScorecardCrs(base: PlatformScorecards, items: unknown[]): Platform
   }
 }
 
+/**
+ * What a caller who is not platform staff may see of the scorer's results: the
+ * services in their organisation's namespaces (an unlabelled namespace is the
+ * platform organisation's), with the count and average of those alone. The
+ * scorer grades every organisation's services into one ConfigMap, so anyone
+ * granted that read saw every organisation's names and scores (2027-01-01).
+ * No organisation (null) sees none.
+ */
+export function scorecardsOfOrganisation(
+  p: PlatformScorecards,
+  org: string | null,
+  orgOfNamespace: (namespace: string) => string | undefined,
+): PlatformScorecards {
+  const services = p.services.filter((s) => org !== null && ((s.namespace && orgOfNamespace(s.namespace)) || PLATFORM_ORG_SLUG) === org)
+  return {
+    ...p,
+    services,
+    serviceCount: services.length,
+    averageScore: services.length ? Math.round(services.reduce((sum, s) => sum + s.score, 0) / services.length) : undefined,
+  }
+}
+
 /* ─────────── handler ─────────── */
 
 export async function handleScorecards(req: Request): Promise<Response> {
@@ -521,6 +546,13 @@ export async function handleScorecards(req: Request): Promise<Response> {
 
   if ((env('ADHAR_SCORECARDS_CRD') ?? 'true') !== 'false') {
     payload = mergeScorecardCrs(payload, await readScorecardCrs(id))
+  }
+
+  // Platform staff read the whole fleet; anyone else, their organisation's services only.
+  const caller = await obsCallerOf(req).catch(() => null)
+  if (!caller?.staff) {
+    const orgs = await namespaceOrgs().catch(() => new Map<string, string>())
+    payload = scorecardsOfOrganisation(payload, caller?.org ?? null, (ns) => orgs.get(ns))
   }
 
   return withCookie(Response.json(payload), auth.refreshedCookie)
@@ -606,6 +638,48 @@ function historyEntry(v: unknown): ScorecardHistoryEntry | undefined {
 }
 
 /**
+ * A history series narrowed to the services `names` (the caller's
+ * organisation's, for anyone who is not platform staff), with each run's count,
+ * average and grade distribution recounted from those alone: the scorer keeps
+ * one series for every organisation's services (2027-01-01).
+ */
+export function historyOfServices(entries: readonly ScorecardHistoryEntry[], names: ReadonlySet<string>): ScorecardHistoryEntry[] {
+  return entries.map((e) => {
+    const services = Object.fromEntries(Object.entries(e.services).filter(([k]) => names.has(k)))
+    const kept = Object.values(services)
+    const grades: ScorecardHistoryEntry['grades'] = {}
+    for (const s of kept) grades[s.grade] = (grades[s.grade] ?? 0) + 1
+    const { averageScore: _fleet, ...rest } = e
+    return {
+      ...rest,
+      serviceCount: kept.length,
+      ...(kept.length ? { averageScore: Math.round(kept.reduce((sum, s) => sum + s.score, 0) / kept.length) } : {}),
+      grades,
+      services,
+    }
+  })
+}
+
+/** The names of the services a non-staff caller's organisation owns, from the current results; none when unreadable. */
+async function organisationServiceNames(id: Parameters<typeof apiServerFetch>[0], namespace: string, org: string | null): Promise<Set<string>> {
+  if (org === null) return new Set()
+  const configMap = env('ADHAR_SCORECARDS_CONFIGMAP') || DEFAULT_CONFIGMAP
+  try {
+    const res = await apiServerFetch(id, `/api/v1/namespaces/${encodeURIComponent(namespace)}/configmaps/${encodeURIComponent(configMap)}`)
+    if (!res.ok) {
+      await res.body?.cancel()
+      return new Set()
+    }
+    const cm = (await res.json()) as { data?: Record<string, unknown> }
+    const orgs = await namespaceOrgs().catch(() => new Map<string, string>())
+    const mine = scorecardsOfOrganisation(normaliseScorerConfigMap(cm.data ?? {}, namespace, configMap, undefined), org, (ns) => orgs.get(ns))
+    return new Set(mine.services.map((s) => s.name))
+  } catch {
+    return new Set()
+  }
+}
+
+/**
  * `GET /api/scorecards/history` — the scorer's rolling series.
  *
  * A missing ConfigMap is not an error: a platform that has only ever run the
@@ -646,10 +720,13 @@ export async function handleScorecardHistory(req: Request): Promise<Response> {
     const raw = cm.data?.['history.json']
     if (!raw) return withCookie(Response.json({ ...base, error: 'unreadable' }), auth.refreshedCookie)
     const parsed = JSON.parse(raw) as unknown
-    const entries = (Array.isArray(parsed) ? parsed : [])
+    let entries = (Array.isArray(parsed) ? parsed : [])
       .map(historyEntry)
       .filter((e): e is ScorecardHistoryEntry => !!e)
       .sort((a, b) => a.at.localeCompare(b.at))
+    // Platform staff read the whole fleet's trend; anyone else, their organisation's services only.
+    const caller = await obsCallerOf(req).catch(() => null)
+    if (!caller?.staff) entries = historyOfServices(entries, await organisationServiceNames(id, namespace, caller?.org ?? null))
     return withCookie(
       Response.json({ ...base, configured: entries.length > 0, entries }),
       auth.refreshedCookie,

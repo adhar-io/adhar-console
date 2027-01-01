@@ -17,25 +17,17 @@ import {
   useAirbyteConnections,
   useBiDashboards,
   useBusinessKpis,
-  useDefineSignals,
-  useDeliverApplications,
-  useDevelopPRs,
-  useDevelopRepos,
-  useDiscoverAlerts,
   useGoldenSignals,
   usePostHogActivity,
-  useTrivyReports,
 } from '~/data/cross-module-signals.ts'
 import {
   useAllPods,
-  useBudget,
   useCertificates,
   useClusterEvents,
   useCostTrend,
   useCnpgBackups,
   useCnpgClusters,
   useCnpgScheduledBackups,
-  useDoraApps,
   useEndpoints,
   useKafkas,
   useKafkaTopics,
@@ -51,9 +43,20 @@ import {
   parseCpu,
 } from '~/data/platform-signals.ts'
 import { leadTimeScore } from '~/data/dora-flow.ts'
+import { useTeamDefineSignals } from '~/data/define-team-signals.ts'
+import {
+  useTeamBudget,
+  useTeamDeliverApplications,
+  useTeamDevelopPRs,
+  useTeamDevelopRepos,
+  useTeamDiscoverAlerts,
+  useTeamDoraApps,
+  useTeamDoraOps,
+  useTeamTrivyReports,
+} from '~/data/team-signals.ts'
 import { useNodeUsage, useVolumeUsage } from '~/data/overview-metrics.ts'
 import { clusterUsage, NODE_EXPORTER_DETAIL } from '~/data/cluster-usage.ts'
-import { useDoraLeadTime, useDoraOps } from '~/data/dora-ops.ts'
+import { useDoraLeadTime } from '~/data/dora-ops.ts'
 import {
   appWorkloads,
   changeFailureRate,
@@ -73,7 +76,7 @@ import type { Generic } from '@adhar/api-clients/k8s'
 /* ───── Define · open issues + active cycle ───── */
 
 export function DefineIssuesPanel() {
-  const { projects, issues, cycles } = useDefineSignals()
+  const { projects, issues, cycles } = useTeamDefineSignals()
   const project = projects.data?.[0]
   const head = <PanelHead title="Define" subtitle={project?.name ?? 'Plane'} to="/define" />
   const blocked =
@@ -122,8 +125,8 @@ export function DefineIssuesPanel() {
 /* ───── Develop · open PRs + repos ───── */
 
 export function DevelopPRsPanel() {
-  const prs = useDevelopPRs()
-  const repos = useDevelopRepos()
+  const prs = useTeamDevelopPRs()
+  const repos = useTeamDevelopRepos()
   const head = (
     <PanelHead
       title="Develop"
@@ -200,7 +203,7 @@ export function PipelinesPanel() {
 /* ───── Deliver · ArgoCD apps ───── */
 
 export function DeliverAppsPanel() {
-  const q = useDeliverApplications()
+  const q = useTeamDeliverApplications()
   const head = <PanelHead title="Deliver · GitOps" subtitle="ArgoCD applications" to="/deliver?section=apps" />
   const blocked = gate(q, (q.data ?? []).length === 0, 'No Argo CD applications yet — deploy an app from the Catalog.', 'Argo CD')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
@@ -246,7 +249,7 @@ export function DeliverAppsPanel() {
 /* ───── Deliver · Trivy CVEs ───── */
 
 export function VulnSummaryPanel() {
-  const q = useTrivyReports()
+  const q = useTeamTrivyReports()
   const head = <PanelHead title="Vulnerabilities" subtitle="Trivy reports" to="/deliver?section=scans" />
   const blocked = gate(q, (q.data ?? []).length === 0, 'No Trivy vulnerability reports yet — the operator writes one per scanned workload.', 'Trivy')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
@@ -288,7 +291,7 @@ export function VulnSummaryPanel() {
 /* ───── Discover · alerts ───── */
 
 export function AlertsPanel() {
-  const q = useDiscoverAlerts()
+  const q = useTeamDiscoverAlerts()
   const head = <PanelHead title="Alerts" subtitle="Prometheus rules · live" to="/discover?section=alerts" />
   const blocked = gate(q, false, '', 'Prometheus')
   if (blocked) return <PanelCard>{head}{blocked}</PanelCard>
@@ -576,7 +579,7 @@ function relDay(daysAgo: number): string {
 /* ───── Deploy heatmap · 12-week deploy frequency ───── */
 
 export function DeployHeatmapPanel() {
-  const q = useDoraApps()
+  const q = useTeamDoraApps()
   const WEEKS = 12
   const DAYS = WEEKS * 7
 
@@ -869,7 +872,7 @@ export function RegionSpreadPanel() {
           </div>
         </div>
         {new Set(regions.map((r) => r.cloud)).size > 1 ? (
-          <span className="rounded-md bg-brand-50 dark:bg-brand-500/10 px-2 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300">
+          <span className="rounded-md bg-brand-500/10 px-2 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300">
             multi-cloud
           </span>
         ) : null}
@@ -933,9 +936,9 @@ function cloudOf(providerID?: string): string {
 /* ───── DORA radar · 4-axis maturity vs elite benchmark ───── */
 
 export function DoraRadarPanel() {
-  const q = useDoraApps()
+  const q = useTeamDoraApps()
   const flow = useDoraLeadTime(q.data)
-  const ops = useDoraOps()
+  const ops = useTeamDoraOps()
 
   // All four axes come from the same sources as the DORA tiles on this page,
   // deliberately: the radar used to read lead time from PR cycle time and
@@ -1345,7 +1348,7 @@ function squarify(
 /* ───── Budget bullet · target vs actual per cost center ───── */
 
 export function BudgetBulletPanel() {
-  const q = useBudget()
+  const q = useTeamBudget()
 
   const { items, subtitle } = useMemo(() => {
     const data = q.data
@@ -1907,7 +1910,7 @@ function SubScore({
   }[tone]
   const swatch = {
     emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-transparent',
-    brand: 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
+    brand: 'bg-brand-500/10 text-brand-700 dark:text-brand-300 ring-transparent',
     amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-transparent',
     rose: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-transparent',
     slate: 'bg-surface-sunken text-content-subtle ring-edge-subtle',
@@ -2230,7 +2233,7 @@ function ResourceGauge({
  * ─────────────────────────────────────────────────────────── */
 
 export function IncidentTimelinePanel() {
-  const alerts = useDiscoverAlerts()
+  const alerts = useTeamDiscoverAlerts()
   const list = alerts.data ?? []
 
   const items = useMemo(() => {
@@ -3032,7 +3035,7 @@ const LANG_PALETTE = [
 ]
 
 export function GiteaRepoMetricsPanel() {
-  const repos = useDevelopRepos()
+  const repos = useTeamDevelopRepos()
 
   const { total, stars, forks, openIssues, langs } = useMemo(() => {
     const list = (repos.data ?? []) as Array<{
@@ -3140,7 +3143,7 @@ interface SyncEvent {
 }
 
 export function GitOpsSyncPanel() {
-  const q = useDeliverApplications()
+  const q = useTeamDeliverApplications()
   const apps = q.data ?? []
   // Counted per app, not by subtracting totals: an OutOfSync app can still be
   // Healthy, so `synced - healthy` mis-sized the middle bucket.
@@ -3403,7 +3406,7 @@ export function TenantOverviewPanel() {
         to="/settings"
       />
       <div className="mb-3 flex items-center gap-3">
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-brand-50 dark:bg-brand-500/10 text-sm font-semibold text-brand-700 dark:text-brand-300">
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-brand-500/10 text-sm font-semibold text-brand-700 dark:text-brand-300">
           {active.name.slice(0, 2).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
@@ -3486,7 +3489,7 @@ function QuotaBar({
 /* ───── Sprint progress (active cycle burndown) ───── */
 
 export function SprintProgressPanel() {
-  const { projects, cycles } = useDefineSignals()
+  const { projects, cycles } = useTeamDefineSignals()
   const active = (cycles.data ?? []).find((c) => c.status === 'current')
   const head = <PanelHead title="Sprint progress" subtitle={active?.name ?? 'Active cycle · Plane'} to="/define?section=cycles" />
   // Only an active cycle has a burndown. Without one the panel says so —
@@ -3531,7 +3534,7 @@ export function SprintProgressPanel() {
 /* ───── Issue backlog (priority + aging) ───── */
 
 export function IssueBacklogPanel() {
-  const { projects, issues } = useDefineSignals()
+  const { projects, issues } = useTeamDefineSignals()
   const list = issues.data ?? []
   const open = list.filter((i) => !i.completed_at)
 

@@ -261,7 +261,7 @@ function AlertsTab({
             type="button"
             onClick={() => setScope((cur) => ({ ...cur, [k]: undefined }))}
             title="Remove filter"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent bg-brand-50 px-2 font-mono text-[11px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent bg-brand-500/10 px-2 font-mono text-[11px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
           >
             {k}={v} <span aria-hidden>×</span>
           </button>
@@ -852,7 +852,7 @@ function SilenceEditor({ initial, alerts, onClose }: { initial: AmMatcher[]; ale
           <span className="text-[12px] font-medium text-content">Duration</span>
           <div className="flex flex-wrap gap-1">
             {DURATIONS.map(([l, m]) => (
-              <button key={l} type="button" onClick={() => setMins(m)} className={cn('h-7 rounded-md border px-2.5 text-[11px] font-medium', mins === m ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>
+              <button key={l} type="button" onClick={() => setMins(m)} className={cn('h-7 rounded-md border px-2.5 text-[11px] font-medium', mins === m ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>
                 {l}
               </button>
             ))}
@@ -915,7 +915,7 @@ function RoutingTab() {
             {routes.map(({ route: r, depth }, i) => (
               <li key={i} className="flex flex-wrap items-center gap-2 rounded-md px-2 py-1.5 text-[12px] hover:bg-surface-sunken/40" style={{ marginLeft: depth * 18 }}>
                 <span className="font-mono text-[10px] text-content-subtle">{depth === 0 ? 'root' : '↳'}</span>
-                <span className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">{r.receiver ?? '(inherit)'}</span>
+                <span className="rounded bg-brand-500/10 px-1.5 py-0.5 font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">{r.receiver ?? '(inherit)'}</span>
                 {routeMatchers(r).map((m) => <span key={m} className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-content">{m}</span>)}
                 {r.group_by?.length ? <span className="text-[11px] text-content-muted">group by {r.group_by.join(', ')}</span> : null}
                 {r.repeat_interval ? <span className="text-[11px] text-content-subtle">repeat {r.repeat_interval}</span> : null}

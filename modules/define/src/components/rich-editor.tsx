@@ -22,7 +22,7 @@ export const RICH = cn(
   '[&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-edge-strong [&_blockquote]:pl-3 [&_blockquote]:text-content-muted',
   '[&_img]:my-2 [&_img]:max-h-80 [&_img]:rounded-lg [&_hr]:my-3 [&_hr]:border-edge-default',
   '[&_table]:my-2 [&_table]:w-full [&_td]:border [&_td]:border-edge-default [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-edge-default [&_th]:px-2 [&_th]:py-1',
-  '[&_.adhar-mention]:rounded [&_.adhar-mention]:bg-brand-50 [&_.adhar-mention]:px-1 [&_.adhar-mention]:font-medium [&_.adhar-mention]:text-brand-800 dark:[&_.adhar-mention]:bg-brand-500/15 dark:[&_.adhar-mention]:text-brand-200',
+  '[&_.adhar-mention]:rounded [&_.adhar-mention]:bg-brand-500/10 [&_.adhar-mention]:px-1 [&_.adhar-mention]:font-medium [&_.adhar-mention]:text-brand-800 dark:[&_.adhar-mention]:bg-brand-500/15 dark:[&_.adhar-mention]:text-brand-200',
 )
 
 export function RichView({ html, nameOf, className }: { html?: string | null; nameOf?(id: string): string | undefined; className?: string }) {
@@ -45,13 +45,23 @@ const TOOLS: Array<{ cmd: string; arg?: string; label: ReactNode; title: string 
   { cmd: 'removeFormat', label: 'Tx', title: 'Clear formatting' },
 ]
 
+/** What a toolbar extra may do with the document being edited. */
+export interface RichEditorApi {
+  getHtml(): string
+  /** Replace the whole document (sanitised like everything else that goes in). */
+  setHtml(html: string): void
+}
+
 export function RichEditor({
   initial,
   onSave,
   onCancel,
   saving,
   placeholder = 'Describe the work…',
+  tools,
 }: {
+  /** Extra controls on the right of the toolbar (e.g. "Write with AI"). */
+  tools?(api: RichEditorApi): ReactNode
   initial?: string | null
   onSave(html: string): void
   onCancel(): void
@@ -75,6 +85,14 @@ export function RichEditor({
     }
     document.execCommand(cmd, false, arg)
   }
+  const api: RichEditorApi = {
+    getHtml: () => sanitizeHtml(ref.current?.innerHTML ?? ''),
+    setHtml: (html) => {
+      if (!ref.current) return
+      ref.current.innerHTML = sanitizeHtml(html) || ''
+      ref.current.focus()
+    },
+  }
   const save = () => onSave(sanitizeHtml(ref.current?.innerHTML ?? '').replace(/^(<p><br><\/p>)+$/, ''))
 
   return (
@@ -85,6 +103,7 @@ export function RichEditor({
             {t.label}
           </button>
         ))}
+        {tools ? <span className="ml-auto flex items-center">{tools(api)}</span> : null}
       </div>
       <div
         ref={ref}

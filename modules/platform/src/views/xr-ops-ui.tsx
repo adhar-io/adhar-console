@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, canResource, StatusBadge, useCan, useToast, type StatusKind } from '@adhar/shell-ui'
+import { Button, canResource, Input, Select, StatusBadge, useCan, useToast, type StatusKind } from '@adhar/shell-ui'
 import { kube } from '@adhar/api-clients/k8s'
 import type { k8s } from '@adhar/api-clients'
 import { cn } from '@adhar/utils'
@@ -96,27 +96,26 @@ export function AttentionPanel({ items, plural, onOpen }: { items: AttentionItem
 
 /* ───────────── filters ───────────── */
 
-const SELECT = 'h-9 rounded-lg border border-edge-default bg-surface-raised px-2 text-[12px] text-content focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30'
 
 export function FilterSelect({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange(v: string): void }) {
   if (options.length < 2 && !value) return null
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className={cn(SELECT, 'max-w-48')}>
+    <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} wrapperClassName="max-w-48" className="text-[13px]">
       <option value="">All {label.toLowerCase()}s</option>
       {options.map((o) => <option key={o} value={o}>{o}</option>)}
-    </select>
+    </Select>
   )
 }
 
 export function GroupSelect({ value, onChange }: { value: GroupKey; onChange(v: GroupKey): void }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value as GroupKey)} aria-label="Group by" className={SELECT}>
+    <Select value={value} onChange={(e) => onChange(e.target.value as GroupKey)} aria-label="Group by" className="text-[13px]">
       <option value="none">No grouping</option>
       <option value="state">Group by status</option>
       <option value="namespace">Group by namespace</option>
       <option value="team">Group by team</option>
       <option value="composition">Group by composition</option>
-    </select>
+    </Select>
   )
 }
 
@@ -185,7 +184,7 @@ export function BulkBar({
 
   const stamp = new Date().toISOString().slice(0, 10)
   return (
-    <div className="sticky top-0 z-10 mb-3 rounded-xl bg-brand-50/80 px-3 py-2 shadow-sm backdrop-blur dark:bg-brand-500/10">
+    <div className="sticky top-0 z-10 mb-3 rounded-xl bg-brand-500/10 px-3 py-2 shadow-sm backdrop-blur">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-semibold text-brand-800 dark:text-brand-200">{selected.length} {noun} selected</span>
         <button type="button" onClick={onClear} className="rounded text-[11px] text-brand-700 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-400/40 dark:text-brand-300">Clear</button>
@@ -237,8 +236,8 @@ export function BulkBar({
             run('label', selected, patch(ownershipPatch(values)), `Ownership set on ${selected.length} ${noun}`).then(() => setLabeling(false))
           }}
         >
-          <input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team" aria-label="Team" className={cn(SELECT, 'h-8 w-36', !validLabelValue(team) && 'border-rose-400')} />
-          <input value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Owner" aria-label="Owner" className={cn(SELECT, 'h-8 w-36', !validLabelValue(owner) && 'border-rose-400')} />
+          <Input controlSize="sm" value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team" aria-label="Team" className="w-36" invalid={!validLabelValue(team)} />
+          <Input controlSize="sm" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Owner" aria-label="Owner" className="w-36" invalid={!validLabelValue(owner)} />
           <Button size="xs" type="submit" variant="primary" loading={busy === 'label'} disabled={!validLabelValue(team) || !validLabelValue(owner) || (!team.trim() && !owner.trim())}>
             Apply
           </Button>
@@ -254,7 +253,7 @@ export function BulkBar({
             &nbsp;Type <code className="font-mono font-semibold">delete {deletable.length}</code> to confirm.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Confirmation" className={cn(SELECT, 'h-8 w-40 font-mono')} />
+            <Input autoFocus controlSize="sm" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Confirmation" className="w-40 font-mono" />
             <Button
               size="xs"
               variant="danger"
@@ -382,11 +381,13 @@ export function OperationsPanel({
           {OWNERSHIP.map((o) => (
             <label key={o.key} className="block">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">{o.label}</span>
-              <input
+              <Input
+                controlSize="sm"
                 value={draft[o.key] ?? ''}
                 disabled={!canMutate}
                 onChange={(e) => setDraft((d) => ({ ...d, [o.key]: e.target.value }))}
-                className={cn(SELECT, 'mt-0.5 h-8 w-full', !validLabelValue(draft[o.key] ?? '') && 'border-rose-400')}
+                className="mt-0.5"
+                invalid={!validLabelValue(draft[o.key] ?? '')}
                 placeholder="—"
               />
             </label>

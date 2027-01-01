@@ -78,7 +78,7 @@ export function ThreadsRail({ onPicked }: { onPicked?(): void }) {
                       <button
                         type="button"
                         onClick={() => { assistStore.openThread(t.id); onPicked?.() }}
-                        className={cn('w-full rounded-lg px-2.5 py-1.5 pr-7 text-left transition-colors', current ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}
+                        className={cn('w-full rounded-lg px-2.5 py-1.5 pr-7 text-left transition-colors', current ? 'bg-brand-500/10' : 'hover:bg-surface-sunken')}
                       >
                         <div className="flex items-center gap-1.5">
                           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', accentDot(agentAccent(t.agentId)))} aria-hidden />

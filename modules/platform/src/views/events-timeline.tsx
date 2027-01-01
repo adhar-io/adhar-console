@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useLiveList } from '../data/live.ts'
 import { GVRS } from '../data/gvr.ts'
 import { age } from '../data/format.ts'
+import { LoadingRows } from '../components/loading-skeleton.tsx'
 
 /**
  * Vertical, live-watched timeline of Kubernetes Events. Scopes to a single
@@ -55,7 +56,7 @@ export function EventsTimeline({ namespace, name, kind }: { namespace?: string; 
       </div>
 
       {live.isLoading && events.length === 0 ? (
-        <div className="py-8 text-center text-sm text-content-muted">Loading events…</div>
+        <LoadingRows label="Loading events" rows={5} rowClassName="h-10" className="py-2" />
       ) : events.length === 0 ? (
         <div className="rounded-lg border border-dashed border-edge-default py-8 text-center text-sm text-content-subtle">
           No events in this scope

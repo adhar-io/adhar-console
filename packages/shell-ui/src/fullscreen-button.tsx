@@ -83,7 +83,7 @@ export function FullscreenButton({ className }: { className?: string }) {
       className={cn(
         'relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors duration-150',
         active
-          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'text-content-muted hover:bg-surface-sunken hover:text-content',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
         className,

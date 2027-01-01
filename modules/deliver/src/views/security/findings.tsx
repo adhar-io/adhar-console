@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, EmptyState, Field, Modal, SearchInput, Select, Spinner, Textarea, usePlaneWorkspace, useToast, IconPlus } from '@adhar/shell-ui'
+import { Button, EmptyState, Field, Modal, SearchInput, Select, Spinner, Textarea, usePlaneWorkspace, useTeamProjects, useToast, IconPlus } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { plane } from '@adhar/api-clients'
 import type { SecurityModel } from '../../data/security-model.ts'
@@ -71,7 +71,7 @@ export function Findings({ model }: { model: SecurityModel }) {
           onClick={() => setFilter((f) => ({ ...f, fixableOnly: !f.fixableOnly }))}
           className={cn(
             'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
-            filter.fixableOnly ? 'bg-brand-50 text-brand-800 ring-transparent dark:bg-brand-500/15 dark:text-brand-200' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
+            filter.fixableOnly ? 'bg-brand-500/10 text-brand-800 ring-transparent dark:bg-brand-500/15 dark:text-brand-200' : 'bg-surface-sunken text-content-muted ring-edge-subtle',
           )}
         >
           fixable only
@@ -394,7 +394,10 @@ function escapeHtml(s: string): string {
 function PlaneIssueModal({ finding: f, onClose }: { finding: Finding; onClose(): void }) {
   const toast = useToast()
   const workspace = usePlaneWorkspace()
-  const projects = useQuery({ queryKey: ['plane', 'projects', workspace], queryFn: () => planeClient.listProjects(workspace), retry: false, staleTime: 10 * 60_000 })
+  const team = useTeamProjects()
+  const listed = useQuery({ queryKey: ['plane', 'projects', workspace], queryFn: () => planeClient.listProjects(workspace), retry: false, staleTime: 10 * 60_000 })
+  // With a team selected, only the Plane projects the platform made for the team's projects.
+  const projects = { ...listed, data: listed.data?.filter((p) => !team.filtering || Boolean(p.external_source === 'adhar' && p.external_id && team.projectNames.has(p.external_id))) }
   const [project, setProject] = useState('')
   const [busy, setBusy] = useState(false)
   const apps = [...new Set(f.occurrences.map((o) => `${o.project ?? o.namespace}/${o.app ?? '?'}${o.env ? ` (${o.env})` : ''}`))]

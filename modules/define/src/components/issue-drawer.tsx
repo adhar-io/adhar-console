@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { ItemAiModal, SparkIcon } from './ai-assist.tsx'
+import { editorText, ItemAiModal, ItemAiWrite, SparkIcon } from './ai-assist.tsx'
+import { markdownToHtml } from '../data/work-text.ts'
 import { createPortal } from 'react-dom'
 import { Button, DrawerWidenButton, tabClass, tabIconFor, tabRowClass, useDrawerWidth, useOverlayDismiss, useToast } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
@@ -87,9 +88,13 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
   const width = useDrawerWidth('define.issue', { base: 'max-w-5xl' })
   const expanded = width.wide
   const [editingDesc, setEditingDesc] = useState(false)
+  // A draft from Adhar AI, opened in the editor for review before it is saved.
+  const [aiDesc, setAiDesc] = useState<string | null>(null)
   const [editingTitle, setEditingTitle] = useState(false)
   const [tab, setTab] = useState<Tab>('comments')
   const [parentPick, setParentPick] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
 
   const runBulk = useBulkRunner()
   useOverlayDismiss(true, () => {
@@ -116,7 +121,11 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
   const pick = (p: string, id: string) => (p === projectId ? onPick(id) : onPickIn ? onPickIn(p, id) : onPick(id))
   const parent = item?.parent ? list.data?.find((i) => i.id === item.parent) : undefined
 
-  useEffect(() => setEditingDesc(false), [issueId])
+  // Another item: its own description, never the draft left open on the last one.
+  useEffect(() => {
+    setEditingDesc(false)
+    setAiDesc(null)
+  }, [issueId])
 
   const copy = (text: string, what: string) => {
     navigator.clipboard?.writeText(text).then(() => toast.success(`Copied ${what}`), () => toast.error(`Couldn't copy the ${what}`))
@@ -124,8 +133,6 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
 
   if (typeof document === 'undefined') return null
 
-  const [aiOpen, setAiOpen] = useState(false)
-  const [moveOpen, setMoveOpen] = useState(false)
   const ctx: PanelCtx | undefined = item
     ? { item, projectId, itemKey: key, states: meta.states, stateById: data.stateById, memberById: data.memberById, siblings: (list.data ?? []) as WorkItem[], keyOf, onPick: pick, planeUrl }
     : undefined
@@ -247,14 +254,41 @@ export function IssueDrawer({ projectId, issueId, onClose, onPick, onPickIn }: P
                 <h2 className="-mx-2 cursor-text rounded-md px-2 py-1 text-xl font-semibold tracking-tight text-content hover:bg-surface-sunken" onClick={() => setEditingTitle(true)} title="Click to rename">{item.name}</h2>
               )}
 
-              <Section title="Description" action={!editingDesc ? <Button size="xs" variant="ghost" onClick={() => setEditingDesc(true)}>Edit</Button> : null}>
+              <Section
+                title="Description"
+                action={!editingDesc
+                  ? (
+                    <>
+                      {ctx
+                        ? (
+                          <ItemAiWrite
+                            c={ctx}
+                            kind="description"
+                            current={item.description_stripped ? editorText(item.description_html ?? '') : ''}
+                            onApply={(md) => {
+                              setAiDesc(markdownToHtml(md))
+                              setEditingDesc(true)
+                            }}
+                          />
+                        )
+                        : null}
+                      <Button size="xs" variant="ghost" onClick={() => setEditingDesc(true)}>Edit</Button>
+                    </>
+                  )
+                  : null}
+              >
                 {editingDesc ? (
                   <RichEditor
-                    initial={item.description_html}
-                    onCancel={() => setEditingDesc(false)}
+                    initial={aiDesc ?? item.description_html}
+                    tools={ctx ? (api) => <ItemAiWrite c={ctx} kind="description" current={() => editorText(api.getHtml())} onApply={(md) => api.setHtml(markdownToHtml(md))} /> : undefined}
+                    onCancel={() => {
+                      setEditingDesc(false)
+                      setAiDesc(null)
+                    }}
                     onSave={(html) => {
                       edit.patch(item, { description_html: html || '<p></p>' })
                       setEditingDesc(false)
+                      setAiDesc(null)
                     }}
                   />
                 ) : item.description_html && item.description_stripped !== '' ? (

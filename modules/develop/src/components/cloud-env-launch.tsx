@@ -309,7 +309,7 @@ export function CloudEnvLaunch({ repo, cloneUrl, compact = false, className }: C
         className={cn(
           '-ml-px inline-flex items-center rounded-r-md border border-edge-default bg-surface-raised text-content-muted transition-colors hover:bg-surface-hover/50 hover:text-content disabled:opacity-60',
           compact ? 'h-7 px-1' : 'h-8 px-1.5',
-          menu && 'border-brand-400 text-content',
+          menu && 'border-edge-strong text-content',
         )}
       >
         <IconChevron />

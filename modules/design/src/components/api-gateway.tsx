@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Button, EmptyState, Modal, StatusBadge, ToolLogo, useGiteaOrg, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, StatusBadge, ToolLogo, useGiteaOrg, useToast, Skeleton } from '@adhar/shell-ui'
 import type { OpenApiDoc } from '../data/openapi.ts'
 import { type PlatformCatalog, readRepoFile } from '../data/platform.ts'
 import {
@@ -103,7 +103,7 @@ export function GatewayPanel({
           <Button size="xs" variant="primary" onClick={() => setPublishOpen(true)} disabled={!doc}>Publish on APISIX</Button>
         </div>
         {routes.isLoading
-          ? <div className="text-content-muted">Reading ApisixRoutes…</div>
+          ? <div className="space-y-1.5" role="status" aria-busy="true" aria-label="Reading ApisixRoutes"><Skeleton height={14} width="60%" /><Skeleton height={14} width="40%" /></div>
           : routes.isError
           ? (
             <EmptyState
@@ -499,7 +499,7 @@ function SpringGateways({ catalog, basePath }: { catalog: PlatformCatalog; baseP
               </div>
               <TrafficRow queries={scgTrafficQueries(g.name)} unit="s" cacheKey={`scg:${g.name}`} />
               {q.isLoading
-                ? <div className="text-content-muted">Reading routes…</div>
+                ? <div className="space-y-1.5" role="status" aria-busy="true" aria-label="Reading routes"><Skeleton height={14} width="60%" /><Skeleton height={14} width="40%" /></div>
                 : q.isError
                 ? <div className="text-rose-600">Can't read {SCG_CONFIG_PATH}: {(q.error as Error).message}</div>
                 : q.data === null

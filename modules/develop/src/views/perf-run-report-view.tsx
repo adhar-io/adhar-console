@@ -40,7 +40,8 @@ export function download(filename: string, data: string | Uint8Array, type = 'te
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  // Not in the same tick: Safari can cancel a download whose URL is already gone.
+  setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
 
 /** The deep link to a run's report: `?view=results&report=ns/name`, on whatever page the Performance Center is. */

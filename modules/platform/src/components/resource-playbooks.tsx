@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useDocsUrl } from '@adhar/shell-ui'
+import { segmentClass, segmentedTrackClass, useDocsUrl } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 
 /**
@@ -100,7 +100,7 @@ export function ResourcePlaybooks({
         aria-expanded={open}
         className="flex w-full min-w-0 items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-sunken/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400/40"
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-500/10 text-brand-600 dark:text-brand-300">
           <IconBook />
         </span>
         <span className="text-sm font-semibold text-content">Playbooks</span>
@@ -115,18 +115,15 @@ export function ResourcePlaybooks({
       {open ? (
         <div className="border-t border-edge-default px-4 py-3">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-lg border border-edge-default bg-surface-sunken p-0.5">
+            <div role="radiogroup" aria-label="Audience" className={segmentedTrackClass}>
               {(['developer', 'operator'] as const).map((l) => (
                 <button
                   key={l}
                   type="button"
+                  role="radio"
+                  aria-checked={lane === l}
                   onClick={() => setLane(l)}
-                  className={cn(
-                    'rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors',
-                    lane === l
-                      ? 'bg-brand-600 text-white'
-                      : 'text-content-muted hover:text-content',
-                  )}
+                  className={segmentClass(lane === l, { className: 'capitalize' })}
                 >
                   {l}
                 </button>
@@ -180,13 +177,13 @@ function CmdBlock({ cmd }: { cmd: string }) {
       <button
         type="button"
         onClick={() => {
-          try {
-            navigator.clipboard?.writeText(cmd)
+          // writeText rejects asynchronously when the clipboard is blocked: only then is nothing copied.
+          const done = navigator.clipboard?.writeText(cmd)
+          if (!done) return
+          done.then(() => {
             setCopied(true)
             setTimeout(() => setCopied(false), 1500)
-          } catch {
-            /* clipboard blocked */
-          }
+          }, () => {/* clipboard blocked */})
         }}
         title={copied ? 'Copied' : 'Copy'}
         aria-label={copied ? 'Copied' : 'Copy command'}

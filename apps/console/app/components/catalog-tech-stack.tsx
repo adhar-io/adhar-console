@@ -313,8 +313,7 @@ export function TechStackTab({
 
   const copyMarkdown = () => {
     const md = toMarkdown({ entity, stack, support, shares, appVersion, scan: data, repoUrl, runningEnvs: running.envs })
-    navigator.clipboard
-      .writeText(md)
+    void (navigator.clipboard?.writeText(md) ?? Promise.reject(new Error('Clipboard unavailable')))
       .then(() => toast.success('Tech stack copied as Markdown'))
       .catch(() => toast.error('Could not copy to the clipboard'))
   }

@@ -294,7 +294,7 @@ function ScorecardsDashboard() {
                 {s.entity.metadata.title ?? s.entity.metadata.name}
               </span>
               {evaluating.has(s.entityRef) ? (
-                <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+                <span className="shrink-0 rounded-full bg-brand-500/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300">
                   evaluating
                 </span>
               ) : pendingRefs.has(s.entityRef) ? (
@@ -484,7 +484,7 @@ function ScorecardsDashboard() {
                     title={`Filter to services with gaps in ${CATEGORY_LABEL[cat]}`}
                     className={cn(
                       'group flex flex-col gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors',
-                      on ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken',
+                      on ? 'bg-brand-500/10' : 'hover:bg-surface-sunken',
                     )}
                   >
                     <div className="flex items-baseline justify-between gap-2">
@@ -726,7 +726,7 @@ function GradeDistribution({
               title={on ? 'Clear grade filter' : `Show only grade ${g}`}
               className={cn(
                 'flex items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors',
-                on ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken',
+                on ? 'bg-brand-500/10' : 'hover:bg-surface-sunken',
               )}
             >
               <GradeBadge grade={g} />
@@ -1053,7 +1053,7 @@ function SourceBadge({ source }: { source: ScoreSource }) {
       className={cn(
         'inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
         platform
-          ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'bg-brand-500/10 text-brand-700 ring-transparent dark:text-brand-300'
           : 'bg-surface-sunken text-content-muted ring-edge-subtle',
       )}
     >
@@ -1138,7 +1138,7 @@ function PlatformStrip({
               {platform.configured ? (
                 <span className="text-[11px] text-content-muted">
                   {platform.serviceCount} {platform.serviceCount === 1 ? 'service' : 'services'} graded
-                  {platform.matched ? ` · ${platform.matched} matched to the catalog` : ''}
+                  {platform.matched && platform.matched !== platform.serviceCount ? ` · ${platform.matched} matched to the catalog` : ''}
                   {typeof platform.averageScore === 'number' ? (
                     <>
                       {' · avg '}
@@ -1199,7 +1199,7 @@ function PlatformStrip({
             <div className="flex items-start gap-3">
               {/* Information, not a warning: the page still works, it is just
                   scoring from a different source. */}
-              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-700 dark:text-brand-300">
                 <IconAlert />
               </span>
               <div className="min-w-0">

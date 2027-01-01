@@ -23,6 +23,8 @@ import { Topology } from './topology.tsx'
 /** Best-effort plural resource name from a Kind (for the AI context). */
 function pluralize(kind: string): string {
   const k = kind.toLowerCase()
+  // Already plural as a kind: `Endpoints` is served at `endpoints`.
+  if (k === 'endpoints') return k
   if (k.endsWith('s')) return `${k}es`
   if (k.endsWith('y')) return `${k.slice(0, -1)}ies`
   return `${k}s`
@@ -175,7 +177,7 @@ export function ResourceDrawer<T extends Resource>({
               <Row label="UID" value={resource.metadata.uid ?? '—'} mono />
               <Row label="Created" value={age(resource.metadata.creationTimestamp)} />
               <Row label="Labels" value={tagCloud(resource.metadata.labels)} />
-              <Row label="Annotations" value={tagCloud(resource.metadata.annotations, 3)} />
+              <Row label="Annotations" value={tagCloud(raw.metadata.annotations, 3)} />
             </CardBody>
           </Card>
 
@@ -282,7 +284,16 @@ function redactSecret<T extends Resource>(resource: T): T {
   const r = resource as T & { data?: Record<string, string>; stringData?: Record<string, string> }
   const mask = (m?: Record<string, string>) =>
     m ? Object.fromEntries(Object.keys(m).map((k) => [k, '<redacted>'])) : undefined
-  return { ...r, data: mask(r.data), stringData: mask(r.stringData) }
+  return { ...r, metadata: { ...r.metadata, annotations: redactAnnotations(r.metadata.annotations) }, data: mask(r.data), stringData: mask(r.stringData) }
+}
+
+/**
+ * `kubectl apply` keeps the whole applied manifest — for a Secret, its values —
+ * in this annotation, so it is masked wherever a Secret's metadata is shown.
+ */
+const LAST_APPLIED = 'kubectl.kubernetes.io/last-applied-configuration'
+function redactAnnotations(a?: Record<string, string>): Record<string, string> | undefined {
+  return a && LAST_APPLIED in a ? { ...a, [LAST_APPLIED]: '<redacted>' } : a
 }
 
 function tagCloud(map: Record<string, string> | undefined, max = 6) {

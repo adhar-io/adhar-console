@@ -671,7 +671,7 @@ function NewSpecModal({
               type="button"
               onClick={() => setStarter(s.id)}
               className={`rounded-lg border p-3 text-left transition ${
-                starter === s.id ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
+                starter === s.id ? 'border-transparent bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
               }`}
             >
               <div className="text-[13px] font-semibold text-content">{s.label}</div>

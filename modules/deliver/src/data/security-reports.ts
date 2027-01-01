@@ -1,9 +1,11 @@
+import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { k8s } from '@adhar/api-clients'
+import { useTeamProjects } from '@adhar/shell-ui'
 import { useWatchSignal } from './live.ts'
-import { k8sClient } from './delivery.ts'
+import { k8sClient, useProjectXRs } from './delivery.ts'
 import type { TrivyReportObj } from './security-findings.ts'
-import { useProjectXRs } from './project-environments.ts'
+import { projectNamesInScope, reportOfTeam } from './team-deliver.ts'
 
 /**
  * trivy-operator's runtime reports, cluster-wide, through the console's
@@ -25,6 +27,19 @@ export interface ReportList {
 
 const statusOf = (e: unknown) => (e as { status?: number } | null)?.status
 
+/**
+ * Reports of the selected team's namespaces only; every one with no team
+ * (team-deliver.ts). A `select`, so the cluster-wide cache is shared.
+ */
+function useTeamReportSelect() {
+  const team = useTeamProjects()
+  return useCallback(
+    (r: ReportList): ReportList => (team.filtering ? { ...r, items: r.items.filter((x) => reportOfTeam(team, x)) } : r),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [team.key],
+  )
+}
+
 async function listReports(resource: 'vulnerabilityreports' | 'sbomreports'): Promise<ReportList> {
   try {
     const items = await k8sClient.listGeneric(undefined, gvr(resource))
@@ -41,6 +56,7 @@ export function useVulnerabilityReports() {
   return useQuery({
     queryKey: ['security', 'trivy', 'vulnerabilityreports'],
     queryFn: () => listReports('vulnerabilityreports'),
+    select: useTeamReportSelect(),
     // Same cluster-wide watch as `useScans` (one upstream watch); a scan wave
     // is throttled to one re-list per 30s.
     refetchInterval: useWatchSignal(
@@ -57,6 +73,7 @@ export function useSbomReports(enabled = true) {
   return useQuery({
     queryKey: ['security', 'trivy', 'sbomreports'],
     queryFn: () => listReports('sbomreports'),
+    select: useTeamReportSelect(),
     // SBOMs change only when an image is rescanned; read once per visit.
     placeholderData: keepPreviousData,
     staleTime: 10 * 60_000,
@@ -64,8 +81,18 @@ export function useSbomReports(enabled = true) {
   })
 }
 
-/** Project names (Project XRs). */
+/**
+ * Project names (Project XRs): the organisation's, and only the team's while a
+ * team is selected (team-deliver.ts) — the policy editor's picker and where
+ * findings are attributed.
+ */
 export function useProjectNames(): { names: string[]; loading: boolean } {
   const xrs = useProjectXRs()
-  return { names: (xrs.data ?? []).map((p) => p.metadata.name).sort(), loading: xrs.isLoading }
+  const team = useTeamProjects()
+  const names = useMemo(
+    () => projectNamesInScope(team, team.orgProjectNames, (xrs.data ?? []).map((p) => p.metadata.name)).sort(),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [xrs.data, team.key, team.orgProjectNames ? [...team.orgProjectNames].sort().join(',') : null],
+  )
+  return { names, loading: xrs.isLoading }
 }

@@ -42,7 +42,7 @@ const REVIEW_PLACE: Record<CollabType, { kind?: Kind; label: string; section: De
 }
 
 const KIND_META: Record<Kind, { label: string; section: DesignSection; param: keyof DesignParams; tone: string; dot: string }> = {
-  adr: { label: 'ADR', section: 'adrs', param: 'adr', tone: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200', dot: 'bg-brand-500' },
+  adr: { label: 'ADR', section: 'adrs', param: 'adr', tone: 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200', dot: 'bg-brand-500' },
   diagram: { label: 'Diagram', section: 'diagrams', param: 'diagram', tone: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200', dot: 'bg-amber-500' },
   board: { label: 'Whiteboard', section: 'whiteboard', param: 'board', tone: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-200', dot: 'bg-sky-500' },
   persona: { label: 'Persona', section: 'personas', param: 'persona', tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200', dot: 'bg-emerald-500' },
@@ -519,7 +519,7 @@ function DesignProcess({ stages, go }: { stages: Stage[]; go(section: DesignSect
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-[13px] font-semibold text-content">
                   {s.label}
-                  {isNext ? <span className="rounded-full bg-brand-50 px-1.5 py-px text-[10px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">Next</span> : null}
+                  {isNext ? <span className="rounded-full bg-brand-500/10 px-1.5 py-px text-[10px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">Next</span> : null}
                 </span>
                 <span className="mt-0.5 block text-[11.5px] leading-snug text-content-muted">{s.detail}</span>
                 {isNext ? <span className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-medium text-brand-700 dark:text-brand-300">{s.next} <IconArrowRight size={10} /></span> : null}
@@ -570,7 +570,7 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick(): void; c
       aria-pressed={on}
       className={cn(
         'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors',
-        on ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
+        on ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
       )}
     >
       {children}
@@ -770,7 +770,7 @@ function WorkItemsPanel({
             {error ? (
               <p className="text-[11px] text-amber-700 dark:text-amber-300">Plane state unavailable: {error.message}</p>
             ) : loading ? (
-              <p className="text-[11px] text-content-subtle">Reading state from Plane…</p>
+              <div className="h-2 w-full animate-pulse rounded-full bg-surface-sunken" role="status" aria-busy="true" aria-label="Reading state from Plane" />
             ) : total ? (
               <>
                 <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-sunken" role="img" aria-label="Work items by state">

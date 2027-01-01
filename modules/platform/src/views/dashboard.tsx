@@ -47,6 +47,7 @@ import {
   type WorkloadRow,
   workloadRows,
 } from '../data/cluster-pulse.ts'
+import { LoadingRows } from '../components/loading-skeleton.tsx'
 
 /**
  * Platform Dashboard — the active cluster at a glance.
@@ -712,9 +713,7 @@ function WorkloadsPanel({ rows, loading }: { rows: WorkloadRow[]; loading: boole
       <PanelHeader title="Workloads" subtitle="Healthy out of total, by kind" right={<ViewAll section="deployments" />} />
       {loading && rows.length === 0
         ? (
-          <div className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-content-muted">
-            <Spinner size={14} /> Loading…
-          </div>
+          <LoadingRows label="Loading workloads" className="flex-1 p-4" />
         )
         : total === 0
         ? <EmptyState compact title="No workloads" description="Deployments, StatefulSets, DaemonSets and Jobs appear here." />
@@ -784,12 +783,10 @@ function PodsPanel({ phases, restarts, className }: { phases?: Record<PodPhase, 
   const total = phases ? Object.values(phases).reduce((a, b) => a + b, 0) : 0
   return (
     <Card className={cn('flex flex-col', className)}>
-      <PanelHeader title="Pods" subtitle={phases ? `${total} pods by phase` : 'Loading…'} right={<ViewAll section="pods" />} />
+      <PanelHeader title="Pods" subtitle={phases ? `${total} pods by phase` : 'Pods by phase'} right={<ViewAll section="pods" />} />
       {!phases
         ? (
-          <div className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-content-muted">
-            <Spinner size={14} /> Loading…
-          </div>
+          <LoadingRows label="Loading pods" className="flex-1 p-4" />
         )
         : (
           <>
@@ -869,9 +866,7 @@ function NamespacesPanel({ rows, className }: { rows?: NamespaceRow[]; className
       />
       {!rows
         ? (
-          <div className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-content-muted">
-            <Spinner size={14} /> Loading…
-          </div>
+          <LoadingRows label="Loading namespaces" className="flex-1 p-4" />
         )
         : rows.length === 0
         ? <EmptyState compact title="No pods yet" />
@@ -978,9 +973,7 @@ function EventsPanel({ events, loading }: { events?: EventLike[]; loading: boole
       />
       {loading && !events
         ? (
-          <div className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-content-muted">
-            <Spinner size={14} /> Loading…
-          </div>
+          <LoadingRows label="Loading events" className="flex-1 p-4" />
         )
         : list.length === 0
         ? (

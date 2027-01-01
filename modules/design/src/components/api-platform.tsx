@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, EmptyState, StatusBadge, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, StatusBadge, useToast, Skeleton } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import { useGiteaOrg } from '@adhar/shell-ui'
 import { type PlatformCatalog, readRepoFile, useRepoFile, useRepoInfo } from '../data/platform.ts'
@@ -94,7 +94,7 @@ export function CatalogApis({
         <CatalogSources sources={catalog.sources} className="ml-auto" />
       </div>
       {catalog.isLoading
-        ? <div className="rounded-xl border border-edge-default p-8 text-center text-[12.5px] text-content-subtle">Reading the service catalog…</div>
+        ? <div className="space-y-2" role="status" aria-busy="true" aria-label="Reading the service catalog">{[0, 1, 2].map((i) => <Skeleton key={i} height={56} className="w-full" rounded="lg" />)}</div>
         : apis.length === 0
         ? (
           <EmptyState

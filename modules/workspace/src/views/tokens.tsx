@@ -270,7 +270,7 @@ function CreateTokenModal({
                   onClick={() => toggleScope(s)}
                   className={
                     on
-                      ? 'flex items-center justify-between rounded-lg border border-transparent bg-brand-50 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
+                      ? 'flex items-center justify-between rounded-lg border border-transparent bg-brand-500/10 px-2.5 py-1.5 text-left font-mono text-[11px] text-brand-900 dark:bg-brand-500/15 dark:text-brand-200'
                       : 'flex items-center justify-between rounded-lg border border-edge-default bg-surface-raised px-2.5 py-1.5 text-left font-mono text-[11px] text-content-muted hover:bg-surface-sunken'
                   }
                 >

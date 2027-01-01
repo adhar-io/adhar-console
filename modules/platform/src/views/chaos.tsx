@@ -62,6 +62,7 @@ import {
   useInstalledFaults,
   WORKFLOWS_GVR,
 } from '../data/chaos.ts'
+import { TabIcon } from './tab-icons.tsx'
 
 /**
  * Chaos Engineering — LitmusChaos, with the blast radius always on screen.
@@ -137,12 +138,12 @@ export function ChaosView({ namespace }: { namespace?: string }) {
 
   const remote = activeCluster !== undefined
   const tabs = [
-    { id: 'overview' as const, label: 'Overview' },
-    { id: 'experiments' as const, label: 'Experiments', badge: live.length ? { kind: 'failed' as StatusKind, value: live.length } : undefined },
-    { id: 'suites' as const, label: 'Application suites' },
-    { id: 'gamedays' as const, label: 'Game days' },
-    { id: 'reports' as const, label: 'Run reports' },
-    { id: 'library' as const, label: 'Library' },
+    { id: 'overview' as const, label: 'Overview', icon: TabIcon.overview },
+    { id: 'experiments' as const, label: 'Experiments', icon: TabIcon.experiments, badge: live.length ? { kind: 'failed' as StatusKind, value: live.length } : undefined },
+    { id: 'suites' as const, label: 'Application suites', icon: TabIcon.suites },
+    { id: 'gamedays' as const, label: 'Game days', icon: TabIcon.gamedays },
+    { id: 'reports' as const, label: 'Run reports', icon: TabIcon.reports },
+    { id: 'library' as const, label: 'Library', icon: TabIcon.library },
   ]
 
   return (

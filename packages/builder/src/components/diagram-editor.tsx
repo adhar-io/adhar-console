@@ -324,6 +324,8 @@ export function DiagramEditor({ code, onChange, darkMode }: DiagramEditorProps) 
             const blob = new Blob([svgContent], { type: 'image/svg+xml' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a'); a.href = url; a.download = 'diagram.svg'; a.click();
+            // Release the blob once the download has started; each export used to leak one.
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
           }} className='btn-icon-sm' title='Export SVG'>
             <svg width={13} height={13} viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth={1.5}><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3' /></svg>
           </button>

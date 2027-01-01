@@ -154,7 +154,7 @@ export function ReviewChanges({ owner, repo, branch, session, project, parse, ap
                 return (
                   <li key={c.path}>
                     <button type='button' onClick={() => setSelected(c.path)}
-                      className={cn('flex w-full flex-col items-start gap-0.5 border-b border-edge-subtle px-3 py-2 text-left last:border-b-0', c.path === current?.path ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-hover')}>
+                      className={cn('flex w-full flex-col items-start gap-0.5 border-b border-edge-subtle px-3 py-2 text-left last:border-b-0', c.path === current?.path ? 'bg-brand-500/10' : 'hover:bg-surface-hover')}>
                       <span className='w-full truncate font-mono text-[11px] text-content'>{c.path}</span>
                       <span className='text-[11px] text-content-muted'>
                         {c.reason} · <span className='text-emerald-600 dark:text-emerald-400'>+{st.added}</span> <span className='text-rose-600 dark:text-rose-400'>−{st.removed}</span>

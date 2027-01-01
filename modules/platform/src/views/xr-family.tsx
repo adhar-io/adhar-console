@@ -4,6 +4,7 @@ import { CategoryPage } from '../components/category-page.tsx'
 import { useXrds } from '../data/xrds.ts'
 import { sectionForXrd, sectionsOfFamily } from '../data/xr-registry.ts'
 import { XrListForKind } from './xr-kinds.tsx'
+import { categoryTabIcon } from './category-tab-icons.tsx'
 
 /**
  * One Adhar Resources category — Data, Messaging, Security… — with its kinds
@@ -24,6 +25,7 @@ export function XrFamilyPage({ section, namespace }: { section: XrSection; names
     const missing = Boolean(xrds.data) && !installed.has(p.plural)
     return {
       id: p.id,
+      icon: categoryTabIcon(p.id, p.label),
       label: missing ? (
         <span className="opacity-60" title="Not installed on this cluster">
           {p.label}

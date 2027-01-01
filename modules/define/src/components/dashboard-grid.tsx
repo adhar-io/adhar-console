@@ -324,7 +324,7 @@ export function SortableGrid<T extends { id: string }>({ items, classesFor, edit
           }}
           onKeyDown={(e) => onGripKey(item, e)}
           style={{ touchAction: 'none' }}
-          className="flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-md text-content-subtle transition-colors hover:bg-surface-sunken hover:text-content focus-visible:bg-brand-50 focus-visible:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 active:cursor-grabbing sm:h-7 sm:w-7 dark:focus-visible:bg-brand-500/15 dark:focus-visible:text-brand-200"
+          className="flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-md text-content-subtle transition-colors hover:bg-surface-sunken hover:text-content focus-visible:bg-brand-500/10 focus-visible:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 active:cursor-grabbing sm:h-7 sm:w-7 dark:focus-visible:bg-brand-500/15 dark:focus-visible:text-brand-200"
         >
           <GripGlyph />
         </button>
@@ -415,7 +415,7 @@ function DropPlaceholder() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl border-2 border-dashed border-brand-400/80 bg-brand-50/70 dark:border-brand-400/60 dark:bg-brand-500/10"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl border-2 border-dashed border-brand-400/80 bg-brand-500/10 dark:border-brand-400/60 dark:bg-brand-500/10"
     >
       <span className="flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-semibold text-brand-700 shadow-sm ring-1 ring-edge-default dark:text-brand-200">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { gitea, type k8s } from '@adhar/api-clients';
-import { useGiteaOrg, useLiveToolPoll } from '@adhar/shell-ui';
+import { useLiveToolPoll } from '@adhar/shell-ui';
 import { useCRD } from './k8s.ts';
 import { harborClient, k8sClient, kargoClient, kargoWatch } from './delivery.ts';
 import { useWatchSignal } from './live.ts';
@@ -52,11 +52,41 @@ export const FLOW_GVRS = {
 
 /* ─────────── Gitea ─────────── */
 
-export function useGiteaRepos() {
-  const org = useGiteaOrg();
+/** The repositories of several Gitea organisations, and which of them could not be read. */
+export interface RepoListing {
+  repos: gitea.Repo[];
+  /** Organisations whose list failed (a missing organisation is not a failure — it holds nothing). */
+  unread: Array<{ owner: string; status?: number; message?: string }>;
+}
+
+/**
+ * Repositories of every organisation an application may be built from: the
+ * tenancy organisation AND each project's own (a project created since
+ * 2026-12-31 keeps its repositories in a Gitea organisation named after it —
+ * listing only the tenancy organisation found none of them).
+ */
+export function useGiteaRepos(owners: readonly string[], enabled = true) {
+  const key = [...owners].sort().join(',');
   return useQuery({
-    queryKey: ['flow', 'gitea', 'repos', org],
-    queryFn: () => giteaClient.listRepos(org),
+    queryKey: ['flow', 'gitea', 'repos', key],
+    queryFn: async (): Promise<RepoListing> => {
+      const list = key ? key.split(',') : [];
+      const settled = await Promise.allSettled(list.map((o) => giteaClient.listRepos(o)));
+      const out: RepoListing = { repos: [], unread: [] };
+      let firstError: unknown;
+      settled.forEach((r, i) => {
+        if (r.status === 'fulfilled') return void out.repos.push(...r.value);
+        const status = (r.reason as { status?: number } | null)?.status;
+        // No such organisation: the owner is a user, or the project shares its organisation's.
+        if (status === 404) return;
+        firstError ??= r.reason;
+        out.unread.push({ owner: list[i], status, message: r.reason instanceof Error ? r.reason.message : undefined });
+      });
+      // Nothing could be read at all: that is Gitea's state, not a list of empty organisations.
+      if (list.length && out.unread.length === list.length) throw firstError;
+      return out;
+    },
+    enabled: enabled && Boolean(key),
     // The repo list only changes when an app is created; read once per visit.
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
@@ -64,33 +94,55 @@ export function useGiteaRepos() {
   });
 }
 
-export function useGiteaCommits(repo?: string, ref?: string, limit = 30) {
-  const org = useGiteaOrg();
-  const queryKey = ['flow', 'gitea', 'commits', org, repo, ref, limit];
+/**
+ * One repository by its exact `owner/name` — for a source that names an owner
+ * whose list does not hold it (a user's own repository, an unlisted
+ * organisation). `null` when Gitea says there is none.
+ */
+export function useGiteaRepo(owner?: string, name?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['flow', 'gitea', 'repo', owner, name],
+    queryFn: async () => {
+      try {
+        return await giteaClient.getRepo(owner!, name!);
+      } catch (err) {
+        if ((err as { status?: number } | null)?.status === 404) return null;
+        throw err;
+      }
+    },
+    enabled: enabled && Boolean(owner && name),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+export function useGiteaCommits(owner?: string, repo?: string, ref?: string, limit = 30) {
+  const on = Boolean(owner && repo);
+  const queryKey = ['flow', 'gitea', 'commits', owner, repo, ref, limit];
   // Change signal = the head commit of the branch (one tiny read, BFF-side).
-  const signal = repo
-    ? `/api/v1/repos/${org}/${repo}/commits?limit=1&stat=false&files=false&verification=false${ref ? `&sha=${encodeURIComponent(ref)}` : ''}`
+  const signal = on
+    ? `/api/v1/repos/${owner}/${repo}/commits?limit=1&stat=false&files=false&verification=false${ref ? `&sha=${encodeURIComponent(ref)}` : ''}`
     : '';
   return useQuery({
     queryKey,
-    queryFn: () => giteaClient.listCommits(org, repo!, ref, limit),
-    enabled: !!repo,
-    refetchInterval: useLiveToolPoll('gitea', signal, TOOL_POLL_MS, [queryKey], { enabled: !!repo }),
+    queryFn: () => giteaClient.listCommits(owner!, repo!, ref, limit),
+    enabled: on,
+    refetchInterval: useLiveToolPoll('gitea', signal, TOOL_POLL_MS, [queryKey], { enabled: on }),
     placeholderData: keepPreviousData,
     retry: false,
   });
 }
 
-export function useGiteaPulls(repo?: string) {
-  const org = useGiteaOrg();
-  const queryKey = ['flow', 'gitea', 'pulls', org, repo];
+export function useGiteaPulls(owner?: string, repo?: string) {
+  const on = Boolean(owner && repo);
+  const queryKey = ['flow', 'gitea', 'pulls', owner, repo];
   // Most recently updated PRs — any open / merge / new push moves this page.
-  const signal = repo ? `/api/v1/repos/${org}/${repo}/pulls?state=all&sort=recentupdate&limit=5` : '';
+  const signal = on ? `/api/v1/repos/${owner}/${repo}/pulls?state=all&sort=recentupdate&limit=5` : '';
   return useQuery({
     queryKey,
-    queryFn: () => giteaClient.listPullRequests(org, repo!, 'all'),
-    enabled: !!repo,
-    refetchInterval: useLiveToolPoll('gitea', signal, TOOL_POLL_MS, [queryKey], { enabled: !!repo }),
+    queryFn: () => giteaClient.listPullRequests(owner!, repo!, 'all'),
+    enabled: on,
+    refetchInterval: useLiveToolPoll('gitea', signal, TOOL_POLL_MS, [queryKey], { enabled: on }),
     placeholderData: keepPreviousData,
     retry: false,
   });

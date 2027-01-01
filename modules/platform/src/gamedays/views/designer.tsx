@@ -48,7 +48,7 @@ import {
   updateStage,
 } from '../data/staged.ts'
 import { LABEL_DRAFT } from '../data/program.ts'
-import { fmtSeconds } from './ui.tsx'
+import { fmtSeconds, TabIcon } from './ui.tsx'
 
 /** gamedaysApprovePlan (design §6.4). */
 const APPROVE_CHECK = consoleCheck(CONSOLE_PERMISSIONS.gamedaysApprovePlan)
@@ -196,16 +196,16 @@ export function PlanDesigner({ namespace: ns0, name: name0, namespaces, initial,
           onChange={setTab}
           ariaLabel="Plan"
           tabs={[
-            { id: 'canvas', label: 'Stages' },
-            { id: 'overview', label: 'Overview' },
-            { id: 'scope', label: 'Scope & blast radius' },
-            { id: 'steady', label: 'Steady state' },
-            { id: 'abort', label: 'Abort conditions' },
-            { id: 'people', label: 'Participants' },
-            { id: 'comms', label: 'Comms' },
-            { id: 'schedule', label: 'Schedule' },
-            { id: 'runbooks', label: 'Runbooks' },
-            { id: 'yaml', label: 'YAML' },
+            { id: 'canvas', label: 'Stages', icon: <TabIcon d="M3 5h5v14H3zM10 5h5v9h-5zM17 5h4v6h-4z" /> },
+            { id: 'overview', label: 'Overview', icon: <TabIcon d="M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z" /> },
+            { id: 'scope', label: 'Scope & blast radius', icon: <TabIcon d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 11.5v1" /> },
+            { id: 'steady', label: 'Steady state', icon: <TabIcon d="M3 12h4l3-8 4 16 3-8h4" /> },
+            { id: 'abort', label: 'Abort conditions', icon: <TabIcon d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 8v5M12 16h.01" /> },
+            { id: 'people', label: 'Participants', icon: <TabIcon d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6" /> },
+            { id: 'comms', label: 'Comms', icon: <TabIcon d="M4 5h16v11H9l-5 4z" /> },
+            { id: 'schedule', label: 'Schedule', icon: <TabIcon d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" /> },
+            { id: 'runbooks', label: 'Runbooks', icon: <TabIcon d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h6" /> },
+            { id: 'yaml', label: 'YAML', icon: <TabIcon d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" /> },
           ]}
         />
         {tab === 'canvas'
@@ -360,8 +360,8 @@ function Canvas({ graph, sel, onSelect, edit }: { graph: StagedGraph; sel: Sel; 
       {graph.load?.length ? <div className="shrink-0 self-start rounded-lg bg-sky-50 px-2 py-1.5 text-[11.5px] text-sky-800 dark:bg-sky-500/10">Load: {graph.load.map((l) => `${l.app} ${l.rate}`).join(', ')}</div> : null}
       {graph.columns.map((c, i) => (
         <div key={i} className="flex shrink-0 items-start gap-2">
-          {c.checkpoint ? <div className="self-start rounded-lg border-2 border-dashed border-amber-400 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-200" title={c.checkpoint.question}>Checkpoint</div> : null}
-          <div className={cn('w-52 rounded-xl border bg-surface-raised p-2', sel?.stage === i && sel.fault === undefined ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-edge-default')}>
+          {c.checkpoint ? <div className="self-start rounded-lg bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200" title={c.checkpoint.question}>Checkpoint</div> : null}
+          <div className={cn('w-52 rounded-xl border bg-surface-raised p-2', sel?.stage === i && sel.fault === undefined ? 'border-edge-strong ring-2 ring-brand-500/40' : 'border-edge-default')}>
             <div className="mb-1.5 flex items-center gap-1">
               <button type="button" onClick={() => onSelect({ stage: i })} className="min-w-0 flex-1 truncate text-left text-[12px] font-semibold text-content">{i + 1}. {c.name}</button>
               <button type="button" aria-label="Move left" disabled={i === 0} onClick={() => edit((g) => moveStage(g, i, i - 1))} className="text-content-subtle disabled:opacity-30">‹</button>
@@ -372,7 +372,7 @@ function Canvas({ graph, sel, onSelect, edit }: { graph: StagedGraph; sel: Sel; 
             <ul className="space-y-1">
               {c.faults.map((f, j) => (
                 <li key={j}>
-                  <button type="button" onClick={() => onSelect({ stage: i, fault: j })} className={cn('w-full rounded-lg border px-2 py-1 text-left text-[11.5px]', sel?.stage === i && sel.fault === j ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default')}>
+                  <button type="button" onClick={() => onSelect({ stage: i, fault: j })} className={cn('w-full rounded-lg border px-2 py-1 text-left text-[11.5px]', sel?.stage === i && sel.fault === j ? 'border-transparent bg-brand-500/10' : 'border-edge-default')}>
                     <div className="font-medium text-content">{f.scenario}</div>
                     <div className="text-content-subtle">{f.app || <span className="text-rose-600">app?</span>} · {f.mode ?? 'one'}{f.mode === 'percent' ? ` ${f.percent ?? '?'}%` : ''} · {f.duration ?? '60s'}</div>
                   </button>

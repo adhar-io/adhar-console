@@ -4,6 +4,7 @@ import { autofocusSearch } from '@adhar/shell-ui'
 import { useProjects } from '../data/plane.ts'
 import type { plane } from '@adhar/api-clients'
 import { projectEmoji, projectIconColor } from '../data/project-cover.ts'
+import { DefineSkeleton } from './skeletons.tsx'
 
 /**
  * Workspace-wide project switcher rendered in every Define page header.
@@ -120,7 +121,7 @@ export function ProjectPicker({
             </div>
           </div>
           {q.isLoading ? (
-            <div className="px-3 py-4 text-sm text-content-muted">Loading…</div>
+            <div className="px-3 py-3"><DefineSkeleton variant="widget" rows={3} label="Loading projects…" /></div>
           ) : filtered.length === 0 ? (
             <div className="px-3 py-4 text-sm text-content-muted">
               {projects.length === 0 ? 'No projects yet.' : 'No matches.'}
@@ -139,7 +140,7 @@ export function ProjectPicker({
                     aria-selected={allSelected}
                     className={cn(
                       'flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors',
-                      allSelected ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'hover:bg-surface-sunken',
+                      allSelected ? 'bg-brand-500/10 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'hover:bg-surface-sunken',
                     )}
                   >
                     <AllMark />
@@ -165,7 +166,7 @@ export function ProjectPicker({
                       aria-selected={on}
                       className={cn(
                         'flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors',
-                        on ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'hover:bg-surface-sunken',
+                        on ? 'bg-brand-500/10 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'hover:bg-surface-sunken',
                       )}
                     >
                       <ProjectMark project={p} />
@@ -242,7 +243,7 @@ function ProjectMark({ project, small }: { project?: plane.Project; small?: bool
 
 function AllMark({ small }: { small?: boolean }) {
   return (
-    <span className={cn('flex shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200', small ? 'h-6 w-6' : 'h-7 w-7')}>
+    <span className={cn('flex shrink-0 items-center justify-center rounded-md bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200', small ? 'h-6 w-6' : 'h-7 w-7')}>
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
         <rect x="14" y="3" width="7" height="7" rx="1.5" />

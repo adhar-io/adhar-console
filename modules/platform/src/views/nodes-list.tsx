@@ -9,6 +9,8 @@ import {
   CardHeader,
   DataTable,
   EmptyState,
+  Input,
+  Select,
   StatusBadge,
   Tabs,
   type TabDef,
@@ -32,16 +34,17 @@ import {
   parseQuantity,
 } from '../data/format.ts'
 import { ListError } from './list-shell.tsx'
+import { TabIcon } from './tab-icons.tsx'
 
 type Sub = 'overview' | 'conditions' | 'addresses' | 'taints' | 'labels' | 'system'
 
 const SUB_TABS: readonly TabDef<Sub>[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'conditions', label: 'Conditions' },
-  { id: 'addresses', label: 'Addresses' },
-  { id: 'taints', label: 'Taints' },
-  { id: 'labels', label: 'Labels' },
-  { id: 'system', label: 'System info' },
+  { id: 'overview', label: 'Overview', icon: TabIcon.overview },
+  { id: 'conditions', label: 'Conditions', icon: TabIcon.conditions },
+  { id: 'addresses', label: 'Addresses', icon: TabIcon.addresses },
+  { id: 'taints', label: 'Taints', icon: TabIcon.taints },
+  { id: 'labels', label: 'Labels', icon: TabIcon.labels },
+  { id: 'system', label: 'System info', icon: TabIcon.system },
 ]
 
 /* ── drain support ─────────────────────────────────────────────────────── */
@@ -146,7 +149,7 @@ export function NodesView() {
                   {roles.map((r) => (
                     <span
                       key={r}
-                      className="rounded-md bg-brand-50 dark:bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 dark:text-brand-300"
+                      className="rounded-md bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 dark:text-brand-300"
                     >
                       {r}
                     </span>
@@ -460,11 +463,12 @@ function NodeDrawer({
               ) : null}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <input
+              <Input
+                controlSize="sm"
                 value={drainTyped}
                 onChange={(e) => setDrainTyped(e.target.value)}
                 placeholder={`Type "${node.metadata.name}" to confirm`}
-                className="h-8 w-full max-w-xs rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-rose-500/30"
+                className="max-w-xs font-mono text-xs"
                 aria-label="Type the node name to confirm drain"
               />
               <div className="ml-auto flex items-center gap-2">
@@ -792,24 +796,27 @@ function NodeTaints({ node }: { node: N }) {
             Add taint
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input
+            <Input
+              controlSize="sm"
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
               placeholder="key"
-              className="h-8 w-44 rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30"
+              className="w-44 font-mono text-xs"
               aria-label="Taint key"
             />
-            <input
+            <Input
+              controlSize="sm"
               value={newValue}
               onChange={(e) => setNewValue(e.target.value)}
               placeholder="value (optional)"
-              className="h-8 w-40 rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30"
+              className="w-40 font-mono text-xs"
               aria-label="Taint value"
             />
-            <select
+            <Select
+              controlSize="sm"
               value={newEffect}
               onChange={(e) => setNewEffect(e.target.value as (typeof TAINT_EFFECTS)[number])}
-              className="h-8 rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content outline-none focus:ring-2 focus:ring-brand-500/30"
+              className="text-xs"
               aria-label="Taint effect"
             >
               {TAINT_EFFECTS.map((e) => (
@@ -817,7 +824,7 @@ function NodeTaints({ node }: { node: N }) {
                   {e}
                 </option>
               ))}
-            </select>
+            </Select>
             <Button size="sm" variant="primary" disabled={!newKey.trim() || taintMut.isPending} onClick={addTaint}>
               {taintMut.isPending ? 'Applying…' : 'Add taint'}
             </Button>
@@ -909,18 +916,20 @@ function NodeLabels({ node }: { node: N }) {
             Add / update label
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input
+            <Input
+              controlSize="sm"
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
               placeholder="key"
-              className="h-8 w-52 rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30"
+              className="w-52 font-mono text-xs"
               aria-label="Label key"
             />
-            <input
+            <Input
+              controlSize="sm"
               value={newValue}
               onChange={(e) => setNewValue(e.target.value)}
               placeholder="value"
-              className="h-8 w-44 rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30"
+              className="w-44 font-mono text-xs"
               aria-label="Label value"
             />
             <Button

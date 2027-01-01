@@ -1,5 +1,9 @@
+import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTeamProjects } from '@adhar/shell-ui'
+import { useTeamDelivery } from './delivery.ts'
 import { useWatchSignal } from './live.ts'
+import { gateOfTeam, waiversOfTeam } from './team-deliver.ts'
 
 /**
  * Browser client for the console server's `/api/security/*` — scan waivers,
@@ -51,10 +55,18 @@ export const securityKeys = {
 }
 
 /** Every waiver of the tenant (the server sweeps expiries on read). */
+/** Waivers of the selected team's projects (every one with no team), counts recounted (team-deliver.ts). */
 export function useWaivers() {
+  const team = useTeamProjects()
+  const select = useCallback(
+    (r: WaiversResponse) => waiversOfTeam(team, r, Date.now()),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [team.key],
+  )
   return useQuery({
     queryKey: securityKeys.waivers,
     queryFn: () => call<WaiversResponse>('waivers'),
+    select,
     // Waivers change only through review actions — this user's own (which
     // invalidate `['security']`) or another reviewer's. No timer: re-read when
     // a page mounts after a minute, and after every decision made here.
@@ -74,11 +86,24 @@ export function usePolicy(project?: string) {
   })
 }
 
+/**
+ * CI security gates. The list (no `namespace`/`name`) holds only the selected
+ * team's — by namespace, application or repository (team-deliver.ts); asking
+ * for one gate by name still answers it, so a link to it opens.
+ */
 export function useGates(namespace?: string, name?: string, enabled = true) {
   const qs = namespace && name ? `?namespace=${encodeURIComponent(namespace)}&name=${encodeURIComponent(name)}` : ''
+  const one = Boolean(namespace && name)
+  const { team, apps, key } = useTeamDelivery()
+  const select = useCallback(
+    (r: GatesResponse): GatesResponse => (one || !team.filtering ? r : { ...r, items: r.items.filter((g) => gateOfTeam(team, apps, g)) }),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [one, key],
+  )
   return useQuery({
     queryKey: securityKeys.gates(namespace, name),
     queryFn: () => call<GatesResponse>(`gates${qs}`),
+    select,
     // Gates are derived from Tekton PipelineRuns — watch the same runs the
     // server lists (one run, one namespace, or all) and re-read on change.
     refetchInterval: useWatchSignal(

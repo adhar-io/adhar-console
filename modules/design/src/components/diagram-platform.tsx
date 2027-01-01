@@ -105,7 +105,7 @@ export function GenerateDiagramModal({
                   onClick={() => setKind(k.id)}
                   aria-pressed={kind === k.id}
                   className={`w-full rounded-lg border p-2.5 text-left transition ${
-                    kind === k.id ? 'border-transparent bg-brand-50 dark:bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
+                    kind === k.id ? 'border-transparent bg-brand-500/10' : 'border-edge-default bg-surface-raised hover:border-edge-strong'
                   }`}
                 >
                   <div className="text-[13px] font-semibold text-content">{GENERATOR_LABEL[k.id]}</div>
@@ -141,7 +141,7 @@ export function GenerateDiagramModal({
           <div className="relative flex-1 overflow-hidden p-3" style={PAPER_BG}>
             {snap.ready
               ? <MermaidPreview key={source} source={source} className="flex h-full w-full items-center justify-center [&_svg]:!h-full [&_svg]:!max-h-[48vh] [&_svg]:!w-full [&_svg]:!max-w-none" />
-              : <div className="p-8 text-center text-sm text-slate-500">Reading the platform…</div>}
+              : <div className="h-full min-h-40 w-full animate-pulse rounded-lg bg-slate-100" role="status" aria-busy="true" aria-label="Reading the platform" />}
           </div>
           <details className="border-t border-edge-subtle bg-surface-raised">
             <summary className="cursor-pointer px-3 py-1.5 text-[11.5px] text-content-muted">Mermaid source ({source.split('\n').length} lines)</summary>

@@ -643,7 +643,7 @@ export interface PlatformScorecardsState {
   lastRun?: string
   weights?: Record<PlatformCategory, number>
   gradeThresholds?: Record<'A' | 'B' | 'C' | 'D', number>
-  /** Services the scorer graded (whether or not the catalog knows them). */
+  /** Services on this page the scorer graded (the selected organisation's and team's). */
   serviceCount: number
   averageScore?: number
   /** Of those, how many matched a catalog entity. */
@@ -749,7 +749,7 @@ export function useLiveScorecards(): LiveScorecardsResult {
 
   return useMemo(() => {
     const records = platform?.configured ? platform.services : []
-    const { scorecards, matched, graded } = mergeScorecards(catalog.scorecards, records)
+    const { scorecards, matched, average } = mergeScorecards(catalog.scorecards, records)
 
     return {
       scorecards,
@@ -762,8 +762,10 @@ export function useLiveScorecards(): LiveScorecardsResult {
         lastRun: platform?.lastRun,
         weights: platform?.weights,
         gradeThresholds: platform?.gradeThresholds,
-        serviceCount: graded,
-        averageScore: platform?.averageScore,
+        // Of the services this page shows (the selected organisation's and
+        // team's), never the scorer's fleet-wide count and average.
+        serviceCount: matched,
+        averageScore: average,
         matched,
         namespace: platform?.namespace ?? UNCONFIGURED.namespace,
         configMap: platform?.configMap ?? UNCONFIGURED.configMap,

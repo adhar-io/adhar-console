@@ -1,5 +1,8 @@
 import { z } from 'zod'
 import { defineClient, HttpClient } from '../base/index.ts'
+import { addressed } from './address.ts'
+
+export * from './address.ts'
 
 /**
  * Gitea v1 API client for the Develop module.
@@ -1244,7 +1247,8 @@ export { default } from './develop-home.tsx'
 
 /* ─────────── factory ─────────── */
 
-export const GiteaClient = defineClient<GiteaClient>(build, () => ({
+// Repositories outside the home organisation are addressed `owner/name` (address.ts).
+export const GiteaClient = defineClient<GiteaClient>((http) => addressed(build(http)), () => ({
   listRepos: async () => STUB_REPOS,
   getRepo: async (_, name) => {
     const r = STUB_REPOS.find((x) => x.name === name)

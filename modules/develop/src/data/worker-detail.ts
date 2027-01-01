@@ -15,6 +15,7 @@ import {
   listAppDeployments,
   listDurableWorkflows,
   listFailedRuns,
+  listNamespaceEvents,
   listRunActions,
   listServerSchedules,
   listWorkerRuns,
@@ -25,6 +26,7 @@ import { type HistoryEvent, mergeEvents, readEvents } from './durable-history-mo
 import {
   DURABLE_RUN_ACTIONS_GVR,
   DURABLE_WORKFLOWS_GVR,
+  isLivePoller,
   namespaceScope,
   type RequestObj,
   versionRows,
@@ -43,6 +45,7 @@ import {
 const SIGNAL = { fallbackMs: 60_000, throttleMs: 2_000 }
 const DETAIL = [...WORKERS_KEY, 'detail'] as const
 const LIVE_MS = 15_000
+const EVENTS_WATCH = { group: '', version: 'v1', resource: 'events', namespaced: true } as const
 
 /** Who the API server says the caller is (the actor of every request; the groups the prod gate reads). */
 export function useCaller() {
@@ -128,9 +131,10 @@ export function useEnvVersions(cells: readonly WorkerCell[], now: number) {
 }
 
 /** The worker's runs on its task queue, newest first, page by page. */
-export function useWorkerRuns(w: WorkerView, filter: { status?: string; type?: string }) {
+export function useWorkerRuns(w: WorkerView, filter: { status?: string; type?: string; since?: string }) {
   return useInfiniteQuery({
-    queryKey: [...DETAIL, 'runs', w.namespace, w.taskQueue, filter.status ?? '', filter.type ?? ''],
+    // `since` joins the key only when set, so a list without a window keeps the key it always had.
+    queryKey: [...DETAIL, 'runs', w.namespace, w.taskQueue, filter.status ?? '', filter.type ?? '', ...(filter.since ? [filter.since] : [])],
     queryFn: ({ pageParam }) => listWorkerRuns(w.namespace, { taskQueue: w.taskQueue, ...filter, ...(pageParam ? { pageToken: pageParam } : {}) }),
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.nextPageToken || undefined,
@@ -141,10 +145,11 @@ export function useWorkerRuns(w: WorkerView, filter: { status?: string; type?: s
 }
 
 /** Failed, timed-out and terminated runs on the queue, each with how it ended (7 days by default). */
-export function useFailedRuns(w: WorkerView, enabled: boolean) {
+export function useFailedRuns(w: WorkerView, enabled: boolean, since?: string) {
   return useQuery({
-    queryKey: [...DETAIL, 'failures', w.namespace, w.taskQueue],
-    queryFn: () => listFailedRuns(w.namespace, { taskQueue: w.taskQueue }),
+    queryKey: [...DETAIL, 'failures', w.namespace, w.taskQueue, ...(since ? [since] : [])],
+    queryFn: () => listFailedRuns(w.namespace, { taskQueue: w.taskQueue, ...(since ? { since } : {}) }),
+    placeholderData: keepPreviousData,
     enabled: enabled && Boolean(w.taskQueue),
     staleTime: 60_000,
     retry: false,
@@ -172,6 +177,58 @@ export function useWorkerSchedules(w: WorkerView, enabled: boolean) {
   })
   const rows = useMemo(() => workerSchedules(defs.data?.items ?? [], server.data ?? null, w), [defs.data, server.data, w])
   return { rows, defs, server }
+}
+
+/** The worker Deployment of one environment, whole (rollout, containers, what they are configured with). */
+export function useWorkerDeployment(w: WorkerView, enabled: boolean) {
+  return useQuery({
+    queryKey: [...DETAIL, 'deployments', w.namespace, w.application],
+    queryFn: () => listAppDeployments(w.namespace, w.application),
+    enabled,
+    staleTime: 30_000,
+    retry: 1,
+  })
+}
+
+/** The namespace's Kubernetes events, live. */
+export function useNamespaceEvents(namespace: string, enabled: boolean) {
+  const key = [...DETAIL, 'events', namespace]
+  const signal = useWatchSignal(enabled ? watchOf(EVENTS_WATCH, { namespace }) : null, [key], { fallbackMs: 60_000, throttleMs: 5_000 })
+  return useQuery({ queryKey: key, queryFn: () => listNamespaceEvents(namespace), enabled, refetchInterval: signal, placeholderData: keepPreviousData, retry: false })
+}
+
+/** How many list rows are asked for their pollers at once: each is one BFF call. */
+export const LIST_POLLER_CAP = 30
+
+/**
+ * For the list: who polls each ready worker's task queue right now (the same
+ * read, and cache, as the worker's page). Ready on the platform is not serving;
+ * this is what tells them apart. Capped, and refreshed once a minute.
+ */
+export function useListPollers(cells: readonly WorkerCell[]) {
+  const asked = useMemo(
+    () => cells.filter((c) => c.worker.mode === 'worker' && c.worker.health === 'ready' && c.worker.taskQueue).slice(0, LIST_POLLER_CAP),
+    [cells],
+  )
+  const results = useQueries({
+    queries: asked.map((c) => ({
+      queryKey: [...DETAIL, 'queue', c.worker.namespace, c.worker.taskQueue, 'workflow'],
+      queryFn: () => getTaskQueue(c.worker.namespace, c.worker.taskQueue, 'workflow'),
+      refetchInterval: 60_000,
+      staleTime: 30_000,
+      retry: false,
+    })),
+  })
+  return useMemo(() => {
+    const now = Date.now()
+    const out = new Map<string, { pollers: number; backlog?: number }>()
+    asked.forEach((c, i) => {
+      const q = results[i]?.data
+      if (q) out.set(c.worker.key, { pollers: q.pollers.filter((p) => isLivePoller(p, now)).length, ...(q.stats?.backlog !== undefined ? { backlog: q.stats.backlog } : {}) })
+    })
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, ...results.map((r) => r.data)])
 }
 
 export function useScorecards(enabled: boolean) {

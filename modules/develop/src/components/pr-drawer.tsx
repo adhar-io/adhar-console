@@ -139,7 +139,7 @@ export function PrDrawer({ seed, repo, index, onClose, onOpenCommit }: {
 
 function BranchChip({ name, onCopy }: { name: string; onCopy?(): void }) {
   return (
-    <span className='inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[11px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'>
+    <span className='inline-flex items-center gap-1 rounded-md bg-brand-500/10 px-1.5 py-0.5 font-mono text-[11px] text-brand-700 dark:text-brand-300'>
       <IconBranchSmall /> {name}
       {onCopy
         ? <button type='button' onClick={onCopy} aria-label={`Copy ${name}`} className='opacity-60 hover:opacity-100'><IconCopy /></button>

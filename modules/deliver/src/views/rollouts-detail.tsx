@@ -492,7 +492,7 @@ function HistoryRow({ env, entry: e, open, onToggle }: { env: RolloutEnv; entry:
         <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
           <span className="flex flex-wrap items-center gap-1.5">
             <OutcomePill outcome={e.outcome} />
-            {e.current ? <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">current</span> : null}
+            {e.current ? <span className="rounded bg-brand-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">current</span> : null}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[11px] text-content-subtle">
             {primary ? <span className="max-w-48 truncate font-mono text-content-muted" title={primary.image}>{primary.tag}</span> : null}

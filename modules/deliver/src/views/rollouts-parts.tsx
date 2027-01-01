@@ -266,7 +266,7 @@ export function StepLadder({ rollout: r }: { rollout: RolloutView }) {
                 s.state === 'current'
                   ? paused
                     ? 'border-transparent bg-amber-50 dark:bg-amber-500/10'
-                    : 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                    : 'border-transparent bg-brand-500/10 dark:bg-brand-500/10'
                   : s.state === 'done'
                   ? 'border-transparent bg-emerald-50/40 dark:bg-emerald-500/10'
                   : 'border-edge-subtle bg-surface-sunken/40',

@@ -1,7 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { argocd, argoRollouts, harbor, k8s, kargo, nexus, trivy } from '@adhar/api-clients'
-import { useArgocdProject, useHarborProject, useLiveToolPoll } from '@adhar/shell-ui'
+import { useCallback, useMemo } from 'react'
+import { orgOwns, useArgocdProject, useHarborProject, useLiveToolPoll, useTeamProjects } from '@adhar/shell-ui'
 import { useWatchSignal } from './live.ts'
+import { argoAppOfTeam, kargoOfTeam, registryRepoOfTeam, teamApplicationNames } from './team-deliver.ts'
 import {
   deleteApplication,
   fetchManagedResources,
@@ -48,6 +50,118 @@ export const k8sClient = k8s.K8sClient.auto()
  * hook resolves it locally and threads it through its `queryKey` + `queryFn`.
  */
 
+/* ─────────── Control-plane XRs ─────────── */
+
+const CONTROL_PLANE_NS = 'adhar-system'
+
+const PROJECT_GVR: k8s.GVR = { group: 'platform.adhar.io', version: 'v1alpha1', resource: 'projects', namespaced: true }
+const APPLICATION_GVR: k8s.GVR = { group: 'platform.adhar.io', version: 'v1alpha1', resource: 'applications', namespaced: true }
+
+/**
+ * Watches for the control plane's XRs in `adhar-system`. Exported so Flow's
+ * XR queries subscribe with the identical params (one upstream watch).
+ */
+export const PROJECT_XR_WATCH = { group: PROJECT_GVR.group, version: PROJECT_GVR.version, resource: PROJECT_GVR.resource, namespace: CONTROL_PLANE_NS }
+export const APPLICATION_XR_WATCH = { group: APPLICATION_GVR.group, version: APPLICATION_GVR.version, resource: APPLICATION_GVR.resource, namespace: CONTROL_PLANE_NS }
+
+const statusOf = (e: unknown) => (e as { status?: number } | null)?.status
+
+/**
+ * The organisation's Project XRs; `[]` when the CRD is not served (an install
+ * without the control plane). The control plane holds every organisation's
+ * projects in `adhar-system`, so the list is narrowed to the selected one's.
+ */
+export function useProjectXRs() {
+  const { orgProjectNames } = useTeamProjects()
+  const org = orgProjectNames ? [...orgProjectNames].sort().join(',') : null
+  const select = useCallback(
+    (xs: kargo.ProjectLike[]) => (org === null ? xs : xs.filter((x) => orgOwns(new Set(org.split(',')), x.metadata.name))),
+    [org],
+  )
+  return useQuery({
+    select,
+    queryKey: ['deliver', 'xr', 'projects'],
+    queryFn: async (): Promise<kargo.ProjectLike[]> => {
+      try {
+        return (await k8sClient.listGeneric(undefined, PROJECT_GVR, CONTROL_PLANE_NS)) as unknown as kargo.ProjectLike[]
+      } catch (e) {
+        if (statusOf(e) === 404 || statusOf(e) === 403) return []
+        throw e
+      }
+    },
+    refetchInterval: useWatchSignal(PROJECT_XR_WATCH, [['deliver', 'xr', 'projects']]),
+    placeholderData: keepPreviousData,
+    retry: 1,
+  })
+}
+
+export interface AppXR {
+  metadata: { name: string; labels?: Record<string, string> }
+  spec?: { parameters?: { project?: string } }
+}
+
+/** Application XRs — names the apps of a project before anything is deployed. */
+export function useApplicationXRs() {
+  return useQuery({
+    queryKey: ['deliver', 'xr', 'applications'],
+    queryFn: async (): Promise<AppXR[]> => {
+      try {
+        return (await k8sClient.listGeneric(undefined, APPLICATION_GVR, CONTROL_PLANE_NS)) as unknown as AppXR[]
+      } catch (e) {
+        if (statusOf(e) === 404 || statusOf(e) === 403) return []
+        throw e
+      }
+    },
+    refetchInterval: useWatchSignal(APPLICATION_XR_WATCH, [['deliver', 'xr', 'applications']]),
+    placeholderData: keepPreviousData,
+    retry: 1,
+  })
+}
+
+/**
+ * Every Argo CD Application, across AppProjects. The control plane's apps
+ * (`<project>-<app>-<env>`) live in the project's own AppProject, not in the
+ * console's configured one, so the project-scoped list would miss them.
+ */
+export function useAllArgoApps() {
+  return useQuery({
+    queryKey: ['argocd', 'apps', '*all*'],
+    queryFn: () => argocdClient.listApplications(),
+    refetchInterval: useArgoAppsSignal(),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** The project an Application XR belongs to (the control plane maps `default`/empty to `adhar`). */
+export function xrProject(x: AppXR): string {
+  const p = (x.spec?.parameters?.project ?? x.metadata.labels?.['adhar.io/project'] ?? '').trim()
+  return !p || p === 'default' ? 'adhar' : p
+}
+
+/**
+ * The selected team's lens plus the names of the applications it owns — what
+ * Harbor repositories and CI gates are matched by (team-deliver.ts). `key`
+ * changes only when either does, for memo and query keys.
+ */
+export function useTeamDelivery() {
+  const team = useTeamProjects()
+  const xrs = useApplicationXRs()
+  const projects = useProjectXRs()
+  const apps = useMemo(
+    () =>
+      teamApplicationNames(
+        team,
+        (xrs.data ?? []).map((x) => ({ name: x.metadata.name, project: xrProject(x) })),
+        (projects.data ?? []).map((p) => ({ name: p.metadata.name, applications: ((p.status as { applications?: unknown } | undefined)?.applications as string[] | undefined) ?? [] })),
+      ),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [team.key, xrs.data, projects.data],
+  )
+  const appsKey = [...apps].sort().join(',')
+  return { team, apps, key: `${team.key}#${appsKey}` }
+}
+
+
 /* ─────────── ArgoCD ─────────── */
 
 /**
@@ -75,12 +189,27 @@ function useArgoAppSignal(name: string | undefined, key: string) {
 const KARGO = 'kargo.akuity.io'
 const TRIVY = 'aquasecurity.github.io'
 
+/**
+ * Argo CD applications. With no team selected, those of the console's Argo CD
+ * project, as always. With a team selected, the team's: they live in its
+ * projects' own AppProjects, so every application is read (the same list and
+ * cache as `useAllArgoApps`) and only the team's kept — platform packages
+ * (`default`) belong to no team (team-deliver.ts).
+ */
 export function useApplications() {
   const project = useArgocdProject()
+  const team = useTeamProjects()
+  const scoped = team.filtering
+  const select = useCallback(
+    (apps: argocd.Application[]) => apps.filter((a) => argoAppOfTeam(team, a)),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [team.key],
+  )
   return useQuery({
-    queryKey: ['argocd', 'apps', project],
-    queryFn: () => argocdClient.listApplications(project),
+    queryKey: scoped ? ['argocd', 'apps', '*all*'] : ['argocd', 'apps', project],
+    queryFn: () => (scoped ? argocdClient.listApplications() : argocdClient.listApplications(project)),
     refetchInterval: useArgoAppsSignal(),
+    ...(scoped ? { select } : {}),
   })
 }
 
@@ -190,6 +319,20 @@ export function useRollbackApplication() {
 // warehouse, which is the application.
 const ALL_PROJECTS = ''
 
+/**
+ * Kargo objects of the selected team only (its projects' Kargo namespaces);
+ * every one with no team. Applied as the queries' `select`, so the cache stays
+ * cluster-wide and switching team needs no refetch.
+ */
+function useKargoTeamSelect<T extends { project: string }>() {
+  const team = useTeamProjects()
+  return useCallback(
+    (xs: T[]) => (team.filtering ? xs.filter((x) => kargoOfTeam(team, x)) : xs),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [team.key],
+  )
+}
+
 /** Cluster-wide Kargo watch — one per resource, shared by every panel. */
 export function kargoWatch(resource: 'stages' | 'freights' | 'promotions' | 'warehouses') {
   return { group: KARGO, version: 'v1alpha1', resource }
@@ -200,6 +343,7 @@ export function useStages() {
   return useQuery({
     queryKey: ['kargo', 'stages', project],
     queryFn: () => kargoClient.listStages(project),
+    select: useKargoTeamSelect<kargo.Stage>(),
     refetchInterval: useWatchSignal(kargoWatch('stages'), [['kargo', 'stages']]),
   })
 }
@@ -209,6 +353,7 @@ export function useFreight() {
   return useQuery({
     queryKey: ['kargo', 'freight', project],
     queryFn: () => kargoClient.listFreight(project),
+    select: useKargoTeamSelect<kargo.Freight>(),
     refetchInterval: useWatchSignal(kargoWatch('freights'), [['kargo', 'freight']]),
   })
 }
@@ -238,6 +383,7 @@ export function usePromotions() {
   return useQuery({
     queryKey: ['kargo', 'promotions', project],
     queryFn: () => kargoClient.listPromotions(project),
+    select: useKargoTeamSelect<kargo.Promotion>(),
     refetchInterval: useWatchSignal(kargoWatch('promotions'), [['kargo', 'promotions']]),
   })
 }
@@ -247,6 +393,7 @@ export function useWarehouses() {
   return useQuery({
     queryKey: ['kargo', 'warehouses', project],
     queryFn: () => kargoClient.listWarehouses(project),
+    select: useKargoTeamSelect<kargo.Warehouse>(),
     // Cluster-wide watch: a superset of the project list (which itself falls
     // back to every namespace), and the same watch Flow's warehouse list uses.
     refetchInterval: useWatchSignal(kargoWatch('warehouses'), [['kargo', 'warehouses']]),
@@ -367,8 +514,11 @@ export function useArtifacts(repo?: string) {
 export function useRegistryArtifacts(limitRepos = 60) {
   const projects = useHarborProjects()
   const list = projects.data ?? []
+  // A team's registry is the repositories named after its applications; they
+  // are dropped before the fan-out, so the cap counts only the team's.
+  const { team, apps, key } = useTeamDelivery()
   return useQuery({
-    queryKey: ['harbor', 'all-artifacts', list.map((p) => p.name).join(',')],
+    queryKey: ['harbor', 'all-artifacts', list.map((p) => p.name).join(','), team.filtering ? key : ''],
     enabled: list.length > 0,
     staleTime: 60_000,
     retry: false,
@@ -376,7 +526,7 @@ export function useRegistryArtifacts(limitRepos = 60) {
       const repos: Array<{ project: string; name: string }> = []
       for (const p of list) {
         const rs = await harborClient.listRepositories(p.name)
-        for (const r of rs) repos.push({ project: p.name, name: r.name })
+        for (const r of rs) if (registryRepoOfTeam(team, apps, r.name)) repos.push({ project: p.name, name: r.name })
       }
       const capped = repos.slice(0, limitRepos)
       const results = await Promise.all(
@@ -410,9 +560,16 @@ export function useHarborProjects() {
 
 /** Repositories of one explicit project (the registry page's project selector). */
 export function useProjectRepositories(project?: string) {
+  const { team, apps, key } = useTeamDelivery()
+  const select = useCallback(
+    (repos: harbor.Repository[]) => repos.filter((r) => registryRepoOfTeam(team, apps, r.name)),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [key],
+  )
   return useQuery({
     queryKey: ['harbor', 'repos', project ?? '*'],
     queryFn: () => harborClient.listRepositories(project ?? ''),
+    select,
     staleTime: 30_000,
   })
 }

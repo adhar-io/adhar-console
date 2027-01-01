@@ -40,6 +40,7 @@ import { branchHref, commitHref, prHref, useBranchesAndCommitsFor, useDeployment
 import { isPlainLeftClick, navigateTo } from '../data/work-nav.ts'
 import { DevBuilds } from './dev-builds.tsx'
 import { IssueSearch } from './issue-search.tsx'
+import { ItemAiWrite } from './ai-assist.tsx'
 import { RichEditor, RichView } from './rich-editor.tsx'
 import {
   Avatar,
@@ -508,7 +509,7 @@ export function Reactions({ c, target, className }: { c: PanelCtx; target: strin
   return (
     <div className={cn('flex flex-wrap items-center gap-1', className)}>
       {list.map((r) => (
-        <button key={r.emoji} type="button" disabled={!user?.email} aria-pressed={r.mine} title={r.who.join(', ')} onClick={() => toggle(r.emoji)} className={cn('inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px]', r.mine ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'bg-surface-sunken text-content-muted hover:text-content')}>
+        <button key={r.emoji} type="button" disabled={!user?.email} aria-pressed={r.mine} title={r.who.join(', ')} onClick={() => toggle(r.emoji)} className={cn('inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px]', r.mine ? 'bg-brand-500/10 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'bg-surface-sunken text-content-muted hover:text-content')}>
           <span aria-hidden>{r.emoji}</span>
           {r.count}
         </button>
@@ -661,7 +662,8 @@ export function CommentsPanel({ c }: { c: PanelCtx }) {
     })
   }
   const submit = () => {
-    if (!draft.trim()) return
+    // ⌘↵ held or pressed twice must not post the comment twice.
+    if (!draft.trim() || create.isPending) return
     create.mutate({ comment_html: withAttribution(html, user) }, {
       onSuccess: () => {
         setDraft('')
@@ -732,6 +734,9 @@ export function CommentsPanel({ c }: { c: PanelCtx }) {
         <div className="flex gap-1 border-b border-edge-subtle px-2 pt-1.5">
           <button type="button" onClick={() => setPreview(false)} className={cn('rounded-t px-2 pb-1 text-[11.5px] font-medium', !preview ? 'text-content' : 'text-content-subtle')}>Write</button>
           <button type="button" onClick={() => setPreview(true)} className={cn('rounded-t px-2 pb-1 text-[11.5px] font-medium', preview ? 'text-content' : 'text-content-subtle')}>Preview</button>
+          <span className="-mt-0.5 mb-1 ml-auto">
+            <ItemAiWrite c={c} kind="comment" current={draft} onApply={(md) => { setDraft(md); setPreview(false) }} />
+          </span>
         </div>
         {preview ? (
           <RichView html={html || '<p>Nothing to preview.</p>'} nameOf={nameOf} className="min-h-20 px-3 py-2" />
@@ -837,7 +842,8 @@ export function WorklogPanel({ c, compact }: { c: PanelCtx; compact?: boolean })
   const [spent, setSpent] = useState('')
   const [date, setDate] = useState(() => localDay())
   const [note, setNote] = useState('')
-  const [remaining, setRemaining] = useState('')
+  // `null` while the field is not being edited, so it can be cleared back to "auto".
+  const [remaining, setRemaining] = useState<string | null>(null)
   const d = doc?.data
   const logged = (d?.entries ?? []).reduce((n, e) => n + e.minutes, 0)
   const original = d?.originalMinutes ?? null
@@ -868,7 +874,7 @@ export function WorklogPanel({ c, compact }: { c: PanelCtx; compact?: boolean })
           e.preventDefault()
           const m = parseDuration(spent)
           if (!m || !user) {
-            toast.error('Enter time like 1h 30m, 45m or 2d')
+            toast.error(user ? 'Enter time like 1h 30m, 45m or 2d' : 'Sign in to log time.')
             return
           }
           save((p) => ({ ...p, entries: [...p.entries, { id: newId(), minutes: m, note: note.trim() || undefined, date, by: user.email, byName: user.name }], remainingMinutes: p.remainingMinutes != null ? Math.max(0, p.remainingMinutes - m) : p.remainingMinutes }), `Logged ${formatMinutes(m)}`)
@@ -898,12 +904,12 @@ export function WorklogPanel({ c, compact }: { c: PanelCtx; compact?: boolean })
         <span>Remaining</span>
         <input
           key={`r${d?.remainingMinutes}`}
-          value={remaining || (d?.remainingMinutes != null ? formatMinutes(d.remainingMinutes) : '')}
+          value={remaining ?? (d?.remainingMinutes != null ? formatMinutes(d.remainingMinutes) : '')}
           onChange={(e) => setRemaining(e.target.value)}
           placeholder="auto"
           onBlur={(e) => {
             const v = e.target.value.trim() === '' ? null : parseDuration(e.target.value)
-            setRemaining('')
+            setRemaining(null)
             if (v === undefined) return toast.error('Enter time like 4h or 2d')
             if (v !== (d?.remainingMinutes ?? null)) save((p) => ({ ...p, remainingMinutes: v }))
           }}

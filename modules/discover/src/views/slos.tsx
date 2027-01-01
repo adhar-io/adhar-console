@@ -121,7 +121,7 @@ export function Slos() {
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[12px] text-content-muted">Objectives evaluated live against Prometheus · multi-window burn-rate status</p>
         {serviceFilter ? (
-          <button type="button" onClick={() => setServiceFilter(undefined)} title="Show all services" className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent bg-brand-50 px-2 font-mono text-[11px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+          <button type="button" onClick={() => setServiceFilter(undefined)} title="Show all services" className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent bg-brand-500/10 px-2 font-mono text-[11px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             service={serviceFilter} <span aria-hidden>×</span>
           </button>
         ) : null}
@@ -378,7 +378,8 @@ function SloDrawer({ def, ev, onClose, onEdit, onDelete }: { def: SloDefinition;
                   a.href = url
                   a.download = `slo-${slugify(def.id)}.yaml`
                   a.click()
-                  URL.revokeObjectURL(url)
+                  // Not at once: Safari cancels a download whose URL is revoked in the same tick.
+                  setTimeout(() => URL.revokeObjectURL(url), 1000)
                 }}
               >
                 Download
@@ -512,7 +513,7 @@ function SloEditor({ initial, existing, onClose, onSaved }: { initial: SloDefini
           <Field label="Objective">
             <div className="flex flex-wrap items-center gap-1">
               {[99, 99.5, 99.9, 99.95, 99.99].map((o) => (
-                <button key={o} type="button" onClick={() => set({ objective: o })} className={cn('h-8 rounded-md border px-2.5 font-mono text-[11px]', d.objective === o ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>{o}%</button>
+                <button key={o} type="button" onClick={() => set({ objective: o })} className={cn('h-8 rounded-md border px-2.5 font-mono text-[11px]', d.objective === o ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default text-content-muted hover:text-content')}>{o}%</button>
               ))}
               <input type="number" step="0.01" min="1" max="99.999" value={d.objective} onChange={(e) => set({ objective: Number(e.target.value) })} aria-label="Custom objective" className={cn(inputCls, 'w-24 font-mono')} />
             </div>

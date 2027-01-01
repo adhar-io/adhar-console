@@ -16,7 +16,7 @@ import { declaredSignals, INTERPRETER_TYPE, retryOf, type SignalDecl } from '../
 import { type RunViewTab, runViewTabs } from '../data/temporal-logs.ts'
 import { formatTemporalRef, isClosed, type TemporalRun, type TemporalRunRef } from '../data/temporal.ts'
 import { TemporalApprovalCard } from './approval-card.tsx'
-import { Drawer, ErrorNote, Loading } from './common.tsx'
+import { Drawer, ErrorNote, Loading, withTabIcons } from './common.tsx'
 import { HistoryTab } from './history-tab.tsx'
 import { QueriesTab } from './queries-tab.tsx'
 import { TemporalLogsTab } from './temporal-logs-tab.tsx'
@@ -110,7 +110,7 @@ export function TemporalRunView({ runRef, tab, node, onClose, onParams }: Tempor
       ) : (
         <div className="space-y-4 p-4 sm:p-5">
           <TemporalRunHeader run={run} now={now} snapshotName={snapshot?.name} submitter={snapshot?.submitter ?? run.submitter} pending={d.data?.pendingActivities.length ?? 0} />
-          <Tabs tabs={tabs} value={active} onChange={(t) => onParams({ tab: t })} ariaLabel="Run views">
+          <Tabs tabs={withTabIcons(tabs)} value={active} onChange={(t) => onParams({ tab: t })} ariaLabel="Run views">
             {() => (
               <div className="pt-3">
                 {active === 'graph' ? (

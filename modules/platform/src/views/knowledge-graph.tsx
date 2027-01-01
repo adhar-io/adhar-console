@@ -463,7 +463,7 @@ function Finder({
                   onClick={() => onSelect(n.id)}
                   className={cn(
                     'inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]',
-                    selected === n.id ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content',
+                    selected === n.id ? 'border-transparent bg-brand-500/10 text-brand-800 dark:text-brand-200' : 'border-edge-default text-content-muted hover:border-edge-strong hover:text-content',
                   )}
                 >
                   <span className="size-1.5 shrink-0 rounded-full" style={{ background: KIND_HEX[n.kind] }} />
@@ -577,7 +577,7 @@ function Inspector({
         </div>
         <div className="mb-1 mt-1.5 flex flex-wrap gap-1.5">
           {!centred ? (
-            <button type="button" onClick={() => onCentre(node.id)} className="rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300">
+            <button type="button" onClick={() => onCentre(node.id)} className="rounded-md bg-brand-500/10 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:text-brand-300">
               Centre here
             </button>
           ) : null}

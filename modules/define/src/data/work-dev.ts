@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { argocd, gitea, k8s } from '@adhar/api-clients'
-import { useGiteaOrg } from '@adhar/shell-ui'
+import { useGiteaOrgs } from '@adhar/shell-ui'
 import { buildsForPr, type DevBuild, mentionsKey, type RawPipelineRun, repoFromUrl, toDevBuild } from './work-dev-match.ts'
 
 /**
@@ -78,21 +78,31 @@ async function giteaGet<T>(path: string): Promise<T> {
   return (await res.json()) as T
 }
 
-/** Pull requests in the org that mention the key. */
+/**
+ * Pull requests that mention the key: one search per Gitea organisation the
+ * caller's projects keep repositories in. A repository outside the tenancy
+ * organisation is named by its address (`owner/name`), which every read below
+ * and Develop's links take as is.
+ */
 export function usePullRequestsFor(key: string | undefined) {
-  const org = useGiteaOrg()
+  const { home: org, orgs, settled } = useGiteaOrgs()
   return useQuery({
-    queryKey: ['define-dev', 'prs', org, key],
-    enabled: !!key && !!org,
+    queryKey: ['define-dev', 'prs', org, orgs.join(','), key],
+    enabled: !!key && !!org && settled,
     staleTime: 60_000,
     retry: false,
     queryFn: async (): Promise<DevPr[]> => {
-      const qs = new URLSearchParams({ q: key!, type: 'pulls', state: 'all', owner: org, limit: '30' })
-      const rows = await giteaGet<RawSearchIssue[]>(`/api/v1/repos/issues/search?${qs}`)
-      return rows
-        .filter((r) => mentionsKey(`${r.title}\n${r.body ?? ''}`, key!))
-        .map((r) => ({
-          repo: r.repository?.name ?? '',
+      const perOwner = await Promise.all(orgs.map(async (owner) => {
+        const qs = new URLSearchParams({ q: key!, type: 'pulls', state: 'all', owner, limit: '30' })
+        const found = giteaGet<RawSearchIssue[]>(`/api/v1/repos/issues/search?${qs}`)
+        // A project organisation that is not there yet has no pull requests; the tenancy one must answer.
+        const rows = await (owner === org ? found : found.catch(() => [] as RawSearchIssue[]))
+        return rows.map((r) => ({ r, owner }))
+      }))
+      return perOwner.flat()
+        .filter(({ r }) => mentionsKey(`${r.title}\n${r.body ?? ''}`, key!))
+        .map(({ r, owner }) => ({
+          repo: r.repository?.name ? gitea.repoAddress(owner, r.repository.name, org) : '',
           number: r.number,
           title: r.title,
           state: r.state,
@@ -108,14 +118,14 @@ export function usePullRequestsFor(key: string | undefined) {
 
 /** Branches and commits mentioning the key, across recent repos (on demand). */
 export function useBranchesAndCommitsFor(key: string | undefined, extraRepos: string[], enabled: boolean) {
-  const org = useGiteaOrg()
+  const { home: org, orgs, settled } = useGiteaOrgs()
   return useQuery({
-    queryKey: ['define-dev', 'scan', org, key, [...extraRepos].sort().join(',')],
-    enabled: enabled && !!key && !!org,
+    queryKey: ['define-dev', 'scan', org, orgs.join(','), key, [...extraRepos].sort().join(',')],
+    enabled: enabled && !!key && !!org && settled,
     staleTime: 120_000,
     retry: false,
     queryFn: async () => {
-      const repos = await giteaClient.listRepos(org)
+      const { repos } = await gitea.listReposAcross((o) => giteaClient.listRepos(o), orgs, org)
       const recent = [...repos].sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? '')).slice(0, 8).map((r) => r.name)
       const scan = [...new Set([...extraRepos.filter(Boolean), ...recent])]
       const branches: DevBranch[] = []
@@ -152,7 +162,7 @@ export interface DevDeployment {
  * (GitOps) are reported in `indirect` — the console can't tie them to the PR.
  */
 export function useDeploymentsFor(prs: DevPr[] | undefined) {
-  const org = useGiteaOrg()
+  const { home: org } = useGiteaOrgs()
   const merged = (prs ?? []).filter((p) => p.merged)
   return useQuery({
     queryKey: ['define-dev', 'deploy', org, merged.map((p) => `${p.repo}#${p.number}`).join(',')],
@@ -164,12 +174,13 @@ export function useDeploymentsFor(prs: DevPr[] | undefined) {
       const out: DevDeployment[] = []
       let indirect = 0
       for (const pr of merged) {
-        const detail = await giteaGet<{ merge_commit_sha?: string | null }>(`/api/v1/repos/${encodeURIComponent(org)}/${encodeURIComponent(pr.repo)}/pulls/${pr.number}`).catch(() => ({ merge_commit_sha: null }))
+        const at = gitea.parseRepoAddress(pr.repo, org)
+        const detail = await giteaGet<{ merge_commit_sha?: string | null }>(`/api/v1/repos/${encodeURIComponent(at.owner)}/${encodeURIComponent(at.name)}/pulls/${pr.number}`).catch(() => ({ merge_commit_sha: null }))
         const sha = detail.merge_commit_sha
         const deploying = apps.filter((a) =>
           [a.spec.source, ...(a.spec.sources ?? [])].some((s) => {
             const r = repoFromUrl(s?.repoURL)
-            return r && r.repo === pr.repo.toLowerCase() && r.owner === org.toLowerCase()
+            return r && r.repo === at.name.toLowerCase() && r.owner === at.owner.toLowerCase()
           })
         )
         if (!deploying.length) indirect++
@@ -225,7 +236,7 @@ export interface PrBuilds {
  * Kubernetes gateway as the signed-in user.
  */
 export function useBuildsFor(prs: DevPr[] | undefined) {
-  const org = useGiteaOrg()
+  const { home: org } = useGiteaOrgs()
   const list = [...(prs ?? [])].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')).slice(0, 8)
   return useQuery({
     queryKey: ['define-dev', 'builds', org, list.map((p) => `${p.repo}#${p.number}`).join(',')],
@@ -243,8 +254,9 @@ export function useBuildsFor(prs: DevPr[] | undefined) {
       if (!runs.length) return list.map((p) => ({ repo: p.repo, number: p.number, builds: [] }))
       const out: PrBuilds[] = []
       for (const p of list) {
-        const d = await giteaGet<{ merge_commit_sha?: string | null; head?: { sha?: string; ref?: string } }>(`/api/v1/repos/${encodeURIComponent(org)}/${encodeURIComponent(p.repo)}/pulls/${p.number}`).catch(() => undefined)
-        out.push({ repo: p.repo, number: p.number, builds: d ? buildsForPr(runs, { repo: p.repo, number: p.number, headSha: d.head?.sha, headRef: d.head?.ref, mergeSha: p.merged ? d.merge_commit_sha : null }).slice(0, 3) : [] })
+        const at = gitea.parseRepoAddress(p.repo, org)
+        const d = await giteaGet<{ merge_commit_sha?: string | null; head?: { sha?: string; ref?: string } }>(`/api/v1/repos/${encodeURIComponent(at.owner)}/${encodeURIComponent(at.name)}/pulls/${p.number}`).catch(() => undefined)
+        out.push({ repo: p.repo, number: p.number, builds: d ? buildsForPr(runs, { repo: at.name, number: p.number, headSha: d.head?.sha, headRef: d.head?.ref, mergeSha: p.merged ? d.merge_commit_sha : null }).slice(0, 3) : [] })
       }
       return out
     },

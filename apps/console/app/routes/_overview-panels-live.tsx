@@ -3,7 +3,8 @@ import { AreaChart, StatusBadge } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { Generic } from '@adhar/api-clients/k8s'
 import { useClusterSignals } from '~/data/cluster-signals.ts'
-import { useDiscoverSlos, useGiteaFlow, useGoldenSignals } from '~/data/cross-module-signals.ts'
+import { useDiscoverSlos, useGoldenSignals } from '~/data/cross-module-signals.ts'
+import { useTeamEventListeners, useTeamGiteaFlow, useTeamPipelineRuns } from '~/data/team-signals.ts'
 import {
   cnpgCluster,
   useCnpgPoolMetrics,
@@ -19,12 +20,10 @@ import {
   useCiliumClusterPolicies,
   useCiliumNodes,
   useCiliumPolicies,
-  useEventListeners,
   useGateways,
   useHttpRoutes,
   useKafkas,
   useKafkaTopics,
-  usePipelineRuns,
 } from '~/data/platform-signals.ts'
 import { type PromSample, scalar } from '~/data/prom-instant.ts'
 import { gate, PanelCard, PanelEmpty, PanelHead, PanelLoading, SignalTile, Stat } from './_overview-panels.tsx'
@@ -472,14 +471,15 @@ export function ServiceHealthGridPanel() {
 /* ═════════════════════ Delivery flow · Gitea ═════════════════════ */
 
 export function EngineeringVelocityPanel() {
-  const q = useGiteaFlow(30)
+  const q = useTeamGiteaFlow(30)
   const f = q.data
   const head = <PanelHead title="Engineering velocity" subtitle="Gitea · last 30 days" to="/develop?section=prs" />
   const blocked = gate(q, !f || (f.merged.length === 0 && f.commits.length === 0), 'No merged pull requests or commits in the last 30 days.', 'Gitea')
   if (blocked || !f) return <PanelCard>{head}{blocked}</PanelCard>
   const cycle = median(f.merged.map((p) => Date.parse(p.merged_at ?? '') - Date.parse(p.created_at)).filter((n) => n >= 0))
   const authors = new Set(f.commits.map((c) => c.author.login)).size
-  const closedTotal = f.merged.length + f.closedUnmerged
+  // Null under a team: PRs closed unmerged are counted across every repository (team-signals.ts).
+  const closedTotal = f.closedUnmerged == null ? null : f.merged.length + f.closedUnmerged
   return (
     <PanelCard>
       {head}
@@ -490,14 +490,14 @@ export function EngineeringVelocityPanel() {
         <Stat label="Contributors" value={authors} tone="slate" />
       </div>
       <div className="mt-3 text-[11px] text-content-muted">
-        {closedTotal ? (
+        {closedTotal == null ? null : closedTotal ? (
           <>
             Merge rate <span className="font-mono text-content">{Math.round((f.merged.length / closedTotal) * 100)}%</span> of {closedTotal} closed PRs ·{' '}
           </>
         ) : (
           'No pull requests closed · '
         )}
-        {f.repos} repositories
+        {f.repos == null ? "Across the team's repositories" : `${f.repos} repositories`}
         {f.unreadableRepos ? ` · ${f.unreadableRepos} unreadable (excluded)` : ''}
       </div>
     </PanelCard>
@@ -505,7 +505,7 @@ export function EngineeringVelocityPanel() {
 }
 
 export function PrThroughputPanel() {
-  const q = useGiteaFlow(56)
+  const q = useTeamGiteaFlow(56)
   const weeks = useMemo(() => {
     const now = Date.now()
     const buckets = Array.from({ length: 8 }, (_, i) => ({ start: now - (8 - i) * 7 * 86_400_000, n: 0, cycle: [] as number[] }))
@@ -548,7 +548,7 @@ export function PrThroughputPanel() {
 }
 
 export function TeamActivityPanel() {
-  const q = useGiteaFlow(30)
+  const q = useTeamGiteaFlow(30)
   const rows = useMemo(() => {
     const m = new Map<string, { commits: number; repos: Set<string> }>()
     for (const c of q.data?.commits ?? []) {
@@ -617,7 +617,7 @@ function toRuns(items: Generic[] | undefined): RunRow[] {
 }
 
 export function BuildRuntimePanel() {
-  const q = usePipelineRuns()
+  const q = useTeamPipelineRuns()
   const rows = useMemo(() => {
     const m = new Map<string, { durations: number[]; last: RunRow }>()
     for (const r of toRuns(q.data as Generic[] | undefined)) {
@@ -656,7 +656,7 @@ export function BuildRuntimePanel() {
 }
 
 export function PipelineSuccessTrendPanel() {
-  const q = usePipelineRuns()
+  const q = useTeamPipelineRuns()
   const days = useMemo(() => {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -697,8 +697,8 @@ export function PipelineSuccessTrendPanel() {
 }
 
 export function WorkflowTriggersPanel() {
-  const els = useEventListeners()
-  const runs = usePipelineRuns()
+  const runs = useTeamPipelineRuns()
+  const els = useTeamEventListeners(runs.data as Generic[] | undefined)
   const rows = useMemo(() => {
     const weekAgo = Date.now() - 7 * 86_400_000
     const fired = new Map<string, number>()

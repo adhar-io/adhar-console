@@ -758,3 +758,68 @@ export function taskOrdinal(blocks: Block[], blockIndex: number, itemIndex: numb
   }
   return n
 }
+
+/* ───── page list: sort, visible rows, keyboard ───── */
+
+export type PageSort = 'manual' | 'title' | 'updated'
+
+export const PAGE_SORT: Record<PageSort, string> = { manual: 'Manual order', title: 'Title A–Z', updated: 'Recently updated' }
+
+/** Re-order every level of the tree. `manual` keeps the stored order. */
+export function sortTree(nodes: PageNode[], sort: PageSort): PageNode[] {
+  if (sort === 'manual') return nodes
+  const cmp = sort === 'title'
+    ? (a: PageNode, b: PageNode) => a.page.title.localeCompare(b.page.title, undefined, { sensitivity: 'base', numeric: true })
+    : (a: PageNode, b: PageNode) => b.page.updatedAt.localeCompare(a.page.updatedAt)
+  return [...nodes].sort(cmp).map((n) => ({ ...n, children: sortTree(n.children, sort) }))
+}
+
+/** One visible line of the page tree. */
+export interface TreeRow {
+  id: string
+  depth: number
+  parent: string | null
+  hasChildren: boolean
+  open: boolean
+}
+
+/** The rows on screen, top to bottom: children appear only under an expanded parent. */
+export function flattenTree(nodes: PageNode[], expanded: ReadonlySet<string>, parent: string | null = null): TreeRow[] {
+  const out: TreeRow[] = []
+  for (const n of nodes) {
+    const open = n.children.length > 0 && expanded.has(n.page.id)
+    out.push({ id: n.page.id, depth: n.depth, parent, hasChildren: n.children.length > 0, open })
+    if (open) out.push(...flattenTree(n.children, expanded, n.page.id))
+  }
+  return out
+}
+
+/**
+ * What an arrow key does in the page list (the tree pattern): up / down walk
+ * the visible rows, right opens a closed branch or steps into an open one,
+ * left closes an open branch or steps out to the parent. Null = not ours.
+ */
+export function treeKeyMove(rows: TreeRow[], id: string | undefined, key: string): { focus?: string; expand?: string; collapse?: string } | null {
+  if (!rows.length) return null
+  const i = rows.findIndex((r) => r.id === id)
+  const row = rows[i]
+  switch (key) {
+    case 'ArrowDown':
+      return { focus: rows[Math.min(rows.length - 1, i + 1)].id }
+    case 'ArrowUp':
+      return { focus: rows[Math.max(0, i - 1)].id }
+    case 'Home':
+      return { focus: rows[0].id }
+    case 'End':
+      return { focus: rows[rows.length - 1].id }
+    case 'ArrowRight':
+      if (!row?.hasChildren) return null
+      return row.open ? { focus: rows[i + 1].id } : { expand: row.id }
+    case 'ArrowLeft':
+      if (!row) return null
+      if (row.open) return { collapse: row.id }
+      return row.parent ? { focus: row.parent } : null
+    default:
+      return null
+  }
+}

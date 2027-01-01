@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, PageHeader, RefreshButton } from '@adhar/shell-ui';
 import { formatRelative } from '@adhar/utils';
-import { type RepoIssue, useOrgIssues, useRepos } from '../data/git.ts';
+import { type RepoIssue, useOrgIssues, useRepoAddress, useRepos } from '../data/git.ts';
 import { itemRef, parseItemRef, useDevelopParams, useGoDevelop, useSetDevelopParams } from '../data/nav.ts';
 import { IconPlus } from '../components/repo-bits.tsx';
 import {
@@ -56,7 +56,8 @@ export function Issues() {
   // it they are idle, so a tile must say loading/unknown rather than 0.
   const repoGate = repos.data ? null : repos.isError ? '—' : repos.isLoading ? '…' : null;
   const view = (['open', 'closed', 'all'].includes(params.state ?? '') ? params.state : 'open') as View;
-  const repo = params.repo && repos.data?.some((r) => r.name === params.repo) ? params.repo : undefined;
+  const linked = useRepoAddress(params.repo);
+  const repo = linked && repos.data?.some((r) => r.name === linked) ? linked : undefined;
 
   const openQ = useOrgIssues('open', repo);
   const closedQ = useOrgIssues('closed', repo);
@@ -177,7 +178,7 @@ export function Issues() {
 
       <div className='rounded-xl border border-edge-default bg-surface-raised p-2 shadow-sm'>
         <div className='flex flex-wrap items-center gap-2'>
-          <SearchField ref={searchRef} value={repoGate ?? (search)} onChange={setSearch} placeholder='Search title, number, label, author…' slashHint />
+          <SearchField ref={searchRef} value={search} onChange={setSearch} placeholder='Search title, number, label, author…' slashHint />
           <RepoFilter value={repo} onChange={(r) => setParams({ repo: r })} />
           <IssueFilters
             count={chips.length - (quick !== 'none' ? 1 : 0)}
@@ -271,7 +272,8 @@ function IssueRow({ issue: i, showRepo, onOpen, onRepo, onAuthor, onLabel }: {
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen();
+        // Only the row's own key: Enter on a control inside it is that control's.
+        if (e.key === 'Enter' && e.target === e.currentTarget) onOpen();
       }}
       className='group flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-sunken/50 focus-visible:bg-surface-sunken/50 focus-visible:outline-none'
     >

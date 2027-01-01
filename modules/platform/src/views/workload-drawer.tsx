@@ -18,6 +18,7 @@ import {
   DrawerWidenButton,
   useDrawerWidth,
   useOverlayDismiss,
+  Select,
 } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import type { k8s } from '@adhar/api-clients'
@@ -32,6 +33,8 @@ import { PodYamlPanel } from './pod-yaml.tsx'
 import { PodMetricsPanel } from './pod-metrics.tsx'
 import { WorkloadOpsForKind } from './workload-ops.tsx'
 import { AccessDenied } from '../components/role-gate.tsx'
+import { TabIcon } from './tab-icons.tsx'
+import { LoadingDetail, LoadingRows } from '../components/loading-skeleton.tsx'
 
 /**
  * Rich, OpenShift-style detail drawer for Deployments / StatefulSets /
@@ -181,13 +184,13 @@ function healthOf(kind: WorkloadKind, obj: WorkloadObj): { kind: StatusKind; lab
 
 type Sub = 'overview' | 'scale' | 'metrics' | 'logs' | 'shell' | 'yaml' | 'events'
 const TABS: readonly TabDef<Sub>[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'scale', label: 'Scale / Rollout' },
-  { id: 'metrics', label: 'Metrics' },
-  { id: 'logs', label: 'Logs' },
-  { id: 'shell', label: 'Shell' },
-  { id: 'yaml', label: 'YAML' },
-  { id: 'events', label: 'Events' },
+  { id: 'overview', label: 'Overview', icon: TabIcon.overview },
+  { id: 'scale', label: 'Scale / Rollout', icon: TabIcon.scale },
+  { id: 'metrics', label: 'Metrics', icon: TabIcon.metrics },
+  { id: 'logs', label: 'Logs', icon: TabIcon.logs },
+  { id: 'shell', label: 'Shell', icon: TabIcon.shell },
+  { id: 'yaml', label: 'YAML', icon: TabIcon.yaml },
+  { id: 'events', label: 'Events', icon: TabIcon.events },
 ]
 
 interface Props {
@@ -357,7 +360,7 @@ function Overview({
   obj?: WorkloadObj
   loading: boolean
 }) {
-  if (loading) return <Centered>Loading…</Centered>
+  if (loading) return <LoadingDetail label="Loading workload" />
   if (!obj) return <Centered>Workload could not be loaded.</Centered>
   const c = countsOf(kind, obj)
   const containers = obj.spec?.template?.spec?.containers ?? []
@@ -682,7 +685,7 @@ function WorkloadRecentEvents({ namespace, name, kind }: { namespace: string; na
   return (
     <Section title="Recent events">
       {q.isLoading ? (
-        <div className="px-4 py-3 text-xs text-content-muted">Loading…</div>
+        <LoadingRows label="Loading events" rows={3} rowClassName="h-4" className="px-4 py-3" />
       ) : events.length === 0 ? (
         <div className="px-4 py-3 text-xs text-content-subtle">No recent events. See the Events tab for the full stream.</div>
       ) : (
@@ -720,7 +723,7 @@ function ScaleRollout({
   obj?: WorkloadObj
   loading: boolean
 }) {
-  if (loading) return <Centered>Loading…</Centered>
+  if (loading) return <LoadingDetail label="Loading workload" />
   if (!obj) return <Centered>Workload could not be loaded.</Centered>
   const c = countsOf(kind, obj)
 
@@ -1048,7 +1051,7 @@ function ArgoRolloutLadder({
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold text-content">
           Argo Rollout
-          <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+          <span className="rounded-md bg-brand-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 dark:text-brand-300">
             {isBlueGreen ? 'blue-green' : 'canary'}
           </span>
         </div>
@@ -1092,7 +1095,7 @@ function ArgoRolloutLadder({
                   className={cn(
                     'flex min-w-[7rem] flex-col rounded-lg border px-2.5 py-2 text-[11px]',
                     active
-                      ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                      ? 'border-transparent bg-brand-500/10'
                       : done
                         ? 'border-transparent bg-emerald-50 dark:bg-emerald-500/10'
                         : 'border-edge-subtle bg-surface-sunken',
@@ -1216,10 +1219,13 @@ function PodScopedTab({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-edge-default bg-surface-sunken p-2">
         <label className="text-[11px] font-medium text-content-subtle">Pod</label>
-        <select
+        <Select
+          controlSize="sm"
+          aria-label="Pod"
           value={activeName ?? ''}
           onChange={(e) => setSelected(e.target.value)}
-          className="rounded-md border border-edge-default bg-surface-raised px-2 py-1 text-xs"
+          wrapperClassName="min-w-0 max-w-full"
+          className="truncate text-xs"
         >
           {pods.map((p) => (
             <option key={p.metadata.name} value={p.metadata.name}>
@@ -1227,7 +1233,7 @@ function PodScopedTab({
               {podIsReady(p) ? '' : ` (${p.status?.phase ?? 'pending'})`}
             </option>
           ))}
-        </select>
+        </Select>
         <span className="ml-auto text-[11px] text-content-subtle">
           {pods.length} pod{pods.length === 1 ? '' : 's'} · showing {label} for the selected pod
         </span>
@@ -1321,7 +1327,7 @@ function Events({ namespace, name, kind }: { namespace: string; name: string; ki
       e.involvedObject.name === name &&
       e.involvedObject.kind === kind,
   )
-  if (q.isLoading) return <Centered>Loading events…</Centered>
+  if (q.isLoading) return <LoadingRows label="Loading events" rows={5} rowClassName="h-10" />
   if (filtered.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-edge-default bg-surface-sunken p-6 text-center text-sm text-content-muted">

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { Button, DataTable, EmptyState, Input, PageActions, Select, StatusBadge, Tabs, useToast, RefreshButton } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { useGeneric } from '../data/hooks.ts'
@@ -7,6 +7,7 @@ import { type CrHealth, crStatus, groupLabel, HEALTH_BADGE } from '../data/crd-s
 import { DrawerSection, ResourceDrawer, Row } from './resource-drawer.tsx'
 import { PodYamlPanel } from './pod-yaml.tsx'
 import { ListError } from './list-shell.tsx'
+import { TabIcon } from './tab-icons.tsx'
 
 interface Props {
   namespace?: string
@@ -24,24 +25,25 @@ interface Props {
 
 interface KindDef {
   id: string
+  icon?: ReactNode
   label: string
   description: string
   gvr: { group: string; version: string; resource: string; namespaced: boolean }
 }
 
 const KINDS: KindDef[] = [
-  { id: 'argocd-apps', label: 'Argo CD apps', description: 'GitOps applications and their sync / health state.', gvr: { group: 'argoproj.io', version: 'v1alpha1', resource: 'applications', namespaced: true } },
-  { id: 'rollouts', label: 'Rollouts', description: 'Argo Rollouts — canary and blue-green deployments.', gvr: { group: 'argoproj.io', version: 'v1alpha1', resource: 'rollouts', namespaced: true } },
-  { id: 'kargo-stages', label: 'Kargo stages', description: 'Promotion stages and the freight they run.', gvr: { group: 'kargo.akuity.io', version: 'v1alpha1', resource: 'stages', namespaced: true } },
-  { id: 'pipelineruns', label: 'Tekton runs', description: 'CI PipelineRuns and their outcome.', gvr: { group: 'tekton.dev', version: 'v1', resource: 'pipelineruns', namespaced: true } },
-  { id: 'compositions', label: 'Compositions', description: 'Crossplane compositions behind every Adhar resource.', gvr: { group: 'apiextensions.crossplane.io', version: 'v1', resource: 'compositions', namespaced: false } },
-  { id: 'kyverno', label: 'Kyverno policies', description: 'Cluster-wide admission and background policies (CEL ValidatingPolicies).', gvr: { group: 'policies.kyverno.io', version: 'v1', resource: 'validatingpolicies', namespaced: false } },
-  { id: 'cilium', label: 'Cilium policies', description: 'CiliumNetworkPolicies — L3–L7 network rules.', gvr: { group: 'cilium.io', version: 'v2', resource: 'ciliumnetworkpolicies', namespaced: true } },
-  { id: 'cnpg', label: 'Postgres clusters', description: 'CloudNativePG database clusters.', gvr: { group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', namespaced: true } },
-  { id: 'certs', label: 'Certificates', description: 'cert-manager certificates and their readiness.', gvr: { group: 'cert-manager.io', version: 'v1', resource: 'certificates', namespaced: true } },
-  { id: 'external-secrets', label: 'External secrets', description: 'Secrets synced from Vault / OpenBao.', gvr: { group: 'external-secrets.io', version: 'v1', resource: 'externalsecrets', namespaced: true } },
-  { id: 'keda', label: 'KEDA scalers', description: 'Event-driven ScaledObjects.', gvr: { group: 'keda.sh', version: 'v1alpha1', resource: 'scaledobjects', namespaced: true } },
-  { id: 'velero', label: 'Backups', description: 'Velero backups and their phase.', gvr: { group: 'velero.io', version: 'v1', resource: 'backups', namespaced: true } },
+  { id: 'argocd-apps', icon: TabIcon.gitops, label: 'Argo CD apps', description: 'GitOps applications and their sync / health state.', gvr: { group: 'argoproj.io', version: 'v1alpha1', resource: 'applications', namespaced: true } },
+  { id: 'rollouts', icon: TabIcon.rollouts, label: 'Rollouts', description: 'Argo Rollouts — canary and blue-green deployments.', gvr: { group: 'argoproj.io', version: 'v1alpha1', resource: 'rollouts', namespaced: true } },
+  { id: 'kargo-stages', icon: TabIcon.stages, label: 'Kargo stages', description: 'Promotion stages and the freight they run.', gvr: { group: 'kargo.akuity.io', version: 'v1alpha1', resource: 'stages', namespaced: true } },
+  { id: 'pipelineruns', icon: TabIcon.pipelines, label: 'Tekton runs', description: 'CI PipelineRuns and their outcome.', gvr: { group: 'tekton.dev', version: 'v1', resource: 'pipelineruns', namespaced: true } },
+  { id: 'compositions', icon: TabIcon.compositions, label: 'Compositions', description: 'Crossplane compositions behind every Adhar resource.', gvr: { group: 'apiextensions.crossplane.io', version: 'v1', resource: 'compositions', namespaced: false } },
+  { id: 'kyverno', icon: TabIcon.policy, label: 'Kyverno policies', description: 'Cluster-wide admission and background policies (CEL ValidatingPolicies).', gvr: { group: 'policies.kyverno.io', version: 'v1', resource: 'validatingpolicies', namespaced: false } },
+  { id: 'cilium', icon: TabIcon.network, label: 'Cilium policies', description: 'CiliumNetworkPolicies — L3–L7 network rules.', gvr: { group: 'cilium.io', version: 'v2', resource: 'ciliumnetworkpolicies', namespaced: true } },
+  { id: 'cnpg', icon: TabIcon.database, label: 'Postgres clusters', description: 'CloudNativePG database clusters.', gvr: { group: 'postgresql.cnpg.io', version: 'v1', resource: 'clusters', namespaced: true } },
+  { id: 'certs', icon: TabIcon.certificate, label: 'Certificates', description: 'cert-manager certificates and their readiness.', gvr: { group: 'cert-manager.io', version: 'v1', resource: 'certificates', namespaced: true } },
+  { id: 'external-secrets', icon: TabIcon.secret, label: 'External secrets', description: 'Secrets synced from Vault / OpenBao.', gvr: { group: 'external-secrets.io', version: 'v1', resource: 'externalsecrets', namespaced: true } },
+  { id: 'keda', icon: TabIcon.scaler, label: 'KEDA scalers', description: 'Event-driven ScaledObjects.', gvr: { group: 'keda.sh', version: 'v1alpha1', resource: 'scaledobjects', namespaced: true } },
+  { id: 'velero', icon: TabIcon.backup, label: 'Backups', description: 'Velero backups and their phase.', gvr: { group: 'velero.io', version: 'v1', resource: 'backups', namespaced: true } },
 ]
 
 const CRD_GVR = { group: 'apiextensions.k8s.io', version: 'v1', resource: 'customresourcedefinitions', namespaced: false }
@@ -87,8 +89,8 @@ export function CrdBrowser({ namespace }: Props) {
     <Tabs<TabId>
       variant="pills"
       tabs={[
-        ...KINDS.map((k) => ({ id: k.id, label: k.label, badge: <KindCount gvr={k.gvr} namespace={namespace} /> })),
-        { id: 'all', label: 'All definitions', badge: <CrdCount /> },
+        ...KINDS.map((k) => ({ id: k.id, label: k.label, icon: k.icon, badge: <KindCount gvr={k.gvr} namespace={namespace} /> })),
+        { id: 'all', label: 'All definitions', icon: TabIcon.all, badge: <CrdCount /> },
       ]}
       value={active || tab === 'all' ? tab : KINDS[0].id}
       onChange={setTab}
@@ -187,7 +189,7 @@ function KindPanel({ kind, namespace, onBack }: { kind: KindDef; namespace?: str
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
                   filter === f.id
-                    ? 'border-transparent bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200'
+                    ? 'border-transparent bg-brand-500/10 text-brand-800 dark:text-brand-200'
                     : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
                 )}
               >
@@ -274,8 +276,8 @@ function CrDrawer({ obj, kind, onClose }: { obj: CrObject; kind: KindDef; onClos
     <ResourceDrawer resource={obj} kindLabel={kind.label} statusBadge={<StatusBadge kind={HEALTH_BADGE[st.health]}>{st.label}</StatusBadge>} onClose={onClose}>
       <Tabs<'overview' | 'yaml'>
         tabs={[
-          { id: 'overview', label: 'Overview' },
-          { id: 'yaml', label: 'YAML' },
+          { id: 'overview', label: 'Overview', icon: TabIcon.overview },
+          { id: 'yaml', label: 'YAML', icon: TabIcon.yaml },
         ]}
         value={view}
         onChange={setView}
@@ -465,7 +467,7 @@ function AllDefinitions({ namespace }: { namespace?: string }) {
               cell: (c) => (
                 <div className="flex flex-wrap gap-1">
                   {(c.spec?.versions ?? []).filter((v) => v.served).map((v) => (
-                    <span key={v.name} className={cn('rounded px-1.5 py-0.5 font-mono text-[10px]', v.storage ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'bg-surface-sunken text-content-muted')} title={v.storage ? 'Storage version' : 'Served'}>
+                    <span key={v.name} className={cn('rounded px-1.5 py-0.5 font-mono text-[10px]', v.storage ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'bg-surface-sunken text-content-muted')} title={v.storage ? 'Storage version' : 'Served'}>
                       {v.name}
                     </span>
                   ))}
@@ -483,7 +485,7 @@ function AllDefinitions({ namespace }: { namespace?: string }) {
             },
             { key: 'age', header: 'Age', value: (c) => c.metadata.creationTimestamp ?? '', cell: (c) => age(c.metadata.creationTimestamp) },
           ]}
-          empty={<EmptyState title="No definitions match" description="Clear the search or change the group and scope filters." />}
+          empty={<EmptyState title="No definitions match" description="Nothing fits the search, group and scope set above." action={<Button size="sm" onClick={() => { setSearch(''); setGroup(''); setScope('') }}>Clear filters</Button>} />}
         />
       )}
     </div>

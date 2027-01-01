@@ -9,7 +9,7 @@ import {
   posthog,
   trivy,
 } from '@adhar/api-clients'
-import { docStore, useArgocdProject, useGiteaOrg, usePlaneWorkspace } from '@adhar/shell-ui'
+import { docStore, type GiteaOrgs, useArgocdProject, useGiteaOrgs, usePlaneWorkspace } from '@adhar/shell-ui'
 import { promRange } from './prom-instant.ts'
 import { useArgoApplications } from './argo-apps.ts'
 
@@ -78,14 +78,26 @@ export function takesPullRequests(r: Pick<gitea.Repo, 'mirror' | 'archived' | 'e
 
 const PR_SCAN_CONCURRENCY = 8
 
-export function useDevelopPRs() {
-  const ORG = useGiteaOrg()
-  // Same key as useDevelopRepos, so the widget reads the repo list once.
-  const repos = useQuery({
-    queryKey: ['ov', 'gitea', 'repos-summary', ORG],
-    queryFn: () => giteaClient.listRepos(ORG),
+/**
+ * The repositories these widgets count: the tenancy organisation's and those of
+ * every organisation the caller's projects keep theirs in. A repository outside
+ * the tenancy organisation is named `owner/name`, which the client and Develop's
+ * links take as is.
+ */
+function reposSummaryQuery(o: GiteaOrgs) {
+  return {
+    queryKey: ['ov', 'gitea', 'repos-summary', o.home, o.orgs.join(',')] as const,
+    queryFn: async () => (await gitea.listReposAcross((org) => giteaClient.listRepos(org), o.orgs, o.home)).repos,
+    enabled: o.settled,
     staleTime: REFRESH_MS,
-  })
+  }
+}
+
+export function useDevelopPRs() {
+  const giteaOrgs = useGiteaOrgs()
+  const ORG = giteaOrgs.home
+  // Same key as useDevelopRepos, so the widget reads the repo list once.
+  const repos = useQuery(reposSummaryQuery(giteaOrgs))
   const targets = (repos.data ?? []).filter(takesPullRequests)
   return useQuery({
     queryKey: ['ov', 'gitea', 'prs', ORG, targets.map((r) => r.name).join(',')],
@@ -141,15 +153,16 @@ export interface GiteaFlow {
 const FLOW_REPO_CAP = 40
 
 export function useGiteaFlow(days = 30) {
-  const ORG = useGiteaOrg()
+  const { home: ORG, orgs, settled } = useGiteaOrgs()
   // The repo list is read inside the same query (not a separate, gating
   // `enabled` query): a disabled query has no error state, so an unreachable
   // Gitea used to surface as "no activity in the last 30 days".
   return useQuery({
-    queryKey: ['ov', 'gitea', 'flow', ORG, days],
+    queryKey: ['ov', 'gitea', 'flow', ORG, orgs.join(','), days],
+    enabled: settled,
     queryFn: async (): Promise<GiteaFlow> => {
       const windowStartMs = Date.now() - days * 86_400_000
-      const repos = await giteaClient.listRepos(ORG)
+      const { repos } = await gitea.listReposAcross((o) => giteaClient.listRepos(o), orgs, ORG)
       const list = repos.filter((r) => !r.archived && !r.empty).slice(0, FLOW_REPO_CAP)
       // A repo whose reads fail is counted, not silently treated as "no
       // activity". If every repo fails, Gitea itself is the problem — throw so
@@ -197,12 +210,7 @@ export function useGiteaFlow(days = 30) {
 }
 
 export function useDevelopRepos() {
-  const ORG = useGiteaOrg()
-  return useQuery({
-    queryKey: ['ov', 'gitea', 'repos-summary', ORG],
-    queryFn: () => giteaClient.listRepos(ORG),
-    staleTime: REFRESH_MS,
-  })
+  return useQuery(reposSummaryQuery(useGiteaOrgs()))
 }
 
 export function useAirbyteConnections() {

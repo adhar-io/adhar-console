@@ -265,7 +265,7 @@ function FloatingEdge({ id, source, target, markerEnd, style, data }: EdgeProps<
             className={cn(
               'nodrag nopan pointer-events-none absolute rounded px-1 py-px text-[9.5px] leading-tight ring-1',
               data.lit
-                ? 'z-10 bg-brand-50 text-brand-700 ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30'
+                ? 'z-10 bg-brand-500/10 text-brand-700 ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30'
                 : 'bg-surface-raised text-content-subtle ring-edge-subtle',
             )}
             style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, opacity: (style?.opacity as number) ?? 1 }}
@@ -659,7 +659,7 @@ function Canvas({ root, nodes, edges, truncated, focusedId, onFocus, onRecentre,
       </div>
 
       {traceTo ? (
-        <div className="flex flex-wrap items-center gap-1.5 bg-brand-50/70 px-3 py-1.5 text-[11px] dark:bg-brand-500/10">
+        <div className="flex flex-wrap items-center gap-1.5 bg-brand-500/10 px-3 py-1.5 text-[11px]">
           <span className="font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-300">Path</span>
           {path ? (
             path.map((id, i) => {

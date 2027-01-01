@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { gitea } from '@adhar/api-clients'
-import { toPublicUrl, useGiteaOrg, usePublicBaseDomain, useToolPublicUrl } from '@adhar/shell-ui'
+import { giteaRepoListQuery, toPublicUrl, useGiteaOrg, useGiteaOrgs, usePublicBaseDomain, useToolPublicUrl } from '@adhar/shell-ui'
 
 /**
  * Minimal Gitea access for the Design module — list repos/branches, read a
@@ -38,14 +38,14 @@ export function joinPath(base: string, path: string): string {
   return b ? `${b}/${p}` : p
 }
 
+/**
+ * Every repository of the tenancy organisation and of each project's own. A
+ * row's `name` is its address (`cart`, or `shop/cart` elsewhere); the hooks
+ * below take that address as `repo` and the client sends it to the right owner.
+ */
 export function useGiteaRepos(enabled = true) {
-  const org = useGiteaOrg()
-  return useQuery({
-    queryKey: ['gitea', 'repos', org],
-    queryFn: () => giteaClient.listRepos(org),
-    enabled,
-    staleTime: STALE,
-  })
+  const q = giteaRepoListQuery(giteaClient, useGiteaOrgs())
+  return useQuery({ ...q, enabled: enabled && q.enabled, staleTime: STALE })
 }
 
 export function useGiteaBranches(repo?: string) {
@@ -77,7 +77,7 @@ export function useGiteaFileUrl(): (repo: string, branch: string, path: string) 
   return useCallback(
     (repo, branch, path) => {
       if (!toolUrl) return undefined
-      const raw = `${toolUrl}/${org}/${repo}/src/branch/${encodeURIComponent(branch)}/${path}`
+      const raw = `${toolUrl}/${gitea.repoFullName(repo, org)}/src/branch/${encodeURIComponent(branch)}/${path}`
       return toPublicUrl(raw, { toolUrl, tool: 'gitea', baseDomain })
     },
     [org, toolUrl, baseDomain],

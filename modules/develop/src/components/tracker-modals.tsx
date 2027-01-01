@@ -119,6 +119,13 @@ export function NewPullModal({ open, onClose, defaults, onCreated }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Opened before the repository list landed: the select showed its first
+  // option while nothing was chosen, so Create stayed disabled for no reason.
+  const firstRepo = repos.data?.find((r) => !pullRequestsBlocked(r))?.name;
+  useEffect(() => {
+    if (open && !repo && firstRepo) setRepo(firstRepo);
+  }, [open, repo, firstRepo]);
+
   // Base = the repo default; head = the most recently pushed other branch.
   useEffect(() => {
     if (!branches.data || !repoObj) return;
@@ -256,6 +263,12 @@ export function NewIssueModal({ open, onClose, defaultRepo, onCreated }: {
     clearAssignees();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Opened before the repository list landed: pick one once it has.
+  useEffect(() => {
+    if (!open || repo || !issueRepos.length) return;
+    setRepo(defaultRepo && issueRepos.some((r) => r.name === defaultRepo) ? defaultRepo : issueRepos[0].name);
+  }, [open, repo, issueRepos, defaultRepo]);
 
   const canCreate = !!repo && !!title.trim() && !create.isPending;
   const submit = async () => {

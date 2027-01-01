@@ -53,7 +53,7 @@ const SEVERITY_TONE: Record<kyverno.PolicySeverity, StatusKind> = {
 }
 
 const ACTION_COLOR: Record<kyverno.PolicyAction, string> = {
-  validate: 'bg-brand-50 text-brand-700 dark:text-brand-300 dark:bg-brand-500/10',
+  validate: 'bg-brand-500/10 text-brand-700 dark:text-brand-300 dark:bg-brand-500/10',
   mutate: 'bg-amber-50 text-amber-700 dark:text-amber-300 dark:bg-amber-500/10',
   generate: 'bg-emerald-50 text-emerald-700 dark:text-emerald-300 dark:bg-emerald-500/10',
   verifyImages: 'bg-violet-50 text-violet-700 dark:text-violet-300 dark:bg-violet-500/10',
@@ -480,7 +480,7 @@ function ActionFilter({
             onClick={() => onChange(i)}
             className={
               on
-                ? 'rounded-md bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:text-brand-300 dark:bg-brand-500/10'
+                ? 'rounded-md bg-brand-500/10 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:text-brand-300 dark:bg-brand-500/10'
                 : 'rounded-md px-2.5 py-1 text-[11px] text-content-muted hover:bg-surface-sunken'
             }
           >
@@ -559,7 +559,7 @@ function ResultFilter({
             onClick={() => onChange(i)}
             className={
               on
-                ? 'rounded-md bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:text-brand-300 dark:bg-brand-500/10'
+                ? 'rounded-md bg-brand-500/10 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:text-brand-300 dark:bg-brand-500/10'
                 : 'rounded-md px-2.5 py-1 text-[11px] text-content-muted hover:bg-surface-sunken'
             }
           >
@@ -610,7 +610,7 @@ function FindingRow({
   finding: NonNullable<kyverno.PolicyReport['results']>[number]
 }) {
   return (
-    <li className="px-5 py-3 transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/10">
+    <li className="px-5 py-3 transition-colors hover:bg-brand-500/5 dark:hover:bg-brand-500/10">
       <div className="flex items-center gap-2">
         <StatusBadge kind={RESULT_TONE[finding.result]}>{finding.result}</StatusBadge>
         {finding.severity ? (
@@ -954,7 +954,7 @@ function PackDetail({
 }) {
   const width = useDrawerWidth('deliver.policy-pack', { base: 'max-w-2xl' })
   const [showYaml, setShowYaml] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const toast = useToast()
 
   // Esc via the shared overlay stack: only the topmost overlay closes, and the page behind stops scrolling.
   useOverlayDismiss(true, onClose)
@@ -963,10 +963,10 @@ function PackDetail({
   const copyYaml = async () => {
     try {
       await navigator.clipboard.writeText(pack.bundleYaml)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1_500)
+      toast.success(`Copied ${pack.bundleFile}`)
     } catch {
-      /* clipboard unavailable — the YAML stays visible for manual copy */
+      // Clipboard unavailable — the YAML stays visible for manual copy.
+      toast.warning("Couldn't copy to the clipboard", { description: 'Select the YAML below and copy it by hand.' })
     }
   }
 
@@ -1075,7 +1075,7 @@ function PackDetail({
                   onClick={copyYaml}
                   className="rounded-md border border-edge-default bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-content-muted hover:bg-surface-sunken hover:text-content"
                 >
-                  {copied ? 'Copied ✓' : 'Copy'}
+                  Copy
                 </button>
               </CardHeader>
               <CardBody className="p-0!">
@@ -1122,7 +1122,7 @@ function PackDetail({
 
 function ControlRow({ coverage: c }: { coverage: ControlCoverage }) {
   return (
-    <tr className="align-top transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/5">
+    <tr className="align-top transition-colors hover:bg-brand-500/5 dark:hover:bg-brand-500/5">
       <td className="px-5 py-3">
         <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-content">
           {c.control.id}
@@ -1174,7 +1174,8 @@ function downloadBundle(pack: CompliancePack) {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // Not at once: Safari cancels a download whose URL is revoked in the same tick.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 /* ─────────── policy detail drawer ─────────── */

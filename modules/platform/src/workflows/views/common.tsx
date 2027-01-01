@@ -149,6 +149,31 @@ export function EngineBadge({ engine }: { engine: 'argo' | 'temporal' }) {
   )
 }
 
+const TAB_GLYPH: Record<string, string> = {
+  graph: 'M5 4h5v5H5zM14 15h5v5h-5zM7.5 9v4.5a4 4 0 0 0 4 4H14',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
+  timeline: 'M4 6h9M8 12h12M4 18h7',
+  logs: 'M4 5h16v14H4zM8 10l2.5 2L8 14M13 14h3',
+  io: 'M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3',
+  queries: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  events: 'M13 3 5 13h6l-1 8 8-10h-6z',
+  yaml: 'm8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14',
+  webhooks: 'M9 15a3.5 3.5 0 1 1-3-5.2M12 6.5a3.5 3.5 0 1 1 5.5 2.9M15 17.5a3.5 3.5 0 1 1-1-6.8M8 12l4-6M12 17h6',
+  firings: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',
+}
+
+/** The glyph for a run or trigger tab, so every tab in a row carries its own icon. */
+export function tabIcon(id: string): ReactNode {
+  const d = TAB_GLYPH[id]
+  if (!d) return undefined
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+}
+
+/** `tabs` with each tab's icon filled in from `tabIcon`. */
+export function withTabIcons<T extends { id: string }>(tabs: readonly T[]): Array<T & { icon?: ReactNode }> {
+  return tabs.map((t) => ({ ...t, icon: tabIcon(t.id) }))
+}
+
 export function KpiCard({ label, value, hint, tone, onClick }: { label: string; value: ReactNode; hint?: string; tone?: 'default' | 'warn' | 'bad' | 'good'; onClick?(): void }) {
   const Tag = onClick ? 'button' : 'div'
   return (
@@ -156,7 +181,7 @@ export function KpiCard({ label, value, hint, tone, onClick }: { label: string; 
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'flex flex-col items-start rounded-xl border border-edge-default bg-surface-raised p-4 text-left shadow-sm',
+        'flex flex-col items-start rounded-xl border border-edge-default bg-surface-raised p-4 text-left',
         onClick && 'transition-colors hover:border-edge-strong',
       )}
     >

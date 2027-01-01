@@ -29,7 +29,7 @@ import {
 import { k8s } from '@adhar/api-clients'
 import { kube } from '@adhar/api-clients/k8s'
 import { cn, tryParseYaml } from '@adhar/utils'
-import { segmentClass, segmentedTrackClass } from '@adhar/shell-ui'
+import { Checkbox, Input, SearchInput, segmentClass, segmentedTrackClass, Select, Textarea } from '@adhar/shell-ui'
 import { client, clusterParam, useActiveCluster } from '../data/client.ts'
 import { useGeneric, useNamespaces } from '../data/hooks.ts'
 import { GVRS } from '../data/gvr.ts'
@@ -69,6 +69,7 @@ import {
   toYamlBundle,
   type XrState,
   xrState,
+  xrVisible,
 } from '../data/xr-ops.ts'
 import { AttentionPanel, BulkBar, ChangeLog, downloadText, FilterSelect, GroupSelect, OperationsPanel, STATE_META } from './xr-ops-ui.tsx'
 import { DatabaseInsightSection } from './xr-database-panel.tsx'
@@ -512,6 +513,7 @@ export function XrList({
   embedded?: boolean
 }) {
   const q = useGeneric(config.gvr, config.gvr.namespaced ? namespace : undefined)
+  const lens = useTeamProjects()
   const qc = useQueryClient()
   const [selected, setSelected] = useState<XR | null>(null)
   const [provisioning, setProvisioning] = useState(false)
@@ -604,7 +606,8 @@ export function XrList({
     )
   }
 
-  const rows = (q.data ?? []) as unknown as XR[]
+  // The selected team's resources (the organisation's with no team): xrVisible.
+  const rows = ((q.data ?? []) as unknown as XR[]).filter((r) => xrVisible(r, lens))
 
   const keyOf = (r: XR) => r.metadata.uid ?? `${r.metadata.namespace ?? '-'}/${r.metadata.name}`
   // What "select all" means: every row the filters currently show.
@@ -628,8 +631,7 @@ export function XrList({
     {
       key: 'select',
       header: (
-        <input
-          type="checkbox"
+        <Checkbox
           aria-label="Select all shown"
           checked={shownAll.length > 0 && shownAll.every((r) => picked.has(keyOf(r)))}
           onChange={(e) => setPicked(e.target.checked ? new Set(shownAll.map(keyOf)) : new Set())}
@@ -639,7 +641,7 @@ export function XrList({
       sortable: false,
       cell: (r) => (
         <span onClick={(e) => e.stopPropagation()}>
-          <input type="checkbox" aria-label={`Select ${r.metadata.name}`} checked={picked.has(keyOf(r))} onChange={() => togglePick(r)} />
+          <Checkbox aria-label={`Select ${r.metadata.name}`} checked={picked.has(keyOf(r))} onChange={() => togglePick(r)} />
         </span>
       ),
     },
@@ -836,13 +838,12 @@ export function XrList({
       </div>
       <AttentionPanel items={attention} plural={config.plural} onOpen={(x) => setSelected(x as XR)} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <input
-          type="search"
+        <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch}
           placeholder={`Search ${config.plural.toLowerCase()} by name, namespace, team, composition or label…`}
-          aria-label={`Search ${config.plural.toLowerCase()}`}
-          className="h-9 min-w-[220px] flex-1 rounded-lg border border-edge-default bg-surface-raised px-3 text-[13px] text-content placeholder:text-content-subtle focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+          label={`Search ${config.plural.toLowerCase()}`}
+          className="min-w-[220px] flex-1"
         />
         <FilterSelect label="Namespace" value={nsFilter} options={namespaces} onChange={setNsFilter} />
         <FilterSelect label="Team" value={teamFilter} options={teams} onChange={setTeamFilter} />
@@ -1636,13 +1637,14 @@ export function ClaimFormModal({
                     </>
                   ) : (
                     <>
-                      <input
+                      <Input
                         id="xr-form-name"
+                        controlSize="sm"
                         value={nameOverride}
                         onChange={(e) => setNameOverride(e.target.value)}
                         aria-label="metadata.name"
-                        className="h-7 min-w-[14rem] flex-1 rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none focus:ring-2 focus:ring-brand-500/30"
-                        aria-invalid={Boolean(fieldErrors.__name)}
+                        className="h-7 w-auto min-w-[14rem] flex-1 px-2 font-mono text-xs"
+                        invalid={Boolean(fieldErrors.__name)}
                       />
                       <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setNameOverride(null)}>
                         Derive from name
@@ -1658,17 +1660,14 @@ export function ClaimFormModal({
                 <span>Name{mode === 'edit' ? '' : ' *'}</span>
                 <span className="font-mono text-[10px] font-normal text-content-subtle">metadata.name</span>
               </label>
-              <input
+              <Input
                 id="xr-form-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 readOnly={mode === 'edit'}
                 placeholder={`my-${config.gvr.resource.replace(/s$/, '')}`}
-                className={cn(
-                  'h-9 w-full rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30',
-                  mode === 'edit' && 'opacity-70',
-                )}
-                aria-invalid={Boolean(fieldErrors.__name)}
+                className={cn('font-mono text-xs', mode === 'edit' && 'opacity-70')}
+                invalid={Boolean(fieldErrors.__name)}
               />
               {fieldErrors.__name ? <FieldError text={fieldErrors.__name} /> : null}
             </div>
@@ -1679,7 +1678,7 @@ export function ClaimFormModal({
                   <span>Namespace{mode === 'edit' ? '' : ' *'}</span>
                   <span className="font-mono text-[10px] font-normal text-content-subtle">metadata.namespace</span>
                 </label>
-                <input
+                <Input
                   id="xr-form-ns"
                   value={ns}
                   onChange={(e) => {
@@ -1688,11 +1687,8 @@ export function ClaimFormModal({
                   }}
                   readOnly={mode === 'edit' || tenancyNs}
                   list={mode === 'create' && !tenancyNs ? 'xr-form-ns-options' : undefined}
-                  className={cn(
-                    'h-9 w-full rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30',
-                    (mode === 'edit' || tenancyNs) && 'opacity-70',
-                  )}
-                  aria-invalid={Boolean(fieldErrors.__namespace)}
+                  className={cn('font-mono text-xs', (mode === 'edit' || tenancyNs) && 'opacity-70')}
+                  invalid={Boolean(fieldErrors.__namespace)}
                 />
                 {mode === 'create' ? (
                   <datalist id="xr-form-ns-options">
@@ -1716,14 +1712,14 @@ export function ClaimFormModal({
                   <span>Labels</span>
                   <span className="font-mono text-[10px] font-normal text-content-subtle">metadata.labels</span>
                 </label>
-                <textarea
+                <Textarea
                   id="xr-form-labels"
                   value={labelsText}
                   onChange={(e) => setLabelsText(e.target.value)}
                   rows={Math.min(5, Math.max(1, labelsText.split('\n').length))}
                   placeholder="key=value, one per line"
                   spellCheck={false}
-                  className="w-full rounded-md border border-edge-default bg-surface-raised p-2 font-mono text-xs leading-relaxed text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30"
+                  className="min-h-0 p-2 font-mono text-xs"
                 />
               </div>
             ) : null}
@@ -1755,22 +1751,19 @@ export function ClaimFormModal({
                   >
                     Composition{config.compositionSelectorRequired ? ' *' : ''}
                   </label>
-                  <select
+                  <Select
                     id="xr-form-variant"
                     value={variantName}
                     onChange={(e) => setVariantName(e.target.value)}
-                    className={cn(
-                      'h-9 w-full rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content outline-none focus:ring-2 focus:ring-brand-500/30',
-                      fieldErrors.__variant && 'border-rose-400 dark:border-rose-500/60',
-                    )}
-                    aria-invalid={Boolean(fieldErrors.__variant)}
+                    className="text-xs"
+                    invalid={Boolean(fieldErrors.__variant)}
                   >
                     {variantsQ.variants.map((v) => (
                       <option key={v.name} value={v.name}>
                         {v.summary} — {v.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {fieldErrors.__variant ? (
                     <FieldError text={fieldErrors.__variant} />
                   ) : (
@@ -1818,12 +1811,12 @@ export function ClaimFormModal({
                 simple <code className="font-mono">key: value</code> lines (two-space indentation
                 for nesting; no lists).
               </p>
-              <textarea
+              <Textarea
                 value={specText}
                 onChange={(e) => setSpecText(e.target.value)}
                 rows={Math.min(18, Math.max(6, specText.split('\n').length + 1))}
                 spellCheck={false}
-                className="w-full rounded-lg border border-edge-default bg-surface-sunken p-2 font-mono text-[11px] leading-relaxed text-content outline-none focus:ring-2 focus:ring-brand-500/30"
+                className="min-h-0 bg-surface-sunken p-2 font-mono text-[11px] shadow-none"
                 aria-label="Claim spec"
               />
             </fieldset>
@@ -2039,22 +2032,13 @@ function FormFieldInput({
     // with a single legal value should not ask.
     if (refOptions && refOptions.length === 1 && field.required && !value) onChange(refOptions[0].value)
   }, [refOptions, field.required, value, onChange])
-  const inputCls = cn(
-    'w-full rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30',
-    field.mono && 'font-mono',
-    error && 'border-rose-400 dark:border-rose-500/60',
-  )
+  // Size and face only: border, focus and the error state come from the shared fields.
+  const inputCls = cn('text-xs', field.mono && 'font-mono')
 
   if (field.type === 'boolean') {
     return (
       <div className="flex items-start gap-2.5">
-        <input
-          id={id}
-          type="checkbox"
-          checked={value === true}
-          onChange={(e) => onChange(e.target.checked)}
-          className="mt-0.5 h-4 w-4 rounded border-edge-default accent-brand-600"
-        />
+        <Checkbox id={id} checked={value === true} onChange={(e) => onChange(e.target.checked)} />
         <div className="min-w-0">
           <label htmlFor={id} className="flex items-baseline gap-2 text-xs font-medium text-content">
             <span>{field.label}</span>
@@ -2075,22 +2059,22 @@ function FormFieldInput({
       {field.optionsFromKind && refOptions && refOptions.length === 0 && !ref.isLoading ? (
         // Nothing of that kind exists yet. Typing a name still works — the
         // composition resolves it when the parent appears — but say so.
-        <input
+        <Input
           id={id}
           type="text"
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder={`No ${field.optionsFromKind} exists yet — type its name, or create one first`}
-          className={cn(inputCls, 'h-9')}
-          aria-invalid={Boolean(error)}
+          className={inputCls}
+          invalid={Boolean(error)}
         />
       ) : field.type === 'select' ? (
-        <select
+        <Select
           id={id}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
-          className={cn(inputCls, 'h-9')}
-          aria-invalid={Boolean(error)}
+          className={inputCls}
+          invalid={Boolean(error)}
           disabled={Boolean(field.optionsFromKind) && ref.isLoading}
         >
           {!field.required || (typeof value === 'string' && value === '') ? (
@@ -2101,20 +2085,20 @@ function FormFieldInput({
               {o.label}
             </option>
           ))}
-        </select>
+        </Select>
       ) : field.type === 'textarea' || field.type === 'json' ? (
-        <textarea
+        <Textarea
           id={id}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder={field.placeholder ?? (field.type === 'json' ? '{ }' : undefined)}
           rows={4}
           spellCheck={false}
-          className={cn(inputCls, 'p-2 leading-relaxed')}
-          aria-invalid={Boolean(error)}
+          className={cn(inputCls, 'p-2')}
+          invalid={Boolean(error)}
         />
       ) : (
-        <input
+        <Input
           id={id}
           type={field.type === 'number' ? 'number' : 'text'}
           value={typeof value === 'string' ? value : ''}
@@ -2122,8 +2106,8 @@ function FormFieldInput({
           placeholder={field.placeholder}
           min={field.min}
           max={field.max}
-          className={cn(inputCls, 'h-9')}
-          aria-invalid={Boolean(error)}
+          className={inputCls}
+          invalid={Boolean(error)}
         />
       )}
       {error ? <FieldError text={error} /> : null}
@@ -2524,11 +2508,12 @@ function XrDrawer({
                       .
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <input
+                      <Input
+                        controlSize="sm"
                         value={deleteTyped}
                         onChange={(e) => setDeleteTyped(e.target.value)}
                         placeholder={`Type "${current.metadata.name}" to confirm`}
-                        className="h-8 w-full max-w-xs rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-rose-500/30"
+                        className="max-w-xs font-mono text-xs"
                         aria-label="Type the claim name to confirm deprovision"
                       />
                       <div className="ml-auto flex items-center gap-2">
@@ -3000,7 +2985,7 @@ function ComposedResourceInspector({
   const conds = obj?.status?.conditions ?? []
 
   return (
-    <div className="mt-3 rounded-lg bg-brand-50/40 dark:bg-brand-500/5 p-3">
+    <div className="mt-3 rounded-lg bg-brand-500/10 dark:bg-brand-500/5 p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-content">

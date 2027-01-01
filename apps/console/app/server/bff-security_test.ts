@@ -6,7 +6,7 @@ import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1'
 import { isReservedKind } from './api-handlers.ts'
 import { slugConflict } from './organizations.ts'
 import { CONSOLE_PERMISSIONS } from '@adhar/auth/server'
-import { redactSecret } from './ai/tools.ts'
+import { redactSecret, unsafePathArg } from './ai/tools.ts'
 import { safeHref } from './notifications.ts'
 import { fixPathRefused } from './scorecard-fix.ts'
 import { redactForAnonymous, type StatusSnapshot } from './status.ts'
@@ -51,6 +51,23 @@ Deno.test('AI tools never see Secret values', () => {
   assertEquals(s.metadata.annotations, { keep: 'x' })
   const cm = { kind: 'ConfigMap', data: { a: '1' } }
   assertEquals(redactSecret(cm as never), cm as never)
+})
+
+Deno.test('AI tools never see the values of a list of Secrets', () => {
+  const list = redactSecret({ kind: 'SecretList', items: [{ metadata: { name: 'db' }, data: { pw: 'aHVudGVyMg==' } }] } as never) as unknown as {
+    items: Array<{ data: Record<string, string> }>
+  }
+  assertEquals(list.items[0].data, { pw: '<redacted>' })
+})
+
+Deno.test('AI tool path arguments are plain names', () => {
+  assertEquals(unsafePathArg({ group: '', version: 'v1', resource: 'pods', namespace: 'team-a', name: 'api-7d9f' }), null)
+  assertEquals(unsafePathArg({ group: 'rbac.authorization.k8s.io', version: 'v1', resource: 'clusterroles', name: 'system:node' }), null)
+  assertEquals(unsafePathArg({ namespace: 'team-a', pod: '../secrets' }), 'pod')
+  assertEquals(unsafePathArg({ resource: 'pods', name: 'x?watch=1' }), 'name')
+  assertEquals(unsafePathArg({ resource: 'secrets/', name: 'x' }), 'resource')
+  assertEquals(unsafePathArg({ namespace: '..' }), 'namespace')
+  assertEquals(unsafePathArg({ name: 7 }), 'name')
 })
 
 Deno.test('notification links stay inside the console', () => {

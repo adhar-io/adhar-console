@@ -1,7 +1,11 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import {
+  Button,
   CONSOLE_PERMISSIONS,
   EmptyState,
+  Field,
+  Input,
+  Modal,
   Spinner,
   StatusBadge,
   useAccessReview,
@@ -40,6 +44,8 @@ export function Plan() {
   const read = useAccessReview(CONSOLE_PERMISSIONS.billingView)
   const readDenied = read.results.some((r) => r === false)
   const canManage = useCan(CONSOLE_PERMISSIONS.billingManage)
+  // The seat count being edited, as typed; null while the dialog is closed.
+  const [seatsDraft, setSeatsDraft] = useState<string | null>(null)
   const onUpdateError = (e: unknown) =>
     toast.error('Could not update the subscription', { description: (e as Error)?.message })
 
@@ -90,12 +96,19 @@ export function Plan() {
   }
 
   const manageSeats = () => {
-    if (!sub) return
-    const raw = globalThis.prompt('Seats to purchase:', String(sub.seatsPurchased))
-    if (!raw) return
-    const seats = Number(raw)
-    if (!Number.isInteger(seats) || seats < 1) return
-    update.mutate({ seatsPurchased: seats }, { onError: onUpdateError })
+    if (sub) setSeatsDraft(String(sub.seatsPurchased))
+  }
+  const seats = Number(seatsDraft)
+  const seatsValid = seatsDraft !== null && /^\d+$/.test(seatsDraft.trim()) && seats >= 1
+  const saveSeats = () => {
+    if (!seatsValid) return
+    update.mutate({ seatsPurchased: seats }, {
+      onSuccess: () => {
+        toast.success(`Seats set to ${seats}`)
+        setSeatsDraft(null)
+      },
+      onError: onUpdateError,
+    })
   }
 
   return shell(
@@ -138,8 +151,9 @@ export function Plan() {
                 key={t.id}
                 className={
                   active
-                    ? 'rounded-xl border border-transparent bg-brand-50/40 p-4 dark:bg-brand-500/10'
-                    : 'rounded-xl border border-edge-default bg-surface-raised p-4 shadow-sm'
+                    // Tiles inside the card are wells, not cards of their own.
+                    ? 'rounded-xl bg-brand-500/10 p-4'
+                    : 'rounded-xl bg-surface-sunken/60 p-4'
                 }
               >
                 <div className="flex items-center justify-between">
@@ -201,6 +215,32 @@ export function Plan() {
           />
         </div>
       </SettingsCard>
+
+      <Modal
+        open={seatsDraft !== null}
+        onClose={() => (update.isPending ? undefined : setSeatsDraft(null))}
+        title="Manage seats"
+        description="How many seats the subscription pays for. The change is saved to the subscription straight away."
+        footer={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setSeatsDraft(null)} disabled={update.isPending}>Cancel</Button>
+            <Button size="sm" variant="primary" onClick={saveSeats} disabled={!seatsValid || seats === sub?.seatsPurchased} loading={update.isPending}>Save seats</Button>
+          </>
+        }
+      >
+        <Field label="Seats to purchase" hint={summary?.seatsUsed != null ? `${summary.seatsUsed} in use now` : undefined} required>
+          <Input
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            autoFocus
+            value={seatsDraft ?? ''}
+            onChange={(e) => setSeatsDraft(e.currentTarget.value)}
+            onKeyDown={(e) => e.key === 'Enter' && saveSeats()}
+          />
+        </Field>
+      </Modal>
     </>,
   )
 }

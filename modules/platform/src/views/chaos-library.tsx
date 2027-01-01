@@ -119,7 +119,7 @@ export function ChaosLibrary({ installed, faultsLoading, faultsError, onRetryFau
               )
             })}
           </div>
-        ) : <EmptyState compact title="No fault matches" description="Clear the search or the filters to see every fault." />
+        ) : <EmptyState compact title="No fault matches" description="Nothing fits the search and filters set above." action={<Button size="sm" onClick={() => { setQ(''); setFamily('all'); setBlast('all') }}>Clear filters</Button>} />
       ) : scenarios.length ? (
         <div className="space-y-4">
           {gameDaysMissing ? (
@@ -154,7 +154,7 @@ export function ChaosLibrary({ installed, faultsLoading, faultsError, onRetryFau
             </div>
           ))}
         </div>
-      ) : <EmptyState compact title="No scenario matches" description="Clear the search or the blast-radius filter." />}
+      ) : <EmptyState compact title="No scenario matches" description="Nothing fits the search and blast-radius filter set above." action={<Button size="sm" onClick={() => { setQ(''); setBlast('all') }}>Clear filters</Button>} />}
     </section>
   )
 }

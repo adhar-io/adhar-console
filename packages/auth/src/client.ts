@@ -70,17 +70,27 @@ interface SessionResponse {
   session?: Session
 }
 
-async function fetchSession(): Promise<SessionResponse | null> {
+/**
+ * The session read, or why there is none: `absent` when nothing answers as the
+ * auth API (no BFF behind this build — a static preview), `unavailable` when
+ * the server is there but failed (network error, 5xx, 429).
+ *
+ * The two must not be confused: "absent" is the only case that means auth is
+ * not configured. Treating a failed read the same way offered "Continue as
+ * demo user" on a real console whenever `/api/auth/session` blipped.
+ */
+async function fetchSession(): Promise<SessionResponse | 'absent' | 'unavailable'> {
   try {
     const res = await fetch('/api/auth/session', {
       credentials: 'include',
       headers: { accept: 'application/json' },
     })
+    if (res.status >= 500 || res.status === 429) return 'unavailable'
     const ct = res.headers.get('content-type') ?? ''
-    if (!res.ok || !ct.includes('application/json')) return null
+    if (!res.ok || !ct.includes('application/json')) return 'absent'
     return (await res.json()) as SessionResponse
   } catch {
-    return null
+    return 'unavailable'
   }
 }
 
@@ -103,10 +113,21 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
     }
     let cancelled = false
     void (async () => {
-      const data = await fetchSession()
+      let data = await fetchSession()
+      // A server that failed is asked twice more before giving up on it.
+      for (let i = 0; data === 'unavailable' && i < 2 && !cancelled; i++) {
+        await new Promise((r) => setTimeout(r, 800 * (i + 1)))
+        data = await fetchSession()
+      }
       if (cancelled) return
-      if (!data) {
-        // Server unreachable / not a JSON response → assume not configured.
+      if (data === 'unavailable') {
+        // Still failing: signed out, but auth stays "configured" — the sign-in
+        // page offers SSO (and its own retry), never the demo user.
+        setStatus('anonymous')
+        return
+      }
+      if (data === 'absent') {
+        // Nothing serves the auth API → not configured.
         setConfigured(false)
         setStatus('anonymous')
         return

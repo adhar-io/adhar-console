@@ -40,7 +40,7 @@ function docExcerpt(body: string): string {
 }
 
 const TEMPLATE_TONE: Record<string, string> = {
-  prd: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200',
+  prd: 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200',
   tdd: 'bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-200',
   rfc: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-200',
   ux: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200',
@@ -105,7 +105,13 @@ export function Specs() {
   const [search, setSearch] = useState('')
   const [values, setValues] = useState<FacetValues>({})
   const [sort, setSort] = useState<SortKey>('updated')
-  const [view, setView] = useState<'list' | 'cards'>(() => (globalThis.localStorage?.getItem('adhar.design.specs.view') === 'cards' ? 'cards' : 'list'))
+  const [view, setView] = useState<'list' | 'cards'>(() => {
+    try {
+      return globalThis.localStorage?.getItem('adhar.design.specs.view') === 'cards' ? 'cards' : 'list'
+    } catch {
+      return 'list' // storage blocked
+    }
+  })
   const changeView = (v: 'list' | 'cards') => {
     setView(v)
     try {
@@ -406,7 +412,7 @@ function NewDocModal({ open, busy, onClose, onCreate }: { open: boolean; busy: b
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && title.trim()) onCreate(t, title.trim()) }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && title.trim() && !busy) onCreate(t, title.trim()) }}
             placeholder="Checkout redesign"
             className="h-9 w-full rounded-md border border-edge-default bg-surface-raised px-2.5 text-sm text-content placeholder:text-content-subtle focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
           />
@@ -419,7 +425,7 @@ function NewDocModal({ open, busy, onClose, onCreate }: { open: boolean; busy: b
               role="radio"
               aria-checked={sel === x.id}
               onClick={() => setSel(x.id)}
-              className={cn('rounded-lg border px-3 py-2.5 text-left transition-colors', sel === x.id ? 'border-brand-500 bg-brand-500/5' : 'border-edge-default hover:bg-surface-hover/50')}
+              className={cn('rounded-lg border px-3 py-2.5 text-left transition-colors', sel === x.id ? 'border-transparent bg-brand-500/10' : 'border-edge-default hover:bg-surface-hover/50')}
             >
               <span className="block text-sm font-medium text-content">{x.label}</span>
               <span className="mt-0.5 block text-xs text-content-muted">{x.description}</span>
@@ -687,7 +693,7 @@ function DocEditor({ doc, scope, onBack, onDuplicate, onDelete }: { doc: Listed<
                     title={h.empty ? 'Nothing written here yet' : h.text}
                     className={cn(
                       'flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-[12.5px] transition-colors',
-                      active === i ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : h.empty ? 'text-content-subtle hover:bg-surface-sunken' : 'text-content hover:bg-surface-sunken',
+                      active === i ? 'bg-brand-500/10 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : h.empty ? 'text-content-subtle hover:bg-surface-sunken' : 'text-content hover:bg-surface-sunken',
                     )}
                     style={{ paddingLeft: 8 + (h.level - 1) * 12 }}
                   >

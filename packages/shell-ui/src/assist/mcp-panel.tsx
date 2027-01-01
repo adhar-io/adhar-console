@@ -51,7 +51,7 @@ function Chip({ tone = 'muted', children, title }: { tone?: 'muted' | 'ok' | 'wa
     ok: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
     warn: 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
     bad: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
-    brand: 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300',
+    brand: 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300',
   }
   return <span title={title} className={cn('inline-flex shrink-0 items-center rounded px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider', tones[tone])}>{children}</span>
 }

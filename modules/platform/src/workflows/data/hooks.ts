@@ -125,13 +125,12 @@ export function useScope(): Scope {
     staleTime: 30_000,
     retry: 1,
   })
-  const teamFilter = useMemo(() => {
-    if (!team.filtering) return undefined
-    return new Set(team.projects.flatMap((p) => [p.slug, p.id, p.argoProject].filter((v): v is string => Boolean(v))))
-  }, [team.filtering, team.projects])
+  // Matched by the control plane's project names (a console slug is not one),
+  // and only the organisation's: the list holds every organisation's projects.
   const namespaces = useMemo(
-    () => scopeNamespaces(q.data ?? [], { selected: namespace, platform, projectFilter: teamFilter }),
-    [q.data, namespace, platform, teamFilter],
+    () => scopeNamespaces(q.data ?? [], { selected: namespace, platform, projectFilter: team.filtering ? team.projectNames : undefined, orgProjects: team.orgProjectNames }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [q.data, namespace, platform, team.key],
   )
   return {
     namespaces,

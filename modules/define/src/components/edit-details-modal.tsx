@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Input, Modal, Textarea } from '@adhar/shell-ui'
+import { AiWrite } from './ai-assist.tsx'
+import { fieldContext } from '../data/ai-text.ts'
 
 /**
  * Rename a sprint or an epic and edit its description — and, for a sprint, its
@@ -51,7 +53,19 @@ export function EditDetailsModal({ noun, initial, dates, busy, onClose, onSave }
         <Field label="Name">
           <Input autoFocus value={form.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
-        <Field label="Description">
+        <Field
+          label="Description"
+          action={
+            <AiWrite
+              task={noun === 'sprint' ? 'sprint-description' : 'epic-description'}
+              format="text"
+              noun={`${noun} description`}
+              context={() => fieldContext(noun === 'sprint' ? 'Sprint' : 'Epic', { Name: form.name, Starts: form.start, Ends: form.end })}
+              current={form.description}
+              onApply={(t) => set({ description: t })}
+            />
+          }
+        >
           <Textarea rows={3} value={form.description} onChange={(e) => set({ description: e.target.value })} />
         </Field>
         {dates

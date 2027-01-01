@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { gitea, type k8s } from '@adhar/api-clients'
-import { toPublicUrl, useAppConfig, useGiteaOrg, usePublicBaseDomain, useToolPublicUrl } from '@adhar/shell-ui'
+import { toPublicUrl, useAppConfig, useGiteaOrgs, usePublicBaseDomain, useToolPublicUrl } from '@adhar/shell-ui'
 import { useK8sList, useK8sListSync } from './live-k8s.ts'
 import { useArgoApplications } from './argo-apps.ts'
 import {
@@ -305,7 +305,9 @@ const STATEFULSETS_GVR = { group: 'apps', version: 'v1', resource: 'statefulsets
 export function useLiveCatalog(scope: CatalogScope): LiveCatalog {
   const projects = scope.state === 'ready' ? scope.projects : null
   // Org whose repos are surfaced as Components — runtime config, never hardcoded.
-  const giteaOrgName = useGiteaOrg()
+  // A project keeps its repositories in its own Gitea organisation, so every
+  // organisation the caller's projects use is read, the tenancy one first.
+  const giteaOrgs = useGiteaOrgs()
   // Until the config has answered, that name is the platform's default — and a
   // tenant would be shown the platform's repositories first.
   const config = useAppConfig()
@@ -320,10 +322,13 @@ export function useLiveCatalog(scope: CatalogScope): LiveCatalog {
   // creates or deletes an app — the console's own flows invalidate
   // ['catalog'] when they do — so it is read on mount, not on a timer.
   const repos = useQuery({
-    queryKey: ['catalog', 'live', 'gitea-repos', giteaOrgName],
-    queryFn: () => giteaClient.listRepos(giteaOrgName),
+    queryKey: ['catalog', 'live', 'gitea-repos', giteaOrgs.home, giteaOrgs.orgs.join(',')],
+    // An entity is named after its repository alone (`full_name` keeps the owner).
+    queryFn: async () =>
+      (await gitea.listReposAcross((org) => giteaClient.listRepos(org), giteaOrgs.orgs, giteaOrgs.home)).repos
+        .map((r) => ({ ...r, name: gitea.repoShortName(r.name) })),
     ...LIVE_QUERY,
-    enabled: Boolean(config.data) || config.isError,
+    enabled: (Boolean(config.data) || config.isError) && giteaOrgs.settled,
     staleTime: 2 * 60_000,
   })
   // The control plane's own record of every custom application: one

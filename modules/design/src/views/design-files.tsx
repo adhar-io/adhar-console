@@ -12,6 +12,7 @@ import {
   Modal,
   PageActions,
   Select,
+  Skeleton,
   Textarea,
   useDrawerWidth,
   useGiteaOrg,
@@ -511,7 +512,10 @@ function FileDrawer({ row, wireframes, onClose }: { row: Row; wireframes: Listed
           <section className="space-y-2">
             <PanelLabel>Pages and boards</PanelLabel>
             {detail.isLoading ? (
-              <p className="text-xs text-content-subtle">Reading the file…</p>
+              <div className="space-y-2" role="status" aria-busy="true" aria-label="Reading the file">
+                <Skeleton height={40} className="w-full" rounded="lg" />
+                <Skeleton height={40} className="w-full" rounded="lg" />
+              </div>
             ) : detail.error ? (
               <p className="text-xs text-rose-600 dark:text-rose-400">{(detail.error as Error).message}</p>
             ) : pages.length === 0 ? (
@@ -524,7 +528,7 @@ function FileDrawer({ row, wireframes, onClose }: { row: Row; wireframes: Listed
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-content">{p.name}</span>
                       <span className="text-[11px] text-content-subtle">{p.boards.length} board{p.boards.length === 1 ? '' : 's'}</span>
                       {p.links.workspace ? (
-                        <a href={p.links.workspace} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10">
+                        <a href={p.links.workspace} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-brand-700 hover:bg-brand-500/10 dark:text-brand-300">
                           Open <Icon name="external" size={11} />
                         </a>
                       ) : null}
@@ -717,6 +721,8 @@ function NewFileModal({ open, onClose, projects, wireframes, defaultProject }: {
   const busy = createFile.isPending || createProject.isPending
 
   const submit = async () => {
+    // Enter in the name field reaches here even while a create is in flight.
+    if (busy) return
     try {
       let pid = target
       if (target === '__new') {

@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { gitea } from '@adhar/api-clients';
-import { toPublicUrl, useGiteaOrg, usePublicBaseDomain, useToolPublicUrl } from '@adhar/shell-ui';
+import { toPublicUrl, useGiteaOrg, useGiteaOrgs, usePublicBaseDomain, useTeamProjects, useToolPublicUrl } from '@adhar/shell-ui';
+import { reposOfTeam } from './repo-team.ts';
 
 /**
  * Gitea hooks for the Develop module.
@@ -10,6 +11,13 @@ import { toPublicUrl, useGiteaOrg, usePublicBaseDomain, useToolPublicUrl } from 
  * and read through `useGiteaOrg()` (real default `adhar`) — never hardcoded.
  * Each hook resolves the org locally and threads it through both its
  * `queryKey` and `queryFn`, so every Develop view queries the real org.
+ *
+ * That org is the TENANCY organisation. A project keeps its repositories in a
+ * Gitea organisation of its own, so `useRepos` lists those too, and a
+ * repository there is ADDRESSED `owner/name` in the same `repo` string that
+ * holds a bare name for one in the tenancy organisation (`gitea.repoAddress`).
+ * Every hook below passes that string on unchanged: the client sends
+ * `(org, 'shop/cart')` to `shop/cart`.
  */
 
 export const giteaClient = gitea.GiteaClient.auto({ tool: 'gitea' });
@@ -78,14 +86,34 @@ function usePublicRepo() {
 /* ─────────── queries ─────────── */
 
 export function useRepos() {
-  const org = useGiteaOrg();
+  const { home: org, orgs, settled } = useGiteaOrgs();
   const publicise = usePublicRepo();
+  // With a team selected, only its projects' repositories (repo-team.ts).
+  const team = useTeamProjects();
+  const lens = useMemo(() => ({ filtering: team.filtering, giteaOrgs: team.giteaOrgs }), [team.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return useQuery({
-    queryKey: ['gitea', 'repos', org],
-    queryFn: () => giteaClient.listRepos(org),
-    select: useCallback((list: gitea.Repo[]) => list.map(publicise), [publicise]),
+    // The tenancy organisation's repositories and each project's own, addressed.
+    queryKey: ['gitea', 'repos', org, orgs.join(',')],
+    queryFn: async () => (await gitea.listReposAcross((o) => giteaClient.listRepos(o), orgs, org)).repos,
+    select: useCallback((list: gitea.Repo[]) => reposOfTeam(list, lens).map(publicise), [publicise, lens]),
+    enabled: settled,
     staleTime: REFRESH_MS,
   });
+}
+
+/**
+ * What a `?repo=` link or a remembered choice names, as the address the list
+ * uses: `shop/cart` stays, `adhar/cart` becomes `cart`, and a bare `cart` that
+ * only a project's organisation holds becomes `shop/cart`. Unknown (or not
+ * loaded yet) values pass through untouched.
+ */
+export function useRepoAddress(wanted?: string | null): string | undefined {
+  const org = useGiteaOrg();
+  const repos = useRepos();
+  return useMemo(
+    () => (wanted ? gitea.findRepo(repos.data ?? [], wanted, org)?.name ?? wanted : undefined),
+    [wanted, repos.data, org],
+  );
 }
 
 export function useRepo(repo?: string) {
@@ -201,17 +229,28 @@ async function acrossRepos<T>(names: string[], fn: (repo: string) => Promise<T[]
  * an older Gitea that ignores `owner=` would otherwise leak other orgs in.
  */
 async function searchOrg(org: string, type: 'issues' | 'pulls', state: ListState, names: Set<string>, maxPages: number) {
+  // Repositories addressed `owner/name` live in other organisations: search each one too.
+  const others = [...new Set([...names].filter((n) => gitea.isRepoAddress(n)).map((n) => gitea.parseRepoAddress(n, org).owner))];
+  if (!others.length) return searchOneOrg(org, org, type, state, names, maxPages);
+  const all = await Promise.all([org, ...others].map((o) => searchOneOrg(o, org, type, state, names, maxPages)));
+  return all.flat();
+}
+
+/** One organisation's hits, each tagged with its repository's address relative to `home`. */
+async function searchOneOrg(org: string, home: string, type: 'issues' | 'pulls', state: ListState, names: Set<string>, maxPages: number) {
   const first = await giteaClient.searchIssues({ owner: org, type, state, page: 1 });
   const pages = first.total !== undefined ? Math.min(maxPages, Math.ceil(first.total / 50)) : first.items.length < 50 ? 1 : maxPages;
   const rest = pages > 1
     ? await pool(Array.from({ length: pages - 1 }, (_, i) => i + 2), FAN_OUT, (page) => giteaClient.searchIssues({ owner: org, type, state, page }))
     : [];
   const items = [first.items, ...rest.flatMap((r) => (r.status === 'fulfilled' ? [r.value.items] : []))].flat();
-  return items.filter((i) => {
+  return items.flatMap((i) => {
     const repo = i.repository;
-    if (!repo || !names.has(repo.name)) return false;
+    if (!repo) return [];
     const owner = repo.owner ?? repo.full_name?.split('/')[0];
-    return !owner || owner === org;
+    if (owner && owner.toLowerCase() !== org.toLowerCase()) return [];
+    const address = gitea.repoAddress(org, repo.name, home);
+    return names.has(address) ? [{ ...i, repository: { ...repo, name: address } }] : [];
   });
 }
 
@@ -609,12 +648,14 @@ export function parseUnifiedDiff(raw: string): DiffFile[] {
       file.path = line.slice('rename to '.length);
       continue;
     }
-    if (line.startsWith('--- ')) {
+    // File headers sit before the first hunk. Inside one, `--- x` is a removed
+    // line that began with `-- ` (an SQL comment) and `+++ x` an added `++ x`.
+    if (!hunk && line.startsWith('--- ')) {
       const p = line.slice(4);
       if (p !== '/dev/null' && p.startsWith('a/')) file.oldPath = p.slice(2);
       continue;
     }
-    if (line.startsWith('+++ ')) {
+    if (!hunk && line.startsWith('+++ ')) {
       const p = line.slice(4);
       if (p !== '/dev/null' && p.startsWith('b/')) file.path = p.slice(2);
       continue;

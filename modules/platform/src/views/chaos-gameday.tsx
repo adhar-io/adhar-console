@@ -402,7 +402,7 @@ function ScenarioCard({ scenario, order, missing, onToggle }: { scenario: Scenar
       type="button"
       onClick={onToggle}
       aria-pressed={on}
-      className={cn('block w-full rounded-lg border px-3 py-2 text-left transition-colors', on ? 'border-transparent bg-brand-50/60 dark:bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
+      className={cn('block w-full rounded-lg border px-3 py-2 text-left transition-colors', on ? 'border-transparent bg-brand-500/10' : 'border-edge-default hover:bg-surface-sunken')}
     >
       <div className="flex items-center gap-2">
         <span className={cn('flex size-4 shrink-0 items-center justify-center rounded border text-[9px] font-bold', on ? 'border-transparent bg-brand-600 text-white' : 'border-edge-strong')}>{on ? order + 1 : ''}</span>

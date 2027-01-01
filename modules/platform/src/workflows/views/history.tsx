@@ -11,7 +11,7 @@ import { type EngineChoice, type Scope, useArchive, useArchivedRun, useInvalidat
 import type { TemporalRun } from '../data/temporal.ts'
 import { pageNamespace } from '../data/scope.ts'
 import { msOf, runGraph, shortDuration, submitterSlug, type Workflow } from '../data/nodes.ts'
-import { Drawer, EngineFacet, ErrorNote, Loading, PhaseBadge } from './common.tsx'
+import { Drawer, EngineFacet, ErrorNote, Loading, PhaseBadge, withTabIcons } from './common.tsx'
 import { TemporalHistoryPanel } from './temporal-runs.tsx'
 import { ParamTable } from './run-view.tsx'
 
@@ -229,7 +229,7 @@ function ArchivedRunView({ namespace, uid, onClose }: { namespace: string; uid: 
             {run.status?.finishedAt ? ` · finished ${formatAbsolute(run.status.finishedAt)}` : ''}
             {run.status?.message ? ` · ${run.status.message}` : ''}
           </p>
-          <Tabs tabs={archivedTabs} value={tab} onChange={(t) => setTab(t as ArchivedTab)} ariaLabel="Archived run">
+          <Tabs tabs={withTabIcons(archivedTabs)} value={tab} onChange={(t) => setTab(t as ArchivedTab)} ariaLabel="Archived run">
             {() => (
               <div className="pt-3">
                 {tab === 'graph' ? (

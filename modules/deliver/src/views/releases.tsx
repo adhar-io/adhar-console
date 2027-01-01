@@ -97,10 +97,16 @@ export function Releases() {
     )
   }
 
-  /** The next stage that could take this release, if there is one. */
+  /**
+   * The next stage that could take this release, if there is one — read off the
+   * chain of the release's OWN project. Every project has its own dev/test/prod,
+   * so one chain across all of them matched `dev` in whichever project came
+   * first and offered a stage the release's project may not have.
+   */
   const nextStage = (r: Release): string | undefined => {
-    if (!r.furthest) return chain[0]?.stage.name
-    const link = chain.find((l) => l.stage.name === r.furthest)
+    const own = promotionChain((stages.data ?? []).filter((s) => s.project === r.project))
+    if (!r.furthest) return own[0]?.stage.name
+    const link = own.find((l) => l.stage.name === r.furthest)
     return link?.downstream[0]
   }
 
@@ -123,7 +129,8 @@ export function Releases() {
         <Stat
           label="At the end of the chain"
           value={summary.atEnd}
-          hint={chain.length ? `reached ${chain[chain.length - 1].stage.name}` : '—'}
+          // One chain's last stage only while there is one project: each project ends where its own chain does.
+          hint={!chain.length ? '—' : new Set(chain.map((l) => l.stage.project)).size > 1 ? 'reached the last stage of its chain' : `reached ${chain[chain.length - 1].stage.name}`}
           tone={summary.atEnd ? 'healthy' : undefined}
         />
         <Stat label="In flight" value={summary.inFlight} hint="promoted, still travelling" tone={summary.inFlight ? 'progressing' : undefined} />

@@ -59,9 +59,14 @@ export function ReportDrawer({ id, onClose, onCompare, onOpenRun }: { id: string
   }
   const pdf = async () => {
     if (!r) return
-    const { gameDayReportPdf } = await import('../data/report-pdf.ts')
-    const bytes = gameDayReportPdf(r, { generatedAt: new Date().toISOString(), generatedBy: user?.email || user?.name })
-    download(`gameday-${r.namespace}-${r.run}.pdf`, new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+    try {
+      const { gameDayReportPdf } = await import('../data/report-pdf.ts')
+      const bytes = gameDayReportPdf(r, { generatedAt: new Date().toISOString(), generatedBy: user?.email || user?.name })
+      download(`gameday-${r.namespace}-${r.run}.pdf`, new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+    } catch (e) {
+      // The generator is a lazy chunk: a failed load used to fail silently.
+      toast.error("Couldn't create the PDF", { description: (e as Error).message })
+    }
   }
 
   return (

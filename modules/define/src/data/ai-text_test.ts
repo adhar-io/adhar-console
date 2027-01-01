@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
-import { aiPrompt, draftTaskFor, extractFenced, itemContext, itemsContext, newItemContext, parseDraftItem, plainText, taskLines } from './ai-text.ts'
+import { aiPrompt, draftTaskFor, FIELD_FORMAT, fieldContext, fieldText, type FieldTask, improveTaskFor, extractFenced, itemContext, itemsContext, markdownSource, newItemContext, parseDraftItem, plainText, taskLines } from './ai-text.ts'
 
 Deno.test('prompts carry the task rules, the grounding rule and the request', () => {
   const p = aiPrompt('describe', '  make it a bug  ')
@@ -84,4 +84,37 @@ Deno.test('newItemContext: only what is known is sent', () => {
   assertEquals(c.map((x) => x.description), ['New work item', 'Template', 'Notes written so far'])
   assertEquals(c[0].value, 'Type: Story\nProject: WEB · Web app\nTitle so far: Export\nEpic: Billing\nLabels: story')
   assertEquals(c[2].value, 'finance asked twice')
+})
+
+Deno.test('field tasks: every one is grounded, and a plain-text one asks for no markup', () => {
+  for (const t of Object.keys(FIELD_FORMAT) as FieldTask[]) {
+    const p = aiPrompt(t, 'shorter')
+    assert(p.includes('never invent') && p.endsWith('Request:\nshorter'), t)
+    assertEquals(p.includes('```text'), FIELD_FORMAT[t] === 'text', t)
+  }
+  assertEquals(improveTaskFor('comment'), 'improve')
+  assertEquals(improveTaskFor('sprint-goal'), 'improve-text')
+})
+
+Deno.test('fieldText: Markdown is kept for a rich field, stripped for a plain one', () => {
+  assertEquals(fieldText('comment', '```markdown\n**Done** in #12\n```'), '**Done** in #12')
+  assertEquals(fieldText('sprint-goal', '```text\n"Ship **team switching** end to end"\n```'), 'Ship team switching end to end')
+  assertEquals(fieldText('epic-description', '# Scope\n- Sign-in for all.  \n\n\n\nNothing else.'), 'Scope\nSign-in for all.\n\nNothing else.')
+})
+
+Deno.test('fieldContext: empty facts are left out and the current text is named as the one to improve', () => {
+  assertEquals(fieldContext('Sprint', { Name: ' Sprint 4 ', Goal: '', Dates: undefined }), [{ description: 'Sprint', value: 'Name: Sprint 4' }])
+  assertEquals(fieldContext('Sprint', {}, '  rough notes '), [{ description: 'Text to improve', value: 'rough notes' }])
+})
+
+Deno.test('markdownSource keeps what a revision must not lose', () => {
+  const html = '<h2>Scope</h2><p>See <a href="https://x.test/a">the spec</a> and <strong>ship</strong> it.</p><ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>done</p></li><li data-type="taskItem" data-checked="false"><p>open</p></li></ul><ul><li><p>plain</p></li></ul>'
+  const out = markdownSource(html)
+  assert(out.includes('## Scope'))
+  assert(out.includes('[the spec](https://x.test/a)'))
+  assert(out.includes('**ship**'))
+  assert(out.includes('- [x] done'))
+  assert(out.includes('- [ ] open'))
+  assert(out.includes('- plain'))
+  assertEquals(markdownSource(null), '')
 })

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { gitea } from '@adhar/api-clients'
-import { useGiteaOrg } from '@adhar/shell-ui'
+import { useGiteaOrgs } from '@adhar/shell-ui'
 
 /**
  * DORA flow metrics that ArgoCD alone can't provide.
@@ -41,12 +41,14 @@ function median(nums: number[]): number {
 }
 
 export function useDoraFlow(): DoraFlow {
-  const org = useGiteaOrg()
+  const { home: org, orgs, settled } = useGiteaOrgs()
 
   const q = useQuery({
-    queryKey: ['ov', 'dora', 'lead-time', org],
+    queryKey: ['ov', 'dora', 'lead-time', org, orgs.join(',')],
+    enabled: settled,
     queryFn: async () => {
-      const repos = await giteaClient.listRepos(org)
+      // Every organisation the caller's projects keep repositories in; one outside the tenancy organisation is `owner/name`.
+      const { repos } = await gitea.listReposAcross((o) => giteaClient.listRepos(o), orgs, org)
       const since = Date.now() - WINDOW_DAYS * 24 * 3600_000
       const durations: number[] = []
       for (const r of repos.slice(0, MAX_REPOS)) {

@@ -356,7 +356,7 @@ function HitRow({ hit, onAskAbout }: { hit: KnowledgeHit; onAskAbout(text: strin
       {open ? (
         <div className="mt-2 space-y-2">
           <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-content-muted">{hit.text}</p>
-          <button type="button" onClick={() => onAskAbout(`Using "${hit.source}", explain: `)} className="inline-flex h-6 items-center gap-1 rounded-md bg-brand-50 px-2 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/15">
+          <button type="button" onClick={() => onAskAbout(`Using "${hit.source}", explain: `)} className="inline-flex h-6 items-center gap-1 rounded-md bg-brand-500/10 px-2 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/15">
             Ask about this <IconReturn size={10} />
           </button>
         </div>
@@ -527,7 +527,7 @@ function NavTab({ results, query, active, onHover, onPick, all }: { results: Com
                 type="button"
                 onMouseEnter={() => onHover(i)}
                 onClick={() => onPick(item)}
-                className={cn('group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors', isActive ? 'bg-brand-50 text-content dark:bg-brand-500/10' : 'text-content-muted hover:bg-surface-sunken hover:text-content')}
+                className={cn('group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors', isActive ? 'bg-brand-500/10 text-content dark:bg-brand-500/10' : 'text-content-muted hover:bg-surface-sunken hover:text-content')}
               >
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center text-content-subtle [&>svg]:h-4 [&>svg]:w-4">{item.icon ?? <IconDot />}</span>
                 <span className="min-w-0 flex-1">

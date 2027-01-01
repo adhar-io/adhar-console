@@ -359,7 +359,7 @@ function TimePicker({ from, to, onChange }: { from: string; to: string; onChange
                   }}
                   className={cn(
                     'block w-full rounded px-2 py-1 text-left text-xs',
-                    from === r.from && to === 'now' ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-content hover:bg-surface-sunken',
+                    from === r.from && to === 'now' ? 'bg-brand-500/10 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-content hover:bg-surface-sunken',
                   )}
                 >
                   {r.label}

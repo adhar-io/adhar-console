@@ -390,7 +390,7 @@ function ScheduleDialog({
               className={cn(
                 'rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
                 cron.trim() === p.cron
-                  ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                  ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
                   : 'border-edge-default text-content-muted hover:text-content',
               )}
             >

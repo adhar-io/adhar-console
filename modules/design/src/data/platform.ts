@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { argocd, k8s } from '@adhar/api-clients'
-import { CONSOLE_PERMISSIONS, useCan, useGiteaOrg, useLiveRefetch, useTeamScope } from '@adhar/shell-ui'
+import { CONSOLE_PERMISSIONS, useCan, useGiteaOrg, useLiveRefetch, useTeamProjects, useTeamScope } from '@adhar/shell-ui'
 import { giteaClient, unb64, useGiteaRepos } from './gitea.ts'
 import {
   type AppXR,
@@ -17,6 +17,7 @@ import {
 } from './platform-model.ts'
 import { defaultScope, type ScopeLens, type ScopeProject, type Scoped } from './scope.ts'
 import { isAdrFile, type RemoteAdrFile } from './adr-sync.ts'
+import { applicationsInScope } from './tenant-apps.ts'
 
 /**
  * Live platform data for the Design module — every read goes through the
@@ -196,6 +197,10 @@ function stateOf(q: { isLoading: boolean; isError: boolean }, count: number): So
 export function usePlatformCatalog(enabled = true): PlatformCatalog {
   const org = useGiteaOrg()
   const apps = useApplicationXRs()
+  // Every organisation's are in that list: only the selected organisation's and team's (tenant-apps.ts).
+  const team = useTeamProjects()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const scopedApps = useMemo(() => applicationsInScope((apps.data ?? []) as AppXR[], team), [apps.data, team.key])
   const repos = useGiteaRepos(enabled)
   const teamRepos = useMemo(() => (repos.data ?? []).filter((r) => !isPlatformRepo(r)).slice(0, MAX_DESCRIPTOR_REPOS), [repos.data])
   const descriptors = useQuery({
@@ -219,7 +224,7 @@ export function usePlatformCatalog(enabled = true): PlatformCatalog {
     ...READ,
   })
   return useMemo(() => {
-    const fromApps = entitiesFromApplications((apps.data ?? []) as AppXR[])
+    const fromApps = entitiesFromApplications(scopedApps)
     const fromRepos = teamRepos.map(entityFromRepo)
     const fromDesc = descriptors.data ?? []
     const entities = mergeEntities(fromDesc, fromApps, fromRepos)
@@ -247,7 +252,7 @@ export function usePlatformCatalog(enabled = true): PlatformCatalog {
       },
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apps.data, apps.isLoading, apps.isError, apps.isFetching, repos.data, repos.isLoading, repos.isError, repos.isFetching, descriptors.data, descriptors.isLoading, descriptors.isError, descriptors.isFetching, teamRepos])
+  }, [scopedApps, apps.isLoading, apps.isError, apps.isFetching, repos.data, repos.isLoading, repos.isError, repos.isFetching, descriptors.data, descriptors.isLoading, descriptors.isError, descriptors.isFetching, teamRepos])
 }
 
 /* ───────────────────────── Argo CD ───────────────────────── */

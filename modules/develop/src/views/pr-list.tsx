@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, PageHeader, RefreshButton } from '@adhar/shell-ui';
 import { formatRelative } from '@adhar/utils';
-import { type RepoPull, useOrgPullRequests, useOrgPullSearch, useRepos } from '../data/git.ts';
+import { type RepoPull, useOrgPullRequests, useOrgPullSearch, useRepoAddress, useRepos } from '../data/git.ts';
 import { itemRef, parseItemRef, useDevelopParams, useGoDevelop, useSetDevelopParams } from '../data/nav.ts';
 import { IconPlus } from '../components/repo-bits.tsx';
 import {
@@ -75,7 +75,8 @@ export function PullRequestList() {
   // it they are idle, so a tile must say loading/unknown rather than 0.
   const repoGate = repos.data ? null : repos.isError ? '—' : repos.isLoading ? '…' : null;
   const view = (['open', 'merged', 'closed', 'all'].includes(params.state ?? '') ? params.state : 'open') as View;
-  const repo = params.repo && repos.data?.some((r) => r.name === params.repo) ? params.repo : undefined;
+  const linked = useRepoAddress(params.repo);
+  const repo = linked && repos.data?.some((r) => r.name === linked) ? linked : undefined;
 
   const openQ = useOrgPullRequests('open', repo);
   // Closed history is only fetched when it is being looked at, or to count it.
@@ -319,7 +320,8 @@ function PrRow({ pr, showRepo, onOpen, onRepo, onAuthor, onLabel }: {
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen();
+        // Only the row's own key: Enter on a control inside it is that control's.
+        if (e.key === 'Enter' && e.target === e.currentTarget) onOpen();
       }}
       className='group flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-sunken/50 focus-visible:bg-surface-sunken/50 focus-visible:outline-none'
     >

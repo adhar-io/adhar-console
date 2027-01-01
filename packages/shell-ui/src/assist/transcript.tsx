@@ -449,7 +449,7 @@ function ToolChip({ call }: { call: ToolCallView }) {
           failed
             ? 'border-transparent bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
             : call.status === 'running'
-              ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+              ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
               : 'border-edge-subtle bg-surface-raised text-content-muted hover:border-edge-default hover:text-content',
         )}
       >

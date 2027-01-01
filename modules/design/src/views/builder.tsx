@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, EmptyState, type Facet, type FacetValues, FilterBar, PageHeader, Select, Skeleton, Spinner, useGiteaOrg, useToast, VIEW_ICONS } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
+import { gitea } from '@adhar/api-clients'
 import { BuilderApp, defaultProjectFor, normalizeProject, type BuilderController, type BuilderSaveEvent, type ThemePreset } from '@adhar/builder'
 import type { BuilderProject } from '@adhar/builder/project'
 import { familyOf, isEditable, loadCanvasCss, loadParser, openRepo, plainCanvasCss, previewFile, SUPPORTED_FRAMEWORKS, type ParseFn } from '@adhar/builder/code'
@@ -265,7 +266,7 @@ function DesignInbox({ judged, onStart, opening }: { judged: InboxRepo[]; onStar
   const byRepo = (repo?: string) => {
     if (!repo) return undefined
     const name = repo.split('/').pop()?.toLowerCase()
-    return judged.find((x) => x.repo.full_name.toLowerCase() === repo.toLowerCase() || x.repo.name.toLowerCase() === name)?.repo
+    return judged.find((x) => x.repo.full_name.toLowerCase() === repo.toLowerCase() || gitea.repoShortName(x.repo.name).toLowerCase() === name)?.repo
   }
   const ready = [
     ...wireframes.items
@@ -435,7 +436,7 @@ function OpeningState({ name, step }: { name: string; step: string }) {
 function Chip({ tone, children }: { tone: 'brand' | 'slate'; children: ReactNode }) {
   return (
     <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
-      tone === 'brand' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'bg-surface-sunken text-content-muted')}>
+      tone === 'brand' ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'bg-surface-sunken text-content-muted')}>
       {children}
     </span>
   )
@@ -460,11 +461,15 @@ function RepoEditor({ fullName, branch: branchParam, page, fromWireframe, onWire
   const qc = useQueryClient()
   const [owner, name] = fullName.includes('/') ? fullName.split('/', 2) : [org, fullName]
   const repos = useDesignerRepos()
-  const repo = repos.data?.find((r) => r.full_name === `${owner}/${name}` || r.name === name)
+  // The exact owner first: another organisation's repository can share the bare name.
+  const repo = repos.data?.find((r) => r.full_name === `${owner}/${name}`) ?? repos.data?.find((r) => r.name === name)
   // A link can still name a repository the library never offers (a mirror, the
   // platform's own repos): it is not opened — a change there would not stick.
   const locked = repo ? notEditableReason(repo) : null
-  const branches = useRepoBranches(name)
+  // Branches of THIS owner's repository: a bare name would ask the tenancy organisation.
+  // The address (`cart` at home, `shop/cart` elsewhere) is also what the branch and commit caches are keyed by.
+  const addr = gitea.repoAddress(owner, name, org)
+  const branches = useRepoBranches(addr)
   const branch = branchParam ?? repo?.default_branch
   const head = branches.data?.find((b) => b.name === branch)?.commit.id
   const api = useMemo(() => repoApi(owner, name, head), [owner, name, head])
@@ -520,9 +525,9 @@ function RepoEditor({ fullName, branch: branchParam, page, fromWireframe, onWire
   const reload = useCallback(() => {
     try { localStorage.removeItem(`adhar.builder.draft:${docId}`) } catch { /* ignore */ }
     setReview(null)
-    void qc.invalidateQueries({ queryKey: ['gitea', 'branches', org, name] })
+    void qc.invalidateQueries({ queryKey: ['gitea', 'branches', org, addr] })
     void qc.invalidateQueries({ queryKey: ['designer', 'session', owner, name] })
-  }, [docId, org, name, owner, qc])
+  }, [docId, org, name, owner, addr, qc])
 
   const branchPicker = (
     <span className='flex items-center gap-2 text-sm font-normal'>
@@ -632,8 +637,8 @@ function RepoEditor({ fullName, branch: branchParam, page, fromWireframe, onWire
               })
               onWireframeDone()
             }
-            void qc.invalidateQueries({ queryKey: ['gitea', 'branches', org, name] })
-            void qc.invalidateQueries({ queryKey: ['gitea', 'commits', org, name] })
+            void qc.invalidateQueries({ queryKey: ['gitea', 'branches', org, addr] })
+            void qc.invalidateQueries({ queryKey: ['gitea', 'commits', org, addr] })
             if (res.branch !== branch) onBranch(res.branch)
             else reload()
           }}

@@ -3,7 +3,7 @@ import { Button, EmptyState, Markdown, Select, useGiteaOrg } from '@adhar/shell-
 import { cn } from '@adhar/utils';
 import { dirOf, resolveReadmeImage } from '../data/readme-assets.ts';
 import { readmeHtmlToMarkdown } from '../data/readme-html.ts';
-import type { gitea } from '@adhar/api-clients';
+import { gitea } from '@adhar/api-clients';
 import { useBranches, useFile, useTree } from '../data/git.ts';
 import { CodeEditor } from './code-editor.tsx';
 import { Segmented } from './list-kit.tsx';
@@ -201,7 +201,7 @@ function TreeNode({
         onClick={() => onSelect(entry.path)}
         style={pad}
         aria-current={isActive ? 'true' : undefined}
-        className={cn(TREE_ROW, isActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content hover:bg-surface-hover/60')}
+        className={cn(TREE_ROW, isActive ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'text-content hover:bg-surface-hover/60')}
       >
         {/* The chevron's width, so a file's icon lines up with a folder's. */}
         <span className='w-3 shrink-0' />
@@ -329,7 +329,8 @@ function FileContents(
   // private repository, and with no call to anyone else's CDN.
   const org = useGiteaOrg();
   const imageCtx = useMemo(
-    () => ({ owner: org, repo, ref: branch, dir: dirOf(path) }),
+    // `repo` may be an `owner/name` address (a project's own organisation).
+    () => ({ owner: gitea.parseRepoAddress(repo, org).owner, repo: gitea.repoShortName(repo), ref: branch, dir: dirOf(path) }),
     [org, repo, branch, path],
   );
   // Markdown opens rendered, the way every forge shows a README. The source is

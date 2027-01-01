@@ -2,8 +2,11 @@ import { type ComponentProps, type ComponentType, useMemo, useState } from 'reac
 import {
   Button,
   canResource,
+  Checkbox,
   CONSOLE_PERMISSIONS,
   consoleCheck,
+  EmptyState,
+  SearchInput,
   StatusBadge,
   type TabDef,
   Tabs,
@@ -40,6 +43,8 @@ import {
   typeOfRun,
 } from '../data/worker-detail-model.ts'
 import { ConfirmDialog, ResetDialog, SignalDialog } from './worker-run-dialogs.tsx'
+import { filterHistory, formatDuration, isFailureEvent, pendingActivities, runDuration, runFacts, runOutcome } from '../data/worker-insight-model.ts'
+import { CARD, Icon, ROWS, RowsSkeleton } from './worker-detail-extra.tsx'
 
 /**
  * Develop → Durable workers → one run (design 0029 §8.7): its history (one read
@@ -52,13 +57,14 @@ import { ConfirmDialog, ResetDialog, SignalDialog } from './worker-run-dialogs.t
  * through, and settled by the namespace's interpreter, never by this page.
  */
 
-export type RunTab = 'history' | 'timeline' | 'replay' | 'input'
+export type RunTab = 'history' | 'timeline' | 'pending' | 'replay' | 'input'
 
 const TABS: TabDef<RunTab>[] = [
   { id: 'history', label: 'History' },
   { id: 'timeline', label: 'Timeline' },
+  { id: 'pending', label: 'Pending' },
   { id: 'replay', label: 'Replay' },
-  { id: 'input', label: 'Input' },
+  { id: 'input', label: 'Input and result' },
 ]
 
 export type DrawerFrame = ComponentType<ComponentProps<typeof Drawer>>
@@ -97,6 +103,23 @@ export function WorkerRunDrawer({ worker, env, workflowId, runId, tab, onTab, on
   const start = useMemo(() => runStart(history.events), [history.events])
   const grafana = useToolPublicUrl('grafana')
   const dashboard = workerDashboardUrl(grafana, { application: worker.application, namespace: ns })
+  const toast = useToast()
+  const facts = useMemo(() => runFacts(desc.data?.raw), [desc.data?.raw])
+  const pending = useMemo(() => pendingActivities(desc.data?.raw), [desc.data?.raw])
+  const outcome = useMemo(() => runOutcome(history.events), [history.events])
+  const startedAt = facts.start ?? history.events[0]?.time
+  const closedAt = facts.close ?? outcome?.at
+  const took = runDuration({ ...(startedAt ? { start: startedAt } : {}), ...(closedAt ? { close: closedAt } : {}) }, Date.now())
+  const tabs = useMemo(
+    () => TABS.map((t) => (t.id === 'pending' && pending.length ? { ...t, badge: { kind: 'progressing' as const, value: pending.length } } : t)),
+    [pending.length],
+  )
+  const copyId = () => {
+    const c = globalThis.navigator?.clipboard
+    const failed = () => toast.error('Could not copy the workflow id', { description: 'The browser refused access to the clipboard.' })
+    if (!c) return failed()
+    c.writeText(workflowId).then(() => toast.success('Workflow id copied'), failed)
+  }
 
   return (
     <Frame
@@ -109,11 +132,20 @@ export function WorkerRunDrawer({ worker, env, workflowId, runId, tab, onTab, on
             <div className='min-w-0'>
               <div className='flex flex-wrap items-center gap-2'>
                 <h2 className='truncate font-mono text-lg font-semibold tracking-tight text-content'>{workflowId}</h2>
+                <button type='button' onClick={copyId} aria-label='Copy the workflow id' title='Copy the workflow id' className='flex h-6 w-6 shrink-0 items-center justify-center rounded text-content-subtle hover:bg-surface-sunken hover:text-content'>
+                  <Icon size={13}><rect x='9' y='9' width='11' height='11' rx='2' /><path d='M5 15V6a2 2 0 0 1 2-2h9' /></Icon>
+                </button>
                 {status ? runStatusBadge(status) : null}
                 {history.live ? <StatusBadge kind='info'>live</StatusBadge> : null}
               </div>
               <div className='mt-0.5 truncate text-[12px] text-content-subtle'>
                 {[desc.data?.type ?? start?.type ?? null, rid ? `run ${rid}` : null, `${env} · ${ns}`].filter(Boolean).join(' · ')}
+              </div>
+              <div className='mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-content-muted' data-run-facts=''>
+                {startedAt ? <span title={startedAt}>started {formatRelative(startedAt)}</span> : null}
+                {took !== undefined ? <span>{status === 'Running' ? 'running for' : 'took'} {formatDuration(took)}</span> : null}
+                {facts.historyLength ?? history.events.length ? <span>{facts.historyLength ?? history.events.length} events</span> : null}
+                {facts.parent ? <span>child of <span className='font-mono'>{facts.parent}</span></span> : null}
               </div>
             </div>
             <CloseButton onClick={onClose} />
@@ -142,7 +174,7 @@ export function WorkerRunDrawer({ worker, env, workflowId, runId, tab, onTab, on
       {desc.isError && !desc.data
         ? <Note tone='warn'>{desc.error instanceof Error ? desc.error.message : String(desc.error)}</Note>
         : (
-          <Tabs<RunTab> ariaLabel='Run' value={current} onChange={onTab} tabs={TABS}>
+          <Tabs<RunTab> ariaLabel='Run' value={current} onChange={onTab} tabs={tabs}>
             {(t) => (
               <div className='pt-4'>
                 {t === 'history'
@@ -157,9 +189,11 @@ export function WorkerRunDrawer({ worker, env, workflowId, runId, tab, onTab, on
                   )
                   : t === 'timeline'
                   ? <TimelineTab h={history} />
+                  : t === 'pending'
+                  ? <PendingTab items={pending} running={status === 'Running'} loading={desc.isLoading} />
                   : t === 'replay'
                   ? <ReplayTab h={history} cursor={cursor} onCursor={setCursor} />
-                  : <InputTab start={start} loading={history.loading} />}
+                  : <InputTab start={start} loading={history.loading} outcome={outcome} running={status === 'Running'} />}
               </div>
             )}
           </Tabs>
@@ -336,16 +370,21 @@ function RunActions({ worker, env, run, start, historyLoading, resetEventId }: {
 /** What to show instead of the history while it is read, or when there is none. */
 function historyGate(h: HistoryState) {
   if (h.error) return <Note tone='warn'>{h.error}</Note>
-  if (h.loading && !h.events.length) return <p className='py-4 text-[12px] text-content-subtle'>Reading the history…</p>
-  if (!h.events.length) return <Note>No history to show.</Note>
+  if (h.loading && !h.events.length) return <RowsSkeleton rows={6} />
+  if (!h.events.length) return <EmptyState compact title='No history to show' description='Temporal returned no events for this run.' />
   return null
 }
 
 function HistoryTab({ h, onReplay }: { h: HistoryState; onReplay(id: number): void }) {
+  const [q, setQ] = useState('')
+  const [failures, setFailures] = useState(false)
+  const [open, setOpen] = useState<number | null>(null)
+  const shown = useMemo(() => filterHistory(h.events, { q, failures, summary: eventSummary }), [h.events, q, failures])
   const waiting = historyGate(h)
   if (waiting) return waiting
+  const failing = h.events.filter(isFailureEvent).length
   return (
-    <div className='space-y-2'>
+    <div className='space-y-3'>
       {h.truncated
         ? (
           <Note tone='warn'>
@@ -354,25 +393,90 @@ function HistoryTab({ h, onReplay }: { h: HistoryState; onReplay(id: number): vo
         )
         : null}
       {h.ended && h.ended !== 'closed' ? <Note tone='warn'>The live stream ended: {h.ended}.</Note> : null}
-      <ol className='divide-y divide-edge-default rounded-md border border-edge-default text-[12px]'>
-        {h.events.map((e) => (
-          <li key={e.id} className='flex items-baseline gap-3 px-3 py-1.5'>
-            <span className='w-10 shrink-0 text-right font-mono tabular-nums text-content-subtle'>{e.id}</span>
-            <span
-              className={cn(
-                'w-64 shrink-0 truncate font-mono',
-                /Failed|TimedOut|Terminated/.test(e.type) ? 'text-rose-700 dark:text-rose-300' : 'text-content',
-              )}
-            >
-              {e.type}
-            </span>
-            <span className='min-w-0 flex-1 truncate text-content-muted' title={eventSummary(e)}>{eventSummary(e)}</span>
-            <span className='shrink-0 text-content-subtle' title={e.time}>{e.time ? formatRelative(e.time) : ''}</span>
-            <button type='button' className='shrink-0 text-[11px] underline' onClick={() => onReplay(e.id)}>Replay to here</button>
-          </li>
-        ))}
-      </ol>
+      <div className='flex flex-wrap items-center gap-3'>
+        <SearchInput value={q} onChange={setQ} placeholder='Search events…' label='Search the history' block={false} shortcut='' className='w-full sm:w-72' />
+        <Checkbox checked={failures} onChange={(e) => setFailures(e.currentTarget.checked)} label={`Failures only${failing ? ` (${failing})` : ''}`} />
+      </div>
+      {shown.length
+        ? (
+          <ol className={cn(ROWS, 'text-[12px]')}>
+            {shown.map((e) => (
+              <li key={e.id} data-event={e.type}>
+                <div className='flex items-baseline gap-3 px-3 py-1.5'>
+                  <span className='w-10 shrink-0 text-right font-mono tabular-nums text-content-subtle'>{e.id}</span>
+                  <button
+                    type='button'
+                    aria-expanded={open === e.id}
+                    onClick={() => setOpen(open === e.id ? null : e.id)}
+                    title='Show the event’s attributes'
+                    className={cn(
+                      'w-40 shrink-0 truncate text-left font-mono underline-offset-2 hover:underline sm:w-64',
+                      /Failed|TimedOut|Terminated/.test(e.type) ? 'text-rose-700 dark:text-rose-300' : 'text-content',
+                    )}
+                  >
+                    {e.type}
+                  </button>
+                  <span className='min-w-0 flex-1 truncate text-content-muted' title={eventSummary(e)}>{eventSummary(e)}</span>
+                  <span className='hidden shrink-0 text-content-subtle sm:inline' title={e.time}>{e.time ? formatRelative(e.time) : ''}</span>
+                  <button type='button' className='shrink-0 text-[11px] underline' onClick={() => onReplay(e.id)}>Replay to here</button>
+                </div>
+                {open === e.id
+                  ? (
+                    <div className='space-y-1 px-3 pb-2 pl-16'>
+                      {e.principal ? <div className='text-[11px] text-content-subtle'>Requested by {e.principal}</div> : null}
+                      <pre className='max-h-72 overflow-auto rounded-md bg-surface-sunken p-3 text-[11px]'>{JSON.stringify(e.attrs, null, 2)}</pre>
+                    </div>
+                  )
+                  : null}
+              </li>
+            ))}
+          </ol>
+        )
+        : (
+          <EmptyState
+            compact
+            title='No event matches'
+            description='Nothing in this history matches the search.'
+            action={<Button size='sm' onClick={() => (setQ(''), setFailures(false))}>Clear filters</Button>}
+          />
+        )}
     </div>
+  )
+}
+
+/* ─────────────────────────── Pending ─────────────────────────── */
+
+function PendingTab({ items, running, loading }: { items: ReturnType<typeof pendingActivities>; running: boolean; loading: boolean }) {
+  if (loading) return <RowsSkeleton rows={3} />
+  if (!items.length) {
+    return (
+      <EmptyState
+        compact
+        title='No activity is pending'
+        description={running
+          ? 'The run is waiting on something else: a timer, a signal, an update or a child workflow. The timeline shows which.'
+          : 'The run has closed; nothing is open.'}
+      />
+    )
+  }
+  return (
+    <ul className={cn(ROWS, 'text-[12px]')}>
+      {items.map((a) => (
+        <li key={a.id} className='space-y-0.5 px-4 py-2.5' data-pending={a.id}>
+          <div className='flex flex-wrap items-center gap-2'>
+            <span className='font-mono text-[13px] text-content'>{a.type}</span>
+            <StatusBadge kind={a.state === 'Started' ? 'progressing' : a.state === 'CancelRequested' ? 'paused' : 'info'}>{a.state}</StatusBadge>
+            <span className={cn(a.attempt > 1 ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-content-subtle')}>
+              attempt {a.attempt}{a.maxAttempts ? ` of ${a.maxAttempts}` : ''}
+            </span>
+            <span className='ml-auto text-content-subtle'>
+              {[`id ${a.id}`, a.scheduled ? `scheduled ${formatRelative(a.scheduled)}` : null, a.lastHeartbeat ? `heartbeat ${formatRelative(a.lastHeartbeat)}` : null].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+          {a.lastFailure ? <div className='font-mono text-[11px] text-rose-700 [overflow-wrap:anywhere] dark:text-rose-300'>Last failure: {a.lastFailure}</div> : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -396,11 +500,11 @@ function TimelineTab({ h }: { h: HistoryState }) {
   const to = h.live ? Math.max(Date.now(), lastT) : lastT
   if (!rows.length) return <Note>Nothing ran yet: no activity, timer, child workflow, signal or update in this history.</Note>
   return (
-    <div className='space-y-1 text-[12px]'>
+    <div className={cn(CARD, 'space-y-1.5 p-4 text-[12px]')}>
       {rows.map((r) => {
         const span = Number.isFinite(from) && Number.isFinite(to) ? barSpan(r, from, to) : { left: 0, width: 0 }
         return (
-          <div key={r.key} className='grid grid-cols-[14rem_1fr] items-center gap-3' data-status={r.status}>
+          <div key={r.key} className='grid grid-cols-[9rem_1fr] items-center gap-3 sm:grid-cols-[14rem_1fr]' data-status={r.status}>
             <div className='min-w-0'>
               <div className='truncate font-mono text-content' title={r.label}>{r.label}{r.attempt && r.attempt > 1 ? ` · attempt ${r.attempt}` : ''}</div>
               {r.detail ? <div className='truncate text-[11px] text-content-subtle' title={r.detail}>{r.detail}</div> : null}
@@ -499,17 +603,71 @@ function ReplayTab({ h, cursor, onCursor }: { h: HistoryState; cursor: number | 
 
 /* ─────────────────────────── Input ─────────────────────────── */
 
-function InputTab({ start, loading }: { start: RunStart | null; loading: boolean }) {
-  if (!start) return <p className='py-4 text-[12px] text-content-subtle'>{loading ? 'Reading the history…' : 'The start event is not in the history read.'}</p>
+const OUTCOME_TITLE = {
+  completed: 'Completed',
+  failed: 'Failed',
+  'timed-out': 'Timed out',
+  terminated: 'Terminated',
+  canceled: 'Canceled',
+  continued: 'Continued as new',
+} as const
+
+function InputTab({ start, loading, outcome, running }: { start: RunStart | null; loading: boolean; outcome: ReturnType<typeof runOutcome>; running: boolean }) {
+  if (!start && loading) return <RowsSkeleton rows={3} />
   return (
-    <div className='space-y-3'>
-      <Facts rows={[['Workflow type', start.type], ['Task queue', start.taskQueue], ['Started by', start.identity]]} />
-      <Section title='Input'>
-        {start.opaqueInput
-          ? <Note>The input is not plain JSON (binary, or encoded by a codec), so it cannot be shown or reused here.</Note>
-          : start.input
-          ? <pre className='overflow-auto rounded-md bg-surface-sunken p-3 text-[12px]'>{JSON.stringify(start.input, null, 2)}</pre>
-          : <p className='text-[12px] text-content-subtle'>The run started with no input.</p>}
+    <div className='space-y-5'>
+      {start
+        ? <Facts rows={[['Workflow type', start.type], ['Task queue', start.taskQueue], ['Started by', start.identity]]} />
+        : <Note>The start event is not in the history read.</Note>}
+      {start
+        ? (
+          <Section title='Input'>
+            {start.opaqueInput
+              ? <Note>The input is not plain JSON (binary, or encoded by a codec), so it cannot be shown or reused here.</Note>
+              : start.input
+              ? <pre className='max-h-96 overflow-auto rounded-lg bg-surface-sunken p-3 text-[12px]'>{JSON.stringify(start.input, null, 2)}</pre>
+              : <Note>The run started with no input.</Note>}
+          </Section>
+        )
+        : null}
+      <Section title='Result'>
+        {!outcome
+          ? <Note>{running ? 'The run has not closed yet.' : 'The closing event is not in the history read.'}</Note>
+          : (
+            <div className='space-y-2' data-outcome={outcome.kind}>
+              <div className='flex flex-wrap items-center gap-2 text-[12px]'>
+                <StatusBadge kind={outcome.kind === 'completed' ? 'healthy' : outcome.kind === 'continued' ? 'info' : outcome.kind === 'canceled' ? 'paused' : 'failed'}>
+                  {OUTCOME_TITLE[outcome.kind]}
+                </StatusBadge>
+                {outcome.at ? <span className='text-content-subtle' title={outcome.at}>{formatRelative(outcome.at)}</span> : null}
+                {outcome.detail ? <span className='text-content-muted [overflow-wrap:anywhere]'>{outcome.detail}</span> : null}
+              </div>
+              {outcome.kind === 'completed'
+                ? outcome.opaqueResult
+                  ? <Note>The result is not plain JSON (binary, or encoded by a codec), so it cannot be shown here.</Note>
+                  : outcome.result !== undefined
+                  ? <pre className='max-h-96 overflow-auto rounded-lg bg-surface-sunken p-3 text-[12px]'>{JSON.stringify(outcome.result, null, 2)}</pre>
+                  : <Note>The run completed with no result.</Note>
+                : null}
+              {outcome.failure?.length
+                ? (
+                  <ol className={cn(ROWS, 'text-[12px]')}>
+                    {outcome.failure.map((f, i) => (
+                      <li key={i} className='space-y-0.5 px-4 py-2'>
+                        <div className='flex flex-wrap items-center gap-2'>
+                          <span className='text-content-subtle'>{i === 0 ? 'Failed with' : 'Caused by'}</span>
+                          {f.type ? <span className='font-mono font-medium text-content'>{f.type}</span> : null}
+                          {f.source ? <span className='text-content-muted'>{f.source}</span> : null}
+                          {f.nonRetryable ? <StatusBadge kind='info'>non-retryable</StatusBadge> : null}
+                        </div>
+                        <div className='font-mono text-[11px] text-rose-700 [overflow-wrap:anywhere] dark:text-rose-300'>{f.message}</div>
+                      </li>
+                    ))}
+                  </ol>
+                )
+                : null}
+            </div>
+          )}
       </Section>
     </div>
   )

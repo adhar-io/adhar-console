@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, PageActions, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast, tabClass, tabListClass, tabStripClass, IconPlus } from '@adhar/shell-ui'
+import { Button, PageActions, EmptyState, Field, Input, Markdown, Modal, SearchInput, Skeleton, Spinner, Textarea, useToast, tabClass, tabListClass, tabStripClass, IconPlus, tabIconsFor } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import type { metabase } from '@adhar/api-clients'
 import {
@@ -584,6 +584,8 @@ function DashboardViewer({ id }: { id: number }) {
   }
 
   const tabs = [...(d.tabs ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+  // Tabs are named by whoever built the dashboard: the shared picker gives each an icon its name suggests.
+  const tabIcons = tabIconsFor(tabs.map((t) => ({ id: String(t.id), label: t.name })))
   const activeTab = tabs.length ? (tabs.find((t) => String(t.id) === params.tab) ?? tabs[0]) : null
   const cards = d.dashcards.filter((dc) => !activeTab || dc.dashboard_tab_id == null || dc.dashboard_tab_id === activeTab.id)
   const mbHref = mbLink(mbUrl, 'dashboard', d.id)
@@ -694,6 +696,7 @@ function DashboardViewer({ id }: { id: number }) {
                   onClick={() => setParams({ tab: String(t.id) })}
                   className={tabClass(activeTab?.id === t.id)}
                 >
+                  {tabIcons.get(String(t.id))}
                   {t.name}
                 </button>
               ))}

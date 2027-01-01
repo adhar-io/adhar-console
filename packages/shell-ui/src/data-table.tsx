@@ -620,7 +620,7 @@ export function DataTable<T>({
                       ALIGN[align],
                       c.numeric && 'tabular-nums',
                       drag?.key === c.key && 'opacity-40',
-                      drag?.overKey === c.key && drag.key !== c.key && 'bg-brand-50 dark:bg-brand-500/10',
+                      drag?.overKey === c.key && drag.key !== c.key && 'bg-brand-500/10',
                       c.className,
                     )}
                   >
@@ -859,7 +859,7 @@ function ColumnFilter<T>({
         onClick={() => setOpen((o) => !o)}
         className={cn(
           'flex h-6 w-full items-center justify-between gap-1 rounded border px-1.5 text-[11px] font-normal',
-          chosen.length ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-app text-content-subtle hover:text-content',
+          chosen.length ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-app text-content-subtle hover:text-content',
         )}
       >
         <span className="truncate">{chosen.length ? `${chosen.length} selected` : 'Any'}</span>
@@ -1023,7 +1023,7 @@ const ToolbarBtn = forwardRef<HTMLButtonElement, { on: boolean; onClick(): void;
       className={cn(
         'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors',
         on
-          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >

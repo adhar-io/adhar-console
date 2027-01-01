@@ -149,7 +149,7 @@ export function Dashboard({
 
       {editing
         ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-edge-default bg-brand-50/50 px-3 py-2 text-[12px] text-content-muted dark:bg-brand-500/10">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-edge-default bg-brand-500/10 px-3 py-2 text-[12px] text-content-muted dark:bg-brand-500/10">
             <span className="font-medium text-content">Drag widgets to rearrange.</span>
             <span>Keyboard: focus a grip, then use the arrow keys.</span>
             <span className="hidden md:inline">Pick a width from each widget's toolbar — rows always stay full.</span>

@@ -453,7 +453,7 @@ export function Logs() {
             className={cn(
               'mt-1 inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-medium transition-colors',
               builderOpen
-                ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                 : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
             )}
           >
@@ -573,7 +573,7 @@ export function Logs() {
               className={cn(
                 'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors',
                 sel.kind === 'absolute'
-                  ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                  ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                   : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
               )}
             >
@@ -936,7 +936,7 @@ function DiscoveryRail({
           {active.length ? (
             <div className="flex flex-wrap gap-1 border-b border-edge-subtle p-2">
               {active.map((m, i) => (
-                <span key={i} className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[10px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+                <span key={i} className="inline-flex items-center gap-1 rounded-md bg-brand-500/10 px-1.5 py-0.5 font-mono text-[10px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                   {m.key}{m.op}"{m.value}"
                 </span>
               ))}
@@ -1075,7 +1075,7 @@ function FacetGroupView({
                 <button
                   type="button"
                   onClick={() => onToggle(v.value)}
-                  className={cn('relative min-w-0 flex-1 overflow-hidden rounded px-1.5 py-1 text-left', on ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}
+                  className={cn('relative min-w-0 flex-1 overflow-hidden rounded px-1.5 py-1 text-left', on ? 'bg-brand-500/10 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}
                 >
                   <span className="absolute inset-y-0 left-0 bg-brand-500/10" style={{ width: `${(v.count / max) * 100}%` }} aria-hidden />
                   <span className="relative flex items-center justify-between gap-2">
@@ -1356,7 +1356,7 @@ function LogRow({
                 onClick={(e) => { e.stopPropagation(); onMatcher(k, v) }}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onMatcher(k, v) } }}
                 title={`Filter to ${k}="${v}"`}
-                className="rounded bg-surface-sunken px-1 font-mono text-[9px] text-content-subtle hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+                className="rounded bg-surface-sunken px-1 font-mono text-[9px] text-content-subtle hover:bg-brand-500/10 hover:text-brand-700 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
               >
                 {k}={v}
               </span>
@@ -1408,7 +1408,7 @@ function Welcome({ onPick, onBrowse }: { onPick(q: string): void; onBrowse(): vo
               key={s.label}
               type="button"
               onClick={() => onPick(s.query)}
-              className="group min-w-0 rounded-lg bg-surface-sunken/70 p-2.5 text-left transition-colors hover:bg-brand-50/40 dark:hover:bg-brand-500/5"
+              className="group min-w-0 rounded-lg bg-surface-sunken/70 p-2.5 text-left transition-colors hover:bg-brand-500/5 dark:hover:bg-brand-500/5"
             >
               <div className="text-[12px] font-medium text-content">{s.label}</div>
               <code className="mt-1 block truncate font-mono text-[10px] text-brand-700 dark:text-brand-300">{s.query}</code>
@@ -1722,7 +1722,7 @@ function Toggle({ on, onClick, title, children }: { on: boolean; onClick(): void
       title={title}
       aria-label={title}
       onClick={onClick}
-      className={cn('inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-[11px] transition-colors', on ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-subtle hover:text-content')}
+      className={cn('inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-[11px] transition-colors', on ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-subtle hover:text-content')}
     >
       {children}
     </button>
@@ -1794,7 +1794,8 @@ function download(filename: string, body: string) {
   a.href = url
   a.download = filename
   a.click()
-  URL.revokeObjectURL(url)
+  // Not at once: Safari cancels a download whose URL is revoked in the same tick.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function fmtNum(n: number): string {

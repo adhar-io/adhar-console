@@ -60,9 +60,11 @@ export function ProjectMembersTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2 rounded-xl border border-edge-default bg-surface-raised p-3">
+      <div className="rounded-xl border border-edge-default bg-surface-raised p-4">
+        <div className="text-[13.5px] font-semibold text-content">Add a member</div>
+        <p className="mt-0.5 text-[12.5px] text-content-muted">Anyone in the workspace can be added, with the role they get in this project.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="min-w-56 flex-1">
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-content-subtle">Add from the workspace</div>
           <Select
             aria-label="Person"
             value={who}
@@ -79,7 +81,6 @@ export function ProjectMembersTab({ projectId }: { projectId: string }) {
         </div>
         <Button
           variant="primary"
-          size="sm"
           disabled={!who}
           loading={actions.add.isPending}
           onClick={() =>
@@ -93,16 +94,18 @@ export function ProjectMembersTab({ projectId }: { projectId: string }) {
         >
           Add member
         </Button>
+        </div>
       </div>
 
-      <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">
+      {!(members.data ?? []).length ? <EmptyState compact title="No members yet" description="Add the first person above; they can then be assigned work in this project." /> : null}
+      <ul className={cn('divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised', !(members.data ?? []).length && 'hidden')}>
         {(members.data ?? []).map((m) => {
           const name = m.display_name || [m.first_name, m.last_name].filter(Boolean).join(' ') || m.email || m.id
           const pill = rolePill(m.role)
           const pk = pkOf.get(m.id)
           return (
             <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/30">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
                 {name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
               </span>
               <span className="min-w-0 flex-1">
@@ -227,9 +230,9 @@ function StatesEditor({ projectId }: { projectId: string }) {
               <div className="flex items-center gap-2 border-b border-edge-subtle bg-surface-sunken/40 px-4 py-2">
                 <span className="text-[12px] font-semibold text-content">{g.label}</span>
                 <span className="hidden text-[11px] text-content-subtle sm:inline">{g.hint}</span>
-                <button type="button" onClick={() => setAdding(adding === g.id ? null : g.id)} className="ml-auto text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300">
-                  {adding === g.id ? 'Cancel' : '+ Add state'}
-                </button>
+                <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setAdding(adding === g.id ? null : g.id)}>
+                  {adding === g.id ? 'Cancel' : 'Add state'}
+                </Button>
               </div>
               <ul className="divide-y divide-edge-subtle">
                 {list.map((s, k) => (
@@ -440,7 +443,7 @@ function LabelsEditor({ projectId }: { projectId: string }) {
     <section>
       <div className="flex items-center">
         <h3 className="text-[14px] font-semibold text-content">Labels</h3>
-        <button type="button" onClick={() => setAdding(adding === '' ? null : '')} className="ml-auto text-[12px] font-medium text-brand-700 hover:underline dark:text-brand-300">{adding === '' ? 'Cancel' : '+ New label'}</button>
+        <Button size="sm" className="ml-auto shrink-0" onClick={() => setAdding(adding === '' ? null : '')}>{adding === '' ? 'Cancel' : 'New label'}</Button>
       </div>
       <p className="mb-3 text-[12px] text-content-muted">Cross-cutting tags — area, type, customer — with one level of nesting (Plane label parents). Filters, saved views and release notes use them; labels named bug or defect count as bugs.</p>
       <ul className="divide-y divide-edge-subtle overflow-hidden rounded-xl border border-edge-default bg-surface-raised">

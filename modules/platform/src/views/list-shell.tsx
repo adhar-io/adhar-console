@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@adhar/utils'
-import { Button, EmptyState, PageActions, RefreshButton } from '@adhar/shell-ui'
+import { Button, EmptyState, PageActions, RefreshButton, SearchInput, segmentedTrackClass } from '@adhar/shell-ui'
 
 /**
  * Headlamp-style toolbar wrapping any resource list. Provides:
@@ -94,31 +94,8 @@ export function ListShell({
           </div>
         ) : null}
 
-        <div className="relative order-3 flex w-full items-center sm:order-none sm:w-72">
-          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-content-subtle">
-            <SearchGlyph />
-          </span>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={searchPlaceholder}
-            className={cn(
-              'h-8 w-full rounded-lg border border-edge-default bg-surface-raised pl-8 pr-7 text-sm text-content placeholder:text-content-subtle',
-              'focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/20',
-            )}
-          />
-          {search ? (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label="Clear search"
-              className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-content-subtle hover:bg-surface-sunken hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
-            >
-              <ClearGlyph />
-            </button>
-          ) : null}
-        </div>
+        {/* The shared field: one clear button (a native `type="search"` drew a second), the house focus ring. */}
+        <SearchInput value={search} onChange={onSearchChange} placeholder={searchPlaceholder} className="order-3 w-full sm:order-none sm:w-72" />
 
         {filters ? <div className="order-4 flex flex-wrap items-center gap-1.5 sm:order-none">{filters}</div> : null}
 
@@ -232,7 +209,8 @@ export function StatusFilterPills<T extends string>({
       ? [{ value: 'all', label: 'All', count: pills.reduce((s, p) => s + (p.count ?? 0), 0) }, ...pills]
       : pills
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-lg border border-edge-default bg-surface-raised p-0.5">
+    // The shared segmented track: a white track vanished on the white toolbar it sits in.
+    <div className={cn(segmentedTrackClass, 'flex-wrap')}>
       {items.map((p) => {
         const on = value === p.value
         const tone = on && p.tone ? PILL_TONE[p.tone] : ''
@@ -246,8 +224,8 @@ export function StatusFilterPills<T extends string>({
               on
                 ? p.tone
                   ? `ring-1 ring-inset ${tone}`
-                  : 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300'
-                : 'text-content-muted hover:bg-surface-sunken hover:text-content',
+                  : 'bg-surface-raised text-content shadow-sm dark:bg-surface-hover'
+                : 'text-content-muted hover:bg-surface-raised/60 hover:text-content dark:hover:bg-surface-hover/50',
             )}
           >
             <span>{p.label}</span>
@@ -260,25 +238,6 @@ export function StatusFilterPills<T extends string>({
     </div>
   )
 }
-
-function SearchGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m21 21-4.35-4.35" />
-    </svg>
-  )
-}
-
-function ClearGlyph() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
-    </svg>
-  )
-}
-
 
 /** Helper — case-insensitive substring + label fuzzy match for resource lists. */
 export function matchesSearch(haystack: string | undefined, q: string): boolean {

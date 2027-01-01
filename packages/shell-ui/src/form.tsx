@@ -15,14 +15,24 @@ interface FieldProps {
   hint?: ReactNode
   error?: string
   required?: boolean
+  /** A control for the field, on the right of its label (e.g. "Write with AI"). Kept outside the label so clicking the label never presses it. */
+  action?: ReactNode
   className?: string
   children: ReactNode
 }
 
-export function Field({ label, hint, error, required, className, children }: FieldProps) {
+export function Field({ label, hint, error, required, action, className, children }: FieldProps) {
   return (
     <div className={cn('space-y-1.5', className)}>
-      {label ? (
+      {label && action ? (
+        <div className="flex items-center gap-2">
+          <span className="flex min-w-0 flex-1 items-baseline gap-2 text-[13px] font-medium text-content">
+            <span>{label}</span>
+            {required ? <span aria-hidden className="text-rose-600 dark:text-rose-400">*</span> : null}
+          </span>
+          <span className="-my-1 shrink-0">{action}</span>
+        </div>
+      ) : label ? (
         <label className="flex items-baseline gap-2 text-[13px] font-medium text-content">
           <span>{label}</span>
           {required ? <span aria-hidden className="text-rose-600 dark:text-rose-400">*</span> : null}
@@ -32,6 +42,7 @@ export function Field({ label, hint, error, required, className, children }: Fie
         </label>
       ) : null}
       {children}
+      {label && action && hint && !error ? <p className="text-xs text-content-subtle">{hint}</p> : null}
       {/* An icon as well as the colour, so the message is not colour-only. */}
       {error ? (
         <div role="alert" className="flex items-start gap-1.5 text-xs text-rose-700 dark:text-rose-300">

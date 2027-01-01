@@ -34,6 +34,7 @@ import {
   type CnpgBackup,
   type CnpgCluster,
 } from '../data/database-insight.ts'
+import { LoadingRows } from '../components/loading-skeleton.tsx'
 
 /**
  * The management view of a `Database` XR: what the composed CloudNativePG
@@ -393,9 +394,11 @@ function CnpgInsight({ name, namespace, cluster }: { name: string; namespace?: s
               ) : backupsQ.isError ? (
                 <div className="text-xs text-content-muted">Backup history not readable.</div>
               ) : (backupsQ.data?.length ?? 0) === 0 ? (
-                <div className="text-xs text-content-muted">
-                  {backupsQ.isLoading ? 'Loading…' : 'No backup objects yet — the first scheduled run has not happened.'}
-                </div>
+                backupsQ.isLoading ? <LoadingRows label="Loading backups" rows={3} /> : (
+                  <div className="text-xs text-content-muted">
+                    No backup objects yet — the first scheduled run has not happened.
+                  </div>
+                )
               ) : (
                 <ul className="divide-y divide-edge-default rounded-xl border border-edge-default">
                   {backupsQ.data!.slice(0, 5).map((b) => (

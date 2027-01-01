@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Modal, StatusBadge, type StatusKind, useToast } from '@adhar/shell-ui'
+import { Button, Modal, Skeleton, StatusBadge, type StatusKind, useToast } from '@adhar/shell-ui'
 import { formatRelative } from '@adhar/utils'
 import {
   type AdrDoc,
@@ -328,7 +328,11 @@ export function RequestReviewModal({
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people…" aria-label="Search people" className={INPUT} />
         <ul className="max-h-[36vh] divide-y divide-edge-subtle overflow-auto rounded-lg border border-edge-default">
           {members.isLoading
-            ? <li className="p-4 text-center text-[12px] text-content-subtle">Loading members…</li>
+            ? (
+              <li className="space-y-2 p-3" role="status" aria-busy="true" aria-label="Loading members">
+                {[0, 1, 2].map((i) => <Skeleton key={i} height={16} width={`${65 - i * 10}%`} />)}
+              </li>
+            )
             : members.error
             ? <li className="p-4 text-center text-[12px] text-rose-600 dark:text-rose-400">Could not list members: {members.error.message}</li>
             : list.length === 0

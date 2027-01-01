@@ -1,5 +1,6 @@
 import { Tabs, type TabDef } from '@adhar/shell-ui'
 import { TektonPipelineRuns, TektonPipelines, TektonTasks, TektonTriggers } from './tekton.tsx'
+import { TabIcon } from './tab-icons.tsx'
 
 /**
  * Builds — the Tekton surface, behind one tab row.
@@ -20,10 +21,10 @@ import { TektonPipelineRuns, TektonPipelines, TektonTasks, TektonTriggers } from
 type Source = 'runs' | 'pipelines' | 'tasks' | 'triggers'
 
 const SOURCE_TABS: readonly TabDef<Source>[] = [
-  { id: 'runs', label: 'PipelineRuns' },
-  { id: 'pipelines', label: 'Pipelines' },
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'triggers', label: 'Triggers' },
+  { id: 'runs', label: 'PipelineRuns', icon: TabIcon.runs },
+  { id: 'pipelines', label: 'Pipelines', icon: TabIcon.pipelines },
+  { id: 'tasks', label: 'Tasks', icon: TabIcon.tasks },
+  { id: 'triggers', label: 'Triggers', icon: TabIcon.triggers },
 ]
 
 export function CiRunsView({ namespace }: { namespace?: string }) {

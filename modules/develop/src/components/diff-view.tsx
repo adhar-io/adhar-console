@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EmptyState, Spinner, StatusBadge, type StatusKind } from '@adhar/shell-ui';
+import { EmptyState, StatusBadge, type StatusKind } from '@adhar/shell-ui';
 import { cn } from '@adhar/utils';
 import type { DiffFile } from '../data/git.ts';
 import { DiffBar, DiffStat } from './list-kit.tsx';
@@ -14,8 +14,11 @@ export function DiffView({ files, loading, error }: { files?: DiffFile[]; loadin
 
   if (loading) {
     return (
-      <div className='flex items-center gap-2 py-6 text-sm text-content-muted'>
-        <Spinner size={12} /> Loading diff…
+      <div role='status' aria-busy='true' aria-label='Loading diff' className='space-y-3'>
+        <span className='skeleton-shimmer block h-3 w-48 rounded' />
+        <div className='space-y-2 rounded-lg border border-edge-default bg-surface-raised p-3'>
+          {[38, 82, 64, 90, 52, 74].map((w, i) => <span key={i} className='skeleton-shimmer block h-2.5 rounded' style={{ width: `${w}%`, animationDelay: `${i * 50}ms` }} />)}
+        </div>
       </div>
     );
   }
@@ -133,7 +136,7 @@ function DiffFileView({ file, collapsed, onToggle }: { file: DiffFile; collapsed
 function HunkRows({ hunk }: { hunk: DiffFile['hunks'][number] }) {
   return (
     <>
-      <tr className='bg-brand-50/60 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'>
+      <tr className='bg-brand-500/10 text-brand-700 dark:text-brand-300'>
         <td colSpan={2} className='select-none px-2' />
         <td className='whitespace-pre px-3 py-0.5 text-[11px]'>{hunk.header}</td>
       </tr>

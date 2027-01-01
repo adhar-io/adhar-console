@@ -14,6 +14,7 @@
  *     the common keys, written to the `adhar.io/*` ones.
  */
 
+import { orgOwns, type TeamLensState, teamOwns } from '@adhar/shell-ui'
 import { toYaml } from './manifest-yaml.ts'
 
 export const PAUSED_ANNOTATION = 'crossplane.io/paused'
@@ -94,6 +95,28 @@ export function ownership(xr: XrLike): Record<OwnershipKey, string | undefined> 
   const out = {} as Record<OwnershipKey, string | undefined>
   for (const o of OWNERSHIP) out[o.key] = o.read.map((k) => labels[k]).find(Boolean)
   return out
+}
+
+/**
+ * The control-plane project a resource belongs to: its `adhar.io/project`
+ * label, else the `project` it was asked for. Undefined for the platform's own.
+ */
+export function xrProject(xr: XrLike & { spec?: { parameters?: Record<string, unknown> } }): string | undefined {
+  const p = xr.spec?.parameters?.project
+  return xr.metadata.labels?.['adhar.io/project'] || (typeof p === 'string' && p ? p : undefined)
+}
+
+/**
+ * Whether a resource shows in the lists (2027-01-01). With a team selected,
+ * only what the team's projects own, by project or by the namespace it sits
+ * in; the platform's own are nobody's and stay out. With none, everything of
+ * this organisation and the platform's own, but never a resource of a project
+ * another organisation holds (the control plane lists every organisation's).
+ */
+export function xrVisible(xr: XrLike & { spec?: { parameters?: Record<string, unknown> } }, lens: TeamLensState & { orgProjectNames: ReadonlySet<string> | null }): boolean {
+  const project = xrProject(xr)
+  if (lens.filtering) return teamOwns(lens, { project, namespace: xr.metadata.namespace })
+  return !project || orgOwns(lens.orgProjectNames, project)
 }
 
 /* ───── state ───── */

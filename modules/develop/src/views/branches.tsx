@@ -78,8 +78,8 @@ export function Branches() {
         badge={<RepoPicker value={repo} onChange={setRepo} />}
         actions={
           <>
-            {prBlocked ? null : <Button leading={<IconPlus />} variant='secondary' onClick={() => setNewPr('')}>New pull request</Button>}
-            <Button variant='primary' onClick={() => setCreating('')}><IconPlus /> New branch</Button>
+            {prBlocked ? null : <Button size='sm' leading={<IconPlus />} variant='secondary' onClick={() => setNewPr('')}>New pull request</Button>}
+            <Button size='sm' variant='primary' onClick={() => setCreating('')}><IconPlus /> New branch</Button>
           </>
         }
       />
@@ -386,14 +386,14 @@ function BranchRow({ repo, branch: b, base, isDefault = false, compare = false, 
   const toast = useToast();
   const subject = b.commit.message.split('\n')[0];
   return (
-    <div ref={rowRef} className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap', highlight && 'bg-brand-50/60 dark:bg-brand-500/10')}>
+    <div ref={rowRef} className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap', highlight && 'bg-brand-500/10')}>
       <div className='min-w-0 flex-1 basis-64'>
         <div className='flex flex-wrap items-center gap-1.5'>
           <span className='text-content-subtle'><IconBranchSmall /></span>
           <button type='button' onClick={() => copy(b.name, toast)} title='Copy branch name' className='truncate font-mono text-[13px] font-semibold text-content hover:text-brand-700 dark:hover:text-brand-300'>
             {b.name}
           </button>
-          {isDefault ? <span className='rounded-full bg-brand-50 px-1.5 py-px text-[10px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'>default</span> : null}
+          {isDefault ? <span className='rounded-full bg-brand-500/10 px-1.5 py-px text-[10px] font-semibold text-brand-700 dark:text-brand-300'>default</span> : null}
           {b.protected ? <span className='inline-flex items-center gap-0.5 rounded-full bg-violet-50 px-1.5 py-px text-[10px] font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300'><IconShield /> protected</span> : null}
         </div>
         <button type='button' onClick={() => onCommit(b.commit.id)} className='mt-0.5 flex w-full min-w-0 items-center gap-1.5 text-left text-[12px] text-content-muted hover:text-content'>

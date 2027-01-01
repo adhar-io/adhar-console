@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { EmptyIcon } from './components/empty-icon.tsx'
-import { Button, EmptyState, PageHeader, Spinner, useAppConfigSettled, useIntegration, usePlaneWorkspace } from '@adhar/shell-ui'
+import { Button, EmptyState, PageHeader, Spinner, useAppConfigSettled, useIntegration, usePlaneWorkspace, useTeamScope } from '@adhar/shell-ui'
 import { ProjectPicker } from './components/project-picker.tsx'
 import {
   getStoredProjectId,
@@ -150,6 +150,12 @@ export default function DefineHome({ section }: { section?: string } = {}) {
   const active = sectionOverride ?? routeSection
   const def = SECTIONS[active]
   const projects = useProjects()
+  const { team } = useTeamScope()
+
+  // Another team: the project picked for the last one stands only if this team owns it too.
+  useEffect(() => {
+    setPicked((cur) => (cur ? { ...cur, restored: true } : cur))
+  }, [team])
 
   // The project this workspace was left on; its first one when that is gone
   // (active-project.ts). Nothing before the config names the workspace.

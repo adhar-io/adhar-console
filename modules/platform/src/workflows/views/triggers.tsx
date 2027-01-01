@@ -23,7 +23,7 @@ import {
   webhookUrl,
   writableNamespaces,
 } from '../data/triggers.ts'
-import { ErrorNote, Loading, ScopeLine } from './common.tsx'
+import { ErrorNote, Loading, ScopeLine, tabIcon } from './common.tsx'
 
 /**
  * Workflows → Triggers (`?section=workflow-triggers`, design 0026 §6.9,
@@ -62,9 +62,9 @@ export function TriggersPage({ scope, caps, onOpenRun, onOpenSchedules }: { scop
       <ScopeLine scope={scope} mode={q.data?.mode} denied={q.data?.denied} />
       <Tabs<Tab>
         tabs={[
-          { id: 'webhooks', label: `Webhooks${q.data ? ` (${rows.filter((r) => r.kind !== 'bus').length})` : ''}` },
-          { id: 'events', label: `Platform events${q.data ? ` (${rows.filter((r) => r.kind === 'bus').length})` : ''}` },
-          { id: 'firings', label: 'Recent firings' },
+          { id: 'webhooks', label: `Webhooks${q.data ? ` (${rows.filter((r) => r.kind !== 'bus').length})` : ''}`, icon: tabIcon('webhooks') },
+          { id: 'events', label: `Platform events${q.data ? ` (${rows.filter((r) => r.kind === 'bus').length})` : ''}`, icon: tabIcon('events') },
+          { id: 'firings', label: 'Recent firings', icon: tabIcon('firings') },
         ]}
         value={tab}
         onChange={setTab}

@@ -570,7 +570,7 @@ function FieldLabel({ text, className, children }: { text: string; className?: s
 
 const STATUS_TONE: Record<StreamStatus, { label: string; cls: string }> = {
   idle: { label: 'Idle', cls: 'border-edge-default bg-surface-sunken text-content-muted' },
-  connecting: { label: 'Connecting', cls: 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' },
+  connecting: { label: 'Connecting', cls: 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300' },
   streaming: { label: 'Streaming', cls: 'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' },
   reconnecting: { label: 'Reconnecting', cls: 'border-transparent bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' },
   paused: { label: 'Paused', cls: 'border-edge-default bg-surface-sunken text-content-muted' },

@@ -54,6 +54,7 @@ import { downloadXlsx } from '../data/export-xlsx.ts'
 import { ActionMenu } from '../components/pages-ui.tsx'
 import { IconBars, IconDownload, IconLink, IconPeople, IconSprint, Popover } from '../components/work-ui.tsx'
 import { fmtDay, GroupedBars, LineChart, Meter, MUTED, RankBars, Scatter, StackedArea, useSeriesColor } from '../components/insights-viz.tsx'
+import { copyAndToast } from '../data/clipboard.ts'
 
 /**
  * Agile reports for the active project — Jira's report set on live Plane
@@ -313,7 +314,7 @@ function ExportMenu({ project, items, states, filters }: { project?: string; ite
         },
         { id: 'pdf', label: 'PDF / Print', icon: <PrintIcon />, run: printReport },
         'divider',
-        { id: 'link', label: 'Copy link to this report', icon: <IconLink />, run: () => void navigator.clipboard?.writeText(defineLink({})).then(() => toast.success('Link copied')) },
+        { id: 'link', label: 'Copy link to this report', icon: <IconLink />, run: () => copyAndToast(toast, defineLink({}), 'Link copied') },
       ]}
     />
   )

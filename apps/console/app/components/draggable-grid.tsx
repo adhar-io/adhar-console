@@ -337,7 +337,7 @@ export function DraggableGrid<T extends { id: string }>({
     document.addEventListener('contextmenu', onContextMenu)
 
     if (mode === 'longpress') {
-      holdTimer = globalThis.setTimeout(() => {
+      holdTimer = globalThis.window.setTimeout(() => {
         holdTimer = 0
         armed = true
         beginDrag()
@@ -494,7 +494,7 @@ function DropZonePlaceholder() {
     <div
       aria-hidden
       className={cn(
-        'pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl border-2 border-dashed border-brand-400/80 bg-brand-50/60 dark:bg-brand-500/10 backdrop-blur-[1px]',
+        'pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl border-2 border-dashed border-brand-400/80 bg-brand-500/10 backdrop-blur-[1px]',
       )}
       style={{ animation: 'adhar-dropzone-pulse 1.4s ease-in-out infinite' }}
     >

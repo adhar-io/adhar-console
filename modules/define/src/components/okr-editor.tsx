@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { AiWrite } from './ai-assist.tsx'
+import { fieldContext } from '../data/ai-text.ts'
 import { Button, Field, Input, Modal, Select, Textarea, useToast } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { memberDisplayName, useCycles, useMembers, useModules, useProjects } from '../data/plane.ts'
@@ -93,7 +95,19 @@ export function ObjectiveEditor({
         <Field label="Objective" required>
           <Input value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Make onboarding effortless" autoFocus />
         </Field>
-        <Field label="Why it matters">
+        <Field
+          label="Why it matters"
+          action={
+            <AiWrite
+              task="objective-why"
+              format="text"
+              noun="objective's rationale"
+              context={() => fieldContext('Objective', { Objective: d.title, Level: d.level, Quarter: d.quarter, 'Key results': d.key_results.map((k) => k.title.trim()).filter(Boolean).join('; ') })}
+              current={d.description ?? ''}
+              onApply={(t) => set({ description: t })}
+            />
+          }
+        >
           <Textarea rows={2} value={d.description ?? ''} onChange={(e) => set({ description: e.target.value })} />
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

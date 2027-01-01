@@ -584,7 +584,7 @@ export function DesignerWorkbench({ opened, user, catalogue, local, scope, caps,
           void navigator.clipboard?.writeText(clip).then(() => {
             dispatch({ type: 'status', status: { tone: 'info', text: `${c === 'cut' ? 'Cut' : 'Copied'} ${count === 1 ? 'the step' : `${count} steps`} as YAML` } })
             if (c === 'cut') dispatch({ type: 'remove' })
-          })
+          }).catch(() => dispatch({ type: 'status', status: { tone: 'error', text: 'The browser did not allow writing to the clipboard.' } }))
         }
         return true
       }

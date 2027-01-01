@@ -101,9 +101,12 @@ export function PanZoom({
     const up = () => {
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
     }
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
+    // A cancelled drag (touch scroll takeover, lost capture) must end it too.
+    el.addEventListener('pointercancel', up)
   }
 
   return (

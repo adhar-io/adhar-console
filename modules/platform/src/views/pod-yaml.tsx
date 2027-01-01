@@ -5,6 +5,7 @@ import { cn } from '@adhar/utils'
 import type { k8s } from '@adhar/api-clients'
 import { client, useActiveCluster } from '../data/client.ts'
 import { loadMonaco, type MonacoEditorInstance } from '../components/monaco-loader.ts'
+import { LoadingRows } from '../components/loading-skeleton.tsx'
 
 /**
  * Full-featured, Lens/OpenShift-grade YAML view/edit panel — Monaco-backed.
@@ -237,7 +238,7 @@ export function PodYamlPanel({
   applyRef.current = apply
 
   if (!pod) {
-    return <div className="p-8 text-sm text-content-muted">Loading…</div>
+    return <LoadingRows label="Loading manifest" rows={10} rowClassName="h-3.5" className="p-6" />
   }
 
   const errorCount = issues.length
@@ -385,7 +386,7 @@ function Toggle({
       className={cn(
         'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40',
         active
-          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:text-content',
       )}
     >

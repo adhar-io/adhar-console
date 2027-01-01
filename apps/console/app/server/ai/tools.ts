@@ -255,6 +255,13 @@ export async function executeTool(
     const platform = await executePlatformTool(name, args, token)
     if (platform !== null) return { content: platform }
 
+    // The generic tools below build an apiserver path out of these arguments.
+    // A value carrying `/`, `..` or `?` would turn "get pod x" into another
+    // read altogether (`pods/../secrets` lists a namespace's Secrets, which
+    // the single-object redaction was never written for).
+    const unsafe = unsafePathArg(args)
+    if (unsafe) return { content: JSON.stringify({ error: `invalid ${unsafe}: expected a plain Kubernetes name` }) }
+
     switch (name) {
       case 'k8s_list': {
         const { group = '', version, resource, namespace, labelSelector, fieldSelector } = args as Record<string, string>
@@ -432,6 +439,10 @@ function trim(o: KObj): KObj {
  */
 export function redactSecret(o: KObj): KObj {
   const raw = o as Record<string, unknown>
+  // A list's items carry no `kind` of their own, so each is redacted as the Secret it is.
+  if (raw.kind === 'SecretList' && Array.isArray(raw.items)) {
+    return { ...raw, items: raw.items.map((i) => redactSecret({ ...(i as object), kind: 'Secret' } as KObj)) } as KObj
+  }
   if (raw.kind !== 'Secret') return o
   const mask = (m: unknown) =>
     m && typeof m === 'object' ? Object.fromEntries(Object.keys(m as object).map((k) => [k, '<redacted>'])) : m
@@ -444,6 +455,21 @@ export function redactSecret(o: KObj): KObj {
     out.metadata = { ...meta, annotations: rest }
   }
   return out as KObj
+}
+
+/** The arguments the generic Kubernetes tools put into an apiserver path. */
+const PATH_ARGS = ['group', 'version', 'resource', 'namespace', 'name', 'pod'] as const
+/** What a group, version, resource, namespace or object name looks like (RBAC names carry `:`). */
+const PATH_SEGMENT = /^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$/
+
+/** The first path argument that is not one plain path segment, or null. An absent or empty one is the tool's own business. */
+export function unsafePathArg(args: Record<string, unknown>): string | null {
+  for (const key of PATH_ARGS) {
+    const v = args[key]
+    if (v === undefined || v === null || v === '') continue
+    if (typeof v !== 'string' || !PATH_SEGMENT.test(v)) return key
+  }
+  return null
 }
 
 /* ─────────── diagnostic-tool helpers (all read-only) ─────────── */

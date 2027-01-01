@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, canResource, useAccessReview } from '@adhar/shell-ui'
+import { Button, canResource, Select, useAccessReview } from '@adhar/shell-ui'
 import { clusterParam, useActiveCluster } from '../data/client.ts'
 import { GVRS } from '../data/gvr.ts'
 import { AccessDenied } from '../components/role-gate.tsx'
@@ -45,19 +45,21 @@ export function PodShell({
         <label htmlFor={`pod-shell-container-${name}`} className="text-[11px] font-medium text-content-subtle">
           Container
         </label>
-        <select
+        <Select
           id={`pod-shell-container-${name}`}
           value={container}
           onChange={(e) => setContainer(e.target.value)}
           disabled={connected}
-          className="h-8 min-w-0 max-w-[16rem] truncate rounded-md border border-edge-default bg-surface-raised px-2 text-xs text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 disabled:opacity-60"
+          controlSize="sm"
+          wrapperClassName="min-w-0 max-w-[16rem]"
+          className="truncate text-xs"
         >
           {containers.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
           ))}
-        </select>
+        </Select>
         <span className="ml-auto text-[11px] text-content-subtle">
           {connected ? 'session active' : 'disconnected'}
         </span>

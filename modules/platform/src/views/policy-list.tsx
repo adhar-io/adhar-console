@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Button, canResource, EmptyState, StatusBadge, useAppConfig, useCan, useToast, type StatusKind } from '@adhar/shell-ui'
+import { Button, canResource, EmptyState, StatusBadge, useAppConfig, useCan, useToast, type StatusKind, Select } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { kyverno, type k8s } from '@adhar/api-clients'
 import { useGeneric } from '../data/hooks.ts'
@@ -396,7 +396,7 @@ function PoliciesTable({
         actions={reporterUrl ? <ExtLink href={reporterUrl}>Policy Reporter</ExtLink> : null}
       >
         {!loading && rows.length === 0 ? (
-          <EmptyState title={policies.length ? 'No policies match' : 'No policies yet'} description={policies.length ? 'Adjust the search or mode filter.' : 'Apply a Kyverno ValidatingPolicy to start enforcing standards.'} />
+          <EmptyState title={policies.length ? 'No policies match' : 'No policies yet'} description={policies.length ? 'Nothing fits the search and mode set above.' : 'Apply a Kyverno ValidatingPolicy to start enforcing standards.'} action={policies.length ? <Button size="sm" onClick={() => { setSearch(''); setMode('all') }}>Clear filters</Button> : undefined} />
         ) : (
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
             {rows.map((p) => {
@@ -633,7 +633,7 @@ function ViolationsTable({
         <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[11px]">
           <span className="font-semibold uppercase tracking-wider text-content-subtle">Top violating policies</span>
           {byPolicy.map(([name, n]) => (
-            <button key={name} type="button" onClick={() => setPolicy(policy === name ? 'all' : name)} className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono transition-colors', policy === name ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content')}>
+            <button key={name} type="button" onClick={() => setPolicy(policy === name ? 'all' : name)} className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono transition-colors', policy === name ? 'border-transparent bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content')}>
               {name}<span className="rounded-full bg-rose-500/10 px-1.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">{n}</span>
             </button>
           ))}
@@ -661,20 +661,20 @@ function ViolationsTable({
                 { value: 'error', label: 'Error', count: violations.filter((v) => v.result === 'error').length, tone: 'slate' },
               ]}
             />
-            <select value={severity} onChange={(e) => setSeverity(e.target.value)} className="h-8 rounded-lg border border-edge-default bg-surface-raised px-2 text-[11px] text-content-muted" aria-label="Severity">
+            <Select controlSize="sm" value={severity} onChange={(e) => setSeverity(e.target.value)} className="text-xs" aria-label="Severity">
               <option value="all">Any severity</option>
               {['critical', 'high', 'medium', 'low', 'info'].map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select value={policy} onChange={(e) => setPolicy(e.target.value)} className="h-8 max-w-56 rounded-lg border border-edge-default bg-surface-raised px-2 font-mono text-[11px] text-content-muted" aria-label="Policy">
+            </Select>
+            <Select controlSize="sm" value={policy} onChange={(e) => setPolicy(e.target.value)} wrapperClassName="max-w-56" className="truncate font-mono text-xs" aria-label="Policy">
               <option value="all">Any policy</option>
               {policyNames.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
+            </Select>
           </div>
         }
         actions={reporterUrl ? <ExtLink href={reporterUrl}>Policy Reporter</ExtLink> : null}
       >
         {!loading && rows.length === 0 ? (
-          <EmptyState title={violations.length ? 'No violations match' : 'No violations 🎉'} description={violations.length ? 'Adjust the filters.' : 'Every PolicyReport result is passing.'} />
+          <EmptyState title={violations.length ? 'No violations match' : 'No violations'} description={violations.length ? 'Nothing fits the filters set above.' : 'Every PolicyReport result is passing.'} action={violations.length ? <Button size="sm" onClick={() => { setSearch(''); setResult('all'); setSeverity('all'); setPolicy('all') }}>Clear filters</Button> : undefined} />
         ) : (
           <div className="overflow-hidden rounded-xl border border-edge-default">
             <table className="w-full text-[12px]">
@@ -825,7 +825,7 @@ function SummaryTile({ tone, label, value, hint }: { tone: 'emerald' | 'rose' | 
     rose: 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/10 ring-transparent',
     amber: 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 ring-transparent',
     slate: 'text-content-muted bg-surface-sunken ring-edge-default',
-    brand: 'text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-500/10 ring-transparent',
+    brand: 'text-brand-700 dark:text-brand-300 bg-brand-500/10 ring-transparent',
     violet: 'text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/10 ring-transparent',
   }
   return (

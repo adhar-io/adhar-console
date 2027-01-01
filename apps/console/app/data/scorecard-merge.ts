@@ -37,7 +37,7 @@ export function scorecardKey(e: Entity): string {
 export function mergeScorecards(
   catalogCards: readonly Scorecard[],
   records: readonly PlatformService[],
-): { scorecards: Scorecard[]; matched: number; graded: number } {
+): { scorecards: Scorecard[]; matched: number; graded: number; average?: number } {
   const apps = records.filter((r) => r.kind !== 'package')
   const byName = new Map(apps.map((r) => [r.name, r]))
   const used = new Set<string>()
@@ -49,5 +49,14 @@ export function mergeScorecards(
       return { ...card, score: rec.score, grade: rec.grade, source: 'platform' as const, platform: rec }
     })
     .sort((a, b) => a.score - b.score || a.entityRef.localeCompare(b.entityRef))
-  return { scorecards, matched: used.size, graded: apps.length }
+  // The average of the services shown, not the scorer's fleet-wide one: that
+  // covers every organisation and team on the cluster, so the Pariksha team saw
+  // a number made mostly of services it cannot see (2027-01-01).
+  const scored = scorecards.filter((c) => c.source === 'platform').map((c) => c.score)
+  return {
+    scorecards,
+    matched: used.size,
+    graded: apps.length,
+    ...(scored.length ? { average: Math.round(scored.reduce((a, b) => a + b, 0) / scored.length) } : {}),
+  }
 }

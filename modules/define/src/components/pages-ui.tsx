@@ -11,6 +11,21 @@ import { IconCheck, IconClose, Popover } from './work-ui.tsx'
  * borders, no lifts.
  */
 
+/** A page's emoji, or a quiet document glyph when it has none. */
+export function PageGlyph({ icon, className }: { icon?: string; className?: string }) {
+  if (icon) return <span aria-hidden className={cn('w-4 shrink-0 text-center text-[13px] leading-5', className)}>{icon}</span>
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={cn('mx-px mt-[3px] shrink-0 text-content-subtle', className)}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5M9 13h6M9 17h4" />
+    </svg>
+  )
+}
+
+export const IconLock = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+)
+
 const TONE: Record<string, string> = {
   neutral: 'bg-surface-sunken text-content-muted',
   info: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200',
@@ -212,6 +227,40 @@ export function ActionMenu({ items, label = 'More page actions', trigger }: { it
         </ul>
       </Popover>
     </>
+  )
+}
+
+/** The outline for screens too narrow for the rail: a closed disclosure above the text. */
+export function OutlineDisclosure({ headings, className }: { headings: Heading[]; className?: string }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  if (headings.length < 2) return null
+  const min = Math.min(...headings.map((h) => h.level))
+  return (
+    <details ref={ref} className={cn('group rounded-lg bg-surface-sunken/60', className)}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium text-content-muted hover:text-content [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex transition-transform group-open:rotate-90"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m9 6 6 6-6 6" /></svg></span>
+        On this page
+        <span className="font-normal tabular-nums text-content-subtle">{headings.length}</span>
+      </summary>
+      <ol className="space-y-0.5 px-3 pb-2.5">
+        {headings.map((h) => (
+          <li key={h.id}>
+            <a
+              href={`#${h.id}`}
+              onClick={(e) => {
+                e.preventDefault()
+                if (ref.current) ref.current.open = false
+                jumpToHeading(h.id)
+              }}
+              style={{ paddingLeft: (h.level - min) * 12 }}
+              className="block truncate rounded py-1 text-[13px] text-content-muted hover:text-content"
+            >
+              {h.text}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </details>
   )
 }
 

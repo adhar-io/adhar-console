@@ -255,7 +255,7 @@ function RepoTile({ repo, prs, border, onOpen }: { repo: gitea.Repo; prs: number
         role="button"
         tabIndex={0}
         onClick={() => onOpen()}
-        onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen() }}
         className="group flex h-full cursor-pointer items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-sunken/50"
       >
         <RepoMark name={repo.name} />
@@ -415,7 +415,7 @@ function QuickStartCard({ title, description, links, tone, go }: {
   go: Go
 }) {
   const accent = {
-    brand: 'bg-brand-50/30 dark:bg-brand-500/5',
+    brand: 'bg-brand-500/5',
     amber: 'bg-amber-50/30 dark:bg-amber-500/5',
     violet: 'bg-violet-50/30 dark:bg-violet-500/5',
     emerald: 'bg-emerald-50/30 dark:bg-emerald-500/5',

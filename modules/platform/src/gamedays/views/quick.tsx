@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { kube } from '@adhar/api-clients/k8s'
 import { Button, Checkbox, Field, Input, Modal, Select, useOptionalUser, useToast } from '@adhar/shell-ui'
 import { type CatalogueEntry, familyLabel, titleOf } from '../data/catalogue.ts'
@@ -36,6 +36,14 @@ export function QuickGameDayDialog({ namespaces, initialScenarios = [], taken = 
   const [duration, setDuration] = useState('60s')
   const [dryRun, setDryRun] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  // Closing the dialog while it waits is a cancel: the wait below must not go on to START the run.
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
+    }
+  }, [])
 
   const name = useMemo(() => uniqueName(`quick-${app || 'gameday'}`, taken), [app, taken])
   const hypotheses = useMemo(() => Object.fromEntries(entries.map((e) => [e.id, e.hypothesis])), [entries])
@@ -72,6 +80,7 @@ export function QuickGameDayDialog({ namespaces, initialScenarios = [], taken = 
       const deadline = Date.now() + 90_000
       let rendered: GameDayXR | undefined
       while (Date.now() < deadline) {
+        if (gone.current) return
         const got = await kube.get<GameDayXR & { metadata: { name: string } }>(GAMEDAY_GVR, namespace, name, { cluster }).catch(() => undefined)
         const blocked = (got?.status?.validation ?? []).filter((v) => v.level === 'block')
         if (blocked.length) throw new Error(`The platform refused the plan: ${blocked.map((b) => b.message).join(' ')}`)
@@ -82,6 +91,7 @@ export function QuickGameDayDialog({ namespaces, initialScenarios = [], taken = 
         await new Promise((r) => setTimeout(r, 2_000))
       }
       if (!rendered) throw new Error('The plan is saved but the control plane has not rendered it yet. Open it from Plans and press Run when it is ready.')
+      if (gone.current) return
       setBusy('Starting…')
       const started = await startPlan(namespace, name, dryRun)
       invalidate()
@@ -149,7 +159,7 @@ export function QuickGameDayDialog({ namespaces, initialScenarios = [], taken = 
                   aria-pressed={scenarios.includes(e.id)}
                   onClick={() => toggle(e.id)}
                   className={scenarios.includes(e.id)
-                    ? 'rounded-full border border-transparent bg-brand-50 px-2.5 py-1 text-[12px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
+                    ? 'rounded-full border border-transparent bg-brand-500/10 px-2.5 py-1 text-[12px] font-medium text-brand-700 dark:text-brand-200'
                     : 'rounded-full border border-edge-default px-2.5 py-1 text-[12px] text-content-muted hover:border-edge-strong'}
                 >
                   {titleOf(e, e.id)}

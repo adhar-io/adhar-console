@@ -151,7 +151,7 @@ function EnvChip({ selected, onClick, label, health, sync }: { selected: boolean
       onClick={onClick}
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-        selected ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted ring-edge-default hover:bg-surface-sunken hover:text-content',
+        selected ? 'bg-brand-500/10 text-brand-700 ring-transparent dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted ring-edge-default hover:bg-surface-sunken hover:text-content',
       )}
     >
       {health ? <span className={cn('h-2 w-2 rounded-full', LEVEL_DOT[argoHealthLevel(health)])} aria-hidden /> : null}
@@ -463,7 +463,7 @@ function ListView({ graph, visible, onSelect, selected, now }: { graph: Composit
                 e.preventDefault()
                 onSelect(n.id)
               }}
-              className={cn('cursor-pointer hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500', selected === n.id && 'bg-brand-50/60 dark:bg-brand-500/10')}
+              className={cn('cursor-pointer hover:bg-surface-sunken/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500', selected === n.id && 'bg-brand-500/10')}
             >
               <td className="px-3 py-1.5">
                 <div className="flex min-w-0 items-center gap-2">

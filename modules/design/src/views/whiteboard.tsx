@@ -1376,7 +1376,7 @@ function BoardCanvas({
               extra={
                 <>
                   {workStickies.length
-                    ? <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10" onClick={() => setWorkOpen(true)}>To Plane ({workStickies.length})</button>
+                    ? <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-500/10 dark:text-brand-300" onClick={() => setWorkOpen(true)}>To Plane ({workStickies.length})</button>
                     : null}
                   {selectedEls.some((e) => isShape(e) && e.embed)
                     ? <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-content-muted hover:bg-surface-sunken hover:text-content" onClick={refreshEmbeds} disabled={refreshing} aria-busy={refreshing}>Refresh snapshot</button>
@@ -1897,7 +1897,7 @@ function PropertiesBar({
   const allLocked = els.every((e) => e.locked)
   const sep = <span className="mx-1 h-5 w-px bg-edge-default" />
   const chip = (on: boolean) =>
-    `rounded-md px-1.5 py-0.5 text-[11px] font-medium ${on ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken hover:text-content'}`
+    `rounded-md px-1.5 py-0.5 text-[11px] font-medium ${on ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken hover:text-content'}`
   return (
     <div
       className="absolute left-1/2 top-3 flex w-max max-w-[calc(100%-6rem)] -translate-x-1/2 flex-wrap items-center gap-1 rounded-xl border border-edge-default bg-surface-raised/95 px-2 py-1.5 shadow-lg backdrop-blur"

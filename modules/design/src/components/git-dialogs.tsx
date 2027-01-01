@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Modal, segmentClass, segmentedTrackClass, useToast } from '@adhar/shell-ui'
+import { Button, Modal, segmentClass, segmentedTrackClass, Skeleton, useToast } from '@adhar/shell-ui'
 import { useRouter } from '@tanstack/react-router'
 import { prHref } from '../data/platform.ts'
 import {
@@ -406,7 +406,9 @@ export function ImportFromRepoModal({
             {!repo || !branch ? (
               <div className="p-4 text-center text-xs text-content-subtle">Choose a repository and branch.</div>
             ) : tree.isLoading ? (
-              <div className="p-4 text-center text-xs text-content-subtle">Loading…</div>
+              <div className="space-y-2 p-3" role="status" aria-busy="true" aria-label="Loading files">
+                {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={14} width={`${70 - i * 12}%`} />)}
+              </div>
             ) : tree.error ? (
               <div className="p-4 text-center text-xs text-rose-600 dark:text-rose-400">{tree.error.message}</div>
             ) : (
@@ -428,7 +430,7 @@ export function ImportFromRepoModal({
                       type="button"
                       onClick={() => (e.type === 'tree' ? setDir(e.path) : setPath(e.path))}
                       className={`flex w-full items-center gap-2 px-3 py-1.5 text-left font-mono hover:bg-surface-sunken ${
-                        path === e.path ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content'
+                        path === e.path ? 'bg-brand-500/10 text-brand-700 dark:text-brand-300' : 'text-content'
                       }`}
                     >
                       <span aria-hidden className="w-4 text-content-subtle">{e.type === 'tree' ? '▸' : '·'}</span>

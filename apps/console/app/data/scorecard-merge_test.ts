@@ -73,3 +73,15 @@ Deno.test('a package record never grades a catalog entity of the same name', () 
   const { scorecards } = mergeScorecards([card('grafana')], [rec('grafana', 'package', 100)])
   assertEquals(scorecards[0].source, 'catalog')
 })
+
+// The scorer grades every organisation's services; the average shown is of the
+// cards on the page (already narrowed to the selected organisation and team).
+Deno.test('the average is of the graded cards shown, not the scorer\'s fleet', () => {
+  const { average } = mergeScorecards([card('shop'), card('cart'), card('docs')], [
+    rec('shop', 'application', 90),
+    rec('cart', 'application', 61),
+    rec('other-orgs-app', 'application', 10),
+  ])
+  assertEquals(average, 76)
+  assertEquals(mergeScorecards([card('docs')], [rec('other-orgs-app', 'application', 10)]).average, undefined)
+})

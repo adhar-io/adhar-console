@@ -37,6 +37,7 @@ import {
 } from '../data/namespaces.ts'
 import { age, formatBytes, formatCpu, parseQuantity } from '../data/format.ts'
 import { ListShell, matchesSearch, StatusFilterPills } from './list-shell.tsx'
+import { LoadingRows } from '../components/loading-skeleton.tsx'
 
 /**
  * Enterprise namespace inventory — live (watch-backed) namespace list with
@@ -175,6 +176,7 @@ export function NamespacesView() {
                     ? 'Create one to give a team its own space on the cluster.'
                     : 'Ask a platform admin to create a namespace for your team.'
               }
+              action={search || phase !== 'all' ? <Button size="sm" onClick={() => { setSearch(''); setPhase('all') }}>Clear filters</Button> : undefined}
             />
           }
         />
@@ -421,7 +423,7 @@ function NamespaceDrawer({ namespace, onClose }: { namespace: NamespaceObject; o
             </CardHeader>
             <CardBody>
               {quotas.isLoading ? (
-                <div className="text-sm text-content-subtle">Loading quotas…</div>
+                <LoadingRows label="Loading quotas" rows={2} rowClassName="h-10" />
               ) : quotas.isError ? (
                 <div className="text-sm text-rose-600 dark:text-rose-400">
                   Couldn't load quotas: {(quotas.error as Error).message}
@@ -451,7 +453,7 @@ function NamespaceDrawer({ namespace, onClose }: { namespace: NamespaceObject; o
             </CardHeader>
             <CardBody>
               {limits.isLoading ? (
-                <div className="text-sm text-content-subtle">Loading limit ranges…</div>
+                <LoadingRows label="Loading limit ranges" rows={2} rowClassName="h-10" />
               ) : limits.isError ? (
                 <div className="text-sm text-rose-600 dark:text-rose-400">
                   Couldn't load limit ranges: {(limits.error as Error).message}

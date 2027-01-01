@@ -73,7 +73,7 @@ const SIZES: Record<ButtonSize, string> = {
   xs: 'h-7 rounded-md px-2 text-xs gap-1',
   sm: 'h-8 rounded-md px-2.5 text-sm gap-1.5',
   md: 'h-9 rounded-md px-4 text-sm gap-2',
-  lg: 'h-10 pointer-coarse:h-11 rounded-lg px-5 text-base gap-2',
+  lg: 'h-10 rounded-lg px-5 text-base gap-2',
 }
 
 const BASE =

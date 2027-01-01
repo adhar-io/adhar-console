@@ -119,7 +119,7 @@ export function DrawerWidenButton({
       className={cn(
         'hidden shrink-0 items-center justify-center rounded-md text-content-subtle transition-colors hover:bg-surface-sunken hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40 lg:inline-flex',
         size === 'sm' ? 'h-7 w-7' : 'h-8 w-8',
-        wide && 'bg-brand-50 text-brand-700 hover:bg-brand-50 hover:text-brand-700 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/15 dark:hover:text-brand-300',
+        wide && 'bg-brand-500/10 text-brand-700 hover:bg-brand-500/10 hover:text-brand-700 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/15 dark:hover:text-brand-300',
         className,
       )}
     >

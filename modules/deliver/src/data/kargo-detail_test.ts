@@ -11,14 +11,17 @@ import {
   freightHistory,
   freightJourney,
   kargoErrorKind,
+  nearestNode,
   promotionMs,
   promotionSteps,
   type RawStageFull,
   reverifyPatch,
+  shortInterval,
   stageConfig,
   stageEvents,
   stepProgress,
   verificationActions,
+  verificationWord,
 } from './kargo-detail.ts'
 
 const rawStage: RawStageFull = {
@@ -214,4 +217,39 @@ Deno.test('list failures: not installed, no access, anything else', () => {
   assertEquals(kargoErrorKind({ status: 404 }), 'not-installed')
   assertEquals(kargoErrorKind({ status: 403 }), 'forbidden')
   assertEquals(kargoErrorKind(new Error('network')), 'error')
+})
+
+Deno.test('warehouse interval drops its zero parts', () => {
+  assertEquals(shortInterval('5m0s'), '5m')
+  assertEquals(shortInterval('1h0m0s'), '1h')
+  assertEquals(shortInterval('1h30m0s'), '1h 30m')
+  assertEquals(shortInterval('45s'), '45s')
+  assertEquals(shortInterval('0s'), '0s')
+  assertEquals(shortInterval(undefined), '')
+})
+
+Deno.test('verification in pipeline words', () => {
+  assertEquals(verificationWord(undefined), undefined)
+  assertEquals(verificationWord('Successful'), { label: 'Verified', state: 'passed' })
+  assertEquals(verificationWord('Pending')?.state, 'running')
+  assertEquals(verificationWord('Error'), { label: 'Verification failed', state: 'failed' })
+  assertEquals(verificationWord('Inconclusive'), { label: 'Verification inconclusive', state: 'unknown' })
+})
+
+Deno.test('arrow keys walk the pipeline: along the row first, then the nearest in that direction', () => {
+  const pos = new Map([
+    ['wh', { x: 0, y: 100 }],
+    ['dev', { x: 300, y: 100 }],
+    ['qa', { x: 600, y: 0 }],
+    ['perf', { x: 600, y: 200 }],
+    ['prod', { x: 900, y: 100 }],
+  ])
+  assertEquals(nearestNode(pos, 'wh', 'ArrowRight'), 'dev')
+  assertEquals(nearestNode(pos, 'dev', 'ArrowLeft'), 'wh')
+  assertEquals(nearestNode(pos, 'qa', 'ArrowDown'), 'perf')
+  assertEquals(nearestNode(pos, 'perf', 'ArrowUp'), 'qa')
+  assertEquals(nearestNode(pos, 'qa', 'ArrowRight'), 'prod')
+  assertEquals(nearestNode(pos, 'prod', 'ArrowRight'), undefined)
+  assertEquals(nearestNode(pos, 'wh', 'ArrowUp'), undefined)
+  assertEquals(nearestNode(pos, 'dev', 'Enter'), undefined)
 })

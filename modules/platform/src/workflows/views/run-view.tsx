@@ -42,7 +42,7 @@ import {
   type Workflow,
 } from '../data/nodes.ts'
 import { ApprovalCard } from './approval-card.tsx'
-import { Drawer, ErrorNote, Loading, RunPhase } from './common.tsx'
+import { Drawer, ErrorNote, Loading, RunPhase, withTabIcons } from './common.tsx'
 import { RunActions } from './run-actions.tsx'
 
 /**
@@ -115,7 +115,7 @@ export function RunView({ namespace, name, tab, node, caps, onClose, onParams }:
       ) : (
         <div className="space-y-4 p-4 sm:p-5">
           <RunHeader run={run} now={now} />
-          <Tabs tabs={TABS} value={active} onChange={(t) => onParams({ tab: t })} ariaLabel="Run views">
+          <Tabs tabs={withTabIcons(TABS)} value={active} onChange={(t) => onParams({ tab: t })} ariaLabel="Run views">
             {() => (
               <div className="pt-3">
                 {active === 'graph' ? (

@@ -4,7 +4,37 @@
  * nothing it writes is saved until a person applies it.
  */
 
-export type AiTask = 'describe' | 'summary' | 'breakdown' | 'page' | 'page-improve' | 'release-notes' | 'sprint-summary' | DraftTask
+export type AiTask = 'describe' | 'summary' | 'breakdown' | 'page' | 'page-improve' | 'release-notes' | 'sprint-summary' | DraftTask | FieldTask
+
+/**
+ * Writing one field of a form. The Markdown ones fill a rich description or a
+ * comment; the rest fill a plain text box, so they reply without any markup.
+ */
+export type FieldTask =
+  | 'improve'
+  | 'improve-text'
+  | 'comment'
+  | 'intake-request'
+  | 'project-description'
+  | 'sprint-goal'
+  | 'sprint-description'
+  | 'epic-description'
+  | 'release-description'
+  | 'objective-why'
+
+/** What a field task writes: Markdown, or plain prose for a plain text box. */
+export const FIELD_FORMAT: Record<FieldTask, 'markdown' | 'text'> = {
+  improve: 'markdown',
+  'improve-text': 'text',
+  comment: 'markdown',
+  'intake-request': 'markdown',
+  'project-description': 'text',
+  'sprint-goal': 'text',
+  'sprint-description': 'text',
+  'epic-description': 'text',
+  'release-description': 'text',
+  'objective-why': 'text',
+}
 
 /** Drafting a work item that does not exist yet, by type. */
 export type DraftTask = 'draft-story' | 'draft-bug' | 'draft-task' | 'draft-spike'
@@ -24,7 +54,64 @@ const DRAFT_SHAPE = [
   'Where the notes do not say something a section needs, write "_Not stated — please add._" there instead of guessing.',
 ].join(' ')
 
+const PLAIN = 'Reply with ONE fenced ```text block and nothing else of substance: plain prose, no Markdown, no headings, no bullet characters, no quotation marks around it.'
+
 const RULES: Record<AiTask, string> = {
+  improve: [
+    'You revise text a person wrote for a work item, a request or a comment in a software team\'s planning tool.',
+    'The text to revise is the context entry "Text to improve". Keep every fact, name, number, link and checklist item in it; fix grammar, tighten wording and give it a clear structure. Add nothing the text or the rest of the context does not support.',
+    'Keep its language and its point of view. When the request asks for a change (shorter, more formal, add acceptance criteria), do that.',
+    'Reply with ONE fenced ```markdown block containing the complete revised text.',
+    GROUND,
+  ].join(' '),
+  'improve-text': [
+    'You revise a short piece of plain text a person wrote in a form of a software team\'s planning tool.',
+    'The text to revise is the context entry "Text to improve". Keep every fact, name and number in it; fix grammar and tighten wording. Keep it about as long as it was unless the request says otherwise.',
+    PLAIN,
+    GROUND,
+  ].join(' '),
+  comment: [
+    'You draft a comment on a work item, written in the first person for the person who will post it.',
+    'Answer what the discussion last asked, or move the item forward: say what is known, what is decided and what is needed next, in at most six sentences or a short list.',
+    'Do not greet, do not sign, and do not @mention anyone the context does not name.',
+    'Reply with ONE fenced ```markdown block.',
+    GROUND,
+  ].join(' '),
+  'intake-request': [
+    'You write up a request a team received, so the people triaging it can decide without asking again.',
+    'Reply with ONE fenced ```markdown block: a one-paragraph summary of what is asked, then "## Why it matters", "## What is needed" (a short list) and "## Open questions" (only for things the notes leave undecided).',
+    GROUND,
+  ].join(' '),
+  'project-description': [
+    'You write the description of a software project for a list of projects: what it delivers and for whom, in one or two sentences, at most 40 words.',
+    PLAIN,
+    GROUND,
+  ].join(' '),
+  'sprint-goal': [
+    'You write a sprint goal: ONE sentence, at most 20 words, naming the outcome the team commits to — not a list of tasks.',
+    PLAIN,
+    GROUND,
+  ].join(' '),
+  'sprint-description': [
+    'You write the notes for a sprint: two to four sentences on its focus, what is deliberately left out and anything the team must watch.',
+    PLAIN,
+    GROUND,
+  ].join(' '),
+  'epic-description': [
+    'You write the description of an epic (a deliverable that groups related work items): two to four sentences on the outcome, who it is for and where its scope ends.',
+    PLAIN,
+    GROUND,
+  ].join(' '),
+  'release-description': [
+    'You write the description of a planned release: two to four sentences on its highlights, who it is for and its known risks.',
+    PLAIN,
+    GROUND,
+  ].join(' '),
+  'objective-why': [
+    'You write why an objective (as in OKRs) matters: two or three sentences on the problem it answers and what changes when it is met. Do not restate the key results.',
+    PLAIN,
+    GROUND,
+  ].join(' '),
   'draft-story': [
     'You turn rough notes into a user story for a software team.',
     DRAFT_SHAPE,
@@ -100,6 +187,35 @@ const RULES: Record<AiTask, string> = {
 export function aiPrompt(task: AiTask, request: string): string {
   const r = request.trim()
   return r ? `${RULES[task]}\n\nRequest:\n${r}` : RULES[task]
+}
+
+/** The reply of a field task as the text to put in the field. */
+export function fieldText(task: FieldTask, reply: string): string {
+  if (FIELD_FORMAT[task] === 'markdown') return extractFenced(reply, ['markdown', 'md'])
+  // One line breaks only where the model meant a paragraph; stray markup is dropped.
+  return extractFenced(reply, ['text', 'txt'])
+    .replace(/^\s*(?:#{1,6}|[-*•])\s+/gm, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/^["“](.*)["”]$/s, '$1')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/** The task that revises what is already in a field of this task. */
+export function improveTaskFor(task: FieldTask): FieldTask {
+  return FIELD_FORMAT[task] === 'markdown' ? 'improve' : 'improve-text'
+}
+
+/**
+ * Grounding for one field of a form: what the form is about (label → value,
+ * empty ones left out) and, when revising, the text already in the field.
+ */
+export function fieldContext(about: string, facts: Record<string, string | null | undefined>, current?: string): AiContextEntry[] {
+  const head = Object.entries(facts).filter(([, v]) => v?.trim()).map(([k, v]) => `${k}: ${v!.trim()}`).join('\n')
+  const out: AiContextEntry[] = []
+  if (head) out.push({ description: about, value: head })
+  const text = current?.trim()
+  if (text) out.push({ description: 'Text to improve', value: text.length > 6000 ? `${text.slice(0, 6000)}…` : text })
+  return out
 }
 
 /** The drafting task for a template's type (`bug`, `story`, `spike`; anything else is a task). */
@@ -195,6 +311,26 @@ export function plainText(html: string | null | undefined, max = 4000): string {
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
   return t.length > max ? `${t.slice(0, max)}…` : t
+}
+
+/**
+ * Editor HTML → Markdown-ish text for "Improve what I wrote": unlike
+ * `plainText` it keeps what a revision must not lose — headings, links,
+ * emphasis, code and ticked / unticked checklist items.
+ */
+export function markdownSource(html: string | null | undefined, max = 6000): string {
+  const t = (html ?? '')
+    .replace(/<h([1-6])[^>]*>/gi, (_m, n: string) => `${'#'.repeat(Number(n))} `)
+    .replace(/<li[^>]*data-checked="(true|false)"[^>]*>\s*(?:<p[^>]*>)?/gi, (_m, on: string) => `- [${on === 'true' ? 'x' : ' '}] `)
+    .replace(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, label: string) => {
+      const text = label.replace(/<[^>]+>/g, '').trim()
+      return !text || text === href ? href : `[${text}](${href})`
+    })
+    .replace(/<\/?(?:strong|b)>/gi, '**')
+    .replace(/<\/?(?:em|i)>/gi, '_')
+    .replace(/<\/?code>/gi, '`')
+    .replace(/<li[^>]*>\s*<p[^>]*>/gi, '<li>')
+  return plainText(t, max)
 }
 
 export interface AiContextEntry {

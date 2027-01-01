@@ -164,7 +164,7 @@ export function DataGrid({
                         'cursor-default truncate border-b border-l border-edge-subtle px-2',
                         kinds[i] === 'number' && 'text-right tabular-nums',
                         v == null ? 'text-content-subtle' : 'text-content',
-                        selected ? 'bg-brand-50 outline outline-2 -outline-offset-2 outline-brand-400 dark:bg-brand-500/15' : 'group-hover:bg-surface-sunken/60',
+                        selected ? 'bg-brand-500/10 outline outline-2 -outline-offset-2 outline-brand-400 dark:bg-brand-500/15' : 'group-hover:bg-surface-sunken/60',
                       )}
                     >
                       {v == null ? 'null' : text}

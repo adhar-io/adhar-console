@@ -7,6 +7,13 @@ import {
   buildFlow,
   collectApps,
   type EnvView,
+  giteaOwners,
+  isGiteaUrl,
+  links,
+  projectOwnersOf,
+  repoCandidates,
+  repoRefOf,
+  resolveRepo,
   type FlowApp,
   type FlowInput,
   imageRepoFor,
@@ -41,13 +48,14 @@ function argo(
     images?: string[];
     ns?: string;
     project?: string;
+    repoURL?: string;
   } = {},
 ): argocd.Application {
   return argocd.normalizeApplication({
     metadata: { name, namespace: 'argocd', labels: opts.labels, annotations: opts.annotations },
     spec: {
       project: opts.project ?? 'default',
-      source: { repoURL: 'https://gitea.x/adhar/packages.git', path: 'x' },
+      source: { repoURL: opts.repoURL ?? 'https://gitea.x/adhar/packages.git', path: 'x' },
       destination: { namespace: opts.ns ?? 'default' },
     },
     status: {
@@ -919,4 +927,97 @@ Deno.test('traceCommit: a run paused at the scan gate reads as waiting for revie
   });
   assertEquals(t.headline, 'Waiting for security review at the scan gate');
   assertEquals(t.steps.find((s) => s.id === 'scan')!.tone, 'blocked');
+});
+
+/* ─────────── repositories in a project's own Gitea organisation ─────────── */
+
+const ownedRepo = (owner: string, name: string) =>
+  repo(name, { full_name: `${owner}/${name}`, owner: { login: owner }, html_url: `https://gitea.x/${owner}/${name}` });
+
+Deno.test('repoRefOf / isGiteaUrl: owner and name from public, in-cluster and ssh URLs', () => {
+  assertEquals(repoRefOf('https://gitea.hub.adhar.io/Shop/Cart.git'), { owner: 'shop', name: 'cart' });
+  assertEquals(repoRefOf('http://gitea-http.adhar-system.svc.cluster.local:3000/shop/cart/'), { owner: 'shop', name: 'cart' });
+  assertEquals(repoRefOf('git@gitea.x:shop/cart.git'), { owner: 'shop', name: 'cart' });
+  assertEquals(repoRefOf('cart'), { name: 'cart' });
+  assert(isGiteaUrl('http://gitea-http.adhar-system.svc.cluster.local:3000/shop/cart'));
+  assert(isGiteaUrl('https://gitea.hub.adhar.io/shop/cart.git'));
+  assert(!isGiteaUrl('https://github.com/shop/cart.git'));
+});
+
+Deno.test('giteaOwners: the tenancy organisation, each project\'s own, and owners a source names', () => {
+  const owners = giteaOwners({
+    defaultOwner: 'adhar',
+    projectOwners: projectOwnersOf([
+      { metadata: { name: 'shop' }, status: { giteaOrganisation: 'shop' } },
+      { metadata: { name: 'legacy' }, status: { giteaOrganisation: 'adhar' } },
+      { metadata: { name: 'none' } },
+    ]),
+    xrs: [
+      { metadata: { name: 'a' }, spec: { parameters: { source: { repoURL: 'https://gitea.x/labs/a.git' } } } },
+      { metadata: { name: 'b' }, spec: { parameters: { source: { repoURL: 'https://github.com/elsewhere/b.git' } } } },
+      { metadata: { name: 'c' }, spec: { parameters: { source: { repoURL: 'https://gitea.x/..%2f/c' } } } },
+    ],
+  });
+  assertEquals(owners, ['adhar', 'shop', 'labs']);
+});
+
+Deno.test('resolveRepo: an app of a project with its own Gitea organisation finds its repository there', () => {
+  const repos = [ownedRepo('adhar', 'cart'), ownedRepo('shop', 'cart'), ownedRepo('shop', 'web')];
+  const apps = collectApps({
+    xrs: [
+      // The source names the project's organisation.
+      { metadata: { name: 'cart' }, spec: { parameters: { project: 'shop', source: { repoURL: 'https://gitea.x/shop/cart.git' } } } },
+      // No source at all: the project's organisation is where to look.
+      { metadata: { name: 'web' }, spec: { parameters: { project: 'shop' } } },
+    ],
+    argoApps: [],
+    repos,
+    projectOwners: { shop: 'shop' },
+    defaultOwner: 'adhar',
+  });
+  const cart = apps.find((a) => a.key === 'shop/cart')!;
+  assertEquals(cart.repoOwner, 'shop');
+  assertEquals(resolveRepo(cart, repos)?.full_name, 'shop/cart');
+  const web = apps.find((a) => a.key === 'shop/web')!;
+  assertEquals(web.repoOwners, ['shop', 'adhar']);
+  assertEquals(resolveRepo(web, repos)?.full_name, 'shop/web');
+  assertEquals(repoCandidates(web), ['shop/web', 'adhar/web']);
+  // adhar/cart is another repository of the same name: its own app, not a duplicate of shop/cart.
+  assertEquals(apps.map((a) => a.key), ['/cart', 'shop/cart', 'shop/web']);
+  assertEquals(apps.find((a) => a.key === '/cart')!.repoOwner, 'adhar');
+});
+
+Deno.test('resolveRepo: a named owner is authoritative; an unnamed one matches by name only while unambiguous', () => {
+  const named: FlowApp = { key: 'shop/cart', project: 'shop', name: 'cart', from: ['xr'], argoApps: [], repo: 'cart', repoOwner: 'shop', repoOwners: ['shop', 'adhar'] };
+  assertEquals(resolveRepo(named, [ownedRepo('adhar', 'cart')]), undefined);
+  const bare: FlowApp = { key: '/cart', project: '', name: 'cart', from: ['argo'], argoApps: [] };
+  assertEquals(resolveRepo(bare, [ownedRepo('labs', 'cart')])?.full_name, 'labs/cart');
+  assertEquals(resolveRepo(bare, [ownedRepo('labs', 'cart'), ownedRepo('shop', 'cart')]), undefined);
+});
+
+Deno.test('collectApps: an unclaimed repository in a project\'s own organisation belongs to that project; Argo CD sources name the repository', () => {
+  const apps = collectApps({
+    xrs: [],
+    argoApps: [envApp('shop', 'api', 'dev', { repoURL: 'http://gitea-http.adhar-system.svc.cluster.local:3000/shop/api-service.git' })],
+    repos: [ownedRepo('shop', 'api-service'), ownedRepo('shop', 'docs')],
+    projectOwners: { shop: 'shop' },
+    defaultOwner: 'adhar',
+  });
+  assertEquals(apps.map((a) => a.key), ['shop/api', 'shop/docs']);
+  const api = apps.find((a) => a.key === 'shop/api')!;
+  assertEquals([api.repo, api.repoOwner], ['api-service', 'shop']);
+});
+
+Deno.test('links: a repository Develop does not list opens in Gitea, others in Develop', () => {
+  const ext = { name: 'cart', external: 'https://gitea.x/shop/cart/' };
+  assertEquals(links.repo(ext), 'https://gitea.x/shop/cart');
+  assertEquals(links.commit(ext, 'abc'), 'https://gitea.x/shop/cart/commit/abc');
+  assertEquals(links.prs(ext), 'https://gitea.x/shop/cart/pulls');
+  assertEquals(links.pr(ext, 7), 'https://gitea.x/shop/cart/pulls/7');
+  assertEquals(links.repo({ name: 'cart' }), links.repo('cart'));
+  assert(links.repo('cart').startsWith('/develop?'));
+  // A project's own organisation: Develop opens the repository by its address.
+  assertEquals(links.repo('shop/cart'), '/develop?section=repos&repo=shop%2Fcart');
+  assertEquals(links.prs('shop/cart'), '/develop?section=prs&repo=shop%2Fcart');
+  assertEquals(links.pr('shop/cart', 7), '/develop?section=prs&pr=shop%2Fcart%2F7');
 });

@@ -414,7 +414,7 @@ export function Board({ projectId }: { projectId?: string }) {
                           style={{ width: 44 }}
                           onDragOver={(e) => { e.preventDefault(); setDrop({ col: col.id, lane: ln.id, index: cards.length }) }}
                           onDrop={(e) => { e.preventDefault(); onDrop({ col: col.id, lane: ln.id, index: cards.length }) }}
-                          className={cn('flex min-h-24 shrink-0 justify-center rounded-xl border border-dashed border-edge-default pt-2', drop?.col === col.id && drop.lane === ln.id ? 'bg-brand-50 dark:bg-brand-500/10' : '')}
+                          className={cn('flex min-h-24 shrink-0 justify-center rounded-xl border border-dashed border-edge-default pt-2', drop?.col === col.id && drop.lane === ln.id ? 'bg-brand-500/10 dark:bg-brand-500/10' : '')}
                         >
                           <span className="text-[11px] font-medium text-content-subtle [writing-mode:vertical-rl]">{col.label} · {cards.length}</span>
                         </div>

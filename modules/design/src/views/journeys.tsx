@@ -208,7 +208,7 @@ export function Journeys() {
                     aria-current={on ? 'page' : undefined}
                     className={cn(
                       'flex w-56 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors lg:w-full',
-                      on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-surface-sunken/70',
+                      on ? 'bg-brand-500/10 dark:bg-brand-500/15' : 'hover:bg-surface-sunken/70',
                     )}
                   >
                     {p ? (
@@ -534,7 +534,7 @@ function JourneyEditor({
               className={cn(
                 'group/stage flex items-center gap-1 border-b border-l border-edge-default bg-surface-sunken px-2 py-2.5',
                 dragFrom === i && 'opacity-50',
-                dragOver === i && dragFrom !== i && 'bg-brand-50 ring-2 ring-inset ring-brand-400 dark:bg-brand-500/15',
+                dragOver === i && dragFrom !== i && 'bg-brand-500/10 ring-2 ring-inset ring-brand-400 dark:bg-brand-500/15',
               )}
             >
               <span className="cursor-grab text-content-subtle active:cursor-grabbing" title="Drag to reorder">
@@ -971,7 +971,7 @@ function CreateJourneyModal({
                 className={cn(
                   'rounded-lg border p-3 text-left transition-colors',
                   template === t.id
-                    ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                    ? 'border-transparent bg-brand-500/10'
                     : 'border-edge-default hover:border-edge-strong',
                 )}
               >

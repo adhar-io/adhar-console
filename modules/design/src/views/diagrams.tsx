@@ -506,7 +506,7 @@ function FilterChip({ on, onClick, label, count }: { on: boolean; onClick(): voi
       aria-pressed={on}
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition ${
         on
-          ? 'border-transparent bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-500/10 font-semibold text-brand-700 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content'
       }`}
     >
@@ -539,7 +539,7 @@ function useInView<T extends Element>(): [React.RefObject<T | null>, boolean] {
 function TypePill({ d }: { d: DiagramDoc }) {
   const tone = TYPE_COLOR[d.type]
   const cls = {
-    brand: 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300',
+    brand: 'bg-brand-500/10 text-brand-700 dark:text-brand-300',
     violet: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
     amber: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
     emerald: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
@@ -756,7 +756,7 @@ function GalleryModal({
                   onDoubleClick={() => onPick(g)}
                   className={`w-full rounded-lg border p-2.5 text-left transition ${
                     sel.id === g.id
-                      ? 'border-transparent bg-brand-50 dark:bg-brand-500/10'
+                      ? 'border-transparent bg-brand-500/10'
                       : 'border-edge-default bg-surface-raised hover:border-edge-strong'
                   }`}
                 >
@@ -1221,7 +1221,7 @@ function InsertTemplateModal({
                 onClick={() => setSel(i)}
                 onDoubleClick={() => onPick(t.source)}
                 className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12.5px] ${
-                  i === sel ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content hover:bg-surface-sunken'
+                  i === sel ? 'bg-brand-500/10 font-semibold text-brand-700 dark:text-brand-300' : 'text-content hover:bg-surface-sunken'
                 }`}
               >
                 {t.title}

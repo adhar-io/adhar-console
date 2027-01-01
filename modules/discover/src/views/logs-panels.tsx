@@ -278,7 +278,7 @@ export function LabelBrowser({
                     }}
                     className={cn(
                       'flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left font-mono text-[11px] transition-colors',
-                      label === l ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
+                      label === l ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
                     )}
                   >
                     <span className="truncate">{l}</span>
@@ -317,7 +317,7 @@ export function LabelBrowser({
                       className={cn(
                         'inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors',
                         on
-                          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                           : 'border-edge-default bg-surface-raised text-content-muted hover:bg-surface-hover/50 hover:text-content',
                       )}
                     >
@@ -531,7 +531,7 @@ function ContextView({
               onClick={() => setSpan(n)}
               className={cn(
                 'h-7 rounded-md px-2 text-[11px] font-medium',
-                span === n ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken',
+                span === n ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : 'text-content-muted hover:bg-surface-sunken',
               )}
             >
               ±{n}
@@ -566,7 +566,7 @@ function ContextView({
                 key={`${l.timestamp}-${i}`}
                 className={cn(
                   'grid grid-cols-[3px_86px_1fr] items-start gap-2 border-b border-edge-subtle px-2 py-1 last:border-b-0',
-                  isTarget && 'bg-brand-50/70 dark:bg-brand-500/10',
+                  isTarget && 'bg-brand-500/10 dark:bg-brand-500/10',
                 )}
               >
                 <span className={cn('mt-1 h-3 w-[3px] rounded-full', LEVEL_BAR[lv])} />
@@ -665,7 +665,7 @@ export function IconBtn({
       className={cn(
         'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors',
         active
-          ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
           : 'border-edge-default bg-surface-raised text-content-muted hover:border-edge-strong hover:text-content',
       )}
     >

@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { gitea, k8s } from '@adhar/api-clients'
-import { useGiteaOrg } from '@adhar/shell-ui'
+import { giteaRepoListQuery, orgOwns, useGiteaOrg, useGiteaOrgs, useTeamProjects } from '@adhar/shell-ui'
 import type { Framework, RepoApi } from '@adhar/builder/code'
 import { appProjectSlug, appRepo, matchApps, repoFramework, type RepoFiles, scopedApps, type CatalogApp } from './designer-catalog.ts'
 
@@ -21,14 +21,24 @@ const STALE = 30_000
 const APPLICATIONS: k8s.GVR = { group: 'platform.adhar.io', version: 'v1alpha1', resource: 'applications', namespaced: true }
 const TENANCY_NAMESPACE = 'adhar-system'
 
+/**
+ * The tenancy organisation's repositories AND each project's own. A row's
+ * `name` is its address (`cart`, or `shop/cart` in a project's organisation —
+ * `gitea.repoAddress`); `full_name` stays Gitea's `owner/name`.
+ */
 export function useDesignerRepos() {
-  const org = useGiteaOrg()
-  return useQuery({ queryKey: ['gitea', 'repos', org], queryFn: () => giteaClient.listRepos(org), staleTime: STALE })
+  return useQuery({ ...giteaRepoListQuery(giteaClient, useGiteaOrgs()), staleTime: STALE })
 }
 
-/** Platform Applications with their repositories. Empty (never an error) when the CRD isn't there. */
+/**
+ * Platform Applications with their repositories. Empty (never an error) when the CRD isn't there.
+ * Only the selected organisation's: the control plane lists every organisation's
+ * Applications, and platform staff can read them all (2027-01-01).
+ */
 export function useCatalogApps() {
+  const { orgProjectNames } = useTeamProjects()
   return useQuery({
+    select: (apps: CatalogApp[]) => apps.filter((a) => !a.project || orgOwns(orgProjectNames, a.project)),
     queryKey: ['designer', 'catalog-apps'],
     queryFn: async (): Promise<CatalogApp[]> => {
       try {

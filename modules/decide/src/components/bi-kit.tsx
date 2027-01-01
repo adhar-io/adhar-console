@@ -81,7 +81,7 @@ export function downloadText(filename: string, text: string, mime: string): void
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 /** Ignore global shortcuts while the user types in a field or editor. */

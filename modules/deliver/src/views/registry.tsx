@@ -94,7 +94,7 @@ function SegButton({ on, onClick, children }: { on: boolean; onClick(): void; ch
       onClick={onClick}
       className={cn(
         'rounded-md px-3 py-1.5 text-[12px] font-semibold transition-colors',
-        on ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-content-muted hover:text-content',
+        on ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-content-muted hover:text-content',
       )}
     >
       {children}
@@ -359,7 +359,7 @@ function ArtifactsPane({ repoName, host, scanners }: { repoName: string; host: s
             {(a.tags ?? []).map((t) => (
               <span
                 key={t.name}
-                className="group inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
+                className="group inline-flex items-center gap-1 rounded-full bg-brand-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
                 title={t.immutable ? 'immutable tag' : t.push_time ? `pushed ${formatRelative(t.push_time)}` : undefined}
               >
                 {t.immutable ? <span aria-label="immutable">🔒</span> : null}
@@ -1339,7 +1339,7 @@ function NexusRegistry() {
               <ul className="max-h-[calc(100vh-26rem)] divide-y divide-edge-subtle overflow-y-auto">
                 {list.map((r) => (
                   <li key={r.name}>
-                    <button type="button" onClick={() => { setSelected(r.name); setDetail(null) }} className={cn('block w-full px-4 py-2.5 text-left transition-colors', selected === r.name ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}>
+                    <button type="button" onClick={() => { setSelected(r.name); setDetail(null) }} className={cn('block w-full px-4 py-2.5 text-left transition-colors', selected === r.name ? 'bg-brand-500/10 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}>
                       <div className="truncate text-sm font-semibold text-content">{r.name}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-content-muted">
                         <span className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px]">{r.format}</span>
@@ -1598,7 +1598,7 @@ function Stat({ label, value, hint, tone, mono = false }: { label: string; value
 function RepoRow({ repo: r, active, onPick }: { repo: harbor.Repository; active: boolean; onPick(): void }) {
   return (
     <li>
-      <button type="button" onClick={onPick} className={cn('block w-full px-4 py-2.5 text-left transition-colors', active ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}>
+      <button type="button" onClick={onPick} className={cn('block w-full px-4 py-2.5 text-left transition-colors', active ? 'bg-brand-500/10 dark:bg-brand-500/10' : 'hover:bg-surface-sunken')}>
         <div className="truncate text-sm font-semibold text-content">{r.name.split('/').slice(1).join('/') || r.name}</div>
         <div className="mt-0.5 truncate font-mono text-[10px] text-content-subtle">{r.name}</div>
         <div className="mt-1 flex items-center gap-2 text-[11px] text-content-muted">
@@ -1614,7 +1614,7 @@ function RepoRow({ repo: r, active, onPick }: { repo: harbor.Repository; active:
 function Chip({ on, onClick, tone, children }: { on: boolean; onClick(): void; tone?: StatusKind; children: React.ReactNode }) {
   const tones: Record<string, string> = { failed: 'text-rose-700 dark:text-rose-300', degraded: 'text-amber-700 dark:text-amber-300' }
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors', on ? 'border-transparent bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : cn('border-edge-default bg-surface-raised hover:border-edge-strong', tone ? tones[tone] : 'text-content-muted'))}>
+    <button type="button" aria-pressed={on} onClick={onClick} className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors', on ? 'border-transparent bg-brand-500/10 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300' : cn('border-edge-default bg-surface-raised hover:border-edge-strong', tone ? tones[tone] : 'text-content-muted'))}>
       {children}
     </button>
   )

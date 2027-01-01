@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Can, Checkbox, CONSOLE_PERMISSIONS, Field, Input, Select, Textarea, usePlaneWorkspace, useToast } from '@adhar/shell-ui'
 import type { plane } from '@adhar/api-clients'
+import { AiWrite } from './ai-assist.tsx'
+import { fieldContext } from '../data/ai-text.ts'
 import { cn } from '@adhar/utils'
 import { emojiPatch, identifierProblem, projectEmoji } from '../data/project-cover.ts'
 import { memberDisplayName, planeError, useMembers, useProjectMembers, useUpdateProject } from '../data/plane.ts'
@@ -90,7 +92,7 @@ function EmojiPicker({ project }: { project: plane.Project }) {
           aria-checked={!value}
           disabled={update.isPending}
           onClick={() => pick('')}
-          className={cn('h-9 rounded-lg px-3 text-[12px] font-medium transition-colors disabled:cursor-wait', !value ? 'bg-brand-50 text-brand-700 ring-2 ring-brand-500 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken')}
+          className={cn('h-9 rounded-lg px-3 text-[12px] font-medium transition-colors disabled:cursor-wait', !value ? 'bg-brand-500/10 text-brand-700 ring-2 ring-brand-500 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken')}
         >
           None
         </button>
@@ -103,12 +105,12 @@ function EmojiPicker({ project }: { project: plane.Project }) {
             aria-label={e}
             disabled={update.isPending}
             onClick={() => pick(e)}
-            className={cn(tile, value === e ? 'bg-brand-50 ring-2 ring-brand-500 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')}
+            className={cn(tile, value === e ? 'bg-brand-500/10 ring-2 ring-brand-500 dark:bg-brand-500/15' : 'hover:bg-surface-sunken')}
           >
             {e}
           </button>
         ))}
-        {custom ? <span role="radio" aria-checked aria-label={custom} className={cn(tile, 'bg-brand-50 ring-2 ring-brand-500 dark:bg-brand-500/15')}>{custom}</span> : null}
+        {custom ? <span role="radio" aria-checked aria-label={custom} className={cn(tile, 'bg-brand-500/10 ring-2 ring-brand-500 dark:bg-brand-500/15')}>{custom}</span> : null}
       </div>
         <form
           className="flex items-center gap-2"
@@ -199,7 +201,7 @@ export function ProjectDetailsForm({ project }: { project: plane.Project }) {
           <Field label="Default assignee" hint="New work items are assigned to this person.">
             <Select value={assignee} onChange={(e) => setAssignee(e.target.value)} options={[{ value: '', label: 'Nobody' }, ...people]} />
           </Field>
-          <Field label="Description" className="sm:col-span-2">
+          <Field label="Description" className="sm:col-span-2" action={<AiWrite task="project-description" format="text" noun="project description" context={() => fieldContext('Project', { Name: name, Key: identifier })} current={description} onApply={setDescription} />}>
             <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
         </form>
@@ -410,7 +412,7 @@ export function EstimatesTab({ projectId }: { projectId: string }) {
                 disabled={save.isPending || meta.isError}
                 className={cn(
                   'rounded-lg px-3 py-2.5 text-left text-[12.5px] transition-colors disabled:cursor-not-allowed',
-                  on ? 'bg-brand-50 text-content dark:bg-brand-500/15' : 'bg-surface-sunken text-content-muted hover:bg-surface-hover hover:text-content',
+                  on ? 'bg-brand-500/10 text-content dark:bg-brand-500/15' : 'bg-surface-sunken text-content-muted hover:bg-surface-hover hover:text-content',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">

@@ -8,6 +8,9 @@ import { workClient } from '../data/work-hooks.ts'
 import { IMPORT_FIELD_LABEL, type ImportField, importRequests, MAX_IMPORT_ROWS, parseCsv, planImport } from '../data/work-import.ts'
 import type { WorkScope } from '../data/work-scope.ts'
 
+// Two lines, so it cannot be a plain JSX attribute string (no `\n` escape there).
+const CSV_PLACEHOLDER = 'Title,Status,Priority,Assignees,Labels,Estimate,Due,Sprint,Epic\nFix login redirect,Todo,high,ada@example.com,bug,3,2026-12-20,Sprint 7,Checkout'
+
 /**
  * Import work items from a CSV file into one project. The file is read in the
  * browser; the preview says what will be created, which columns were used and
@@ -135,7 +138,7 @@ export function ImportIssuesModal({ projectId, scope, onClose }: { projectId: st
           spellCheck={false}
           disabled={!!progress}
           aria-label="CSV rows"
-          placeholder={'Title,Status,Priority,Assignees,Labels,Estimate,Due,Sprint,Epic\nFix login redirect,Todo,high,ada@example.com,bug,3,2026-12-20,Sprint 7,Checkout'}
+          placeholder={CSV_PLACEHOLDER}
           className="block w-full resize-y rounded-lg border border-edge-default bg-surface-raised px-3 py-2 font-mono text-[12px] leading-5 text-content placeholder:text-content-subtle focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
         />
         {plan ? (

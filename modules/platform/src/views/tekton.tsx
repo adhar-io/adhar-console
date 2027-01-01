@@ -23,11 +23,14 @@ import {
   useAssistReadable,
   useCan,
   useOverlayDismiss,
+  useTeamProjects,
+  Input,
 } from '@adhar/shell-ui';
-import type { GatewayGVR as GVR, KubeObject } from '@adhar/api-clients/k8s';
+import type { GatewayGVR, KubeObject } from '@adhar/api-clients/k8s';
 import { kube } from '@adhar/api-clients/k8s';
 import { cn } from '@adhar/utils';
 import { type LiveStatus, useLiveList } from '../data/live.ts';
+import { runOfTeam } from '../data/tekton-team.ts';
 import { clusterParam, useActiveCluster } from '../data/client.ts';
 import { CodeEditor } from '../components/code-editor.tsx';
 import { LogConsole, useLogStream } from '../components/log-console.tsx';
@@ -51,6 +54,9 @@ import { afterRender } from '../data/assist-facts.ts';
  */
 
 /* ─────────── GVRs ─────────── */
+
+/** Every kind here says whether it is namespaced — the generic list hook needs to know. */
+type GVR = GatewayGVR & { namespaced: boolean };
 
 const PIPELINERUNS_GVR: GVR = {
   group: 'tekton.dev',
@@ -833,11 +839,11 @@ function TaskGraph({
       pan.current = null;
       setPanning(false);
     };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    globalThis.addEventListener('mousemove', move);
+    globalThis.addEventListener('mouseup', up);
     return () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
+      globalThis.removeEventListener('mousemove', move);
+      globalThis.removeEventListener('mouseup', up);
     };
   }, [panning]);
 
@@ -972,7 +978,7 @@ function TaskGraph({
                   key={(n.isFinally ? 'finally-' : '') + n.name}
                   left={p.x}
                   top={p.y}
-                  name={n.displayName ?? n.name}
+                  name={n.task.displayName ?? n.name}
                   sub={n.task.taskRef?.name ?? (n.task.taskSpec ? 'inline taskSpec' : undefined)}
                   kind={n.kind}
                   label={n.label}
@@ -1338,6 +1344,7 @@ function writeRunParam(run: TektonRun | null) {
 
 export function TektonPipelineRuns({ namespace }: { namespace?: string }) {
   const live = useLiveList<TektonRun>(PIPELINERUNS_GVR, { namespace });
+  const lens = useTeamProjects();
   // Mirror useLiveList's own fallback so the empty state names the namespace
   // actually searched, not the (usually undefined) prop.
   const { namespace: pickedNamespace } = useActiveNamespace();
@@ -1386,7 +1393,8 @@ export function TektonPipelineRuns({ namespace }: { namespace?: string }) {
     setLinked(null);
   }, [linkedFailed]);
 
-  const all = live.data;
+  // The selected team's runs only: every organisation's app-ci runs in adhar-system.
+  const all = live.data.filter((r) => runOfTeam(r, lens));
   const rows = useMemo(
     () =>
       all
@@ -2554,7 +2562,7 @@ function BlueOceanStageDetail({
                         className={cn(
                           'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400/40',
                           i === active
-                            ? 'bg-brand-50 font-medium text-brand-800 dark:bg-brand-500/10 dark:text-brand-300'
+                            ? 'bg-brand-500/10 font-medium text-brand-800 dark:text-brand-300'
                             : 'text-content-muted hover:bg-surface-sunken hover:text-content',
                         )}
                       >
@@ -3051,12 +3059,12 @@ function RunPipelineModal({ pipeline, onClose }: { pipeline: TektonPipelineObj; 
                         )
                         : null}
                     </label>
-                    <input
+                    <Input
                       id={`p-${p.name}`}
                       value={values[p.name ?? ''] ?? ''}
                       onChange={(e) => setValues((v) => ({ ...v, [p.name ?? '']: e.target.value }))}
                       placeholder={p.default !== undefined ? String(p.default) : ''}
-                      className='h-9 w-full rounded-md border border-edge-default bg-surface-raised px-2 font-mono text-xs text-content outline-none placeholder:text-content-subtle focus:ring-2 focus:ring-brand-500/30'
+                      className='font-mono text-xs'
                     />
                     {p.description
                       ? <p className='mt-1 text-[11px] text-content-muted'>{p.description}</p>

@@ -7,7 +7,6 @@ import {
   Modal,
   PageHeader,
   Select,
-  Spinner,
   StatusBadge,
   type StatusKind,
   Tabs,
@@ -160,7 +159,7 @@ export function Pipelines() {
         }
       />
 
-      {conns.isLoading ? <LoadingBlock label="Loading pipelines…" /> : conns.isError ? (
+      {conns.isLoading ? <LoadingBlock label="Loading pipelines…" /> : conns.isError && !conns.data ? (
         <EmptyState tone="error"
           title="Couldn't reach Airbyte"
           description={conns.error instanceof Error ? conns.error.message : 'Airbyte did not answer.'}
@@ -326,7 +325,7 @@ function ConnectionRow({ conn: c, jobs, onOpen }: { conn: airbyte.Connection; jo
       role="button"
       tabIndex={0}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen() }}
       className="group flex cursor-pointer flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-sunken/50 lg:flex-nowrap"
     >
       <div className="min-w-0 flex-1 basis-72">
@@ -398,7 +397,7 @@ function Connector({ kind, type, name }: { kind: 'source' | 'dest'; type: string
 
 /* ─────────── per-connection actions (row + drawer share them) ─────────── */
 
-function useConnectionActions(c: airbyte.Connection) {
+function useConnectionActions(c: airbyte.Connection, onDeleted?: () => void) {
   const trigger = useTriggerSync()
   const toggle = useToggleConnection()
   const reset = useResetConnection()
@@ -435,7 +434,7 @@ function useConnectionActions(c: airbyte.Connection) {
         footer={
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={() => setModal(null)}>Cancel</Button>
-            <Button size="sm" variant="danger" loading={del.isPending} onClick={async () => { if (await act(`Deleted ${c.name}`, () => del.mutateAsync(c.connection_id))) setModal(null) }}>Delete connection</Button>
+            <Button size="sm" variant="danger" loading={del.isPending} onClick={async () => { if (await act(`Deleted ${c.name}`, () => del.mutateAsync(c.connection_id))) { setModal(null); onDeleted?.() } }}>Delete connection</Button>
           </div>
         }
       >
@@ -481,7 +480,7 @@ function ConnectionMenu({ conn: c, actions }: { conn: airbyte.Connection; action
           <MenuItem onClick={() => { close(); actions.toggle() }}>{c.status === 'active' ? 'Pause schedule' : 'Resume schedule'}</MenuItem>
           <MenuItem onClick={() => { close(); actions.schedule() }}>Edit schedule…</MenuItem>
           <MenuItem onClick={() => { close(); actions.rename() }}>Rename…</MenuItem>
-          <MenuItem onClick={() => { close(); navigator.clipboard?.writeText(c.connection_id).then(() => toast.success('Copied connection ID')) }}>Copy connection ID</MenuItem>
+          <MenuItem onClick={() => { close(); navigator.clipboard?.writeText(c.connection_id).then(() => toast.success('Copied connection ID'), () => toast.error('Could not copy the connection ID')) ?? toast.error('Could not copy the connection ID') }}>Copy connection ID</MenuItem>
           <div className="my-1 border-t border-edge-subtle" />
           <MenuItem onClick={() => { close(); actions.reset() }}>Reset data…</MenuItem>
           <MenuItem danger onClick={() => { close(); actions.remove() }}>Delete…</MenuItem>
@@ -575,7 +574,7 @@ function ConnectionDrawer({ conn: c, loading, jobs, airbyteUrl, onClose }: {
   if (!c) {
     return (
       <Drawer onClose={onClose} widthId="develop.connection" header={<div className="flex justify-between"><span className="text-sm text-content-muted">Connection</span><CloseButton onClick={onClose} /></div>}>
-        {loading ? <div className="flex items-center gap-2 text-sm text-content-muted"><Spinner size={12} /> Loading…</div> : <EmptyState tone="error" compact title="Connection not found" description="It may have been deleted." />}
+        {loading ? <LoadingBlock label="Loading the connection" rows={3} /> : <EmptyState tone="error" compact title="Connection not found" description="It may have been deleted." />}
       </Drawer>
     )
   }
@@ -590,7 +589,8 @@ function ConnectionDrawerBody({ conn: c, jobs, airbyteUrl, onClose, tab, setTab 
   tab: 'overview' | 'jobs' | 'streams'
   setTab(t: 'overview' | 'jobs' | 'streams'): void
 }) {
-  const actions = useConnectionActions(c)
+  // Deleting from the drawer closes it, rather than leaving "Connection not found" behind.
+  const actions = useConnectionActions(c, onClose)
   const history = useJobs({ connectionId: c.connection_id, limit: 50 })
   const list = history.data ?? jobs
   const running = c.last_sync_status === 'running' || c.last_sync_status === 'pending'
@@ -662,7 +662,7 @@ function ConnectionDrawerBody({ conn: c, jobs, airbyteUrl, onClose, tab, setTab 
                 </div>
               </div>
             ) : active === 'jobs' ? (
-              history.isLoading ? <div className="flex items-center gap-2 text-sm text-content-muted"><Spinner size={12} /> Loading jobs…</div> : <JobTable jobs={list} hideConnection />
+              history.isLoading ? <LoadingBlock label="Loading jobs" rows={4} /> : <JobTable jobs={list} hideConnection />
             ) : (
               <StreamTable conn={c} />
             )}

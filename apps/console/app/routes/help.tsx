@@ -29,7 +29,7 @@ const MOD = IS_MAC ? '⌘' : 'Ctrl'
 type Tone = 'brand' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose' | 'teal' | 'indigo' | 'fuchsia' | 'slate'
 
 const TONE: Record<Tone, { chip: string; wash: string; text: string }> = {
-  brand: { chip: 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300', wash: 'from-brand-500/10', text: 'text-brand-700 dark:text-brand-300' },
+  brand: { chip: 'bg-brand-500/15 text-brand-700 dark:text-brand-300', wash: 'from-brand-500/10', text: 'text-brand-700 dark:text-brand-300' },
   violet: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', wash: 'from-violet-500/10', text: 'text-violet-700 dark:text-violet-300' },
   sky: { chip: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', wash: 'from-sky-500/10', text: 'text-sky-700 dark:text-sky-300' },
   emerald: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', wash: 'from-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-300' },

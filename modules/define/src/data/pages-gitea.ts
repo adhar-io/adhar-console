@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { gitea } from '@adhar/api-clients'
-import { useGiteaOrg } from '@adhar/shell-ui'
+import { giteaRepoListQuery, useGiteaOrg, useGiteaOrgs } from '@adhar/shell-ui'
 
 /**
  * Export Define pages to a project repository as a pull request, through the
@@ -22,12 +22,12 @@ export function prBranchName(slug: string): string {
   return `docs/${s}-${Date.now().toString(36)}`
 }
 
+/** Repositories of every organisation the caller's projects use; one outside the tenancy organisation is named `owner/name`. */
 export function useGiteaRepos(enabled: boolean) {
-  const org = useGiteaOrg()
+  const q = giteaRepoListQuery(giteaClient, useGiteaOrgs())
   return useQuery({
-    queryKey: ['gitea', 'repos', org],
-    queryFn: () => giteaClient.listRepos(org),
-    enabled,
+    ...q,
+    enabled: enabled && q.enabled,
     staleTime: 60_000,
     retry: false,
   })

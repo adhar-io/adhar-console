@@ -59,7 +59,7 @@ export function RepoPicker({
         className={cn(
           'group inline-flex max-w-[16rem] items-center gap-2 rounded-lg border border-transparent bg-surface-sunken/60 px-2 py-1 text-left transition-colors',
           'hover:border-edge-default hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
-          open && 'border-brand-400 bg-surface-raised ring-2 ring-brand-400/20',
+          open && 'border-edge-strong bg-surface-raised',
         )}
     >
         <RepoMark name={active?.name} />
@@ -96,7 +96,14 @@ export function RepoPicker({
             </div>
           </div>
           {q.isLoading ? (
-            <div className="px-3 py-4 text-sm text-content-muted">Loading…</div>
+            <div role="status" aria-busy="true" aria-label="Loading repositories" className="space-y-3 px-3 py-3">
+              {[62, 48, 70].map((w, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <span className="skeleton-shimmer block h-7 w-7 shrink-0 rounded-md" style={{ animationDelay: `${i * 60}ms` }} />
+                  <span className="skeleton-shimmer block h-3 rounded" style={{ width: `${w}%`, animationDelay: `${i * 60}ms` }} />
+                </div>
+              ))}
+            </div>
           ) : filtered.length === 0 ? (
             <div className="px-3 py-4 text-sm text-content-muted">
               {repos.length === 0 ? 'No repos yet.' : 'No matches.'}
@@ -117,7 +124,7 @@ export function RepoPicker({
                       aria-selected={on}
                       className={cn(
                         'flex w-full items-start gap-3 px-3 py-2 text-left transition-colors',
-                        on ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-surface-sunken',
+                        on ? 'bg-brand-500/10' : 'hover:bg-surface-sunken',
                       )}
                     >
                       <RepoMark name={r.name} />
@@ -169,7 +176,8 @@ export function RepoMark({ name }: { name?: string }) {
         backgroundImage: `linear-gradient(135deg, oklch(0.7 0.13 ${hue}), oklch(0.5 0.16 ${(hue + 35) % 360}))`,
       }}
     >
-      {name.slice(0, 1).toUpperCase()}
+      {/* A project-organisation repository is addressed `owner/name`: the letter is the repository's. */}
+      {name.slice(name.lastIndexOf('/') + 1, name.lastIndexOf('/') + 2).toUpperCase()}
     </span>
   )
 }

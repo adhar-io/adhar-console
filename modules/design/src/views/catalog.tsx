@@ -130,7 +130,7 @@ export function Catalog() {
 function navItemClass(on: boolean) {
   return cn(
     'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-[13px] transition-colors lg:w-full',
-    on ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
+    on ? 'bg-brand-500/10 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-content-muted hover:bg-surface-sunken hover:text-content',
   )
 }
 
@@ -188,7 +188,7 @@ function Overview({ entries, mode, usage, query, onOpen }: { entries: CatalogEnt
                       <div className="flex flex-1 flex-col gap-1 p-3.5">
                         <div className="flex items-center gap-2">
                           <span className="text-[13.5px] font-semibold text-content">{e.name}</span>
-                          {e.controls ? <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">Playground</span> : null}
+                          {e.controls ? <span className="rounded-full bg-brand-500/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:text-brand-300">Playground</span> : null}
                           {uses ? <span className="ml-auto text-[11px] text-content-subtle">{uses} uses</span> : null}
                         </div>
                         <p className="line-clamp-2 text-[12px] leading-relaxed text-content-muted"><InlineCode text={e.description} /></p>
@@ -448,7 +448,7 @@ function ControlInput({ c, value, onChange }: { c: Control; value: string | bool
           <div className="flex flex-wrap gap-1">
             {c.options.map((o) => (
               <button key={o} type="button" onClick={() => onChange(o)} aria-pressed={value === o}
-                className={cn('rounded-md border px-2 py-1 text-[11.5px] transition', value === o ? 'border-transparent bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:text-content')}>
+                className={cn('rounded-md border px-2 py-1 text-[11.5px] transition', value === o ? 'border-transparent bg-brand-500/10 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'border-edge-default text-content-muted hover:text-content')}>
                 {o}
               </button>
             ))}

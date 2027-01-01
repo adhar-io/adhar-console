@@ -230,7 +230,9 @@ export function LabelsEditor({ repo, current, onSave, saving }: {
           {saving ? <Spinner size={12} /> : <GearBtn onClick={() => (open ? close() : start())} label='Edit labels' />}
           <Popover open={open} onClose={close} align='right' width='w-64'>
             {labels.isLoading
-              ? <div className='p-2 text-[12px] text-content-muted'>Loading…</div>
+              ? <div role='status' aria-busy='true' aria-label='Loading' className='space-y-2 p-2'>
+                  {[70, 52, 62].map((w, i) => <span key={i} className='skeleton-shimmer block h-3 rounded' style={{ width: `${w}%`, animationDelay: `${i * 60}ms` }} />)}
+                </div>
               : !labels.data?.length
               ? <div className='p-2 text-[12px] text-content-muted'>This repository has no labels yet.</div>
               : (
@@ -305,7 +307,9 @@ export function AssigneesEditor({ repo, current, onSave, saving }: {
           )}
           <Popover open={open} onClose={close} align='right' width='w-64'>
             {people.isLoading
-              ? <div className='p-2 text-[12px] text-content-muted'>Loading…</div>
+              ? <div role='status' aria-busy='true' aria-label='Loading' className='space-y-2 p-2'>
+                  {[70, 52, 62].map((w, i) => <span key={i} className='skeleton-shimmer block h-3 rounded' style={{ width: `${w}%`, animationDelay: `${i * 60}ms` }} />)}
+                </div>
               : !pool.length
               ? <div className='p-2 text-[12px] text-content-muted'>No collaborators on this repository. Add people from the repo's People tab.</div>
               : (

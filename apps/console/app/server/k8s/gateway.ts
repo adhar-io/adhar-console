@@ -577,7 +577,10 @@ export async function apiServerFetch(
   }
 
   const res = await send()
-  const retryable = typeof init.body !== 'object' || init.body === null || typeof init.body === 'string'
+  // Anything but a stream can be sent again. The gateway's own writes arrive
+  // as an ArrayBuffer: counting that as not retryable answered the write that
+  // tripped the 401 latch below with a bare 401 instead of retrying it.
+  const retryable = replayable(init.body)
 
   // Impersonation is on but the ServiceAccount isn't allowed to impersonate:
   // the console image is ahead of the platform manifests. Say exactly that

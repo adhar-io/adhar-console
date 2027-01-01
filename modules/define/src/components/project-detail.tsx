@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { Button, EmptyState, StatusBadge, Tabs } from '@adhar/shell-ui'
+import { Button, EmptyState, segmentClass, segmentedTrackClass, StatusBadge, Tabs } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { useCycles, useLabels, useModules, useProject, useProjectSummary } from '../data/plane.ts'
 import { usePlanIssues } from '../data/planning-plane.ts'
@@ -190,11 +190,16 @@ export function ProjectDetail({
   )
 }
 
-/** Second-level tabs inside a drawer tab: pills, one row, scrolls on narrow drawers. */
+/**
+ * Second-level tabs inside a drawer tab: the console's segmented control — a
+ * soft track with the active one as the raised surface — so they read on the
+ * drawer's canvas (a sunken pill with a ring all but vanished there). One row;
+ * scrolls sideways on narrow drawers.
+ */
 function SubTabs({ label, value, onChange, tabs, children }: { label: string; value: Leaf; onChange(l: Leaf): void; tabs: Array<{ id: Leaf; label: string; icon: ReactNode }>; children: ReactNode }) {
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5">
+      <div role="tablist" aria-label={label} className={cn(segmentedTrackClass, 'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')}>
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -202,10 +207,7 @@ function SubTabs({ label, value, onChange, tabs, children }: { label: string; va
             role="tab"
             aria-selected={value === t.id}
             onClick={() => onChange(t.id)}
-            className={cn(
-              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors',
-              value === t.id ? 'bg-surface-sunken text-content ring-1 ring-inset ring-edge-default' : 'text-content-muted hover:bg-surface-sunken/60 hover:text-content',
-            )}
+            className={segmentClass(value === t.id, { size: 'md', className: 'gap-1.5 px-3.5' })}
           >
             <span className={value === t.id ? 'text-brand-600 dark:text-brand-300' : 'text-content-subtle'}>{t.icon}</span>
             {t.label}
@@ -322,13 +324,13 @@ function Overview({ projectId, onLink, onGo }: { projectId: string; onLink(): vo
               <div className="space-y-2 rounded-xl border border-edge-default bg-surface-raised p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold text-content">{data.active.name}</span>
-                  <span className="text-[12px] tabular-nums text-content-muted">{daysLeft(data.active.end_date) ?? '—'}d left</span>
+                  <span className="text-[12px] tabular-nums text-content-muted">{daysLeft(data.active.end_date) === undefined ? 'No end date' : `${daysLeft(data.active.end_date)}d left`}</span>
                 </div>
                 <Meter value={data.active.progress ?? 0} label="Sprint progress" />
                 <div className="text-[12px] text-content-muted">{data.active.completed_issues ?? 0} of {(data.active.total_issues ?? 0) - (data.active.cancelled_issues ?? 0)} done</div>
               </div>
             )
-            : <p className="text-[12px] text-content-subtle">No sprint is running.</p>}
+            : <EmptyState compact title="No sprint is running" action={<Button size="sm" onClick={() => onGo('cycles')}>Open sprints</Button>} />}
         </section>
         <section>
           <SectionTitle>Epics in flight · {epics.length}</SectionTitle>
@@ -339,7 +341,7 @@ function Overview({ projectId, onLink, onGo }: { projectId: string; onLink(): vo
                   const total = (m.total_issues ?? 0) - (m.cancelled_issues ?? 0)
                   const pct = total ? Math.round(((m.completed_issues ?? 0) / total) * 100) : 0
                   return (
-                    <li key={m.id} className="rounded-lg border border-edge-subtle px-3 py-2">
+                    <li key={m.id} className="rounded-lg border border-edge-subtle bg-surface-raised px-3 py-2.5">
                       <div className="flex items-center justify-between gap-2 text-[12px]">
                         <span className="truncate font-medium text-content">{m.name}</span>
                         <span className="tabular-nums text-content-muted">{pct}%</span>
@@ -350,7 +352,7 @@ function Overview({ projectId, onLink, onGo }: { projectId: string; onLink(): vo
                 })}
               </ul>
             )
-            : <p className="text-[12px] text-content-subtle">No epics planned or in progress.</p>}
+            : <EmptyState compact title="No epics planned or in progress" action={<Button size="sm" onClick={() => onGo('modules')}>Open epics</Button>} />}
         </section>
       </div>
 

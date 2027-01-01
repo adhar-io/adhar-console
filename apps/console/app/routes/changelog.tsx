@@ -37,7 +37,7 @@ const TYPE_LABEL: Record<ReleaseChange['type'], string> = {
 }
 const TYPE_TONE: Record<ReleaseChange['type'], string> = {
   feature: 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
-  improvement: 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/10 dark:text-brand-300',
+  improvement: 'bg-brand-500/10 text-brand-700 ring-transparent dark:text-brand-300',
   fix: 'bg-amber-50 text-amber-800 ring-transparent dark:bg-amber-500/10 dark:text-amber-300',
   docs: 'bg-violet-50 text-violet-700 ring-transparent dark:bg-violet-500/10 dark:text-violet-300',
   change: 'bg-sky-50 text-sky-700 ring-transparent dark:bg-sky-500/10 dark:text-sky-300',
@@ -171,7 +171,7 @@ function Summary() {
 
 const TILE_TONE = {
   emerald: { chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },
-  brand: { chip: 'bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' },
+  brand: { chip: 'bg-brand-500/15 text-brand-700 dark:text-brand-300' },
   violet: { chip: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' },
   amber: { chip: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
 } as const
@@ -401,7 +401,7 @@ function Pill({ tone, children }: { tone: 'brand' | 'emerald'; children: React.R
       className={cn(
         'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset',
         tone === 'brand'
-          ? 'bg-brand-50 text-brand-700 ring-transparent dark:bg-brand-500/10 dark:text-brand-300'
+          ? 'bg-brand-500/10 text-brand-700 ring-transparent dark:text-brand-300'
           : 'bg-emerald-50 text-emerald-700 ring-transparent dark:bg-emerald-500/10 dark:text-emerald-300',
       )}
     >

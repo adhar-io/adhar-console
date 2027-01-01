@@ -136,7 +136,7 @@ function StageColumn({ s, blind }: { s: StageRun; blind: boolean }) {
   return (
     <div className="flex shrink-0 items-start gap-2">
       {s.checkpoint ? <Chip phase={s.checkpoint.phase} label="Checkpoint" sub={s.checkpoint.decision ? `${s.checkpoint.decision}${s.checkpoint.approver ? ` · ${s.checkpoint.approver}` : ''}` : undefined} /> : null}
-      <div className={cn('min-w-44 rounded-xl border p-2', 'border-edge-default')}>
+      <div className="min-w-44 rounded-lg bg-surface-sunken/60 p-2">
         <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-content">
           <span>{blind ? `Stage ${s.index}` : `${s.index}. ${s.name}`}</span>
           {s.verdict ? <Badge tone={s.verdict === 'Pass' ? 'emerald' : 'rose'}>{s.verdict}</Badge> : null}
@@ -382,7 +382,7 @@ function Scribe({ m, blind }: { m: RunModel; blind: boolean }) {
         <Textarea rows={2} className="min-w-64 flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="What did you see? (recorded in the report)" maxLength={2000} />
         <div className="flex gap-1">
           {TAGS.map((t) => (
-            <button key={t} type="button" aria-pressed={tags.includes(t)} onClick={() => setTags((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]))} className={cn('rounded-full border px-2 py-0.5 text-[11px]', tags.includes(t) ? 'border-brand-500 text-brand-700' : 'border-edge-default text-content-subtle')}>
+            <button key={t} type="button" aria-pressed={tags.includes(t)} onClick={() => setTags((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]))} className={cn('rounded-full border px-2 py-0.5 text-[11px]', tags.includes(t) ? 'border-transparent bg-brand-500/10 font-medium text-brand-700 dark:text-brand-300' : 'border-edge-default text-content-subtle hover:border-edge-strong')}>
               {t}
             </button>
           ))}

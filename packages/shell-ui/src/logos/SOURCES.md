@@ -21,6 +21,7 @@ symbol (`AdharSymbol`) instead.
 | `agentgateway` | `agentgateway.svg` | <https://raw.githubusercontent.com/agentgateway/agentgateway/HEAD/ui/public/agw-mark-color.svg> | Project-published artwork; trademark of its owner |  |
 | `airbyte` | `airbyte.svg` | <https://raw.githubusercontent.com/airbytehq/airbyte/HEAD/docs/platform/assets/airbyte_new_logo.svg> | Project-published artwork; trademark of its owner | viewBox tightened to the mark (wordmark dropped) |
 | `alloy` | `alloy.svg` | <https://raw.githubusercontent.com/grafana/alloy/HEAD/docs/sources/assets/alloy_icon_orange.svg> | Project-published artwork; trademark of its owner |  |
+| `apisix` | `apisix.svg` | Apache APISIX project mark, copied on 2027-01-01 from the copy the earlier Adhar console already bundled (`adhar-io/adhar-console`, `apps/console/src/assets/imgs/apisix.svg`); not re-downloaded | Apache Software Foundation trademark | width/height dropped (viewBox kept), gradient ids shortened |
 | `argo` | `argo.svg` | <https://raw.githubusercontent.com/cncf/artwork/main/projects/argo/icon/color/argo-icon-color.svg> | CNCF artwork (Linux Foundation trademark policy) |  |
 | `baserow` | `baserow.svg` | <https://raw.githubusercontent.com/baserow/baserow/HEAD/web-frontend/modules/core/static/img/logoOnly.svg> | Project-published artwork; trademark of its owner |  |
 | `beyla` | `beyla.png` | <https://raw.githubusercontent.com/grafana/beyla/HEAD/docs/sources/assets/logo.png> | Project-published artwork; trademark of its owner | re-encoded; resized to ≤256 px |

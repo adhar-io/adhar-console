@@ -29,6 +29,7 @@ export const TOOL_LOGOS: Readonly<Record<string, ToolLogoMeta>> = {
   agentgateway: svg('agentgateway'),
   airbyte: svg('Airbyte'),
   alloy: svg('Grafana Alloy'),
+  apisix: svg('Apache APISIX'),
   argo: svg('Argo'),
   baserow: svg('Baserow'),
   beyla: png('Grafana Beyla'),
@@ -200,6 +201,13 @@ export const TOOL_LOGO_ALIASES: Readonly<Record<string, string>> = {
   'vllm-cpu': 'vllm',
   'vllm-gpu': 'vllm',
   'gpu-operator': 'nvidia',
+  // API gateway: the dashboard and the ingress controller carry the project's mark.
+  'apisix-dashboard': 'apisix',
+  'apisix-ingress': 'apisix',
+  'apisix-ingress-controller': 'apisix',
+  'apisix-gateway': 'apisix',
+  'apisix-admin': 'apisix',
+  'apache-apisix': 'apisix',
   // Application delivery
   buildpack: 'buildpacks',
   kpack: 'buildpacks',

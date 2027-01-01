@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Button, EmptyState, Modal, StatusBadge, useGiteaOrg, useToast } from '@adhar/shell-ui'
+import { Button, EmptyState, Modal, StatusBadge, ToolLogo, useGiteaOrg, useToast } from '@adhar/shell-ui'
 import type { OpenApiDoc } from '../data/openapi.ts'
 import { type PlatformCatalog, readRepoFile } from '../data/platform.ts'
 import {
@@ -86,6 +86,7 @@ export function GatewayPanel({
 
       <section className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
+          <ToolLogo tool="apisix" size={18} tile={false} />
           <h3 className="text-[13px] font-semibold text-content">APISIX routes</h3>
           <span className="text-content-muted">
             base path <code className="font-mono">{basePath || '/'}</code>

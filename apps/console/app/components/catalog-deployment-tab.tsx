@@ -84,6 +84,7 @@ import {
   isAuthorisationError,
   type Piece,
   pickWorkload,
+  STRATEGY_LABEL,
   projectOf,
   type Release,
   releaseHistory,
@@ -1085,7 +1086,7 @@ function WorkloadRow({ w }: { w: WorkloadStatus }) {
         ? 'text-indigo-700 dark:text-indigo-300'
         : undefined
   return (
-    <Row label={w.kind} title={[`${w.kind} ${w.namespace}/${w.name}`, w.strategy ? `strategy: ${w.strategy}` : '', w.message ?? ''].filter(Boolean).join('\n')}>
+    <Row label={w.kind} title={[`${w.kind} ${w.namespace}/${w.name}`, w.strategy ? `strategy: ${STRATEGY_LABEL[w.strategy]}` : '', w.message ?? ''].filter(Boolean).join('\n')}>
       <span className={tone}>{describeWorkload(w)}</span>
     </Row>
   )

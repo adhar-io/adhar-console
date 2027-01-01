@@ -114,7 +114,7 @@ export function Rollouts() {
     return (
       <EmptyState
         title="No Argo Rollouts"
-        description="Nothing in this cluster uses a Rollout yet. A Rollout replaces a Deployment to get canary or blue/green delivery with analysis between the steps."
+        description="Nothing in this cluster uses a Rollout yet. A Rollout replaces a Deployment to get canary or blue/green delivery with analysis between the steps; services created with the rolling update or recreate strategy run a plain Deployment and are not listed here."
       />
     )
   }
@@ -265,6 +265,8 @@ function AppRow({
               {e.revision ? <span className="shrink-0">· rev {e.revision}</span> : null}
               {e.view.strategy === 'canary' && e.view.totalSteps && !e.view.fullyRolledOut && !e.view.aborted && e.view.phase !== 'Healthy'
                 ? <span className="ml-auto shrink-0 tabular-nums">{Math.min(e.view.currentStep + 1, e.view.totalSteps)}/{e.view.totalSteps}</span>
+                : e.view.blueGreen?.awaitingPromotion && !e.view.aborted
+                ? <span className="ml-auto shrink-0 text-amber-700 dark:text-amber-300" title={`Preview ${e.view.blueGreen.previewService ?? ''} runs the new version`}>on preview</span>
                 : null}
             </span>
           </button>

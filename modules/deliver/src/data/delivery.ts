@@ -320,6 +320,21 @@ export function useRetryRollout() {
   })
 }
 
+/**
+ * Restart the pods of the version that is live, the way
+ * `kubectl argo rollouts restart` does (`spec.restartAt`). It is NOT a new
+ * release: the pod template does not change, so no canary steps or blue/green
+ * preview run. Argo CD does not revert it: restartAt is not in Git.
+ */
+export function useRestartRollout() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ namespace, name }: { namespace: string; name: string }) =>
+      rolloutsClient.restartRollout(namespace, name),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rollouts'] }),
+  })
+}
+
 /* ─────────── Harbor ─────────── */
 
 /** `repo` is Harbor's full name (`<project>/<path>`); the project is taken from it. */

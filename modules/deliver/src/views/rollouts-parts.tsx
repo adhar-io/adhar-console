@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
 import { Button, Modal, StatusBadge, type StatusKind } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
-import type { RolloutPhase, RolloutView } from '../data/rollout-state.ts'
+import type { BlueGreenView, RolloutPhase, RolloutView } from '../data/rollout-state.ts'
 import type { HistoryOutcome } from '../data/rollout-history.ts'
 import { OUTCOME_LABEL } from '../data/rollout-history.ts'
 
@@ -204,12 +204,51 @@ export function TrafficSplit({ weights }: { weights: { canary: number; stable: n
   )
 }
 
+/**
+ * Blue/green's two Services and which version each sends traffic to. The
+ * preview Service is where the new version can be tried before it is live.
+ */
+export function BlueGreenServices({ bg }: { bg: BlueGreenView }) {
+  const rows: Array<{ role: string; service?: string; hash?: string; live: boolean }> = [
+    { role: 'Active', service: bg.activeService, hash: bg.activeHash, live: true },
+    { role: 'Preview', service: bg.previewService, hash: bg.previewHash, live: false },
+  ]
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px]">
+        <span className="font-semibold text-content-subtle">Services</span>
+        <span className="text-content-muted">
+          {bg.awaitingPromotion
+            ? bg.autoPromotion.enabled
+              ? `new version on preview · goes live${bg.autoPromotion.seconds ? ` ${bg.autoPromotion.seconds}s after it is ready` : ' once it is ready'}`
+              : 'new version on preview · waiting to be promoted'
+            : 'active and preview run the same version'}
+        </span>
+      </div>
+      <ul className="mt-1.5 divide-y divide-edge-subtle rounded-md border border-edge-subtle text-[12px]">
+        {rows.map((x) => (
+          <li key={x.role} className="flex flex-wrap items-center gap-x-2 px-3 py-1.5">
+            <span className={cn('w-14 font-medium', x.live ? 'text-content' : 'text-content-muted')}>{x.role}</span>
+            <span className="min-w-0 truncate font-mono text-content">{x.service ?? '—'}</span>
+            <span className="ml-auto font-mono text-[11px] text-content-subtle" title="pod-template-hash this Service selects">
+              {x.hash ?? 'not reported'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {bg.scaleDownDelaySeconds !== undefined ? (
+        <div className="mt-1 text-[11px] text-content-subtle">The previous version is scaled down {bg.scaleDownDelaySeconds}s after the switch.</div>
+      ) : null}
+    </div>
+  )
+}
+
 /** Every canary step, the current one marked. Scrolls inside itself on a phone. */
 export function StepLadder({ rollout: r }: { rollout: RolloutView }) {
   return (
     <div>
       <div className="flex items-baseline justify-between text-[11px]">
-        <span className="font-semibold text-content-subtle">Canary steps</span>
+        <span className="font-semibold text-content-subtle">{r.strategy === 'blueGreen' ? 'Blue/green' : 'Canary steps'}</span>
         <span className="font-mono tabular-nums text-content-muted">
           {Math.min(r.currentStep + 1, r.totalSteps)} / {r.totalSteps}
         </span>

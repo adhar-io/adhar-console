@@ -140,10 +140,45 @@ Deno.test('rollout mapping: canary step, weight, pause and abort; Deployment fal
   assertEquals(describeWorkload(w), 'Paused · step 1/4 · canary 20% · 3/3 ready')
   assertEquals(workloadStatus({ ...ro, status: { ...ro.status, abort: true, phase: 'Degraded' } })!.phase, 'Aborted')
   const dep: KObj = { kind: 'Deployment', metadata: { name: 'my-service', namespace: 'retail-dev' }, spec: { replicas: 2 }, status: { readyReplicas: 1, updatedReplicas: 2, availableReplicas: 1 } }
-  assertEquals(describeWorkload(workloadStatus(dep)!), 'Progressing · 1/2 ready')
+  assertEquals(describeWorkload(workloadStatus(dep)!), 'Progressing · rolling update · 1/2 ready')
   // Rollout wins over a same-named Deployment; other namespaces are ignored.
   assertEquals(pickWorkload([dep, { ...dep, metadata: { name: 'my-service', namespace: 'retail-test' } }, ro], 'my-service', 'retail-test')?.kind, 'Rollout')
   assertEquals(pickWorkload([dep], 'my-service', 'retail-prod'), undefined)
+})
+
+// The templates' deploymentStrategy: rollingUpdate and recreate render a
+// Deployment, blueGreen a Rollout with a preview Service.
+Deno.test('every deployment strategy is named on the env card', () => {
+  const dep = (strategy?: Record<string, unknown>): KObj => ({
+    kind: 'Deployment',
+    metadata: { name: 'shop', namespace: 'dev' },
+    spec: { replicas: 1, ...(strategy ? { strategy } : {}) },
+    status: { readyReplicas: 1, updatedReplicas: 1, availableReplicas: 1 },
+  })
+  assertEquals(describeWorkload(workloadStatus(dep({ type: 'Recreate' }))!), 'Available · recreate · 1/1 ready')
+  assertEquals(describeWorkload(workloadStatus(dep({ type: 'RollingUpdate', rollingUpdate: { maxSurge: '25%' } }))!), 'Available · rolling update · 1/1 ready')
+  assertEquals(workloadStatus(dep())!.strategy, 'rolling')
+  const bg = (status: Record<string, unknown>): KObj => ({
+    kind: 'Rollout',
+    metadata: { name: 'shop', namespace: 'dev' },
+    spec: { replicas: 2, strategy: { blueGreen: { activeService: 'shop', previewService: 'shop-preview' } } },
+    status: { phase: 'Progressing', readyReplicas: 4, updatedReplicas: 2, availableReplicas: 4, ...status },
+  })
+  const waiting = workloadStatus(bg({ currentPodHash: 'new', blueGreen: { activeSelector: 'old' } }))!
+  assertEquals([waiting.strategy, waiting.onPreview], ['blueGreen', true])
+  assertEquals(describeWorkload(waiting), 'Progressing · blue/green · on preview · 4/2 ready')
+  assertEquals(workloadStatus(bg({ currentPodHash: 'new', blueGreen: { activeSelector: 'new' } }))!.onPreview, undefined)
+  // The first version has no active selector yet: nothing is waiting.
+  assertEquals(workloadStatus(bg({ currentPodHash: 'new' }))!.onPreview, undefined)
+  // A finished canary still says it is one.
+  const done: KObj = { kind: 'Rollout', metadata: { name: 'shop', namespace: 'dev' }, spec: { replicas: 1, strategy: { canary: { steps: [] } } }, status: { phase: 'Healthy', readyReplicas: 1 } }
+  assertEquals(describeWorkload(workloadStatus(done)!), 'Healthy · canary · 1/1 ready')
+})
+
+// A Deployment named otherwise is found by the label every template stamps.
+Deno.test('the workload is found by adhar.io/workload', () => {
+  const dep: KObj = { kind: 'Deployment', metadata: { name: 'shop-v2', namespace: 'dev', labels: { 'adhar.io/workload': 'shop' } }, spec: {}, status: {} }
+  assertEquals(pickWorkload([dep], 'shop', 'dev')?.name, 'shop-v2')
 })
 
 Deno.test('release history: this service\'s promotions, newest first, joined with freight', () => {

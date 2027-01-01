@@ -9,7 +9,10 @@ import { defineClient, HttpClient } from '../base/index.ts'
  * the dashboard's REST API is optional and often not exposed. Promote / abort
  * mirror `kubectl argo rollouts`: a merge-patch on the `status` subresource
  * (`pauseConditions: null`, `promoteFull: true`, `abort: true`) and, for a
- * rollout paused via `spec.paused`, un-pausing the spec.
+ * rollout paused via `spec.paused`, un-pausing the spec. Restart is
+ * `kubectl argo rollouts restart`: `spec.restartAt`, which the controller
+ * turns into a rolling pod restart of the CURRENT version, as opposed to a
+ * pod-template change, which would start a new release of the same image.
  */
 
 export const RolloutSchema = z.object({
@@ -17,10 +20,20 @@ export const RolloutSchema = z.object({
   spec: z.object({
     replicas: z.number().optional(),
     paused: z.boolean().optional(),
+    restartAt: z.string().optional(),
     strategy: z
       .object({
         canary: z.object({ steps: z.array(z.record(z.string(), z.any())).optional() }).optional(),
-        blueGreen: z.record(z.string(), z.any()).optional(),
+        blueGreen: z
+          .object({
+            activeService: z.string().optional(),
+            previewService: z.string().optional(),
+            autoPromotionEnabled: z.boolean().optional(),
+            autoPromotionSeconds: z.number().optional(),
+            scaleDownDelaySeconds: z.number().optional(),
+          })
+          .passthrough()
+          .optional(),
       })
       .optional(),
   }),
@@ -35,6 +48,8 @@ export const RolloutSchema = z.object({
     abort: z.boolean().optional(),
     pauseConditions: z.array(z.record(z.string(), z.any())).optional(),
     canary: z.object({ weights: z.object({ canary: z.object({ weight: z.number().optional() }).optional(), stable: z.object({ weight: z.number().optional() }).optional() }).optional() }).optional(),
+    blueGreen: z.object({ activeSelector: z.string().optional(), previewSelector: z.string().optional() }).optional(),
+    restartedAt: z.string().optional(),
     currentPodHash: z.string().optional(),
     stableRS: z.string().optional(),
   }),
@@ -46,6 +61,15 @@ export interface ArgoRolloutsClient {
   promoteRollout(namespace: string, name: string, full?: boolean): Promise<void>
   abortRollout(namespace: string, name: string): Promise<void>
   retryRollout(namespace: string, name: string): Promise<void>
+  /** Restart the pods of the version running now, one at a time. */
+  restartRollout(namespace: string, name: string, at?: Date): Promise<void>
+}
+
+/** The patch `kubectl argo rollouts restart` sends. */
+export function restartPatch(at: Date): { spec: { restartAt: string } } {
+  // Argo compares restartAt with the pods' start times at SECOND precision;
+  // the controller's own CLI formats it RFC 3339 without fractions.
+  return { spec: { restartAt: at.toISOString().replace(/\.\d{3}Z$/, 'Z') } }
 }
 
 const API = '/apis/argoproj.io/v1alpha1'
@@ -77,6 +101,9 @@ function build(_http: HttpClient): ArgoRolloutsClient {
     retryRollout: async (ns, n) => {
       await k8s.patch<unknown>(`${path(ns, n)}/status`, { status: { abort: false } }, MERGE)
     },
+    restartRollout: async (ns, n, at) => {
+      await k8s.patch<unknown>(path(ns, n), restartPatch(at ?? new Date()), MERGE)
+    },
   }
 }
 
@@ -98,4 +125,5 @@ export const ArgoRolloutsClient = defineClient<ArgoRolloutsClient>(build, () => 
   promoteRollout: async () => {},
   abortRollout: async () => {},
   retryRollout: async () => {},
+  restartRollout: async () => {},
 }))

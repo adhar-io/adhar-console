@@ -312,9 +312,25 @@ export interface WorkloadStatus {
   aborted: boolean
   step?: { index: number; total: number }
   canaryWeight?: number
-  strategy?: 'canary' | 'blueGreen' | 'rolling'
+  /**
+   * How a new version replaces the old one. The templates offer all four
+   * (`deploymentStrategy`): canary and blue/green render an Argo Rollout,
+   * rolling update and recreate a plain Deployment.
+   */
+  strategy?: DeliveryStrategy
+  /** Blue/green: a new version is up behind the preview Service, not yet live. */
+  onPreview?: boolean
   replicas: { desired: number; ready: number; updated: number; available: number }
   message?: string
+}
+
+export type DeliveryStrategy = 'canary' | 'blueGreen' | 'rolling' | 'recreate'
+
+export const STRATEGY_LABEL: Record<DeliveryStrategy, string> = {
+  canary: 'canary',
+  blueGreen: 'blue/green',
+  rolling: 'rolling update',
+  recreate: 'recreate',
 }
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
@@ -338,6 +354,8 @@ export function workloadStatus(obj: KObj): WorkloadStatus | undefined {
     const pauses = Array.isArray(st.pauseConditions) ? st.pauseConditions : []
     const aborted = Boolean(st.abort)
     const paused = Boolean(spec.paused) || pauses.length > 0 || st.phase === 'Paused'
+    const bg = st.blueGreen as { activeSelector?: string } | undefined
+    const onPreview = Boolean(strat.blueGreen && bg?.activeSelector && typeof st.currentPodHash === 'string' && st.currentPodHash !== bg.activeSelector)
     return {
       kind: 'Rollout',
       ...base,
@@ -347,6 +365,7 @@ export function workloadStatus(obj: KObj): WorkloadStatus | undefined {
       ...(steps && typeof idx === 'number' ? { step: { index: Math.min(idx, steps), total: steps } } : {}),
       ...(typeof weights?.canary?.weight === 'number' ? { canaryWeight: weights.canary.weight } : {}),
       strategy: strat.canary ? 'canary' : strat.blueGreen ? 'blueGreen' : 'rolling',
+      ...(onPreview ? { onPreview } : {}),
       ...(typeof st.message === 'string' && st.message ? { message: st.message } : {}),
     }
   }
@@ -361,18 +380,26 @@ export function workloadStatus(obj: KObj): WorkloadStatus | undefined {
       phase: progressing?.reason === 'ProgressDeadlineExceeded' ? 'Degraded' : done ? 'Available' : 'Progressing',
       paused: Boolean(spec.paused),
       aborted: false,
-      strategy: 'rolling',
+      // Kubernetes' own default is RollingUpdate; only Recreate says otherwise.
+      strategy: (spec.strategy as { type?: string } | undefined)?.type === 'Recreate' ? 'recreate' : 'rolling',
       ...(progressing?.status === 'False' || available?.status === 'False' ? { message: progressing?.message ?? available?.message } : {}),
     }
   }
   return undefined
 }
 
-/** One line for an env card: "Paused · step 2/4 · canary 20% · 3/3 ready". */
+/**
+ * One line for an env card: "Paused · step 2/4 · canary 20% · 3/3 ready",
+ * "Progressing · blue/green · on preview · 2/2 ready", "Available · recreate · 1/1 ready".
+ */
 export function describeWorkload(w: WorkloadStatus): string {
   const parts: string[] = [w.phase]
+  const weighted = w.canaryWeight !== undefined && w.canaryWeight > 0 && w.canaryWeight < 100
+  // A canary's step and weight already say which strategy it is.
+  if (w.strategy && !(w.strategy === 'canary' && (w.step || weighted))) parts.push(STRATEGY_LABEL[w.strategy])
   if (w.step) parts.push(`step ${w.step.index}/${w.step.total}`)
-  if (w.canaryWeight !== undefined && w.canaryWeight > 0 && w.canaryWeight < 100) parts.push(`canary ${w.canaryWeight}%`)
+  if (weighted) parts.push(`canary ${w.canaryWeight}%`)
+  if (w.onPreview) parts.push('on preview')
   parts.push(`${w.replicas.ready}/${w.replicas.desired} ready`)
   return parts.join(' · ')
 }
@@ -381,7 +408,8 @@ export function describeWorkload(w: WorkloadStatus): string {
 export function pickWorkload(objs: readonly KObj[], app: string, namespace: string): WorkloadStatus | undefined {
   const n = app.toLowerCase()
   const mine = objs.filter((o) => (o.metadata.namespace ?? '') === namespace && (
-    o.metadata.name.toLowerCase() === n || (o.metadata.labels?.['adhar.io/application'] ?? '').toLowerCase() === n || (o.metadata.labels?.['app.kubernetes.io/name'] ?? '').toLowerCase() === n
+    o.metadata.name.toLowerCase() === n ||
+    ['adhar.io/workload', 'adhar.io/application', 'app.kubernetes.io/name'].some((k) => (o.metadata.labels?.[k] ?? '').toLowerCase() === n)
   ))
   const rollout = mine.find((o) => o.kind === 'Rollout')
   return workloadStatus(rollout ?? mine.find((o) => o.kind === 'Deployment') ?? ({ metadata: { name: '' } } as KObj))

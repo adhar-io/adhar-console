@@ -33,6 +33,24 @@ export interface RolloutReplicas {
   available: number
 }
 
+/**
+ * Blue/green: which ReplicaSet each Service selects. The controller points
+ * the preview Service at the new ReplicaSet first and the active Service at
+ * it only on promotion, so "awaiting promotion" is exactly "the two differ".
+ */
+export interface BlueGreenView {
+  activeService?: string
+  previewService?: string
+  /** pod-template-hash the active (live) Service selects. */
+  activeHash?: string
+  /** pod-template-hash the preview Service selects. */
+  previewHash?: string
+  /** A new version is up behind the preview Service and not yet live. */
+  awaitingPromotion: boolean
+  autoPromotion: { enabled: boolean; seconds?: number }
+  scaleDownDelaySeconds?: number
+}
+
 export interface RolloutView {
   key: string
   name: string
@@ -45,6 +63,9 @@ export interface RolloutView {
   replicas: RolloutReplicas
   /** Canary traffic split, when the rollout reports one. */
   weights?: { canary: number; stable: number }
+  blueGreen?: BlueGreenView
+  /** When the last restart was asked for and when it was carried out. */
+  restart?: { requestedAt?: string; restartedAt?: string }
   aborted: boolean
   pausedReason?: string
   message?: string
@@ -55,6 +76,38 @@ export interface RolloutView {
   canPromoteFull: boolean
   canAbort: boolean
   canRetry: boolean
+  /** Restart the current version's pods (no new release). */
+  canRestart: boolean
+}
+
+/**
+ * Blue/green's progress, as the same three-state ladder a canary's steps use:
+ * the preview ReplicaSet comes up, it is promoted (the active Service
+ * switches), and the previous version is scaled down after the delay.
+ */
+export function blueGreenSteps(bg: BlueGreenView, previewReady: boolean, landed: boolean): RolloutStep[] {
+  const promote = bg.autoPromotion.enabled
+    ? `switch live traffic${bg.autoPromotion.seconds ? ` after ${bg.autoPromotion.seconds}s` : ''}`
+    : 'switch live traffic when promoted'
+  if (!bg.awaitingPromotion) {
+    return [
+      { label: 'preview ready', state: 'done' },
+      { label: promote, state: 'done' },
+      { label: 'scale down previous', state: landed ? 'done' : 'current' },
+    ]
+  }
+  return [
+    { label: 'preview ready', state: previewReady ? 'done' : 'current' },
+    { label: promote, state: previewReady ? 'current' : 'pending' },
+    { label: 'scale down previous', state: 'pending' },
+  ]
+}
+
+/** What an abort does, in this strategy's terms. */
+export function abortEffect(strategy: Strategy): string {
+  return strategy === 'blueGreen'
+    ? 'the active service keeps the current version and the preview ReplicaSet is scaled down'
+    : 'traffic goes back to the stable version and the canary is scaled down'
 }
 
 /** One canary step, in the words the spec used. */
@@ -90,10 +143,10 @@ export function readRollout(r: argoRollouts.Rollout): RolloutView {
     : 'none'
 
   const specSteps = (r.spec.strategy?.canary?.steps ?? []) as Array<Record<string, unknown>>
-  const currentStep = r.status.currentStepIndex ?? 0
-  const steps: RolloutStep[] = specSteps.map((s, i) => ({
+  const canaryStep = r.status.currentStepIndex ?? 0
+  let steps: RolloutStep[] = specSteps.map((s, i) => ({
     label: describeStep(s),
-    state: i < currentStep ? 'done' : i === currentStep ? 'current' : 'pending',
+    state: i < canaryStep ? 'done' : i === canaryStep ? 'current' : 'pending',
   }))
 
   const desired = r.spec.replicas ?? r.status.replicas ?? 0
@@ -115,10 +168,42 @@ export function readRollout(r: argoRollouts.Rollout): RolloutView {
 
   const phase = (r.status.phase ?? 'Unknown') as RolloutPhase
   const aborted = Boolean(r.status.abort)
-  const stepsRemaining = steps.length > 0 && currentStep < steps.length
-  const fullyRolledOut = desired > 0 &&
+  let fullyRolledOut = desired > 0 &&
     replicas.updated >= desired &&
     replicas.available >= desired
+
+  let blueGreen: BlueGreenView | undefined
+  let currentStep = canaryStep
+  if (strategy === 'blueGreen') {
+    const spec = r.spec.strategy?.blueGreen ?? {}
+    const st = r.status.blueGreen ?? {}
+    const newHash = r.status.currentPodHash ?? st.previewSelector
+    blueGreen = {
+      ...(spec.activeService ? { activeService: spec.activeService } : {}),
+      ...(spec.previewService ? { previewService: spec.previewService } : {}),
+      ...(st.activeSelector ? { activeHash: st.activeSelector } : {}),
+      ...(st.previewSelector ? { previewHash: st.previewSelector } : {}),
+      // Before the first promotion there is no active selector at all: the
+      // very first version goes live without waiting, so that is not pending.
+      awaitingPromotion: Boolean(newHash && st.activeSelector && newHash !== st.activeSelector) ||
+        pauseReason(r.status.pauseConditions) === 'BlueGreenPause',
+      // Argo's default is ON: only an explicit false makes it wait for a human.
+      autoPromotion: {
+        enabled: spec.autoPromotionEnabled !== false,
+        // The delay means nothing once a person has to promote.
+        ...(spec.autoPromotionEnabled !== false && spec.autoPromotionSeconds !== undefined ? { seconds: spec.autoPromotionSeconds } : {}),
+      },
+      ...(spec.scaleDownDelaySeconds !== undefined ? { scaleDownDelaySeconds: spec.scaleDownDelaySeconds } : {}),
+    }
+    // The preview is fully updated and ready long before it is live.
+    const landed = fullyRolledOut && replicas.current <= desired
+    if (blueGreen.awaitingPromotion) fullyRolledOut = false
+    const previewReady = replicas.updated >= desired && replicas.ready >= desired
+    steps = blueGreenSteps(blueGreen, previewReady, landed)
+    currentStep = Math.max(0, steps.findIndex((s) => s.state === 'current'))
+    if (steps.every((s) => s.state === 'done')) currentStep = steps.length
+  }
+  const stepsRemaining = steps.length > 0 && currentStep < steps.length
 
   return {
     key: `${r.metadata.namespace}/${r.metadata.name}`,
@@ -131,6 +216,10 @@ export function readRollout(r: argoRollouts.Rollout): RolloutView {
     totalSteps: steps.length,
     replicas,
     weights,
+    ...(blueGreen ? { blueGreen } : {}),
+    ...(r.spec.restartAt || r.status.restartedAt
+      ? { restart: { ...(r.spec.restartAt ? { requestedAt: r.spec.restartAt } : {}), ...(r.status.restartedAt ? { restartedAt: r.status.restartedAt } : {}) } }
+      : {}),
     aborted,
     pausedReason: pauseReason(r.status.pauseConditions),
     message: r.status.message,
@@ -139,9 +228,10 @@ export function readRollout(r: argoRollouts.Rollout): RolloutView {
 
     // Advance one step: there has to be a step to advance to, and the rollout
     // has to be mid-flight rather than finished or aborted.
+    // Blue/green has one thing to promote: a preview that is not live yet.
     canPromote: strategy !== 'none' && !aborted &&
       (phase === 'Paused' || phase === 'Progressing') &&
-      (strategy === 'blueGreen' || stepsRemaining),
+      (strategy === 'blueGreen' ? phase === 'Paused' || Boolean(blueGreen?.awaitingPromotion) : stepsRemaining),
     // Skip the remaining steps. Pointless once there are none left.
     canPromoteFull: strategy !== 'none' && !aborted && !fullyRolledOut &&
       (phase === 'Paused' || phase === 'Progressing' || phase === 'Degraded'),
@@ -150,6 +240,12 @@ export function readRollout(r: argoRollouts.Rollout): RolloutView {
     canAbort: !aborted && (phase === 'Progressing' || phase === 'Paused'),
     // Retry is what undoes an abort, and what re-runs a rollout that failed.
     canRetry: aborted || phase === 'Degraded',
+    // A restart replaces pods of the version that is LIVE; mid-rollout it
+    // would restart two versions at once, and an aborted one has no settled
+    // version to restart. A restart already asked for and not yet carried
+    // out is not asked for twice.
+    canRestart: strategy !== 'none' && !aborted && phase === 'Healthy' && fullyRolledOut &&
+      !(r.spec.restartAt && (!r.status.restartedAt || r.status.restartedAt < r.spec.restartAt)),
   }
 }
 

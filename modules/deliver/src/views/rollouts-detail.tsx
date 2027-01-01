@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { Button, EmptyState, Skeleton, useAssistAction, useAssistReadable, useCan, useOverlayDismiss, useToast, DrawerWidenButton, useDrawerWidth } from '@adhar/shell-ui'
 import { cn, formatRelative } from '@adhar/utils'
 import { tabClass, tabListClass } from '@adhar/shell-ui'
-import { useAbortRollout, usePromoteRollout, useRetryRollout } from '../data/delivery.ts'
+import { useAbortRollout, usePromoteRollout, useRestartRollout, useRetryRollout } from '../data/delivery.ts'
+import { abortEffect } from '../data/rollout-state.ts'
 import { rolloutControlChecks } from '../data/access.ts'
 import { rolloutFacts, rolloutPromoteRisk, rolloutPromoteSummary } from '../data/assist-facts.ts'
 import { attentionNote, envLabel, type RolloutApp, type RolloutEnv } from '../data/rollout-apps.ts'
@@ -24,6 +25,7 @@ import {
 } from '../data/rollout-queries.ts'
 import {
   AnalysisPill,
+  BlueGreenServices,
   ConfirmDialog,
   IconChevron,
   IconClose,
@@ -127,7 +129,7 @@ export function RolloutDetail({
 
 /* ─────────── current ─────────── */
 
-type Pending = 'promote-full' | 'abort' | null
+type Pending = 'promote-full' | 'abort' | 'restart' | null
 
 function CurrentRollout({ env }: { env: RolloutEnv }) {
   const r = env.view
@@ -135,6 +137,7 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
   const promote = usePromoteRollout()
   const abort = useAbortRollout()
   const retry = useRetryRollout()
+  const restart = useRestartRollout()
   const [confirm, setConfirm] = useState<Pending>(null)
   const target = { namespace: env.namespace, name: env.name }
 
@@ -152,7 +155,8 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
       },
     ).finally(() => setConfirm(null))
 
-  const busy = promote.isPending || abort.isPending || retry.isPending
+  const abortedToast = r.strategy === 'blueGreen' ? 'Rollout aborted — the active service keeps the current version' : 'Rollout aborted — traffic is back on stable'
+  const busy = promote.isPending || abort.isPending || retry.isPending || restart.isPending
   // RBAC: the controls patch the Rollout and its status — hidden without both.
   const canControl = useCan(rolloutControlChecks(env.namespace, env.name))
   // Open the conditions only when they are the explanation: a degraded rollout.
@@ -180,11 +184,11 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
   useAssistAction({
     name: 'abort_rollout',
     title: 'Abort rollout',
-    description: `Abort the Argo Rollout ${ref} (${env.env}): traffic goes back to the stable version and the canary is scaled down.`,
+    description: `Abort the Argo Rollout ${ref} (${env.env}): ${abortEffect(r.strategy)}.`,
     risk: 'destructive',
-    summarize: () => `Abort ${ref}: ${env.env} traffic goes back to the stable version and${env.tag ? ` ${env.tag}` : ' the new version'} is scaled down. Retry restarts it from the first step.`,
+    summarize: () => `Abort ${ref} in ${env.env}: ${abortEffect(r.strategy)}${env.tag ? ` (${env.tag} is not kept)` : ''}. Retry runs the release again from the start.`,
     handler: async () => {
-      const err = await run('Abort', abort.mutateAsync(target), 'Rollout aborted — traffic is back on stable')
+      const err = await run('Abort', abort.mutateAsync(target), abortedToast)
       return err ? { error: err } : { ok: true, aborted: ref }
     },
   }, canControl && r.canAbort)
@@ -195,10 +199,22 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
     risk: 'write',
     summarize: () => `Restart ${ref}'s rollout of${env.tag ? ` ${env.tag}` : ' the new version'} in ${env.env} from the first step.`,
     handler: async () => {
-      const err = await run('Retry', retry.mutateAsync(target), 'Rollout restarted')
+      const err = await run('Retry', retry.mutateAsync(target), 'Rollout retried')
       return err ? { error: err } : { ok: true, retried: ref }
     },
   }, canControl && r.canRetry)
+  useAssistAction({
+    name: 'restart_rollout',
+    title: 'Restart rollout',
+    description: `Restart the pods of the Argo Rollout ${ref} (${env.env}) one at a time, keeping the version it runs. Not a new release: no canary steps or blue/green preview run.`,
+    risk: 'write',
+    summarize: () => `Restart ${ref}: its pods in ${env.env} are replaced one by one with the same version.`,
+    handler: async () => {
+      if (!r.canRestart) return { error: `${ref} cannot be restarted in its current state (${r.phase})` }
+      const err = await run('Restart', restart.mutateAsync(target), 'Restart requested — pods are replaced one at a time')
+      return err ? { error: err } : { ok: true, restarted: ref }
+    },
+  }, canControl && r.canRestart)
 
   return (
     <section aria-label="Current rollout" className="rounded-xl border border-edge-default bg-surface-raised shadow-sm">
@@ -238,13 +254,16 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
               variant="primary"
               loading={retry.isPending}
               disabled={busy}
-              onClick={() => run('Retry', retry.mutateAsync(target), 'Rollout restarted')}
+              onClick={() => run('Retry', retry.mutateAsync(target), 'Rollout retried')}
             >
               Retry
             </Button>
           ) : null}
           {r.canAbort ? (
             <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirm('abort')}>Abort</Button>
+          ) : null}
+          {r.canRestart ? (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirm('restart')}>Restart</Button>
           ) : null}
         </div>
         ) : null}
@@ -258,8 +277,13 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
           ? r.totalSteps
             ? <StepLadder rollout={r} />
             : <Note>This canary has no steps configured, so it rolls out in one move.</Note>
-          : r.strategy === 'blueGreen'
-          ? <Note>Blue/green — the new version runs on the preview service until it is promoted to take live traffic.</Note>
+          : r.strategy === 'blueGreen' && r.blueGreen
+          ? (
+            <>
+              <BlueGreenServices bg={r.blueGreen} />
+              <StepLadder rollout={r} />
+            </>
+          )
           : <Note>No canary or blue/green strategy is set on this Rollout.</Note>}
 
         {env.analysis.length ? (
@@ -310,7 +334,8 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
         onConfirm={() => run('Promote full', promote.mutateAsync({ ...target, full: true }), 'Promoted to 100%')}
       >
         <p>
-          Skips every remaining step and analysis in <span className="font-mono text-content">{env.env}</span> and sends all traffic to
+          {r.strategy === 'blueGreen' ? 'Skips any remaining analysis and delay' : 'Skips every remaining step and analysis'} in{' '}
+          <span className="font-mono text-content">{env.env}</span> and sends all traffic to
           {env.tag ? <> <span className="font-mono text-content">{env.tag}</span></> : ' the new version'} now.
         </p>
       </ConfirmDialog>
@@ -321,11 +346,24 @@ function CurrentRollout({ env }: { env: RolloutEnv }) {
         danger
         busy={abort.isPending}
         onClose={() => setConfirm(null)}
-        onConfirm={() => run('Abort', abort.mutateAsync(target), 'Rollout aborted — traffic is back on stable')}
+        onConfirm={() => run('Abort', abort.mutateAsync(target), abortedToast)}
       >
         <p>
-          Traffic in <span className="font-mono text-content">{env.env}</span> goes back to the stable version and the canary is scaled down.
-          Retry restarts it from the first step.
+          In <span className="font-mono text-content">{env.env}</span>, {abortEffect(r.strategy)}. Retry runs the release again from the start.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirm === 'restart'}
+        title={`Restart ${env.name}?`}
+        confirmLabel="Restart pods"
+        busy={restart.isPending}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => run('Restart', restart.mutateAsync(target), 'Restart requested — pods are replaced one at a time')}
+      >
+        <p>
+          Replaces the pods in <span className="font-mono text-content">{env.env}</span> one at a time, keeping
+          {env.tag ? <> <span className="font-mono text-content">{env.tag}</span></> : ' the version it runs'}. This is not a new release, so no
+          {r.strategy === 'blueGreen' ? ' preview' : ' canary steps'} run.
         </p>
       </ConfirmDialog>
     </section>
@@ -339,6 +377,8 @@ function pauseText(reason: string): string {
       return 'Paused at a pause step — waiting to be promoted.'
     case 'BlueGreenPause':
       return 'The new version is on the preview service — waiting to be promoted.'
+    case 'BlueGreenPostPromotionPause':
+      return 'Promoted — paused before the previous version is scaled down.'
     case 'InconclusiveAnalysisRun':
     case 'InconclusiveAnalysis':
       return 'Paused: analysis was inconclusive — promote to continue or abort.'

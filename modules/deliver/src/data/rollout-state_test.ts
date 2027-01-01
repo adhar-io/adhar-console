@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@^1'
 import {
   byAttention,
+  abortEffect,
   describeStep,
   pauseReason,
   readRollout,
@@ -154,12 +155,94 @@ Deno.test('a canary past its final step cannot be advanced', () => {
   assertEquals(v.canPromote, false)
 })
 
-/** Blue/green has no step ladder, but it is exactly what promotion is for. */
-Deno.test('a blue/green rollout can be promoted despite having no steps', () => {
+/** Blue/green has no spec steps, but a paused one is exactly what promotion is for. */
+Deno.test('a paused blue/green rollout can be promoted', () => {
   const v = readRollout(rollout({ blueGreen: true, status: { phase: 'Paused' } }))
   assertEquals(v.strategy, 'blueGreen')
-  assertEquals(v.totalSteps, 0)
   assertEquals(v.canPromote, true)
+})
+
+/** What the templates' blueGreen strategy renders, mid-release and landed. */
+function blueGreen(status: Record<string, unknown>, spec: Record<string, unknown> = {}): argoRollouts.Rollout {
+  const r = rollout({ replicas: 2, status: { replicas: 4, updatedReplicas: 2, readyReplicas: 4, availableReplicas: 4, ...status } })
+  ;(r.spec as { strategy?: unknown }).strategy = {
+    blueGreen: { activeService: 'shop', previewService: 'shop-preview', autoPromotionEnabled: true, autoPromotionSeconds: 30, scaleDownDelaySeconds: 30, ...spec },
+  }
+  return r
+}
+
+Deno.test('a blue/green release waiting behind the preview service is read as such', () => {
+  const v = readRollout(blueGreen({ phase: 'Progressing', currentPodHash: 'new', blueGreen: { activeSelector: 'old', previewSelector: 'new' } }))
+  assertEquals(v.blueGreen, {
+    activeService: 'shop',
+    previewService: 'shop-preview',
+    activeHash: 'old',
+    previewHash: 'new',
+    awaitingPromotion: true,
+    autoPromotion: { enabled: true, seconds: 30 },
+    scaleDownDelaySeconds: 30,
+  })
+  assertEquals(v.steps.map((s) => s.state), ['done', 'current', 'pending'])
+  assertEquals(v.steps[1].label, 'switch live traffic after 30s')
+  assertEquals(v.currentStep, 1)
+  assertEquals([v.canPromote, v.canPromoteFull, v.canAbort, v.canRestart], [true, true, true, false])
+})
+
+Deno.test('a blue/green preview still coming up is the current step', () => {
+  const v = readRollout(blueGreen({ phase: 'Progressing', updatedReplicas: 1, readyReplicas: 3, currentPodHash: 'new', blueGreen: { activeSelector: 'old', previewSelector: 'new' } }))
+  assertEquals(v.steps.map((s) => s.state), ['current', 'pending', 'pending'])
+})
+
+Deno.test('a promoted blue/green release has nothing left to promote', () => {
+  const scaling = readRollout(blueGreen({ phase: 'Progressing', currentPodHash: 'new', blueGreen: { activeSelector: 'new', previewSelector: 'new' } }))
+  assertEquals(scaling.blueGreen?.awaitingPromotion, false)
+  assertEquals(scaling.steps.map((s) => s.state), ['done', 'done', 'current'])
+  assertEquals(scaling.canPromote, false)
+  const landed = readRollout(blueGreen({ phase: 'Healthy', replicas: 2, currentPodHash: 'new', blueGreen: { activeSelector: 'new', previewSelector: 'new' } }))
+  assertEquals(landed.steps.map((s) => s.state), ['done', 'done', 'done'])
+  assertEquals(landed.currentStep, 3)
+  assertEquals([landed.canPromote, landed.canAbort, landed.canRestart], [false, false, true])
+})
+
+Deno.test('blue/green without auto-promotion waits for a person', () => {
+  const v = readRollout(blueGreen({ phase: 'Paused', currentPodHash: 'new', blueGreen: { activeSelector: 'old' }, pauseConditions: [{ reason: 'BlueGreenPause' }] }, { autoPromotionEnabled: false }))
+  assertEquals(v.blueGreen?.autoPromotion, { enabled: false })
+  assertEquals(v.steps[1].label, 'switch live traffic when promoted')
+  // Argo's own default is on: only an explicit false turns it off.
+  assertEquals(readRollout(blueGreen({}, { autoPromotionEnabled: undefined })).blueGreen?.autoPromotion.enabled, true)
+  // A BlueGreenPause is waiting even when the selectors were not reported.
+  assertEquals(readRollout(blueGreen({ phase: 'Paused', pauseConditions: [{ reason: 'BlueGreenPause' }] })).blueGreen?.awaitingPromotion, true)
+})
+
+Deno.test('the first blue/green version is not awaiting promotion', () => {
+  const v = readRollout(blueGreen({ phase: 'Progressing', currentPodHash: 'new', blueGreen: { previewSelector: 'new' } }))
+  assertEquals(v.blueGreen?.awaitingPromotion, false)
+})
+
+Deno.test('abort is described in the strategy\'s own terms', () => {
+  assert(abortEffect('blueGreen').includes('preview'))
+  assert(!abortEffect('blueGreen').includes('canary'))
+  assert(abortEffect('canary').includes('canary'))
+})
+
+Deno.test('only a settled healthy rollout can be restarted, and only once', () => {
+  const healthy = { phase: 'Healthy', currentStepIndex: 5, replicas: 4, updatedReplicas: 4, readyReplicas: 4, availableReplicas: 4 }
+  assertEquals(readRollout(rollout({ status: healthy })).canRestart, true)
+  assertEquals(readRollout(rollout({ status: { ...healthy, updatedReplicas: 2 } })).canRestart, false)
+  assertEquals(readRollout(rollout({ status: { ...healthy, phase: 'Progressing' } })).canRestart, false)
+  assertEquals(readRollout(rollout({ status: { ...healthy, abort: true } })).canRestart, false)
+  const asked = rollout({ status: healthy })
+  ;(asked.spec as { restartAt?: string }).restartAt = '2027-01-01T08:00:00Z'
+  assertEquals(readRollout(asked).canRestart, false)
+  assertEquals(readRollout(asked).restart, { requestedAt: '2027-01-01T08:00:00Z' })
+  ;(asked.status as { restartedAt?: string }).restartedAt = '2027-01-01T08:00:05Z'
+  assertEquals(readRollout(asked).canRestart, true)
+  // A newer request than the last restart carried out is still pending.
+  ;(asked.spec as { restartAt?: string }).restartAt = '2027-01-01T09:00:00Z'
+  assertEquals(readRollout(asked).canRestart, false)
+  const none = rollout({ status: healthy })
+  ;(none.spec as { strategy?: unknown }).strategy = undefined
+  assertEquals(readRollout(none).canRestart, false)
 })
 
 Deno.test('a rollout with no strategy offers no promotion', () => {

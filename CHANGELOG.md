@@ -6,6 +6,16 @@ All notable changes to Adhar Console are documented here. Format based on
 
 ## [Unreleased]
 
+## [0.1.233] - 2027-01-01
+
+### Improved
+
+- Enhance ux of decide pages
+
+### Changed
+
+- Rollout strategy support
+
 ## [0.1.232] - 2027-01-01
 
 ### Fixed

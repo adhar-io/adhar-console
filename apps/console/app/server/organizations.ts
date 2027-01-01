@@ -64,6 +64,8 @@ import {
   removeGiteaOrgMembership,
 } from './tenancy/gitea-membership.ts'
 import { env } from '@adhar/utils'
+import { PLATFORM_ORG_NAME } from '@adhar/tenancy'
+import { PLATFORM_TENANT_ID } from './tenancy/org-access.ts'
 
 /**
  * Organization (workspace) management — `/api/organizations/*`.
@@ -340,7 +342,9 @@ async function readRegistry(userId: string, fallbackActive: string): Promise<Reg
   // console data stays associated with the user's first organization.
   const seedId = ID_RE.test(fallbackActive) ? fallbackActive : 'default'
   const seed: Registry = {
-    orgs: [{ id: seedId, name: 'Default Organization', slug: seedId, createdAt: new Date().toISOString() }],
+    // Never a made-up name: the platform tenant is the platform organisation,
+    // and any other tenant is shown by its own id until its real entry loads.
+    orgs: [{ id: seedId, name: seedId === PLATFORM_TENANT_ID ? PLATFORM_ORG_NAME : seedId, slug: seedId, createdAt: new Date().toISOString() }],
     activeId: seedId,
     seeded: true,
   }

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1'
-import { aiPrompt, extractFenced, itemContext, itemsContext, plainText, taskLines } from './ai-text.ts'
+import { aiPrompt, draftTaskFor, extractFenced, itemContext, itemsContext, newItemContext, parseDraftItem, plainText, taskLines } from './ai-text.ts'
 
 Deno.test('prompts carry the task rules, the grounding rule and the request', () => {
   const p = aiPrompt('describe', '  make it a bug  ')
@@ -39,4 +39,49 @@ Deno.test('item lists are capped with a count of what was left out', () => {
   const c = itemsContext('Done in the release', [{ key: 'A-1', name: 'One', done: true, labels: ['bug'] }, { key: 'A-2', name: 'Two', state: 'In Progress' }, { key: 'A-3', name: 'Three' }], 2)
   assertEquals(c.description, 'Done in the release (3)')
   assertEquals(c.value, 'A-1 | done | One | bug\nA-2 | In Progress | Two\n… and 1 more')
+})
+
+// ── drafting a new work item ──
+
+Deno.test('draftTaskFor: the template type picks the drafting task', () => {
+  assertEquals(draftTaskFor('bug'), 'draft-bug')
+  assertEquals(draftTaskFor('story'), 'draft-story')
+  assertEquals(draftTaskFor('spike'), 'draft-spike')
+  assertEquals(draftTaskFor('custom'), 'draft-task')
+  assertEquals(draftTaskFor(undefined), 'draft-task')
+})
+
+Deno.test('the story and bug prompts ask for the sections a team expects, and carry the request', () => {
+  const story = aiPrompt('draft-story', 'let people export invoices')
+  assert(story.includes('As a **<role>**') && story.includes('## Acceptance criteria'))
+  assert(story.endsWith('Request:\nlet people export invoices'))
+  const bug = aiPrompt('draft-bug', '')
+  for (const h of ['## Steps to reproduce', '## Expected', '## Actual', '## Environment', '## Impact']) assert(bug.includes(h), h)
+  assert(bug.includes('never invent'))
+})
+
+Deno.test('parseDraftItem: title, priority and body come apart', () => {
+  const d = parseDraftItem('Here you go:\n```markdown\n# Checkout button does nothing on Safari.\nPriority: High\n\n## Steps to reproduce\n1. Add a coupon\n```\n')
+  assertEquals(d, { title: 'Checkout button does nothing on Safari', priority: 'high', body: '## Steps to reproduce\n1. Add a coupon' })
+})
+
+Deno.test('parseDraftItem: no priority line, an unknown priority, and a reply with no fence', () => {
+  assertEquals(parseDraftItem('```markdown\n# Export invoices\n\nAs a **finance lead**…\n```'), { title: 'Export invoices', priority: undefined, body: 'As a **finance lead**…' })
+  assertEquals(parseDraftItem('# T\nPriority: critical\n\nBody').priority, undefined)
+  assertEquals(parseDraftItem('Just a paragraph.'), { title: '', priority: undefined, body: 'Just a paragraph.' })
+})
+
+Deno.test('parseDraftItem: a reply still streaming never leaks a half-written priority line into the body', () => {
+  assertEquals(parseDraftItem('```markdown\n# Export inv'), { title: 'Export inv', priority: undefined, body: '' })
+  assertEquals(parseDraftItem('```markdown\n# Export invoices\nPrior'), { title: 'Export invoices', priority: undefined, body: '' })
+  assertEquals(parseDraftItem('```markdown\n# Export invoices\nPriority: med'), { title: 'Export invoices', priority: undefined, body: '' })
+  assertEquals(parseDraftItem('```markdown\n# Export invoices\nPriority: medium\n\nAs a').body, 'As a')
+})
+
+Deno.test('newItemContext: only what is known is sent', () => {
+  assertEquals(newItemContext({ type: 'Bug' }), [{ description: 'New work item', value: 'Type: Bug' }])
+  const c = newItemContext({ type: 'Story', project: 'WEB · Web app', title: ' Export ', template: '## Acceptance criteria\n- [ ] \n', notes: ' finance asked twice ', epic: 'Billing', labels: ['story'] })
+  assertEquals(c.map((x) => x.description), ['New work item', 'Template', 'Notes written so far'])
+  assertEquals(c[0].value, 'Type: Story\nProject: WEB · Web app\nTitle so far: Export\nEpic: Billing\nLabels: story')
+  assertEquals(c[2].value, 'finance asked twice')
 })

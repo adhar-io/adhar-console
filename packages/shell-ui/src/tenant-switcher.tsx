@@ -56,8 +56,8 @@ export function TenantSwitcher({
 
   // Live data once loaded, else the props passed by the shell (keeps the
   // switcher populated during the initial fetch / when signed out). The
-  // fallback is the built-in Default Organization — real orgs always come
-  // from the server so nothing about a company is ever hardcoded.
+  // fallback is the platform's own organisation and its Platform Team — real
+  // orgs always come from the server.
   const usingLive = org.ready
   const items: OrgItem[] = usingLive
     ? org.orgs.map((o) => ({

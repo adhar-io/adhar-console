@@ -58,6 +58,13 @@ const NOTIF_CHECK_MS = 4_000
 const MAX_SUBS = 200
 /** How long the first byte of a list may take before the watch loop retries. */
 const LIST_HEADERS_TIMEOUT_MS = 30_000
+/**
+ * The same ceiling for the very first list of a watch, while a page is waiting
+ * on it with nothing to show. A pooled connection that died while idle is the
+ * usual reason a first list hangs; giving up on it quickly and going again on
+ * a new connection costs seconds instead of the half minute above.
+ */
+const FIRST_LIST_HEADERS_TIMEOUT_MS = 8_000
 
 export async function handleLive(req: Request): Promise<Response> {
   if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
@@ -244,7 +251,8 @@ function watchK8s(sid: string, id: K8sIdentity, params: Json, send: (m: Json) =>
       stop() {
         stopped = true
         ac.abort()
-        k8sWatchers.delete(key)
+        // Only its own entry: a later watch may already hold this key.
+        if (k8sWatchers.get(key) === w) k8sWatchers.delete(key)
       },
     }
     const fanout = (m: Json) => {
@@ -261,6 +269,7 @@ function watchK8s(sid: string, id: K8sIdentity, params: Json, send: (m: Json) =>
 
     ;(async () => {
       let backoff = 1000
+      let firstList = true
       while (!stopped) {
         try {
           // 1. list → resync snapshot, paged so large lists (cluster-wide
@@ -283,8 +292,9 @@ function watchK8s(sid: string, id: K8sIdentity, params: Json, send: (m: Json) =>
             const headers = new AbortController()
             const headersTimer = setTimeout(
               () => headers.abort(new DOMException('the cluster did not answer in time', 'TimeoutError')),
-              LIST_HEADERS_TIMEOUT_MS,
+              firstList ? FIRST_LIST_HEADERS_TIMEOUT_MS : LIST_HEADERS_TIMEOUT_MS,
             )
+            firstList = false
             let list: Response
             try {
               list = await apiServerFetch(id, path, {
@@ -416,8 +426,11 @@ function watchK8s(sid: string, id: K8sIdentity, params: Json, send: (m: Json) =>
   }
 
   const w = watcher
+  let left = false
   return {
     stop() {
+      if (left) return
+      left = true
       w.subscribers.delete(deliver)
       if (w.subscribers.size === 0) w.stop()
     },

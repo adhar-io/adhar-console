@@ -15,8 +15,8 @@ export const STUB_ORGS: Organization[] = [
   {
     id: 'org-default',
     slug: 'default',
-    name: 'Default Organization',
-    description: 'Flagship Adhar tenant',
+    name: 'Adhar Organisation',
+    description: "The platform's own organisation.",
     region: 'us-east-1',
     plan: 'business',
     createdAt: '2026-01-12T09:00:00Z',

@@ -837,7 +837,7 @@ const days = (offset: number) =>
 
 const STUB_WS: Workspace = {
   id: 'ws-default',
-  name: 'Default Organization',
+  name: 'Adhar Organisation',
   slug: 'default',
   organization_size: 42,
   total_members: 18,

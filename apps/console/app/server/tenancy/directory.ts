@@ -1,4 +1,5 @@
 import { env } from '@adhar/utils'
+import { PLATFORM_ORG_NAME } from '@adhar/tenancy'
 import { isStoredSlug, PLATFORM_ORG_SLUG, PLATFORM_TENANT_ID, RESERVED_ORG_SLUGS } from './org-access.ts'
 
 /**
@@ -84,7 +85,7 @@ export const isSystemTenantId = (id: string): boolean => SYSTEM_TENANTS.has(id) 
 export const PLATFORM_ENTRY: DirectoryEntry = Object.freeze({
   slug: PLATFORM_ORG_SLUG,
   tenantId: PLATFORM_TENANT_ID,
-  name: 'Adhar',
+  name: PLATFORM_ORG_NAME,
   description: "The platform's own organisation.",
   createdAt: '1970-01-01T00:00:00.000Z',
 })

@@ -4,11 +4,56 @@
  * nothing it writes is saved until a person applies it.
  */
 
-export type AiTask = 'describe' | 'summary' | 'breakdown' | 'page' | 'page-improve' | 'release-notes' | 'sprint-summary'
+export type AiTask = 'describe' | 'summary' | 'breakdown' | 'page' | 'page-improve' | 'release-notes' | 'sprint-summary' | DraftTask
+
+/** Drafting a work item that does not exist yet, by type. */
+export type DraftTask = 'draft-story' | 'draft-bug' | 'draft-task' | 'draft-spike'
 
 const GROUND = 'Use only the facts in the context and the request. Where something is not known, say so or leave it as an open question — never invent names, numbers, dates or decisions.'
 
+/**
+ * The reply shape every new-item draft shares, so one parser (`parseDraftItem`)
+ * can fill the form: a title line, an optional priority line, then the body.
+ */
+const DRAFT_SHAPE = [
+  'Reply with ONE fenced ```markdown block and nothing else of substance.',
+  'Its first line is "# " followed by the title: at most 12 words, specific, no trailing full stop. When the context already gives a title, keep it unless it is vague.',
+  'Its second line is "Priority: " followed by exactly one of urgent, high, medium or low, judged from the impact the notes describe; leave the line out when the notes give no basis for a judgement.',
+  'Then a blank line and the description.',
+  'When the context includes a template, keep its headings and fill them in.',
+  'Where the notes do not say something a section needs, write "_Not stated — please add._" there instead of guessing.',
+].join(' ')
+
 const RULES: Record<AiTask, string> = {
+  'draft-story': [
+    'You turn rough notes into a user story for a software team.',
+    DRAFT_SHAPE,
+    'The title says what the user will be able to do.',
+    'The description opens with one sentence in the form "As a **<role>**, I want **<capability>** so that **<benefit>**.", then "## Acceptance criteria" as a checklist ("- [ ] …") of three to seven statements a tester can check, each one observable behaviour, using Given / When / Then where it makes a criterion clearer.',
+    'Add "## Out of scope" only when the notes name something to leave out, and "## Open questions" only for things the notes leave undecided.',
+    GROUND,
+  ].join(' '),
+  'draft-bug': [
+    'You turn rough notes into a bug report a developer can act on without asking again.',
+    DRAFT_SHAPE,
+    'The title says what is broken and where, not how to fix it.',
+    'The description has "## Steps to reproduce" (a numbered list, one action per step), "## Expected", "## Actual", "## Environment" (version, browser or device, account or data involved) and "## Impact" (who is affected and how badly).',
+    'Quote error messages exactly as the notes give them.',
+    GROUND,
+  ].join(' '),
+  'draft-task': [
+    'You turn rough notes into a task for a software team.',
+    DRAFT_SHAPE,
+    'The title starts with a verb.',
+    'The description is a short paragraph on what to do and why, then "## Done when" as a checklist ("- [ ] …") of two to five checkable statements.',
+    GROUND,
+  ].join(' '),
+  'draft-spike': [
+    'You turn rough notes into a time-boxed research spike for a software team.',
+    DRAFT_SHAPE,
+    'The description has "## Question to answer", "## Time box", "## What to try" (a short list) and "## Findings" left empty for the person doing the work.',
+    GROUND,
+  ].join(' '),
   describe: [
     'You write the description of a work item for a software team.',
     'Reply with ONE fenced ```markdown block and nothing else of substance.',
@@ -55,6 +100,65 @@ const RULES: Record<AiTask, string> = {
 export function aiPrompt(task: AiTask, request: string): string {
   const r = request.trim()
   return r ? `${RULES[task]}\n\nRequest:\n${r}` : RULES[task]
+}
+
+/** The drafting task for a template's type (`bug`, `story`, `spike`; anything else is a task). */
+export function draftTaskFor(type: string | undefined): DraftTask {
+  return type === 'bug' ? 'draft-bug' : type === 'story' ? 'draft-story' : type === 'spike' ? 'draft-spike' : 'draft-task'
+}
+
+export type DraftPriority = 'urgent' | 'high' | 'medium' | 'low'
+export interface DraftItem {
+  title: string
+  priority?: DraftPriority
+  body: string
+}
+
+/**
+ * A new-item draft split into the form's fields. Works on a reply that is
+ * still streaming: whatever has arrived so far is returned, and a half-written
+ * "Priority:" line is held back rather than shown in the description.
+ */
+export function parseDraftItem(reply: string): DraftItem {
+  const lines = extractFenced(reply, ['markdown', 'md']).split('\n')
+  let title = ''
+  let priority: DraftPriority | undefined
+  let i = 0
+  while (i < lines.length && !lines[i].trim()) i++
+  const h = /^#\s+(.*)$/.exec(lines[i] ?? '')
+  if (h) {
+    title = h[1].replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '').slice(0, 200)
+    i++
+  }
+  while (i < lines.length && !lines[i].trim()) i++
+  const p = /^\**priority\**\s*:\**\s*(\w*)/i.exec(lines[i] ?? '')
+  if (p) {
+    const v = p[1].toLowerCase()
+    if (v === 'urgent' || v === 'high' || v === 'medium' || v === 'low') priority = v
+    i++
+  } else if (i === lines.length - 1 && /^\**p(r(i(o(r(i(t(y)?)?)?)?)?)?)?\**:?$/i.test(lines[i].trim())) {
+    // The line is still arriving.
+    i++
+  }
+  return { title, priority, body: lines.slice(i).join('\n').trim() }
+}
+
+/** Grounding for a work item being created. Empty parts are left out. */
+export function newItemContext(f: { project?: string; type: string; template?: string; title?: string; notes?: string; parent?: string; epic?: string; sprint?: string; labels?: string[] }): AiContextEntry[] {
+  const head = [
+    `Type: ${f.type}`,
+    f.project ? `Project: ${f.project}` : '',
+    f.title?.trim() ? `Title so far: ${f.title.trim()}` : '',
+    f.parent ? `Parent: ${f.parent}` : '',
+    f.epic ? `Epic: ${f.epic}` : '',
+    f.sprint ? `Sprint: ${f.sprint}` : '',
+    f.labels?.length ? `Labels: ${f.labels.join(', ')}` : '',
+  ].filter(Boolean).join('\n')
+  const out: AiContextEntry[] = [{ description: 'New work item', value: head }]
+  if (f.template?.trim()) out.push({ description: 'Template', value: f.template.trim() })
+  const notes = f.notes?.trim()
+  if (notes) out.push({ description: 'Notes written so far', value: notes.length > 4000 ? `${notes.slice(0, 4000)}…` : notes })
+  return out
 }
 
 /** The first fenced block (preferring `lang`), or the whole reply when there is no fence. */

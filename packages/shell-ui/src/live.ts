@@ -55,6 +55,16 @@ export function pollEvery(ms: number | false | undefined): number | false | unde
 /** How long a live list waits for its first answer before showing an error. */
 const FIRST_ANSWER_TIMEOUT_MS = 45_000
 
+/**
+ * How long a live list waits on the socket before asking for the list over
+ * plain HTTP. The socket is the normal path and answers in well under a
+ * second; past this the page would be sitting on its loading rows for a
+ * reason the user cannot see (a slow upgrade behind the gateway, a hub whose
+ * first list is stuck), so the list is fetched once the ordinary way and shown.
+ * The subscription stays, and its `resync` replaces that list when it lands.
+ */
+const HTTP_FALLBACK_AFTER_MS = 2_500
+
 /** How long a hidden tab keeps its socket (and every upstream watch/poll) open. */
 const HIDDEN_SUSPEND_MS = 2 * 60_000
 
@@ -143,6 +153,17 @@ class LiveClient {
     }
     this.ws = ws
     ws.onopen = () => {
+      // A socket that is no longer the current one must not speak for the
+      // client: its subscriptions would be sent down whichever socket IS
+      // current, and it would sit open beside it for the life of the page.
+      if (this.ws !== ws) {
+        try {
+          ws.close()
+        } catch {
+          // already gone
+        }
+        return
+      }
       this.backoff = BACKOFF_MIN
       this.lastMsgAt = Date.now()
       this.setStatus('live')
@@ -178,8 +199,12 @@ class LiveClient {
       if (sub) sub.handler(msg)
     }
     ws.onclose = () => {
+      // Only the current socket's close means the connection is down. A
+      // replaced one closing used to clear the live socket's watchdog timer
+      // and schedule a reconnect that tore the healthy connection down.
+      if (this.ws !== ws) return
       if (this.pingTimer) clearInterval(this.pingTimer)
-      if (this.ws === ws) this.ws = null
+      this.ws = null
       if (this.suspended) return
       if (this.wantOpen && this.subs.size) this.scheduleReconnect()
       else this.setStatus('offline')
@@ -216,7 +241,10 @@ class LiveClient {
   reconnectNow() {
     if (this.suspended) return
     if (!this.subs.size) return
-    if (this.ws?.readyState === WebSocket.OPEN) return
+    // Open, or already on its way: a second socket here would race the first
+    // (window `focus` fires right after a page load, while the first upgrade
+    // is still in flight).
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return
     if (this.timer) clearTimeout(this.timer)
     this.backoff = BACKOFF_MIN
     this.open()
@@ -341,6 +369,24 @@ interface KubeLike {
   metadata?: { uid?: string; namespace?: string; name?: string }
 }
 
+/**
+ * The gateway URL for the same list a `k8s` subscription watches — the plain
+ * HTTP way to the data, used when the socket has not answered. Exported for
+ * tests.
+ */
+export function k8sListUrl(
+  gvr: { group: string; version: string; resource: string },
+  opts: Pick<LiveK8sOpts, 'namespace' | 'labelSelector' | 'fieldSelector' | 'cluster'> = {},
+): string {
+  const root = gvr.group ? `/apis/${gvr.group}/${gvr.version}` : `/api/${gvr.version}`
+  const ns = opts.namespace ? `/namespaces/${encodeURIComponent(opts.namespace)}` : ''
+  const q = new URLSearchParams({ limit: '2000' })
+  if (opts.labelSelector) q.set('labelSelector', opts.labelSelector)
+  if (opts.fieldSelector) q.set('fieldSelector', opts.fieldSelector)
+  if (opts.cluster) q.set('cluster', opts.cluster)
+  return `/api/k8s${root}${ns}/${gvr.resource}?${q}`
+}
+
 function keyOf(o: KubeLike): string {
   return o.metadata?.uid ?? `${o.metadata?.namespace ?? ''}/${o.metadata?.name ?? ''}`
 }
@@ -374,8 +420,49 @@ export function useLiveK8sList<T extends KubeLike>(
     // Stop the spinner and say so; the subscription stays, so a late `resync`
     // still replaces the error with the list.
     let answered = false
+    // The list was painted from the HTTP fallback below: there is data on
+    // screen, so a silent socket is "not live yet", not an error.
+    let painted = false
+    const http = new AbortController()
+    const fallback = setTimeout(async () => {
+      if (answered || typeof fetch !== 'function') return
+      try {
+        const res = await fetch(k8sListUrl(gvr, { namespace, labelSelector, fieldSelector, cluster }), {
+          headers: { accept: 'application/json' },
+          credentials: 'same-origin',
+          signal: http.signal,
+        })
+        if (answered || http.signal.aborted) return
+        if (!res.ok) {
+          // The same honest answers the hub gives: no access, or not installed.
+          // Anything else may be passing — leave it to the socket and the watchdog.
+          if (res.status === 401 || res.status === 403 || res.status === 404) {
+            const text = await res.text().catch(() => '')
+            if (answered || http.signal.aborted) return
+            setError(Object.assign(new Error(text.slice(0, 300) || `list failed (${res.status})`), { status: res.status }))
+            setStatus('error')
+            setLoading(false)
+          }
+          return
+        }
+        const body = (await res.json()) as { items?: T[] }
+        if (answered || http.signal.aborted) return
+        const next = new Map<string, T>()
+        for (const it of body.items ?? []) next.set(keyOf(it), it)
+        painted = true
+        setMap(next)
+        setError(null)
+        setLoading(false)
+      } catch {
+        // Aborted, offline, or not JSON: the socket and the watchdog decide.
+      }
+    }, HTTP_FALLBACK_AFTER_MS)
     const watchdog = setTimeout(() => {
       if (answered) return
+      if (painted) {
+        setStatus('reconnecting')
+        return
+      }
       setError(Object.assign(new Error('The live connection to the cluster did not answer. Try again.'), { status: 504 }))
       setStatus('error')
       setLoading(false)
@@ -384,7 +471,11 @@ export function useLiveK8sList<T extends KubeLike>(
       'k8s',
       { group: gvr.group, version: gvr.version, resource: gvr.resource, namespace, labelSelector, fieldSelector, cluster },
       (msg) => {
-        if (msg.op === 'resync' || msg.op === 'error') answered = true
+        if (msg.op === 'resync' || msg.op === 'error') {
+          answered = true
+          clearTimeout(fallback)
+          http.abort()
+        }
         if (msg.op === 'resync') {
           const next = new Map<string, T>()
           for (const it of (msg.items as T[]) ?? []) next.set(keyOf(it), it)
@@ -413,6 +504,8 @@ export function useLiveK8sList<T extends KubeLike>(
     )
     return () => {
       clearTimeout(watchdog)
+      clearTimeout(fallback)
+      http.abort()
       off()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

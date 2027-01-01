@@ -11,6 +11,9 @@ import { BUILTIN_TEMPLATES, KINDS, type RequiredField, storeError, type Template
 import { type DraftDoc, myDrafts } from '../data/item-extras.ts'
 import { formatRelative } from '@adhar/utils'
 import { markdownToHtml, withAttribution } from '../data/work-text.ts'
+import { useAiConfigured } from '../data/ai.ts'
+import { type DraftTask, draftTaskFor, newItemContext, parseDraftItem } from '../data/ai-text.ts'
+import { AiNotConfigured, Grounding, SparkIcon, useAiRun } from './ai-assist.tsx'
 import { IssueSearch } from './issue-search.tsx'
 import { RichView } from './rich-editor.tsx'
 import { memberItems } from './issue-fields.tsx'
@@ -21,9 +24,22 @@ import { ConsoleSide, IconClose, LabelChip, PickButton, Popover, PRIORITIES, PRI
  * project, type, parent, every Plane property, required-field validation per
  * template, Markdown description with preview, "create another", ⌘↵.
  *
+ * "Write with AI" turns a sentence or two of notes into the title and a
+ * description in the shape of the chosen type — a user story with acceptance
+ * criteria, a bug report with steps / expected / actual. It only fills the
+ * form; nothing reaches Plane until Create, and Undo puts back what was there.
+ *
  * Plane CE has no work-item types; the type is applied as the project's
  * matching label when one exists ("bug", "story"…) and said so.
  */
+
+/** What to type for each kind of draft. */
+const AI_NOTES_HINT: Record<DraftTask, string> = {
+  'draft-story': 'Who needs what, and why? e.g. “finance leads want to export a month of invoices as CSV for the auditors”',
+  'draft-bug': 'What went wrong, and where? e.g. “checkout button does nothing on Safari 18 after applying a coupon; console shows TypeError”',
+  'draft-task': 'What needs doing? e.g. “rotate the staging database password and update the runbook”',
+  'draft-spike': 'What do we need to find out? e.g. “can we move search to Postgres full-text instead of Elasticsearch?”',
+}
 
 type Defaults = Partial<Pick<plane.Issue, 'state' | 'priority' | 'assignees' | 'labels' | 'cycle' | 'module' | 'parent' | 'target_date'>>
 
@@ -77,6 +93,15 @@ export function NewIssueModal({
   const [another, setAnother] = useState(false)
   const [touched, setTouched] = useState(false)
   const titleRef = useRef<HTMLInputElement>(null)
+
+  // Adhar AI drafting. `aiBefore` is the form as the person left it before the
+  // first draft: it is what the AI is told, and what Undo restores.
+  const aiConfigured = useAiConfigured()
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiNotes, setAiNotes] = useState('')
+  const [aiApplied, setAiApplied] = useState(false)
+  const aiBefore = useRef<{ name: string; desc: string; priority: plane.Priority } | null>(null)
+  const ai = useAiRun('new-item')
 
   // Drafts: Plane's public API has none, so an unfinished item is kept console-side, per person.
   const draftDocs = useDocs<DraftDoc>(KINDS.draft, !!user?.email)
@@ -150,13 +175,66 @@ export function NewIssueModal({
       : f === 'labels' ? !labels.length
       : false
   )
-  const canSubmit = !!name.trim() && !!state && !missing.length && !create.isPending
+  const canSubmit = !!name.trim() && !!state && !missing.length && !create.isPending && !ai.busy
+
+  const aiTask = draftTaskFor(template.type)
+  const skeleton = (template.description_md ?? '').trim()
+  // A description that is still the untouched template is not notes.
+  const ownNotes = (d: string) => (d.trim() && !templates.some((t) => (t.description_md ?? '').trim() === d.trim()) ? d : '')
+  const aiContext = (from: { name: string; desc: string }) =>
+    newItemContext({
+      type: template.name,
+      project: (() => { const p = projects.data?.find((x) => x.id === project); return p ? `${p.identifier} · ${p.name}` : undefined })(),
+      template: skeleton,
+      title: from.name,
+      notes: ownNotes(from.desc),
+      parent: parent && parent.key !== 'parent' ? parent.key : undefined,
+      epic: modules.find((m) => m.id === module)?.name,
+      sprint: cycles.find((c) => c.id === cycle)?.name,
+      labels: labels.map((id) => projLabels.find((l) => l.id === id)?.name ?? '').filter(Boolean),
+    })
+  const aiFrom = aiBefore.current ?? { name, desc }
+  const aiCan = !ai.busy && (!!aiNotes.trim() || !!aiFrom.name.trim() || !!ownNotes(aiFrom.desc))
+  const startAi = () => {
+    if (!aiCan) return
+    aiBefore.current ??= { name, desc, priority }
+    setPreview(false)
+    void ai.run(aiTask, aiNotes, aiContext(aiBefore.current))
+  }
+  const undoAi = () => {
+    const b = aiBefore.current
+    if (!b) return
+    setName(b.name)
+    setDesc(b.desc)
+    setPriority(b.priority)
+    aiBefore.current = null
+    setAiApplied(false)
+  }
+  // The draft fills the form as it streams. A title the person typed is kept;
+  // a priority they chose (anything but none or the template's own) is too.
+  useEffect(() => {
+    const b = aiBefore.current
+    if (!b || !ai.reply) return
+    const d = parseDraftItem(ai.reply)
+    if (d.title && !b.name.trim()) setName(d.title)
+    if (d.body) {
+      setDesc(d.body)
+      setAiApplied(true)
+    }
+    if (d.priority && !ai.busy && (b.priority === 'none' || b.priority === template.priority)) setPriority(d.priority)
+  }, [ai.reply, ai.busy])
+  useEffect(() => {
+    if (ai.error) toast.error('Adhar AI could not write the draft', { description: ai.error })
+  }, [ai.error])
 
   const reset = () => {
     setName('')
     setDesc(template.description_md ?? '')
     setEstimate('')
     setTouched(false)
+    setAiNotes('')
+    setAiApplied(false)
+    aiBefore.current = null
     titleRef.current?.focus()
   }
 
@@ -201,6 +279,8 @@ export function NewIssueModal({
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
+        // In the AI notes box ⌘↵ asks for the draft; it must not also create the item.
+        if ((e.target as HTMLElement | null)?.dataset?.aiNotes) return
         submit()
       }
     }
@@ -257,10 +337,47 @@ export function NewIssueModal({
             <div className="flex items-center gap-1 border-b border-edge-subtle px-2 pt-1">
               <button type="button" onClick={() => setPreview(false)} className={cn('px-2 pb-1 text-[11.5px] font-medium', !preview ? 'text-content' : 'text-content-subtle')}>Write</button>
               <button type="button" onClick={() => setPreview(true)} className={cn('px-2 pb-1 text-[11.5px] font-medium', preview ? 'text-content' : 'text-content-subtle')}>Preview</button>
-              <span className="ml-auto pb-1 text-[11px] text-content-subtle">Markdown{req('description') ? ' · required' : ''}</span>
+              <button type="button" onClick={() => setAiOpen((o) => !o)} aria-expanded={aiOpen} className={cn('mb-1 ml-auto inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/10', aiOpen && 'bg-brand-50 dark:bg-brand-500/10')}>
+                <SparkIcon size={12} /> Write with AI
+              </button>
+              <span className="pb-1 pl-1 text-[11px] text-content-subtle">Markdown{req('description') ? ' · required' : ''}</span>
             </div>
+            {aiOpen ? (
+              <div className="space-y-2 border-b border-edge-subtle bg-surface-sunken/40 px-3 py-2.5">
+                {aiConfigured === false ? <AiNotConfigured /> : (
+                  <>
+                    <textarea
+                      autoFocus
+                      data-ai-notes="1"
+                      rows={2}
+                      value={aiNotes}
+                      onChange={(e) => setAiNotes(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                          e.preventDefault()
+                          startAi()
+                        }
+                      }}
+                      placeholder={AI_NOTES_HINT[aiTask]}
+                      aria-label="Notes for Adhar AI"
+                      className="block w-full resize-y rounded-md border border-edge-default bg-surface-raised px-2.5 py-1.5 text-[13px] text-content placeholder:text-content-subtle focus:border-brand-400 focus:outline-none"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="min-w-0 flex-1 text-[11.5px] text-content-muted">
+                        Writes the title and description as a <strong className="font-semibold text-content">{template.name}</strong>. Nothing is saved until you press Create.
+                      </p>
+                      {aiApplied && !ai.busy ? <Button size="sm" variant="ghost" type="button" onClick={undoAi}>Undo</Button> : null}
+                      <Button size="sm" type="button" loading={ai.busy} disabled={!aiCan || aiConfigured !== true} leading={ai.busy ? undefined : <SparkIcon />} onClick={startAi}>
+                        {ai.busy ? 'Writing…' : aiApplied ? 'Regenerate' : 'Generate'}
+                      </Button>
+                    </div>
+                    <Grounding context={aiContext(aiFrom)} />
+                  </>
+                )}
+              </div>
+            ) : null}
             {preview ? <RichView html={markdownToHtml(desc) || '<p>Nothing to preview.</p>'} className="min-h-32 px-3 py-2" /> : (
-              <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={7} placeholder="Description…" aria-label="Description" className="block w-full resize-y bg-transparent px-3 py-2 font-mono text-[12.5px] text-content placeholder:font-sans placeholder:text-content-subtle focus:outline-none" />
+              <textarea value={desc} onChange={(e) => setDesc(e.target.value)} readOnly={ai.busy} aria-busy={ai.busy} rows={aiApplied ? 12 : 7} placeholder="Description…" aria-label="Description" className="block w-full resize-y bg-transparent px-3 py-2 font-mono text-[12.5px] text-content placeholder:font-sans placeholder:text-content-subtle focus:outline-none" />
             )}
           </div>
 

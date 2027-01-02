@@ -84,6 +84,63 @@ export function teamOwns(lens: TeamLensState, ref: TeamRef): boolean {
 }
 
 /**
+ * The platform's own organisation and its first team. The server names them
+ * `PLATFORM_ORG_SLUG` (tenancy/org-access.ts) and `DEFAULT_TEAM_SLUG`
+ * (tenancy/defaults.ts); `platform_team_constants_test.ts` keeps the two in step.
+ */
+export const PLATFORM_ORG = 'adhar'
+export const PLATFORM_TEAM = 'platform'
+
+/**
+ * The platform organisation's Platform Team is selected. What no project owns
+ * but the platform does — the shared libraries' repositories and their release
+ * runs — is that team's, or no team would ever see it: adhar-kit and adhar-ui
+ * disappeared from Develop → Builds and Repositories as soon as a team was
+ * picked (2027-01-02). Every organisation's first team is called `platform`, so
+ * the organisation has to be the platform's too.
+ */
+export function isPlatformTeam(org: string | null | undefined, team: string | null | undefined): boolean {
+  return org === PLATFORM_ORG && team === PLATFORM_TEAM
+}
+
+/**
+ * Gitea repositories that are platform infrastructure, not an organisation's
+ * software: the seeded GitOps repos, the golden-path templates, the shared
+ * libraries and the platform's own mirrored source. Any pull mirror is too.
+ * (Why each is here: apps/console/app/data/catalog-platform-repos.ts.)
+ */
+export const PLATFORM_REPOS: ReadonlySet<string> = new Set([
+  'packages',
+  'environments',
+  'templates',
+  'adhar-templates',
+  'adhar-ui',
+  'adhar-kit',
+  'adhar',
+])
+
+/** True for a platform repo that should not surface as a catalog service. */
+export function isPlatformRepo(name: string | undefined, repo?: { mirror?: boolean }): boolean {
+  if (repo?.mirror) return true
+  return PLATFORM_REPOS.has((name ?? '').toLowerCase())
+}
+
+/** A platform repository in the platform organisation's Gitea: the Platform Team's. */
+export function platformTeamOwnsRepo(repo: { name?: string; full_name?: string; owner?: { login?: string }; mirror?: boolean }): boolean {
+  const owner = repo.owner?.login || repo.full_name?.split('/')[0]
+  const name = repo.full_name?.includes('/') ? repo.full_name.split('/')[1] : repo.name
+  return owner === PLATFORM_ORG && isPlatformRepo(name, repo)
+}
+
+/**
+ * A CI run of the platform itself: a shared library's release (`adhar.io/library`,
+ * stamped by the push triggers and by the bootstrap release hook alike).
+ */
+export function isPlatformRun(labels: Record<string, string> | undefined): boolean {
+  return Boolean(labels?.['adhar.io/library'])
+}
+
+/**
  * Whether an item belongs to the selected ORGANIZATION (team or not), for lists
  * read straight from the control plane, which holds every organization's
  * projects. `orgProjects` is null while unknown or unreadable: nothing to

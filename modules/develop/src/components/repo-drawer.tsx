@@ -18,6 +18,7 @@ import {
   Textarea,
   useGiteaOrg,
   useToast,
+  useToolPublicUrl,
   DrawerWidenButton,
   useDrawerWidth,
   useOverlayDismiss,
@@ -65,10 +66,12 @@ import { RepoMark } from './repo-picker.tsx';
 import { FileBrowser } from './file-browser.tsx';
 import { CloudEnvLaunch } from './cloud-env-launch.tsx'
 import { NewIssueModal, NewPullModal } from './tracker-modals.tsx';
-import { itemRef, useGoDevelop } from '../data/nav.ts';
+import { itemRef, useGoDevelop, useInAppClick } from '../data/nav.ts';
 import { Avatar, DiffStat, GiteaError, IconArrowRight, IconCommit, IssueStateIcon, LabelPill, ListSkeleton, MenuItem, MoreMenu, prState, PrStateIcon, SwapFrame } from './list-kit.tsx';
 import { copy, fmtKb, IconBranch, IconClose, IconCopy, IconExternal, IconPlus, IconShield, IconTag, IconTrash, IconWebhook, langColor, RepoBadges } from './repo-bits.tsx';
 import { safeExternalUrl } from '../data/safe-url.ts';
+import { installHint, type LibrarySpec, libraryOf } from '../data/library-releases.ts';
+import { useLibraryReleases } from '../data/library-releases-query.ts';
 
 export type TabId = 'overview' | 'files' | 'branches' | 'commits' | 'pulls' | 'issues' | 'releases' | 'people' | 'hooks' | 'settings';
 const TAB_IDS: TabId[] = ['overview', 'files', 'branches', 'commits', 'pulls', 'issues', 'releases', 'people', 'hooks', 'settings'];
@@ -104,7 +107,10 @@ export function RepoDrawer({ repo: r, onClose, onDeleted, tab: tabProp, onTab }:
   const releases = useReleases(r.release_counter === undefined ? r.name : undefined);
   const prCount = r.open_pr_counter ?? prs.data?.length ?? 0;
   const issueCount = r.open_issues_count;
-  const releaseCount = r.release_counter ?? releases.data?.length ?? 0;
+  // adhar-kit / adhar-ui release to Nexus, not to Gitea (library-releases.ts).
+  const library = libraryOf(r);
+  const published = useLibraryReleases(library);
+  const releaseCount = (r.release_counter ?? releases.data?.length ?? 0) || (published.data?.length ?? 0);
   const toast = useToast();
 
   // Esc via the shared overlay stack: only the topmost overlay closes, and the page behind stops scrolling.
@@ -788,6 +794,80 @@ function StateSwitch({ value, onChange }: { value: 'open' | 'closed' | 'all'; on
 
 /* ─────────── releases + tags ─────────── */
 
+/**
+ * A platform library's releases: what its Tekton release pipeline published to
+ * Nexus, one row per version (library-releases.ts explains why not Gitea).
+ */
+function PublishedReleases({ spec }: { spec: LibrarySpec }) {
+  const q = useLibraryReleases(spec);
+  const toast = useToast();
+  const inApp = useInAppClick();
+  const nexusUrl = useToolPublicUrl('nexus');
+  const browse = nexusUrl ? safeExternalUrl(`${nexusUrl.replace(/\/+$/, '')}/#browse/browse:${encodeURIComponent(spec.repository)}`) : undefined;
+  return (
+    <Section
+      flush
+      title={`Published to Nexus · ${spec.ecosystem}`}
+      count={q.data?.length}
+      loading={q.isLoading}
+      actions={
+        <>
+          <a href='/develop?section=builds' onClick={inApp} className='text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>Release runs in Builds</a>
+          {browse ? <a href={browse} target='_blank' rel='noopener noreferrer' className='inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300'>Open in Nexus <IconExternal /></a> : null}
+        </>
+      }
+    >
+      {q.isLoading
+        ? <div role='status' aria-busy='true' aria-label='Loading published releases'><ListSkeleton rows={2} /></div>
+        : q.isError
+        ? (
+          <div className='p-4'>
+            <EmptyState
+              bare
+              compact
+              tone='error'
+              title="Couldn't read Nexus"
+              description={q.error instanceof Error ? q.error.message : 'The Nexus search API did not answer.'}
+              action={<Button size='xs' onClick={() => q.refetch()}>Retry</Button>}
+            />
+          </div>
+        )
+        : q.data?.length
+        ? (
+          <ul className='divide-y divide-edge-subtle'>
+            {q.data.map((rel) => (
+              <li key={rel.version} className={cn(ROW, 'items-start')}>
+                <RowIcon><IconTag /></RowIcon>
+                <div className='min-w-0 flex-1'>
+                  <div className='flex flex-wrap items-center gap-2'>
+                    <span className='font-medium text-content'>{rel.version}</span>
+                    <code className={CODE}>{spec.repository}</code>
+                    <span className='text-xs text-content-muted'>{rel.packages.length} package{rel.packages.length === 1 ? '' : 's'}</span>
+                  </div>
+                  <div className={ROW_META}>{rel.publishedAt ? `published ${formatRelative(rel.publishedAt)}` : 'publish time not recorded'}</div>
+                  <div className='mt-2 flex flex-wrap gap-1.5'>
+                    {rel.packages.map((p) => (
+                      <button
+                        key={p.coordinate}
+                        type='button'
+                        title={`Copy ${installHint(spec, p, rel.version)}`}
+                        onClick={() => copy(installHint(spec, p, rel.version), toast)}
+                        className='max-w-full truncate rounded-md bg-surface-sunken px-2 py-1 font-mono text-[11px] text-content-muted transition-colors hover:text-content'
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
+        : <EmptyState bare compact title='Nothing published yet' description={`Nexus holds no ${spec.group} packages in ${spec.repository}. The ${spec.pipeline} pipeline publishes on every push to main.`} />}
+    </Section>
+  );
+}
+
 function ReleasesTab({ repo: r }: { repo: gitea.Repo }) {
   const releases = useReleases(r.name);
   const tags = useTags(r.name);
@@ -815,12 +895,14 @@ function ReleasesTab({ repo: r }: { repo: gitea.Repo }) {
     setDraft(false);
   };
   const releasedTags = new Set((releases.data ?? []).map((x) => x.tag_name));
+  const library = libraryOf(r);
 
   return (
     <div className='space-y-4'>
+      {library ? <PublishedReleases spec={library} /> : null}
       <Section
         flush
-        title='Releases'
+        title={library ? 'Gitea releases' : 'Releases'}
         count={releases.data?.length}
         loading={releases.isLoading}
         actions={<Button size='sm' variant='primary' onClick={() => setCreating('release')}><IconPlus size={12} /> New release</Button>}
@@ -858,7 +940,7 @@ function ReleasesTab({ repo: r }: { repo: gitea.Repo }) {
               ))}
             </ul>
           )
-          : <EmptyState bare compact title='No releases' description='Cut a release from a tag or a branch to publish artefacts and notes.' />}
+          : <EmptyState bare compact title='No releases' description={library ? `The ${library.pipeline} pipeline publishes to Nexus and cuts no Gitea release; what it published is listed above.` : 'Cut a release from a tag or a branch to publish artefacts and notes.'} />}
         </ListBody>
       </Section>
 

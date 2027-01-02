@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { lensOrAll, orgOwns, teamGiteaOrgs, teamNamespaces, teamOwns, teamProjectLens, teamProjectNames } from './team-lens.ts'
+import { isPlatformRun, isPlatformTeam, lensOrAll, orgOwns, platformTeamOwnsRepo, teamGiteaOrgs, teamNamespaces, teamOwns, teamProjectLens, teamProjectNames } from './team-lens.ts'
 
 Deno.test('lensOrAll narrows while something matches', () => {
   assertEquals(lensOrAll([1, 2, 3, 4], (n) => n % 2 === 0), [2, 4])
@@ -81,4 +81,20 @@ Deno.test('teamGiteaOrgs: a project\'s own Gitea organisation, not one another t
   assertEquals([...teamGiteaOrgs(o, 'pariksha')], ['pariksha'])
   assertEquals([...teamGiteaOrgs(o, 'platform')], [])
   assertEquals([...teamGiteaOrgs(o, '')], [])
+})
+
+Deno.test('the Platform Team is the platform organisation\'s first team, not every organisation\'s', () => {
+  assertEquals([isPlatformTeam('adhar', 'platform'), isPlatformTeam('acme', 'platform'), isPlatformTeam('adhar', 'web'), isPlatformTeam(null, 'platform')], [true, false, false, false])
+})
+
+Deno.test('the Platform Team owns the platform\'s repositories in the platform organisation only', () => {
+  assertEquals(platformTeamOwnsRepo({ full_name: 'adhar/adhar-kit', owner: { login: 'adhar' } }), true)
+  assertEquals(platformTeamOwnsRepo({ name: 'adhar-ui', owner: { login: 'adhar' } }), true)
+  assertEquals(platformTeamOwnsRepo({ full_name: 'adhar/upstream-thing', mirror: true }), true)
+  assertEquals(platformTeamOwnsRepo({ full_name: 'adhar/shop-web', owner: { login: 'adhar' } }), false)
+  assertEquals(platformTeamOwnsRepo({ full_name: 'acme/adhar-kit', owner: { login: 'acme' } }), false)
+})
+
+Deno.test('a library release is a platform run; an application build is not', () => {
+  assertEquals([isPlatformRun({ 'adhar.io/library': 'adhar-kit' }), isPlatformRun({ 'tekton.dev/pipeline': 'app-ci' }), isPlatformRun(undefined)], [true, false, false])
 })

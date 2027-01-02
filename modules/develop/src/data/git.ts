@@ -90,7 +90,7 @@ export function useRepos() {
   const publicise = usePublicRepo();
   // With a team selected, only its projects' repositories (repo-team.ts).
   const team = useTeamProjects();
-  const lens = useMemo(() => ({ filtering: team.filtering, giteaOrgs: team.giteaOrgs }), [team.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lens = useMemo(() => ({ filtering: team.filtering, giteaOrgs: team.giteaOrgs, platformTeam: team.platformTeam }), [team.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return useQuery({
     // The tenancy organisation's repositories and each project's own, addressed.
     queryKey: ['gitea', 'repos', org, orgs.join(',')],

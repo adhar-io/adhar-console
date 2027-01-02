@@ -91,6 +91,8 @@ export interface NexusPage<T> {
 export interface SearchParams {
   format?: string
   repository?: string
+  /** Exact group: a Maven groupId, or an npm scope without `@`. */
+  group?: string
   /** Free-text keyword (Nexus matches group / name / version). */
   q?: string
   continuationToken?: string
@@ -205,6 +207,7 @@ function build(http: HttpClient): NexusClient {
         `/service/rest/v1/search${qs({
           format: params.format,
           repository: params.repository,
+          group: params.group,
           q: params.q,
           continuationToken: params.continuationToken,
         })}`,
@@ -287,7 +290,9 @@ export const NexusClient = defineClient<NexusClient>(build, () => ({
   search: (params = {}) =>
     Promise.resolve({
       items: STUB_COMPONENTS.filter(
-        (c) => (!params.repository || c.repository === params.repository) && (!params.format || c.format === params.format),
+        (c) =>
+          (!params.repository || c.repository === params.repository) && (!params.format || c.format === params.format) &&
+          (!params.group || c.group === params.group),
       ),
     }),
   listComponents: (repository) =>

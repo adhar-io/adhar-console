@@ -1477,6 +1477,10 @@ async function listProjects(ctx: Ctx): Promise<Response> {
   ])
   const known = new Set(teams.map((t) => t.data.slug))
   return json({
+    // Which organisation this is: the platform's own organisation's Platform
+    // Team also owns the platform's repositories and library releases
+    // (shell-ui isPlatformTeam).
+    org: ctx.org.slug,
     items: docs.map(toProject),
     // Whose services are whose: every project of this organisation with the
     // teams that own it, also the ones the console holds no record of. What

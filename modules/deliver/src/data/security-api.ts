@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTeamProjects } from '@adhar/shell-ui'
 import { useTeamDelivery } from './delivery.ts'
 import { useWatchSignal } from './live.ts'
-import { gateOfTeam, waiversOfTeam } from './team-deliver.ts'
+import { gateInScope, waiversOfTeam } from './team-deliver.ts'
 
 /**
  * Browser client for the console server's `/api/security/*` — scan waivers,
@@ -96,7 +96,7 @@ export function useGates(namespace?: string, name?: string, enabled = true) {
   const one = Boolean(namespace && name)
   const { team, apps, key } = useTeamDelivery()
   const select = useCallback(
-    (r: GatesResponse): GatesResponse => (one || !team.filtering ? r : { ...r, items: r.items.filter((g) => gateOfTeam(team, apps, g)) }),
+    (r: GatesResponse): GatesResponse => (one ? r : { ...r, items: r.items.filter((g) => gateInScope(team, apps, g)) }),
     // Keyed on content: useTeamProjects returns fresh sets every render.
     [one, key],
   )

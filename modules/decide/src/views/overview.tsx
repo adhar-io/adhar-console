@@ -300,15 +300,13 @@ function Cost({ scope }: { scope: ReturnType<typeof useDecideScope> }) {
   const daily = useDailySpend(prevStart, now)
   const mtd = useAllocation('namespace', ms, now)
   const budgets = useBudgets()
-  const keep = scope.inScope ? (ns: string) => {
-    const p = projectOfNamespace(ns)
-    return p !== PLATFORM && scope.matches(p)
-  } : null
+  // Never another organisation's namespaces; with a team or project, only theirs.
+  const keep = scope.keepNamespace
   const days = useMemo(() => scopeDays(daily.data ?? [], keep), [daily.data, scope])
   const forecast = forecastMonth(days, now)
   const clusterForecast = forecastMonth(daily.data ?? [], now)
   const prev = prevSamePeriod(days, now)
-  const nsRows = (mtd.data?.rows ?? []).filter((r) => !keep || keep(r.key))
+  const nsRows = (mtd.data?.rows ?? []).filter((r) => keep(r.key))
   const byProject = regroup(nsRows, (r) => [projectOfNamespace(r.key)]).slice(0, 5)
   const total = nsRows.reduce((s, r) => s + r.total, 0)
   const idle = scope.inScope ? null : mtd.data?.idle ?? null

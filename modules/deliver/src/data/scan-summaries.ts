@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useTeamProjects } from '@adhar/shell-ui'
 import { useWatchSignal } from './live.ts'
+import { reportInScope } from './team-deliver.ts'
 
 /**
  * Per-image CVE counts for the Deliver dashboard, read as a Kubernetes **Table**
@@ -79,9 +82,18 @@ async function fetchScanSummaries(): Promise<ScanSummaryRow[]> {
 
 export function useScanSummaries() {
   const queryKey = ['trivy', 'summaries', 'vulnerabilityreports']
+  // Never another organisation's namespaces; with a team, only the team's
+  // (team-deliver.ts reportInScope). The dashboard counted every tenant's.
+  const team = useTeamProjects()
+  const select = useCallback(
+    (rows: ScanSummaryRow[]) => rows.filter((r) => reportInScope(team, { metadata: { namespace: r.namespace } })),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [team.key], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   return useQuery({
     queryKey,
     queryFn: fetchScanSummaries,
+    select,
     // Same cluster-wide watch as the full report list; a scan wave re-reads at most every 30s.
     refetchInterval: useWatchSignal(
       { group: GROUP, version: 'v1alpha1', resource: 'vulnerabilityreports' },

@@ -5,7 +5,7 @@ import { useTeamProjects } from '@adhar/shell-ui'
 import { useWatchSignal } from './live.ts'
 import { k8sClient, useProjectXRs } from './delivery.ts'
 import type { TrivyReportObj } from './security-findings.ts'
-import { projectNamesInScope, reportOfTeam } from './team-deliver.ts'
+import { projectNamesInScope, reportInScope } from './team-deliver.ts'
 
 /**
  * trivy-operator's runtime reports, cluster-wide, through the console's
@@ -34,7 +34,7 @@ const statusOf = (e: unknown) => (e as { status?: number } | null)?.status
 function useTeamReportSelect() {
   const team = useTeamProjects()
   return useCallback(
-    (r: ReportList): ReportList => (team.filtering ? { ...r, items: r.items.filter((x) => reportOfTeam(team, x)) } : r),
+    (r: ReportList): ReportList => ({ ...r, items: r.items.filter((x) => reportInScope(team, x)) }),
     // Keyed on content: useTeamProjects returns fresh sets every render.
     [team.key],
   )

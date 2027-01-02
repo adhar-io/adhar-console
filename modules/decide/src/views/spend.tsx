@@ -137,10 +137,8 @@ function useDimRows(rows: CostRow[] | undefined, dim: DimensionId, scope: Decide
   return useMemo(() => {
     if (!rows) return []
     const nsOf = (r: CostRow) => (dim === 'workload' ? r.namespace ?? r.key.split('/')[0] : r.key)
-    const kept = dim === 'label' || !scope.inScope ? rows : rows.filter((r) => {
-      const p = projectOfNamespace(nsOf(r))
-      return p !== PLATFORM && scope.matches(p)
-    })
+    // A label row spans namespaces and cannot be split; every other row is one namespace's.
+    const kept = dim === 'label' ? rows : rows.filter((r) => scope.keepNamespace(nsOf(r)))
     switch (dim) {
       case 'project':
         return regroup(kept, (r) => [projectOfNamespace(r.key)])
@@ -180,10 +178,8 @@ export function SpendSummary() {
   const budgets = useBudgets()
   const usage = useRightsizeUsage(true)
 
-  const keep = scope.inScope ? (ns: string) => {
-    const p = projectOfNamespace(ns)
-    return p !== PLATFORM && scope.matches(p)
-  } : null
+  // Never another organisation's namespaces; with a team or project, only theirs.
+  const keep = scope.keepNamespace
   const days = useMemo(() => scopeDays(daily.data ?? [], keep), [daily.data, scope])
   const allDays = daily.data ?? []
   const forecast = useMemo(() => forecastMonth(days, now), [days, now])
@@ -197,7 +193,7 @@ export function SpendSummary() {
 
   const recs = useMemo(() => {
     const all = rightsize(usage.data ?? [], mtdNs.data?.rates ?? { cpu: null, ramGiB: null })
-    return scope.inScope ? all.filter((r) => keep?.(r.namespace)) : all
+    return all.filter((r) => keep(r.namespace))
   }, [usage.data, mtdNs.data, scope])
 
   const budgetRows = useMemo(() => evaluateBudgets(budgets.data ?? [], mtdNs.data?.rows ?? [], clusterForecast, scope), [budgets.data, mtdNs.data, clusterForecast, scope])

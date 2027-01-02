@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { type TeamLensState, teamOwns, useGiteaOrg, useTeamProjects } from '@adhar/shell-ui'
+import { isPlatformRun, platformTeamOwnsRepo, type TeamLensState, teamOwns, useGiteaOrg, useTeamProjects } from '@adhar/shell-ui'
 
 /**
  * The team lens for the Overview widgets (pure predicates tested in
@@ -20,10 +20,27 @@ import { type TeamLensState, teamOwns, useGiteaOrg, useTeamProjects } from '@adh
  *     projects keep their repositories in.
  *
  * What none of those ties to a project (a platform package, a cluster alert,
- * a run of a platform pipeline) is nobody's service and stays out while a team
- * is selected; with no team selected everything shows, as before. This is a
+ * a run of a platform pipeline) is the PLATFORM's: it shows for the platform
+ * organisation's Platform Team and stays out for every other team. Until
+ * 2027-01-02 it was nobody's, so the Platform Team — whose project `adhar` runs
+ * no app while the 86 platform packages sit in Argo CD project `default` —
+ * saw an empty Deliver tile, no platform alert, scan or spend, and no library
+ * release. With no team selected everything shows, as before. This is a
  * display lens, not an access boundary (see shell-ui `team-scope.tsx`).
  */
+
+/**
+ * Namespaces the platform itself runs in. Named, not matched by an `adhar-`
+ * prefix: the platform organisation's console projects are `adhar-<slug>`, and
+ * those are their teams'. A namespace of one of the organisation's projects is
+ * never the platform's, whatever its name.
+ */
+const PLATFORM_NAMESPACES: ReadonlySet<string> = new Set(['adhar-system', 'adhar-environments', 'adhar-eventing', 'adhar-serving', 'local-path-storage'])
+
+export function isPlatformNamespace(ns: string | null | undefined, orgNamespaces?: ReadonlySet<string> | null): boolean {
+  if (!ns || orgNamespaces?.has(ns)) return false
+  return PLATFORM_NAMESPACES.has(ns) || ns.startsWith('kube-')
+}
 
 /** The lens plus the Gitea side: the team's repository owners (null while unknown). */
 export interface TeamFilterState extends TeamLensState {
@@ -31,26 +48,53 @@ export interface TeamFilterState extends TeamLensState {
   giteaOrgs: ReadonlySet<string> | null
   /** The tenancy organisation's own Gitea organisation: a repository named without an owner lives there. */
   home: string
+  /** The platform organisation's Platform Team is selected (shell-ui isPlatformTeam): it also owns the platform's own. */
+  platformTeam?: boolean
+  /** Namespaces of every project of the organisation, whichever team's; null while unknown. */
+  orgNamespaces?: ReadonlySet<string> | null
 }
 
-export function ownsArgoApp(lens: TeamLensState, app: { spec?: { project?: string } }): boolean {
-  return teamOwns(lens, { project: app.spec?.project })
+/** Argo CD's `default` project is the platform's: every platform package is deployed in it. */
+const PLATFORM_ARGO_PROJECT = 'default'
+
+export function ownsArgoApp(lens: TeamFilterLens, app: { spec?: { project?: string } }): boolean {
+  const project = app.spec?.project
+  return teamOwns(lens, { project }) || Boolean(lens.platformTeam && (!project || project === PLATFORM_ARGO_PROJECT))
 }
 
-export function ownsNamespace(lens: TeamLensState, namespace: string | null | undefined): boolean {
-  return teamOwns(lens, { namespace })
+/** A namespace's things: the team's projects' namespaces, and for the Platform Team the platform's and the cluster's (no namespace). */
+export function ownsNamespace(lens: TeamFilterLens, namespace: string | null | undefined): boolean {
+  return teamOwns(lens, { namespace }) || Boolean(lens.platformTeam && (!namespace || isPlatformNamespace(namespace, lens.orgNamespaces)))
 }
+
+/** The pure predicates take the lens with the Platform Team's extras optional. */
+type TeamFilterLens = TeamLensState & { platformTeam?: boolean; orgNamespaces?: ReadonlySet<string> | null }
 
 /** An alert or metric sample, by the namespace its labels name. */
-export function ownsLabels(lens: TeamLensState, labels: Record<string, string | undefined> | null | undefined): boolean {
-  return teamOwns(lens, { namespace: labels?.namespace ?? labels?.exported_namespace })
+export function ownsLabels(lens: TeamFilterLens, labels: Record<string, string | undefined> | null | undefined): boolean {
+  return ownsNamespace(lens, labels?.namespace ?? labels?.exported_namespace)
 }
 
-export function ownsRun(lens: TeamLensState, run: { labels?: Record<string, string> | null; namespace?: string | null }): boolean {
+const PROJECT_TRIGGER = 'app-push-project-'
+
+/**
+ * A CI run: its project (label, else a project org's trigger), else its
+ * repository's Gitea owner among the organisations only the team's projects
+ * use (while those are unknown, an owner named like one of its projects), else
+ * its namespace. The namespace is NEVER widened to the platform's here: every
+ * organisation's app-ci runs in adhar-system. The Platform Team also owns the
+ * platform's own runs (library releases).
+ */
+export function ownsRun(lens: TeamFilterState | TeamFilterLens, run: { labels?: Record<string, string> | null; namespace?: string | null }): boolean {
   const l = run.labels ?? {}
-  return teamOwns(lens, { project: l['adhar.io/project'] }) ||
-    teamOwns(lens, { project: l['adhar.io/repo-owner'] }) ||
-    teamOwns(lens, { namespace: run.namespace })
+  const trigger = l['triggers.tekton.dev/trigger'] ?? ''
+  const project = l['adhar.io/project'] || (trigger.startsWith(PROJECT_TRIGGER) ? trigger.slice(PROJECT_TRIGGER.length) : undefined)
+  const owner = l['adhar.io/repo-owner']
+  const orgs = 'giteaOrgs' in lens ? lens.giteaOrgs : null
+  return teamOwns(lens, { project }) ||
+    Boolean(owner && (orgs ? orgs.has(owner) : teamOwns(lens, { project: owner }))) ||
+    teamOwns(lens, { namespace: run.namespace }) ||
+    Boolean(lens.platformTeam && isPlatformRun(l))
 }
 
 /** `owner/name`, or a bare name in the home organisation (how the Overview's repo lists name repositories). */
@@ -61,20 +105,30 @@ export function repoOwner(repo: string, home: string): string {
 
 export function ownsRepo(f: TeamFilterState, repo: string | null | undefined): boolean {
   if (!f.filtering || !f.giteaOrgs) return true
-  return Boolean(repo && f.giteaOrgs.has(repoOwner(repo, f.home)))
+  if (!repo) return false
+  const owner = repoOwner(repo, f.home)
+  if (f.giteaOrgs.has(owner)) return true
+  const name = repo.includes('/') ? repo.slice(repo.indexOf('/') + 1) : repo
+  return Boolean(f.platformTeam && platformTeamOwnsRepo({ full_name: `${owner}/${name}` }))
 }
 
 /**
- * The Gitea organisations of `team`'s projects: a project's own organisation
- * (`status.giteaOrganisation`), else the tenancy organisation's, where every
- * project kept its repositories before projects had their own.
+ * The Gitea organisations that hold only `team`'s repositories: each of its
+ * projects' own (`status.giteaOrganisation`), else the tenancy organisation's,
+ * where every project kept its repositories before projects had their own —
+ * unless a project of ANOTHER team keeps its repositories there too. Such a
+ * shared organisation names no team (shell-ui `teamGiteaOrgs`, the rule Develop
+ * → Repositories applies); counting it gave every team sharing it every
+ * repository in it, the platform's packages and libraries included.
  */
 export function teamGiteaOrgs(
   owners: readonly { project: string; teams: string[]; giteaOrganisation?: string }[],
   team: string,
   home: string,
 ): Set<string> {
-  return new Set(owners.filter((o) => o.teams.includes(team)).map((o) => o.giteaOrganisation || home))
+  const orgOf = (o: { giteaOrganisation?: string }) => o.giteaOrganisation || home
+  const shared = new Set(owners.filter((o) => !o.teams.includes(team)).map(orgOf))
+  return new Set(owners.filter((o) => o.teams.includes(team)).map(orgOf).filter((g) => !shared.has(g)))
 }
 
 /** A Plane project the way the Overview reads it, with the console's per-project settings. */
@@ -114,7 +168,7 @@ export function ownsPlaneProject(
 /* ───────────────────────── the hook ───────────────────────── */
 
 interface Owners {
-  owners?: Array<{ project: string; teams: string[]; giteaOrganisation?: string }>
+  owners?: Array<{ project: string; teams: string[]; namespaces?: string[]; giteaOrganisation?: string }>
 }
 
 /**
@@ -138,7 +192,7 @@ export function useTeamFilter() {
     staleTime: 60_000,
     retry: false,
   })
-  const ownersKey = (owners.data?.owners ?? []).map((o) => `${o.project}:${o.giteaOrganisation ?? ''}:${o.teams.join('+')}`).join(',')
+  const ownersKey = (owners.data?.owners ?? []).map((o) => `${o.project}:${o.giteaOrganisation ?? ''}:${o.teams.join('+')}:${(o.namespaces ?? []).join('+')}`).join(',')
   const slugsKey = team.projects.map((p) => p.slug).sort().join(',')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on content: the sets are fresh every render
   return useMemo(() => {
@@ -148,6 +202,8 @@ export function useTeamFilter() {
       namespaces: team.namespaces,
       giteaOrgs: owners.data ? teamGiteaOrgs(owners.data.owners ?? [], team.team, home) : null,
       home,
+      platformTeam: team.platformTeam,
+      orgNamespaces: owners.data ? new Set((owners.data.owners ?? []).flatMap((o) => o.namespaces?.length ? o.namespaces : [o.project])) : null,
     }
     const slugs = new Set(team.projects.map((p) => p.slug))
     return {
@@ -161,7 +217,7 @@ export function useTeamFilter() {
       repo: (name: string | null | undefined) => ownsRepo(state, name),
       plane: (p: PlaneProjectRef, meta?: PlaneProjectMeta) => ownsPlaneProject(state, p, meta, team.team, slugs),
     }
-  }, [team.key, ownersKey, slugsKey, home, owners.data ? 1 : 0])
+  }, [team.key, team.platformTeam, ownersKey, slugsKey, home, owners.data ? 1 : 0])
 }
 
 export type TeamFilter = ReturnType<typeof useTeamFilter>

@@ -3,6 +3,7 @@ import { Button, EmptyState, FilterBar, Skeleton, useTeamProjects } from '@adhar
 import { cn } from '@adhar/utils'
 import type { argoRollouts } from '@adhar/api-clients'
 import { useRollouts } from '../data/delivery.ts'
+import { projectAppsInScope } from '../data/team-deliver.ts'
 import { useAllArgoApps } from '../data/project-environments.ts'
 import {
   type ArgoAppLike,
@@ -63,15 +64,16 @@ export function Rollouts() {
     () => groupRollouts((q.data ?? []) as argoRollouts.Rollout[], argoApps).sort(byAppAttention),
     [q.data, argoApps],
   )
-  // The active team's projects, when a team is selected. Rollouts no project
-  // owns (platform packages) are nobody's services and are left out.
+  // The active team's projects, when a team is selected; the organisation's
+  // with none (the rollout list is cluster-wide). Rollouts no project owns
+  // (platform packages) are nobody's services and are left out.
   // Keyed on content: useTeamProjects returns a fresh set every render.
   const names = [...team.projectNames].sort().join(',')
-  const apps = useMemo(() => {
-    if (!team.filtering) return all
-    const mine = new Set(names ? names.split(',') : [])
-    return all.filter((a) => a.project && mine.has(a.project))
-  }, [all, team.filtering, names])
+  const orgNames = team.orgProjectNames ? [...team.orgProjectNames].sort().join(',') : null
+  const apps = useMemo(
+    () => projectAppsInScope(all, { filtering: team.filtering, projectNames: new Set(names ? names.split(',') : []), orgProjectNames: orgNames === null ? null : new Set(orgNames ? orgNames.split(',') : []), org: team.org }),
+    [all, team.filtering, names, orgNames, team.org],
+  )
 
   const summary = useMemo(() => summariseApps(apps), [apps])
   const projects = useMemo(() => projectOptions(apps), [apps])

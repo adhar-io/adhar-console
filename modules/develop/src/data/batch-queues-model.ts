@@ -255,6 +255,31 @@ export function belongsToTeam(q: VolcanoQueue, team: string): boolean {
   return Boolean(tier && q.metadata.name.endsWith(`-${team}-${tier}`))
 }
 
+/**
+ * Whether a leaf is the selected organisation's: by the organisation label the
+ * Team composition stamps, else by the `<org>-` its name starts with
+ * (`leafQueueName`). Organisation unknown: kept, never a reason to blank the page.
+ */
+export function belongsToOrg(q: VolcanoQueue, org: string | null | undefined): boolean {
+  if (!org) return true
+  const label = q.metadata.labels?.[ORG_LABEL]
+  return label ? label === org : q.metadata.name.startsWith(`${org}-`)
+}
+
+/**
+ * The leaves the lens shows: only the selected organisation's (an admin lists
+ * every organisation's cluster-wide, and every organisation's first team is
+ * `platform`, so a team name alone matched another organisation's leaves —
+ * 2027-01-02); of those, the team's, or all of the organisation's when the
+ * team has none (a lens never empties this page).
+ */
+export function leavesInLens<Q extends VolcanoQueue>(queues: readonly Q[], lens: { org?: string | null; team: string; filtering: boolean }): Q[] {
+  const ofOrg = queues.filter((q) => belongsToOrg(q, lens.org))
+  if (!lens.filtering) return ofOrg
+  const mine = ofOrg.filter((q) => belongsToTeam(q, lens.team))
+  return mine.length || !ofOrg.length ? mine : ofOrg
+}
+
 /* ─────────────────────────── gangs ─────────────────────────── */
 
 export type GangPhase = 'Pending' | 'Inqueue' | 'Running' | 'Completed' | 'Unknown'

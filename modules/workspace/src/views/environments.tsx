@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Button, CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, StatusBadge, teamOwns, useCan, useTeamProjects, useToast } from '@adhar/shell-ui'
+import { Button, CONSOLE_PERMISSIONS, DataTable, EmptyState, Modal, StatusBadge, useCan, useTeamProjects, useToast } from '@adhar/shell-ui'
+import { environmentOfTeam } from '../data/environment-team.ts'
 import { formatRelative } from '@adhar/utils'
 import {
   ENVIRONMENT_KINDS,
@@ -39,10 +40,11 @@ export function Environments() {
   const [removing, setRemoving] = useState<WorkspaceEnvironment | null>(null)
 
   // With a team selected, only the environments its projects deploy to (by
-  // namespace); a team that owns none sees none, as for services (team-lens.ts).
+  // namespace), plus the platform's own for its Platform Team; a team that owns
+  // none sees none, as for services (environment-team.ts).
   const team = useTeamProjects()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const all = useMemo(() => (q.data ?? []).filter((e) => teamOwns(team, { namespace: e.namespace })), [q.data, team.key])
+  const all = useMemo(() => (q.data ?? []).filter((e) => environmentOfTeam(team, e)), [q.data, team.key])
 
   return (
     <ViewShell

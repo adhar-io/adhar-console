@@ -128,7 +128,7 @@ export function useScope(): Scope {
   // Matched by the control plane's project names (a console slug is not one),
   // and only the organisation's: the list holds every organisation's projects.
   const namespaces = useMemo(
-    () => scopeNamespaces(q.data ?? [], { selected: namespace, platform, projectFilter: team.filtering ? team.projectNames : undefined, orgProjects: team.orgProjectNames }),
+    () => scopeNamespaces(q.data ?? [], { selected: namespace, platform, projectFilter: team.filtering ? team.projectNames : undefined, orgProjects: team.orgProjectNames, org: team.org, platformTeam: team.platformTeam }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [q.data, namespace, platform, team.key],
   )

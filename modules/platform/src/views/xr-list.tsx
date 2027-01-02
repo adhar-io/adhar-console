@@ -607,7 +607,9 @@ export function XrList({
   }
 
   // The selected team's resources (the organisation's with no team): xrVisible.
-  const rows = ((q.data ?? []) as unknown as XR[]).filter((r) => xrVisible(r, lens))
+  // A list response leaves `kind` off its items; the page knows what it lists.
+  const listKind = claimKind(config)
+  const rows = ((q.data ?? []) as unknown as XR[]).filter((r) => xrVisible({ ...r, kind: r.kind ?? listKind }, lens))
 
   const keyOf = (r: XR) => r.metadata.uid ?? `${r.metadata.namespace ?? '-'}/${r.metadata.name}`
   // What "select all" means: every row the filters currently show.

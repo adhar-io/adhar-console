@@ -17,7 +17,7 @@ import {
 } from './platform-model.ts'
 import { defaultScope, type ScopeLens, type ScopeProject, type Scoped } from './scope.ts'
 import { isAdrFile, type RemoteAdrFile } from './adr-sync.ts'
-import { applicationsInScope } from './tenant-apps.ts'
+import { applicationsInScope, reposInScope } from './tenant-apps.ts'
 
 /**
  * Live platform data for the Design module — every read goes through the
@@ -202,7 +202,9 @@ export function usePlatformCatalog(enabled = true): PlatformCatalog {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scopedApps = useMemo(() => applicationsInScope((apps.data ?? []) as AppXR[], team), [apps.data, team.key])
   const repos = useGiteaRepos(enabled)
-  const teamRepos = useMemo(() => (repos.data ?? []).filter((r) => !isPlatformRepo(r)).slice(0, MAX_DESCRIPTOR_REPOS), [repos.data])
+  // With a team selected, only its repositories: the applications above are narrowed, so the repos must be (tenant-apps.ts).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const teamRepos = useMemo(() => reposInScope((repos.data ?? []).filter((r) => !isPlatformRepo(r)), team, scopedApps).slice(0, MAX_DESCRIPTOR_REPOS), [repos.data, team.key, scopedApps])
   const descriptors = useQuery({
     queryKey: ['design', 'catalog-info', org, teamRepos.map((r) => `${r.name}@${r.default_branch}:${r.updated_at}`).join(',')],
     enabled: enabled && teamRepos.length > 0,

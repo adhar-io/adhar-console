@@ -48,6 +48,8 @@ import { type LiveGroups, sharedLiveGroups } from '../tenancy/entitlement.ts'
 import { createPlaneProject, type PlaneProjectInput } from './plane-project.ts'
 import { planeApiForWorkspace } from '../support/plane.ts'
 import { listProjectOwners, type ProjectOwner, projectOwnership } from '../tenancy/org-projects.ts'
+import { foreignScope } from '../tenancy/foreign-scope.ts'
+import { namespaceOrgs } from '../tenancy/namespace-orgs.ts'
 import {
   confirmOrgAdminLive,
   decideOrgScoped,
@@ -126,6 +128,8 @@ export interface WorkspaceDeps {
   teamXrs(): Promise<TeamXrSummary[] | null>
   /** Every Project XR with its organisation and team; null when the cluster cannot say. */
   projectOwners(): Promise<ProjectOwner[] | null>
+  /** Namespace → organisation slug from the namespaces' labels (tenancy/namespace-orgs.ts). */
+  namespaceOrgs?(): Promise<ReadonlyMap<string, string>>
   /** Every Project XR with who declared it; null when the cluster cannot say. */
   projectXrs(): Promise<DeclaredXr[] | null>
   /** The Plane project of a project just created (workspace/plane-project.ts). */
@@ -154,6 +158,7 @@ const DEFAULT_DEPS: WorkspaceDeps = {
   deleteConsoleXr: (m) => deleteConsoleXr(m),
   teamXrs: () => listTeamXrs(),
   projectOwners: () => listProjectOwners(),
+  namespaceOrgs: () => namespaceOrgs(),
   projectXrs: () => listDeclaredXrs('Project'),
   createPlaneProject: (org, project) => createPlaneProject(planeApiForWorkspace(org, '', env), project),
   consoleUrl: () => (env('AUTH_PUBLIC_URL') ?? env('ADHAR_CONSOLE_URL'))?.replace(/\/$/, '') || undefined,
@@ -1470,10 +1475,11 @@ function toProject(doc: StoredDoc<ProjectDoc>) {
 }
 
 async function listProjects(ctx: Ctx): Promise<Response> {
-  const [docs, teams, owners] = await Promise.all([
+  const [docs, teams, owners, nsOrgs] = await Promise.all([
     ctx.store.list<ProjectDoc>(KIND.project),
     teamDocs(ctx),
     ctx.deps.projectOwners(),
+    ctx.deps.namespaceOrgs ? ctx.deps.namespaceOrgs().catch(() => null) : Promise.resolve(null),
   ])
   const known = new Set(teams.map((t) => t.data.slug))
   return json({
@@ -1486,6 +1492,10 @@ async function listProjects(ctx: Ctx): Promise<Response> {
     // teams that own it, also the ones the console holds no record of. What
     // the catalog and the delivery views narrow by.
     owners: projectOwnership(ctx.org.slug, docs.map((d) => d.data), owners, known),
+    // Other organisations' namespaces and Harbor projects, so a view with no
+    // team selected can leave them out (tenancy/foreign-scope.ts). Absent when
+    // the namespaces could not be read: nothing is then hidden.
+    ...(nsOrgs ? { foreign: foreignScope(ctx.org.slug, nsOrgs) } : {}),
   })
 }
 

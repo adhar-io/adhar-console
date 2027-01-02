@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { isPlatformRun, isPlatformTeam, lensOrAll, orgOwns, platformTeamOwnsRepo, teamGiteaOrgs, teamNamespaces, teamOwns, teamProjectLens, teamProjectNames } from './team-lens.ts'
+import { isPlatformRun, isPlatformTeam, lensOrAll, ofAnotherOrganisation, orgOwns, platformTeamOwnsRepo, teamGiteaOrgs, teamNamespaces, teamOwns, teamProjectLens, teamProjectNames } from './team-lens.ts'
 
 Deno.test('lensOrAll narrows while something matches', () => {
   assertEquals(lensOrAll([1, 2, 3, 4], (n) => n % 2 === 0), [2, 4])
@@ -97,4 +97,16 @@ Deno.test('the Platform Team owns the platform\'s repositories in the platform o
 
 Deno.test('a library release is a platform run; an application build is not', () => {
   assertEquals([isPlatformRun({ 'adhar.io/library': 'adhar-kit' }), isPlatformRun({ 'tekton.dev/pipeline': 'app-ci' }), isPlatformRun(undefined)], [true, false, false])
+})
+
+Deno.test('ofAnotherOrganisation: by namespace, Harbor project or a named organisation; unknown stays', () => {
+  const lens = { org: 'adhar', foreignNamespaces: new Set(['acme-dev']), foreignHarborProjects: new Set(['acme']) }
+  assertEquals([
+    ofAnotherOrganisation(lens, { namespace: 'acme-dev' }),
+    ofAnotherOrganisation(lens, { harborProject: 'acme' }),
+    ofAnotherOrganisation(lens, { organisation: 'acme' }),
+    ofAnotherOrganisation(lens, { organisation: 'default' }),
+    ofAnotherOrganisation(lens, { namespace: 'adhar-system', harborProject: 'library', organisation: 'adhar' }),
+    ofAnotherOrganisation({}, { namespace: 'acme-dev', organisation: 'acme' }),
+  ], [true, true, true, false, false, false])
 })

@@ -48,3 +48,15 @@ Deno.test('while the organisation\'s projects are unknown only direct teams coun
   assertEquals(planeProjectTeams(projects[0], undefined, undefined, 'adhar'), [])
   assertEquals(planeProjectTeams(projects[0], { teams: ['platform'] }, undefined, 'adhar'), ['platform'])
 })
+
+Deno.test('the platform organisation\'s Platform Team also sees the Plane projects no team owns', () => {
+  assertEquals(planeProjectsOfTeam(projects, new Map(), known, 'adhar', 'platform', true).map((p) => p.id), ['Adhar', 'Scratch', 'Web'])
+  // Any other team still sees none of them.
+  assertEquals(planeProjectsOfTeam(projects, new Map(), known, 'adhar', 'pariksha', false).map((p) => p.id), ['Pariksha', 'Web'])
+})
+
+Deno.test('Define\'s project list tells the lens whether the Platform Team is selected', async () => {
+  const src = await Deno.readTextFile(new URL('./plane.ts', import.meta.url))
+  assertEquals(/planeProjectsOfTeam\(all\.data, metaById, owned\.data, organisation, team, platformTeam\)/.test(src), true)
+  assertEquals(/const \{ platformTeam \} = useTeamProjects\(\)/.test(src), true)
+})

@@ -16,6 +16,7 @@ import {
   xrProject,
 } from './delivery.ts'
 import { useWatchSignal } from './live.ts'
+import { kargoOfOrg } from './team-deliver.ts'
 
 /**
  * Data for **Deliver → Environments**, organised Project → its environments.
@@ -63,10 +64,17 @@ export function projectOptions(
 
 /**
  * Narrow the options to the active team's projects (Org → Team → Project).
- * A team that owns none of them has no project to choose.
+ * A team that owns none of them has no project to choose. With no team, the
+ * organisation's (and the platform's environments in the platform
+ * organisation): Argo CD applications and Kargo stages are cluster-wide and
+ * named every organisation's projects (kargoOfOrg).
  */
-export function teamFilter(options: readonly ProjectOption[], team: { filtering: boolean; slugs: ReadonlySet<string> }): ProjectOption[] {
-  return team.filtering ? options.filter((o) => team.slugs.has(o.name)) : [...options]
+export function teamFilter(
+  options: readonly ProjectOption[],
+  team: { filtering: boolean; slugs: ReadonlySet<string>; orgProjectNames?: ReadonlySet<string> | null; org?: string | null },
+): ProjectOption[] {
+  if (team.filtering) return options.filter((o) => team.slugs.has(o.name))
+  return options.filter((o) => kargoOfOrg(team, { project: o.name }))
 }
 
 export function useProjectEnvironmentsData(project: string | undefined) {
@@ -84,9 +92,16 @@ export function useProjectEnvironmentsData(project: string | undefined) {
   )
   // Keyed on content: useTeamProjects returns a fresh set every render.
   const names = [...team.projectNames].sort().join(',')
+  const orgNames = team.orgProjectNames ? [...team.orgProjectNames].sort().join(',') : null
   const scoped = useMemo(
-    () => teamFilter(options, { filtering: team.filtering, slugs: new Set(names ? names.split(',') : []) }),
-    [options, team.filtering, names],
+    () =>
+      teamFilter(options, {
+        filtering: team.filtering,
+        slugs: new Set(names ? names.split(',') : []),
+        orgProjectNames: orgNames === null ? null : new Set(orgNames ? orgNames.split(',') : []),
+        org: team.org,
+      }),
+    [options, team.filtering, names, orgNames, team.org],
   )
   // A link to a project of another team does not survive switching teams.
   const active = project && scoped.some((o) => o.name === project) ? project : scoped[0]?.name

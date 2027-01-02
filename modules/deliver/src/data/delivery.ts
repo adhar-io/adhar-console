@@ -3,7 +3,7 @@ import { argocd, argoRollouts, harbor, k8s, kargo, nexus, trivy } from '@adhar/a
 import { useCallback, useMemo } from 'react'
 import { orgOwns, useArgocdProject, useHarborProject, useLiveToolPoll, useTeamProjects } from '@adhar/shell-ui'
 import { useWatchSignal } from './live.ts'
-import { argoAppOfTeam, kargoOfTeam, registryRepoOfTeam, teamApplicationNames } from './team-deliver.ts'
+import { argoAppOfOrg, argoAppOfTeam, harborProjectsInScope, kargoOfOrg, kargoOfTeam, registryRepoOfTeam, teamApplicationNames } from './team-deliver.ts'
 import {
   deleteApplication,
   fetchManagedResources,
@@ -190,26 +190,26 @@ const KARGO = 'kargo.akuity.io'
 const TRIVY = 'aquasecurity.github.io'
 
 /**
- * Argo CD applications. With no team selected, those of the console's Argo CD
- * project, as always. With a team selected, the team's: they live in its
- * projects' own AppProjects, so every application is read (the same list and
- * cache as `useAllArgoApps`) and only the team's kept — platform packages
- * (`default`) belong to no team (team-deliver.ts).
+ * Argo CD applications. Every application is read (the same list and cache as
+ * `useAllArgoApps`): a project's applications live in its own AppProject, so
+ * the console's one configured project missed all of them. With a team
+ * selected, the team's (and the platform's packages for the Platform Team);
+ * with none, the organisation's (team-deliver.ts).
  */
 export function useApplications() {
   const project = useArgocdProject()
   const team = useTeamProjects()
-  const scoped = team.filtering
+  const orgKey = team.orgProjectNames ? [...team.orgProjectNames].sort().join(',') : null
   const select = useCallback(
-    (apps: argocd.Application[]) => apps.filter((a) => argoAppOfTeam(team, a)),
+    (apps: argocd.Application[]) => apps.filter((a) => (team.filtering ? argoAppOfTeam(team, a) : argoAppOfOrg(team, a, project))),
     // Keyed on content: useTeamProjects returns fresh sets every render.
-    [team.key],
+    [team.key, orgKey, project],
   )
   return useQuery({
-    queryKey: scoped ? ['argocd', 'apps', '*all*'] : ['argocd', 'apps', project],
-    queryFn: () => (scoped ? argocdClient.listApplications() : argocdClient.listApplications(project)),
+    queryKey: ['argocd', 'apps', '*all*'],
+    queryFn: () => argocdClient.listApplications(),
     refetchInterval: useArgoAppsSignal(),
-    ...(scoped ? { select } : {}),
+    select,
   })
 }
 
@@ -320,16 +320,18 @@ export function useRollbackApplication() {
 const ALL_PROJECTS = ''
 
 /**
- * Kargo objects of the selected team only (its projects' Kargo namespaces);
- * every one with no team. Applied as the queries' `select`, so the cache stays
- * cluster-wide and switching team needs no refetch.
+ * Kargo objects of the selected team only (its projects' Kargo namespaces, and
+ * the platform's environments for the Platform Team); with no team, the
+ * organisation's (team-deliver.ts). Applied as the queries' `select`, so the
+ * cache stays cluster-wide and switching team needs no refetch.
  */
 function useKargoTeamSelect<T extends { project: string }>() {
   const team = useTeamProjects()
+  const orgKey = team.orgProjectNames ? [...team.orgProjectNames].sort().join(',') : null
   return useCallback(
-    (xs: T[]) => (team.filtering ? xs.filter((x) => kargoOfTeam(team, x)) : xs),
+    (xs: T[]) => xs.filter((x) => (team.filtering ? kargoOfTeam(team, x) : kargoOfOrg(team, x))),
     // Keyed on content: useTeamProjects returns fresh sets every render.
-    [team.key],
+    [team.key, orgKey],
   )
 }
 
@@ -551,9 +553,17 @@ export function useRegistryArtifacts(limitRepos = 60) {
 }
 
 export function useHarborProjects() {
+  // Never another organisation's own project (team-deliver.ts harborProjectsInScope).
+  const team = useTeamProjects()
+  const select = useCallback(
+    (list: harbor.Project[]) => harborProjectsInScope(team, list),
+    // Keyed on content: useTeamProjects returns fresh sets every render.
+    [team.key], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   return useQuery({
     queryKey: ['harbor', 'projects'],
     queryFn: () => harborClient.listProjects(),
+    select,
     staleTime: 60_000,
   })
 }

@@ -1,4 +1,6 @@
 import { kargo } from '@adhar/api-clients'
+import { PLATFORM_ORG } from '@adhar/shell-ui'
+import { PLATFORM_ENVIRONMENTS } from './functions-model.ts'
 
 /**
  * Which projects, applications and namespaces Develop's lists (Functions,
@@ -21,6 +23,10 @@ export interface DevelopLens {
   namespaces: ReadonlySet<string>
   /** Every project of the organisation; null while unknown. */
   orgProjectNames: ReadonlySet<string> | null
+  /** The selected organisation's slug; null/absent while unknown. */
+  org?: string | null
+  /** The platform organisation's Platform Team is selected (shell-ui isPlatformTeam). */
+  platformTeam?: boolean
 }
 
 type Named = { metadata: { name: string } }
@@ -52,15 +58,28 @@ export interface NamespaceScope {
   mine: ReadonlySet<string>
   /** Namespaces of OTHER organisations' projects, hidden with no team selected. */
   foreign: ReadonlySet<string>
+  /**
+   * The platform's own environments (`dev`/`test`/`prod`) are shown: in the
+   * platform organisation with no team, or to its Platform Team. Until
+   * 2027-01-02 every team lost them (Platform Team included) and every
+   * tenant organisation saw them with no team selected.
+   */
+  platform: boolean
 }
 
 export function namespaceScope(projects: readonly kargo.ProjectLike[], lens: DevelopLens): NamespaceScope {
   const { org, mine } = scopeProjects(projects, lens)
   const own = new Set(org.flatMap(namespacesOf))
+  const tenant = Boolean(lens.org && lens.org !== PLATFORM_ORG)
+  const platform = lens.filtering ? Boolean(lens.platformTeam) : !tenant
   return {
     filtering: lens.filtering,
-    mine: new Set([...(lens.filtering ? lens.namespaces : []), ...mine.flatMap(namespacesOf)]),
-    foreign: new Set(projects.filter((p) => !org.includes(p)).flatMap(namespacesOf).filter((n) => !own.has(n))),
+    mine: new Set([...(lens.filtering ? lens.namespaces : []), ...mine.flatMap(namespacesOf), ...(lens.filtering && platform ? PLATFORM_ENVIRONMENTS : [])]),
+    foreign: new Set([
+      ...projects.filter((p) => !org.includes(p)).flatMap(namespacesOf),
+      ...(tenant ? PLATFORM_ENVIRONMENTS : []),
+    ].filter((n) => !own.has(n))),
+    platform,
   }
 }
 

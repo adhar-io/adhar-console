@@ -140,6 +140,34 @@ export function isPlatformRun(labels: Record<string, string> | undefined): boole
   return Boolean(labels?.['adhar.io/library'])
 }
 
+/** What the projects endpoint says belongs to other organisations (shell-ui useTeamProjects). */
+export interface ForeignLens {
+  org?: string | null
+  foreignNamespaces?: ReadonlySet<string>
+  foreignHarborProjects?: ReadonlySet<string>
+}
+
+/**
+ * Whether an item is ANOTHER organisation's: it lives in one of their
+ * namespaces, comes from one of their Harbor projects, or names another
+ * organisation outright. Lists read with a platform-staff identity hold every
+ * organisation's; this is what keeps the Adhar organisation's pages to its own
+ * with no team selected. Unknown stays visible. The platform tenant id
+ * `default` is the platform organisation.
+ */
+export function ofAnotherOrganisation(
+  lens: ForeignLens,
+  ref: { namespace?: string | null; harborProject?: string | null; organisation?: string | null },
+): boolean {
+  if (ref.namespace && lens.foreignNamespaces?.has(ref.namespace)) return true
+  if (ref.harborProject && lens.foreignHarborProjects?.has(ref.harborProject)) return true
+  if (ref.organisation && lens.org) {
+    const o = ref.organisation === 'default' ? PLATFORM_ORG : ref.organisation
+    return o !== lens.org
+  }
+  return false
+}
+
 /**
  * Whether an item belongs to the selected ORGANIZATION (team or not), for lists
  * read straight from the control plane, which holds every organization's

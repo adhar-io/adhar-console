@@ -12,8 +12,9 @@
  * `owners` says, not the console record, which can name a team that is gone.
  *
  * Like services (`teamProjectLens`), a team that owns none sees none: there is
- * no fallback to the organisation, and a project linked to nothing belongs to
- * no team.
+ * no fallback to the organisation. A project linked to nothing belongs to no
+ * project team; in the platform organisation it is the platform's own, so the
+ * Platform Team (shell-ui isPlatformTeam) sees it (2027-01-02).
  */
 import { type AdharProjects, linkedAdharProject, type PlaneSide } from './project-adhar.ts'
 
@@ -38,14 +39,22 @@ export function planeProjectTeams(
   return [...new Set([...direct, ...viaProject])]
 }
 
-/** `projects` narrowed to those `team` owns; every one when no team is selected. */
+/**
+ * `projects` narrowed to those `team` owns (and, for the platform
+ * organisation's Platform Team, those no team owns); every one when no team
+ * is selected.
+ */
 export function planeProjectsOfTeam<P extends PlaneSide & { id: string }>(
   projects: readonly P[],
   metas: ReadonlyMap<string, PlaneProjectMeta>,
   known: AdharProjects | undefined,
   organisation: string,
   team: string,
+  platformTeam = false,
 ): P[] {
   if (!team) return [...projects]
-  return projects.filter((p) => planeProjectTeams(p, metas.get(p.id), known, organisation).includes(team))
+  return projects.filter((p) => {
+    const teams = planeProjectTeams(p, metas.get(p.id), known, organisation)
+    return teams.includes(team) || (platformTeam && teams.length === 0)
+  })
 }

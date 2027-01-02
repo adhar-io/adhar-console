@@ -14,7 +14,7 @@
  *     the common keys, written to the `adhar.io/*` ones.
  */
 
-import { orgOwns, type TeamLensState, teamOwns } from '@adhar/shell-ui'
+import { orgOwns, PLATFORM_ORG, type TeamLensState, teamOwns } from '@adhar/shell-ui'
 import { toYaml } from './manifest-yaml.ts'
 
 export const PAUSED_ANNOTATION = 'crossplane.io/paused'
@@ -97,26 +97,73 @@ export function ownership(xr: XrLike): Record<OwnershipKey, string | undefined> 
   return out
 }
 
-/**
- * The control-plane project a resource belongs to: its `adhar.io/project`
- * label, else the `project` it was asked for. Undefined for the platform's own.
- */
-export function xrProject(xr: XrLike & { spec?: { parameters?: Record<string, unknown> } }): string | undefined {
-  const p = xr.spec?.parameters?.project
-  return xr.metadata.labels?.['adhar.io/project'] || (typeof p === 'string' && p ? p : undefined)
+type XrWithParams = XrLike & { spec?: { parameters?: Record<string, unknown> } }
+
+function param(xr: XrWithParams, key: string): string | undefined {
+  const v = xr.spec?.parameters?.[key]
+  return typeof v === 'string' && v ? v : undefined
 }
 
 /**
- * Whether a resource shows in the lists (2027-01-01). With a team selected,
- * only what the team's projects own, by project or by the namespace it sits
- * in; the platform's own are nobody's and stay out. With none, everything of
- * this organisation and the platform's own, but never a resource of a project
- * another organisation holds (the control plane lists every organisation's).
+ * The control-plane project a resource belongs to: its `adhar.io/project`
+ * label, else the `project` it was asked for; a Project is its own.
+ * Undefined for the platform's own.
  */
-export function xrVisible(xr: XrLike & { spec?: { parameters?: Record<string, unknown> } }, lens: TeamLensState & { orgProjectNames: ReadonlySet<string> | null }): boolean {
+export function xrProject(xr: XrWithParams): string | undefined {
+  return xr.metadata.labels?.['adhar.io/project'] || param(xr, 'project') ||
+    (xr.kind === 'Project' ? param(xr, 'name') || xr.metadata.name : undefined)
+}
+
+/**
+ * The organisation a resource belongs to: its `adhar.io/organisation` label,
+ * else the `organisation` it was asked for; an Organisation is its own.
+ */
+export function xrOrganisation(xr: XrWithParams): string | undefined {
+  return xr.metadata.labels?.['adhar.io/organisation'] || param(xr, 'organisation') ||
+    (xr.kind === 'Organisation' ? param(xr, 'name') || xr.metadata.name : undefined)
+}
+
+/** The team a resource belongs to: its `adhar.io/team` label or `team` parameter; a Team is its own (`name`). */
+export function xrTeam(xr: XrWithParams): string | undefined {
+  return xr.metadata.labels?.['adhar.io/team'] || param(xr, 'team') || (xr.kind === 'Team' ? param(xr, 'name') : undefined)
+}
+
+export interface XrLens extends TeamLensState {
+  orgProjectNames: ReadonlySet<string> | null
+  /** The selected organisation's slug; null while unknown. */
+  org?: string | null
+  /** The selected team's slug ('' for none). */
+  team?: string
+  /** The platform organisation's Platform Team is selected (shell-ui isPlatformTeam). */
+  platformTeam?: boolean
+}
+
+/**
+ * Whether a resource shows in the lists.
+ *
+ * Never another organisation's (the control plane lists every organisation's);
+ * nor, in a tenant organisation, the platform's own (no organisation, no
+ * project: PlatformConfig, AdharPlatform). With no team selected, everything
+ * else of the organisation. With a team selected: the organisation it works in,
+ * its own Team, everything its projects own (by project, team or namespace),
+ * and for the platform organisation's Platform Team the platform's own
+ * resources too. Until 2027-01-02 a selected team saw only its projects'
+ * resources, so Organisation and Team — which belong to no project — never
+ * showed at all, and with no team every organisation's Team and Organisation
+ * did.
+ */
+export function xrVisible(xr: XrWithParams, lens: XrLens): boolean {
   const project = xrProject(xr)
-  if (lens.filtering) return teamOwns(lens, { project, namespace: xr.metadata.namespace })
-  return !project || orgOwns(lens.orgProjectNames, project)
+  const org = xrOrganisation(xr)
+  const lensOrg = lens.org || null
+  if (lensOrg && org && org !== lensOrg) return false
+  if (lensOrg && lensOrg !== PLATFORM_ORG && !org && !project) return false
+  if (!lens.filtering) return !project || orgOwns(lens.orgProjectNames, project)
+  if (xr.kind === 'Organisation') return true
+  const team = xrTeam(xr)
+  if (team && lens.team && team === lens.team) return true
+  if (teamOwns(lens, { project, namespace: xr.metadata.namespace })) return true
+  return Boolean(lens.platformTeam && !project && !team)
 }
 
 /* ───── state ───── */

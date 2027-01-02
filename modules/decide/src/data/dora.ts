@@ -293,8 +293,9 @@ export function useDora(scope: DecideScope, envParam?: string, appParam?: string
       if (r) refs.set(d.id, r)
     }
     const scopedRuns = (runs.data ?? []).filter((r) => {
-      if (!scope.inScope) return true
       const p = r.project ?? (r.repo ? appProject.get(r.repo) : undefined)
+      // Unscoped: every run of the organisation, and runs naming no project; never another organisation's.
+      if (!scope.inScope) return !p || scope.matches(p)
       return !!p && scope.matches(p)
     })
     return { all, envDeploys, refs, scopedRuns, apps: appKeys, app }

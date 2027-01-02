@@ -1,3 +1,4 @@
+import { PLATFORM_ORG } from '@adhar/shell-ui'
 import { CONTROL_PLANE_NS } from './gvr.ts'
 
 /**
@@ -48,7 +49,16 @@ export function projectNamespaces(p: ProjectXR): ScopeNamespace[] {
  */
 export function scopeNamespaces(
   projects: readonly ProjectXR[],
-  opts: { selected?: string; platform?: boolean; projectFilter?: ReadonlySet<string>; orgProjects?: ReadonlySet<string> | null } = {},
+  opts: {
+    selected?: string
+    platform?: boolean
+    projectFilter?: ReadonlySet<string>
+    orgProjects?: ReadonlySet<string> | null
+    /** The selected organisation's slug; null/absent while unknown. */
+    org?: string | null
+    /** The platform organisation's Platform Team is selected (shell-ui isPlatformTeam). */
+    platformTeam?: boolean
+  } = {},
 ): ScopeNamespace[] {
   if (opts.selected) return [{ namespace: opts.selected, role: 'selected' }]
   let chosen = [...projects]
@@ -64,7 +74,13 @@ export function scopeNamespaces(
       out.push(n)
     }
   }
-  if (opts.platform && !opts.projectFilter && !seen.has(CONTROL_PLANE_NS)) out.push({ namespace: CONTROL_PLANE_NS, role: 'platform' })
+  // The platform's own workflows (adhar-system) belong to the platform
+  // organisation: shown to its staff with no team, or with its Platform Team;
+  // never in a tenant organisation. Until 2027-01-02 the Platform Team lost
+  // them and a tenant organisation with no team selected showed them.
+  const platformOrg = !opts.org || opts.org === PLATFORM_ORG
+  const platformShown = opts.projectFilter ? Boolean(opts.platformTeam) : platformOrg
+  if (opts.platform && platformShown && !seen.has(CONTROL_PLANE_NS)) out.push({ namespace: CONTROL_PLANE_NS, role: 'platform' })
   return out
 }
 

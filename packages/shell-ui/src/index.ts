@@ -293,7 +293,7 @@ export { autofocusSearch, useIsWide, useMediaQuery } from './use-media-query.ts'
 export { useElementWidth } from './use-element-size.ts'
 export { type TeamProject, type TeamProjects, useTeamProjects } from './team-scope.tsx'
 export { fetchGiteaOrgs, type GiteaOrgs, giteaOrgsQueryKey, giteaRepoListQuery, giteaReposAcrossKey, useGiteaOrgs, useGiteaReposAcross } from './gitea-orgs.ts'
-export { isPlatformRepo, isPlatformRun, isPlatformTeam, lensOrAll, orgOwns, PLATFORM_ORG, PLATFORM_REPOS, PLATFORM_TEAM, platformTeamOwnsRepo, teamGiteaOrgs, teamNamespaces, type TeamLensState, teamOwns, teamProjectLens, teamProjectNames, type TeamRef } from './team-lens.ts'
+export { type ForeignLens, isPlatformRepo, isPlatformRun, isPlatformTeam, lensOrAll, ofAnotherOrganisation, orgOwns, PLATFORM_ORG, PLATFORM_REPOS, PLATFORM_TEAM, platformTeamOwnsRepo, teamGiteaOrgs, teamNamespaces, type TeamLensState, teamOwns, teamProjectLens, teamProjectNames, type TeamRef } from './team-lens.ts'
 export { type TeamAction, type TeamSummary, useTeams, type UseTeams } from './use-teams.ts'
 export {
   buildMatcher,

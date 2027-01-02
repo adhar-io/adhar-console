@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@^1.0.0'
 import { lensOrAll } from '@adhar/shell-ui'
 import {
+  belongsToOrg,
   belongsToTeam,
   candidateQueueNames,
   descriptorOf,
@@ -10,6 +11,7 @@ import {
   gangProgress,
   gangRow,
   gangRows,
+  leavesInLens,
   nativePathNote,
   type PodGroup,
   parseQuantity,
@@ -222,6 +224,27 @@ Deno.test('team lens: by label, by name, and never an empty page', () => {
   assertEquals(lensOrAll(qs, (q) => belongsToTeam(q, 'data')).length, 3)
   // A label that names another team is believed over a name that happens to match.
   assert(!belongsToTeam(queue('acme-web-prod', { labels: { 'adhar.io/team': 'payments' } }), 'web'))
+})
+
+Deno.test('leaves: only the selected organisation\'s, then the team\'s, and never an empty page', () => {
+  // As the Team composition stamps them (compositions/team/local.yaml); acme's first team is also `platform`.
+  const leaf = (org: string, team: string, tier: string) => queue(`${org}-${team}-${tier}`, { labels: { 'adhar.io/organisation': org, 'adhar.io/team': team, 'adhar.io/tier': tier } })
+  const qs = [leaf('adhar', 'platform', 'dev'), leaf('adhar', 'pariksha', 'dev'), leaf('acme', 'platform', 'dev'), queue('adhar-legacy-prod'), queue('acme-old-prod')]
+  const names = (l: Parameters<typeof leavesInLens>[1]) => leavesInLens(qs, l).map((q) => q.metadata.name)
+  assertEquals(names({ org: 'adhar', team: '', filtering: false }), ['adhar-platform-dev', 'adhar-pariksha-dev', 'adhar-legacy-prod'])
+  assertEquals(names({ org: 'adhar', team: 'platform', filtering: true }), ['adhar-platform-dev'])
+  assertEquals(names({ org: 'acme', team: 'platform', filtering: true }), ['acme-platform-dev'])
+  // A team with no leaf sees its organisation's, not every organisation's.
+  assertEquals(names({ org: 'adhar', team: 'data', filtering: true }), ['adhar-platform-dev', 'adhar-pariksha-dev', 'adhar-legacy-prod'])
+  // Organisation unknown: nothing is hidden for belonging elsewhere.
+  assertEquals(names({ org: null, team: '', filtering: false }).length, 5)
+  assert(!belongsToOrg(leaf('acme', 'platform', 'dev'), 'adhar'))
+})
+
+Deno.test('the queues view narrows through leavesInLens with the selected organisation', async () => {
+  const src = await Deno.readTextFile(new URL('../views/batch-queues.tsx', import.meta.url))
+  assert(/leavesInLens\(all\.filter\(\(q\) => leaves\.some\(\(r\) => r\.name === q\.metadata\.name\)\), \{ org, team, filtering \}\)/.test(src))
+  assert(/const \{ team, filtering, org \} = useTeamProjects\(\)/.test(src))
 })
 
 Deno.test('descriptor: absent means the native path, refused means unknown', () => {

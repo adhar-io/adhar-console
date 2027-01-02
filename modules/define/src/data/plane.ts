@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { plane } from '@adhar/api-clients'
-import { useAppConfigSettled, usePlaneWorkspace, useTeamScope, useToolPublicUrl } from '@adhar/shell-ui'
+import { useAppConfigSettled, usePlaneWorkspace, useTeamProjects, useTeamScope, useToolPublicUrl } from '@adhar/shell-ui'
 import { activeProjectKey } from './active-project.ts'
 import { workspacePending } from './plane-error.ts'
 import { KIND, patchDoc, type ProjectMeta, useProjectMetas } from './planning-store.ts'
@@ -66,6 +66,8 @@ export function useProjects() {
   const all = useWorkspaceProjects()
   const organisation = usePlaneWorkspace()
   const { team, filtering } = useTeamScope()
+  // The platform organisation's Platform Team also owns what no project does.
+  const { platformTeam } = useTeamProjects()
   const metas = useProjectMetas()
   const owned = useAdharProjects(filtering)
   // Ownership that cannot be read narrows nothing, as for services (team-scope.tsx).
@@ -73,7 +75,7 @@ export function useProjects() {
   // Not narrowed yet is not "none": keep loading rather than flash an empty list.
   const pending = metas.isLoading || owned.isLoading
   const metaById = new Map((metas.data ?? []).map((d) => [d.id, d.data] as const))
-  const data = pending ? undefined : planeProjectsOfTeam(all.data, metaById, owned.data, organisation, team)
+  const data = pending ? undefined : planeProjectsOfTeam(all.data, metaById, owned.data, organisation, team, platformTeam)
   return { ...all, data, isLoading: pending, isPending: pending }
 }
 

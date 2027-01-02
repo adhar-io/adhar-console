@@ -2,7 +2,7 @@ import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1'
 import {
   composedRefs, compositionOf,
   attentionItems, changeLog, cloneManifest, cloneName, filterXrs, groupXrs, ownership, ownershipPatch,
-  pausePatch, protectPatch, toCsv, toYamlBundle, validLabelValue, type XrLike, xrProject, xrState, xrVisible,
+  pausePatch, protectPatch, toCsv, toYamlBundle, validLabelValue, type XrLike, xrOrganisation, xrProject, xrState, xrTeam, xrVisible,
 } from './xr-ops.ts'
 
 const NOW = Date.parse('2026-10-11T12:00:00Z')
@@ -152,4 +152,55 @@ Deno.test('xrVisible: a selected team sees its projects\' resources, nobody else
   assertEquals(rows.filter((r) => xrVisible(r, { ...team, filtering: false, orgProjectNames: null })).length, 6)
   assertEquals(xrProject(rows[0]), 'pariksha')
   assertEquals(xrProject(rows[4]), undefined)
+})
+
+// The tenancy objects and platform resources as the live control plane holds
+// them (2027-01-02): Organisation, Team and Project XRs belong to no project,
+// so a selected team saw none of them, and with no team every organisation's showed.
+const live = (kind: string, name: string, labels: Record<string, string>, parameters: Record<string, unknown> = {}) =>
+  ({ kind, metadata: { name, namespace: 'adhar-system', labels }, spec: { parameters } })
+const LIVE = [
+  live('Organisation', 'adhar', { 'adhar.io/organisation': 'adhar' }, { name: 'adhar' }),
+  live('Organisation', 'acme', {}, { name: 'acme' }),
+  live('Team', 'platform', { 'adhar.io/organisation': 'adhar', 'adhar.io/team': 'platform' }, { name: 'platform', organisation: 'adhar' }),
+  live('Team', 'adhar-pariksha', { 'adhar.io/organisation': 'adhar', 'adhar.io/team': 'pariksha' }, { name: 'pariksha', organisation: 'adhar' }),
+  live('Team', 'acme-platform', { 'adhar.io/organisation': 'acme', 'adhar.io/team': 'platform' }, { name: 'platform', organisation: 'acme' }),
+  live('Project', 'adhar', { 'adhar.io/organisation': 'adhar', 'adhar.io/team': 'platform' }, { name: 'adhar', organisation: 'adhar', team: 'platform' }),
+  live('Project', 'pariksha', { 'adhar.io/organisation': 'adhar', 'adhar.io/project': 'pariksha', 'adhar.io/team': 'pariksha' }, { name: 'pariksha', organisation: 'adhar', team: 'pariksha' }),
+  live('Environment', 'adhar-dev', { 'adhar.io/organisation': 'adhar', 'adhar.io/project': 'adhar', 'adhar.io/team': 'platform' }, { project: 'adhar' }),
+  live('Database', 'console-db', {}, { organisation: 'adhar' }),
+  live('PlatformConfig', 'platform', {}),
+]
+const names = (lens: Parameters<typeof xrVisible>[1]) => LIVE.filter((r) => xrVisible(r, lens)).map((r) => `${r.kind}/${r.metadata.name}`)
+const adharOrg = { orgProjectNames: new Set(['adhar', 'pariksha']), org: 'adhar', projectNames: new Set<string>(), namespaces: new Set<string>() }
+
+Deno.test('xrVisible: the Platform Team sees its organisation, its team, its projects and the platform\'s own', () => {
+  const lens = { ...adharOrg, filtering: true, team: 'platform', platformTeam: true, projectNames: new Set(['adhar']), namespaces: new Set(['adhar', 'adhar-dev']) }
+  assertEquals(names(lens), ['Organisation/adhar', 'Team/platform', 'Project/adhar', 'Environment/adhar-dev', 'Database/console-db', 'PlatformConfig/platform'])
+})
+
+Deno.test('xrVisible: another team of the organisation sees the organisation and its own team and project only', () => {
+  const lens = { ...adharOrg, filtering: true, team: 'pariksha', platformTeam: false, projectNames: new Set(['pariksha']), namespaces: new Set(['pariksha']) }
+  assertEquals(names(lens), ['Organisation/adhar', 'Team/adhar-pariksha', 'Project/pariksha'])
+})
+
+Deno.test('xrVisible: no team shows the whole organisation, never another organisation\'s', () => {
+  assertEquals(names({ ...adharOrg, filtering: false }), ['Organisation/adhar', 'Team/platform', 'Team/adhar-pariksha', 'Project/adhar', 'Project/pariksha', 'Environment/adhar-dev', 'Database/console-db', 'PlatformConfig/platform'])
+  // A tenant organisation: its own, and not the platform's resources or config.
+  assertEquals(names({ filtering: false, orgProjectNames: new Set<string>(), org: 'acme', projectNames: new Set<string>(), namespaces: new Set<string>() }), ['Organisation/acme', 'Team/acme-platform'])
+  // acme's Platform Team is not the platform's: no platform resources, no adhar team.
+  assertEquals(names({ filtering: true, orgProjectNames: new Set<string>(), org: 'acme', team: 'platform', platformTeam: false, projectNames: new Set<string>(), namespaces: new Set<string>() }), ['Organisation/acme', 'Team/acme-platform'])
+})
+
+Deno.test('xrOrganisation / xrTeam / xrProject read labels, then parameters, then the object itself', () => {
+  assertEquals([xrOrganisation(LIVE[1]), xrTeam(LIVE[3]), xrProject(LIVE[5]), xrOrganisation(LIVE[8]), xrOrganisation(LIVE[9])], ['acme', 'pariksha', 'adhar', 'adhar', undefined])
+  // A Team applied without labels (by hand, or before the composition stamped them) is still its own.
+  assertEquals(xrTeam(live('Team', 'adhar-web', {}, { name: 'web', organisation: 'adhar' })), 'web')
+})
+
+Deno.test('the resource list tells xrVisible what kind it lists', async () => {
+  const src = await Deno.readTextFile(new URL('../views/xr-list.tsx', import.meta.url))
+  if (!/xrVisible\(\{ \.\.\.r, kind: r\.kind \?\? listKind \}, lens\)/.test(src)) throw new Error('xr-list no longer passes the list kind to xrVisible')
+  const scope = await Deno.readTextFile(new URL('../../../../packages/shell-ui/src/team-scope.tsx', import.meta.url))
+  if (!/^\s+org,$/m.test(scope)) throw new Error('useTeamProjects no longer hands out the organisation')
 })

@@ -740,6 +740,8 @@ export interface GateView {
   name: string
   pipeline?: string
   app?: string
+  /** The organisation whose build this is (`adhar.io/organisation` on the run). */
+  organisation?: string
   image?: string
   digest?: string
   createdAt?: string
@@ -1078,6 +1080,9 @@ export function gateOf(run: RunLike, taskRuns: TaskRunLike[] = []): GateView {
     name: run.metadata?.name ?? '',
     pipeline: run.spec?.pipelineRef?.name ?? run.metadata?.labels?.['tekton.dev/pipeline'],
     app: appOf(run),
+    // Whose build: every organisation's app-ci runs in adhar-system, so the
+    // namespace never says (the trigger templates stamp this label).
+    ...(run.metadata?.labels?.['adhar.io/organisation'] ? { organisation: run.metadata.labels['adhar.io/organisation'] } : {}),
     ...(image ? { image } : {}),
     ...(digest ? { digest } : {}),
     createdAt: run.metadata?.creationTimestamp,

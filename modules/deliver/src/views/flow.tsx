@@ -26,6 +26,7 @@ import { cn } from '@adhar/utils';
 import { type argocd, kargo } from '@adhar/api-clients';
 import { useAllArgoApps, useAnalysisRun } from '../data/project-environments.ts';
 import { useFreight, usePromotions, useRollouts, useStages } from '../data/delivery.ts';
+import { projectAppsInScope } from '../data/team-deliver.ts';
 import {
   useAllWarehouses,
   useApplicationXRs,
@@ -350,11 +351,15 @@ export function DeliveryFlow() {
   // Keyed on content: useTeamProjects returns a fresh set every render.
   const names = [...team.projectNames].map((v) => v.toLowerCase()).sort().join(',');
   const slugs = useMemo(() => new Set(names ? names.split(',') : []), [names]);
-  const apps = useMemo(() => teamApps(allApps, { filtering: team.filtering, slugs }), [
-    allApps,
-    team.filtering,
-    slugs,
-  ]);
+  // With no team, the organisation's: the Application XR list holds every organisation's.
+  const orgNames = team.orgProjectNames ? [...team.orgProjectNames].sort().join(',') : null;
+  const apps = useMemo(
+    () =>
+      team.filtering
+        ? teamApps(allApps, { filtering: true, slugs })
+        : projectAppsInScope(allApps, { filtering: false, projectNames: slugs, orgProjectNames: orgNames === null ? null : new Set(orgNames ? orgNames.split(',') : []), org: team.org }),
+    [allApps, team.filtering, slugs, orgNames, team.org],
+  );
 
   const runPairs = useMemo(() => (runsQ.data ?? []).map((raw) => ({ raw, view: readRun(raw) })), [
     runsQ.data,

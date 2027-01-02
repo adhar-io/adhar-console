@@ -51,3 +51,18 @@ Deno.test('History reads the namespace its picker shows — a URL namespace is o
   // Garbage in the URL is not a namespace.
   assertEquals(pageNamespace(all, 'Not_A/ns').namespace, 'billing')
 })
+
+Deno.test('the platform\'s workflows (adhar-system) are the platform organisation\'s: its staff, or its Platform Team', () => {
+  const ns = (o: Parameters<typeof scopeNamespaces>[1]) => scopeNamespaces(PROJECTS, o).map((n) => n.namespace).includes('adhar-system')
+  assertEquals(ns({ platform: true, org: 'adhar' }), true)
+  assertEquals(ns({ platform: true, org: 'adhar', projectFilter: new Set(['shop']), platformTeam: true }), true)
+  assertEquals(ns({ platform: true, org: 'adhar', projectFilter: new Set(['shop']), platformTeam: false }), false)
+  // A tenant organisation, with or without a team, never lists them; nor does someone who is not staff.
+  assertEquals(ns({ platform: true, org: 'acme' }), false)
+  assertEquals(ns({ platform: false, org: 'adhar', projectFilter: new Set(['shop']), platformTeam: true }), false)
+})
+
+Deno.test('the Workflows scope hands the organisation and the Platform Team to scopeNamespaces', async () => {
+  const src = await Deno.readTextFile(new URL('./hooks.ts', import.meta.url))
+  if (!/org: team\.org, platformTeam: team\.platformTeam \}/.test(src)) throw new Error('useScope no longer passes the organisation and the Platform Team')
+})

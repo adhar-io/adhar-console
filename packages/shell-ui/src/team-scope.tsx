@@ -59,6 +59,15 @@ export interface TeamProjects {
    * also owns the platform's own repositories and library releases.
    */
   platformTeam: boolean
+  /** Slug of the selected organisation, as the projects endpoint names it; null until known. */
+  org: string | null
+  /**
+   * Other organisations' namespaces and Harbor projects (the server reads the
+   * namespaces' labels: tenancy/foreign-scope.ts); empty until known, so
+   * nothing is hidden meanwhile. See `ofAnotherOrganisation`.
+   */
+  foreignNamespaces: Set<string>
+  foreignHarborProjects: Set<string>
   /** Control-plane names of every project of the organization; null until known (or when unreadable). */
   orgProjectNames: Set<string> | null
   /** Changes only when the lens does: a memo key (the sets are fresh every render). */
@@ -81,6 +90,7 @@ export function useTeamProjects(): TeamProjects {
   const [all, setAll] = useState<TeamProject[]>([])
   const [owners, setOwners] = useState<Array<{ project: string; teams: string[]; namespaces?: string[]; giteaOrganisation?: string | null }>>([])
   const [org, setOrg] = useState<string | null>(null)
+  const [foreign, setForeign] = useState<{ namespaces: string[]; harborProjects: string[] }>({ namespaces: [], harborProjects: [] })
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -94,11 +104,12 @@ export function useTeamProjects(): TeamProjects {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.json()
       })
-      .then((body: { org?: string; items?: TeamProject[]; owners?: Array<{ project: string; teams: string[]; namespaces?: string[]; giteaOrganisation?: string | null }> }) => {
+      .then((body: { org?: string; foreign?: { namespaces?: string[]; harborProjects?: string[] }; items?: TeamProject[]; owners?: Array<{ project: string; teams: string[]; namespaces?: string[]; giteaOrganisation?: string | null }> }) => {
         if (cancelled) return
         setAll(body.items ?? [])
         setOwners(body.owners ?? [])
         setOrg(body.org ?? null)
+        setForeign({ namespaces: body.foreign?.namespaces ?? [], harborProjects: body.foreign?.harborProjects ?? [] })
         setReady(true)
       })
       .catch(() => {
@@ -127,8 +138,11 @@ export function useTeamProjects(): TeamProjects {
     namespaces,
     giteaOrgs: teamGiteaOrgs(owners, filtering ? team : ''),
     platformTeam,
+    org,
+    foreignNamespaces: new Set(foreign.namespaces),
+    foreignHarborProjects: new Set(foreign.harborProjects),
     orgProjectNames: ready ? teamProjectNames(owners, '') : null,
-    key: `${lens.filtering ? team : ''}|${platformTeam}|${ready}|${[...projectNames].sort().join(',')}|${[...namespaces].sort().join(',')}|${[...teamGiteaOrgs(owners, filtering ? team : '')].sort().join(',')}`,
+    key: `${org ?? ''}|${foreign.namespaces.length}:${foreign.harborProjects.length}|${lens.filtering ? team : ''}|${platformTeam}|${ready}|${[...projectNames].sort().join(',')}|${[...namespaces].sort().join(',')}|${[...teamGiteaOrgs(owners, filtering ? team : '')].sort().join(',')}`,
     total: all.length,
     ready,
     loading: !ready && !failed,

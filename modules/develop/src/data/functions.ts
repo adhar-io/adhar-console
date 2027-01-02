@@ -96,7 +96,11 @@ export interface ProjectInfo {
   items: kargo.ProjectLike[]
   /** Which namespaces the lists show (tenant-scope.ts). */
   scope: NamespaceScope
-  /** A team is selected: the platform's own environments are not its. */
+  /**
+   * The platform's own environments are NOT this lens's (a team other than the
+   * platform's Platform Team, or a tenant organisation): candidateNamespaces
+   * leaves them out. NamespaceScope.platform says when they are.
+   */
   filtering: boolean
 }
 
@@ -137,7 +141,8 @@ export function useProjects() {
       }
     }
     order.sort((a, b) => kargo.envOrder(a) - kargo.envOrder(b))
-    return { envByNamespace, envNamespaces: [...envByNamespace.keys()], environments: order, byProject, items: org, scope: namespaceScope(q.data ?? [], team), filtering: team.filtering }
+    const scope = namespaceScope(q.data ?? [], team)
+    return { envByNamespace, envNamespaces: [...envByNamespace.keys()], environments: order, byProject, items: org, scope, filtering: !scope.platform }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.data, team.key])
   return { ...info, isLoading: q.isLoading }

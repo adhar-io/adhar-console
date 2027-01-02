@@ -191,6 +191,8 @@ export interface GateView {
   name: string
   pipeline?: string
   app?: string
+  /** The organisation whose build this is (`adhar.io/organisation` on the run). */
+  organisation?: string
   image?: string
   digest?: string
   createdAt?: string

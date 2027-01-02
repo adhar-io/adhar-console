@@ -1,5 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1'
 import {
+  isPlatformNamespace,
   ownsArgoApp,
   ownsLabels,
   ownsNamespace,
@@ -57,8 +58,13 @@ Deno.test('CI runs: by project label, else the repository\'s owner, else the nam
 
 Deno.test('repositories: by their Gitea owner against the team\'s projects\' organisations', () => {
   assertEquals([repoOwner('pariksha/assessment', 'adhar'), repoOwner('adhar-console', 'adhar')], ['pariksha', 'adhar'])
-  // `legacy` has no organisation of its own: it kept its repositories in the organisation's.
-  assertEquals([...pariksha.giteaOrgs!].sort(), ['adhar', 'pariksha'])
+  // `legacy` has no organisation of its own: it kept its repositories in the
+  // organisation's, which the Platform Team's `adhar` uses too — so it names
+  // neither team (until 2027-01-02 Pariksha was given every repository there,
+  // the platform's packages and libraries included).
+  assertEquals([...pariksha.giteaOrgs!].sort(), ['pariksha'])
+  assertEquals([...teamGiteaOrgs(owners, 'platform', 'adhar')], [])
+  assertEquals([...teamGiteaOrgs(owners.slice(0, 2), 'platform', 'adhar')], ['adhar'])
   const onlyOwn = { ...pariksha, giteaOrgs: teamGiteaOrgs(owners.slice(0, 2), 'pariksha', 'adhar') }
   assertEquals([ownsRepo(onlyOwn, 'pariksha/assessment'), ownsRepo(onlyOwn, 'adhar-console'), ownsRepo(onlyOwn, 'acme/x'), ownsRepo(onlyOwn, '')], [true, false, false, false])
   // Unknown owners narrow nothing; no team narrows nothing.
@@ -78,4 +84,52 @@ Deno.test('Plane projects: Define\'s rule — direct teams, a chosen link, else 
   assertEquals(own({ id: '7', external_source: 'adhar', external_id: 'pariksha' }, { adharProject: null }), false)
   assertEquals(own({ id: '8', external_source: 'adhar', external_id: 'pariksha' }, { adharProject: 'other' }), false)
   assertEquals(ownsPlaneProject(none, { id: '9' }, undefined, 'pariksha', slugs), true)
+})
+
+// The Platform Team on the live cluster (2027-01-02): it owns project `adhar`,
+// which runs no app, while the 86 platform packages sit in Argo CD project
+// `default` and everything platform-side lives in adhar-system.
+const platform: TeamFilterState = {
+  filtering: true,
+  projectNames: new Set(['adhar']),
+  namespaces: new Set(['adhar', 'dev', 'test', 'prod']),
+  giteaOrgs: teamGiteaOrgs(owners.slice(0, 2), 'platform', 'adhar'),
+  home: 'adhar',
+  platformTeam: true,
+  orgNamespaces: new Set(['adhar', 'dev', 'test', 'prod', 'pariksha', 'pariksha-dev', 'adhar-shop']),
+}
+
+Deno.test('the Platform Team owns the platform\'s own: its Argo CD apps, namespaces, cluster alerts and library releases', () => {
+  assertEquals([ownsArgoApp(platform, { spec: { project: 'default' } }), ownsArgoApp(platform, {}), ownsArgoApp(platform, { spec: { project: 'pariksha' } })], [true, true, false])
+  assertEquals([ownsNamespace(platform, 'adhar-system'), ownsNamespace(platform, 'kube-system'), ownsNamespace(platform, null), ownsNamespace(platform, 'pariksha-dev')], [true, true, true, false])
+  assertEquals([ownsLabels(platform, { alertname: 'Watchdog' }), ownsLabels(platform, { namespace: 'adhar-system' })], [true, true])
+  const release = { labels: { 'adhar.io/library': 'adhar-kit', 'tekton.dev/pipeline': 'release-adhar-kit' }, namespace: 'adhar-system' }
+  assertEquals(ownsRun(platform, release), true)
+  assertEquals(ownsRun(pariksha, release), false)
+  // Every organisation's app-ci runs in adhar-system: the namespace never makes a run the platform's.
+  assertEquals(ownsRun(platform, { labels: { 'adhar.io/repo-owner': 'pariksha', 'tekton.dev/pipeline': 'app-ci' }, namespace: 'adhar-system' }), false)
+  // The platform's repositories, wherever the Gitea side stands.
+  assertEquals([ownsRepo({ ...platform, giteaOrgs: new Set() }, 'adhar-kit'), ownsRepo({ ...platform, giteaOrgs: new Set() }, 'adhar/adhar-ui'), ownsRepo({ ...platform, giteaOrgs: new Set() }, 'adhar/shop')], [true, true, false])
+  // Other teams get none of it.
+  assertEquals([ownsArgoApp(pariksha, { spec: { project: 'default' } }), ownsNamespace(pariksha, 'adhar-system'), ownsRepo(pariksha, 'adhar-kit')], [false, false, false])
+})
+
+Deno.test('a namespace of one of the organisation\'s projects is never the platform\'s, whatever its name', () => {
+  assertEquals([isPlatformNamespace('adhar-system'), isPlatformNamespace('kube-public'), isPlatformNamespace('adhar-shop'), isPlatformNamespace('adhar-system', new Set(['adhar-system']))], [true, true, false, false])
+  assertEquals(ownsNamespace(platform, 'adhar-shop'), false)
+})
+
+Deno.test('CI runs of a project org: by its trigger, and by an owner only the team uses', () => {
+  assertEquals(ownsRun(pariksha, { labels: { 'triggers.tekton.dev/trigger': 'app-push-project-pariksha' }, namespace: 'adhar-system' }), true)
+  // The organisation's own Gitea org, shared with another team's project: it names nobody.
+  const shared = { ...platform, giteaOrgs: teamGiteaOrgs(owners, 'platform', 'adhar') }
+  assertEquals(ownsRun(shared, { labels: { 'adhar.io/repo-owner': 'adhar' }, namespace: 'adhar-system' }), false)
+  // While the Gitea side is unknown, an owner named like one of the team's projects still counts.
+  assertEquals(ownsRun({ ...platform, giteaOrgs: null }, { labels: { 'adhar.io/repo-owner': 'adhar' }, namespace: 'adhar-system' }), true)
+})
+
+Deno.test('useTeamFilter hands the Platform Team and the organisation\'s namespaces to the predicates', async () => {
+  const src = await Deno.readTextFile(new URL('./team-filter.ts', import.meta.url))
+  if (!src.includes('platformTeam: team.platformTeam,')) throw new Error('useTeamFilter no longer passes platformTeam')
+  if (!/orgNamespaces: owners\.data \? new Set\(/.test(src)) throw new Error('useTeamFilter no longer passes the organisation\'s namespaces')
 })

@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react'
-import { EmptyState, lensOrAll, StatusBadge, useTeamScope } from '@adhar/shell-ui'
+import { EmptyState, StatusBadge, useTeamProjects } from '@adhar/shell-ui'
 import { cn } from '@adhar/utils'
 import { StatTile } from '../components/list-kit.tsx'
 import type { BatchJobList } from '../data/batch-model.ts'
 import {
-  belongsToTeam,
   candidateQueueNames,
   formatRes,
   gangRows,
   hasRes,
   isWaitingGang,
+  leavesInLens,
   nativePathNote,
   type ProjectRef,
   QUEUE_LEVEL_BADGE,
@@ -57,7 +57,7 @@ export function BatchQueues({ list, projects, onOpenRun }: {
   const candidates = useMemo(() => candidateQueueNames(list?.items ?? [], projects), [list?.items, projects])
   const queuesQ = useBatchQueues(candidates, root, true)
   const podGroupsQ = useBatchPodGroups(list, true)
-  const { team, filtering } = useTeamScope()
+  const { team, filtering, org } = useTeamProjects()
   const [selected, setSelected] = useState('')
 
   const gangsAll = useMemo(() => podGroupsQ.data?.items ?? [], [podGroupsQ.data])
@@ -66,13 +66,13 @@ export function BatchQueues({ list, projects, onOpenRun }: {
   const gangs = useMemo(() => gangRows(gangsAll, now), [gangsAll, now])
 
   const all = useMemo(() => queuesQ.data?.items ?? [], [queuesQ.data])
-  // The lens narrows to the active team's leaves, and shows every readable one
-  // when the team has none (a lens never empties a page).
+  // Only the selected organisation's leaves; of those the active team's, or all
+  // of the organisation's when the team has none (leavesInLens).
   const rows = useMemo(() => {
     const leaves = queueRows(all, gangs, root)
-    const mine = new Set(lensOrAll(all.filter((q) => leaves.some((r) => r.name === q.metadata.name)), (q) => belongsToTeam(q, team), filtering).map((q) => q.metadata.name))
+    const mine = new Set(leavesInLens(all.filter((q) => leaves.some((r) => r.name === q.metadata.name)), { org, team, filtering }).map((q) => q.metadata.name))
     return leaves.filter((r) => mine.has(r.name))
-  }, [all, gangs, root, team, filtering])
+  }, [all, gangs, root, team, filtering, org])
   const ceiling = useMemo(() => rootOf(all, root), [all, root])
   const state = queuesStateOf({ isLoading: queuesQ.isLoading, isError: queuesQ.isError, data: queuesQ.data }, rows.length)
 

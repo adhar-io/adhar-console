@@ -12,23 +12,96 @@
  * nothing changes. Raw Project XR lists cross organisations, so they are also
  * narrowed to the organisation (`orgOwns`).
  */
-import { orgOwns, type TeamLensState, teamOwns } from '@adhar/shell-ui'
+import { type ForeignLens, ofAnotherOrganisation, orgOwns, PLATFORM_ORG, type TeamLensState, teamOwns } from '@adhar/shell-ui'
 import { isActiveWaiver, isExpiringSoon } from './security-findings.ts'
 import type { GateView, Waiver } from './security-types.ts'
 
-/** An Argo CD application: by its AppProject, or the namespace it deploys into. */
-export function argoAppOfTeam(lens: TeamLensState, app: { spec?: { project?: string; destination?: { namespace?: string } } }): boolean {
-  return teamOwns(lens, { project: app.spec?.project, namespace: app.spec?.destination?.namespace })
+/**
+ * What the platform itself owns, which no project does: its packages' Argo CD
+ * project, the Kargo project of its environments, and the namespaces its own
+ * workloads run in. The platform organisation's Platform Team owns these
+ * (shell-ui isPlatformTeam); until 2027-01-02 no team did, so with the
+ * Platform Team selected Deliver showed none of the platform's own work.
+ */
+export const PLATFORM_ARGO_PROJECT = 'default'
+export const PLATFORM_KARGO_PROJECT = 'adhar-environments'
+export const PLATFORM_NAMESPACES: ReadonlySet<string> = new Set(['adhar-system', 'kube-system', 'local-path-storage', PLATFORM_KARGO_PROJECT])
+
+/** The lens as Deliver reads it: `useTeamProjects()`. */
+export interface DeliverLens extends TeamLensState {
+  /** Control-plane names of the organisation's projects; null while unknown. */
+  orgProjectNames?: ReadonlySet<string> | null
+  /** The selected organisation's slug; null while unknown. */
+  org?: string | null
+  /** The platform organisation's Platform Team is selected. */
+  platformTeam?: boolean
 }
 
-/** A Kargo stage, freight, warehouse or promotion: its Kargo project is its namespace. */
-export function kargoOfTeam(lens: TeamLensState, item: { project: string }): boolean {
-  return teamOwns(lens, { project: item.project, namespace: item.project })
+/** The platform's own items belong to the platform organisation (or show while it is unknown). */
+function inPlatformOrg(lens: { org?: string | null }): boolean {
+  return !lens.org || lens.org === PLATFORM_ORG
 }
 
-/** A namespaced report (Trivy vulnerability/SBOM report): by the namespace it describes. */
-export function reportOfTeam(lens: TeamLensState, r: { metadata?: { namespace?: string } }): boolean {
-  return teamOwns(lens, { namespace: r.metadata?.namespace })
+/**
+ * An Argo CD application under a selected team: by its AppProject, or the
+ * namespace it deploys into; the platform's packages for the Platform Team.
+ */
+export function argoAppOfTeam(lens: DeliverLens, app: { spec?: { project?: string; destination?: { namespace?: string } } }): boolean {
+  return teamOwns(lens, { project: app.spec?.project, namespace: app.spec?.destination?.namespace }) ||
+    Boolean(lens.filtering && lens.platformTeam && app.spec?.project === PLATFORM_ARGO_PROJECT)
+}
+
+/**
+ * An Argo CD application with no team selected: every project of the
+ * organisation, and in the platform organisation its packages too. Reading
+ * only the organisation's one configured AppProject (`default` for the
+ * platform organisation) hid every project's applications (2027-01-02);
+ * while the projects are unknown it is still that one, so nothing blanks.
+ */
+export function argoAppOfOrg(lens: DeliverLens, app: { spec?: { project?: string } }, configuredProject: string): boolean {
+  const project = app.spec?.project
+  if (!lens.orgProjectNames) return project === configuredProject
+  return Boolean(project && (project === configuredProject || lens.orgProjectNames.has(project) || (inPlatformOrg(lens) && project === PLATFORM_ARGO_PROJECT)))
+}
+
+/** A Kargo stage, freight, warehouse or promotion: its Kargo project is its namespace; the platform's environments for the Platform Team. */
+export function kargoOfTeam(lens: DeliverLens, item: { project: string }): boolean {
+  return teamOwns(lens, { project: item.project, namespace: item.project }) ||
+    Boolean(lens.filtering && lens.platformTeam && item.project === PLATFORM_KARGO_PROJECT)
+}
+
+/**
+ * Kargo objects with no team selected: the organisation's projects', and the
+ * platform's environments in the platform organisation — never another
+ * organisation's (the Kargo lists are cluster-wide). Everything while unknown.
+ */
+export function kargoOfOrg(lens: Pick<DeliverLens, 'orgProjectNames' | 'org'>, item: { project: string }): boolean {
+  if (!lens.orgProjectNames) return true
+  return lens.orgProjectNames.has(item.project) || (inPlatformOrg(lens) && item.project === PLATFORM_KARGO_PROJECT)
+}
+
+/** A namespaced report (Trivy vulnerability/SBOM report): by the namespace it describes; the platform's namespaces for the Platform Team. */
+export function reportOfTeam(lens: DeliverLens, r: { metadata?: { namespace?: string } }): boolean {
+  const ns = r.metadata?.namespace
+  return teamOwns(lens, { namespace: ns }) || Boolean(lens.filtering && lens.platformTeam && ns && PLATFORM_NAMESPACES.has(ns))
+}
+
+/**
+ * Applications (Flow, Rollouts) by project: the team's with a team selected;
+ * with none, the organisation's — the lists are cluster-wide and held every
+ * organisation's, plus — in the platform organisation — what no project owns
+ * (the platform's packages). Nothing is narrowed while the organisation's
+ * projects are unknown. A selected team stays strict: no platform packages.
+ */
+export function projectAppsInScope<A extends { project?: string }>(
+  apps: readonly A[],
+  lens: { filtering: boolean; projectNames: ReadonlySet<string>; orgProjectNames?: ReadonlySet<string> | null; org?: string | null },
+): A[] {
+  const scope = lens.filtering ? lens.projectNames : lens.orgProjectNames
+  if (!scope) return [...apps]
+  const lower = new Set([...scope].map((p) => p.toLowerCase()))
+  const keepUnowned = !lens.filtering && inPlatformOrg(lens)
+  return apps.filter((a) => (a.project ? lower.has(a.project.toLowerCase()) : keepUnowned))
 }
 
 /**
@@ -111,4 +184,44 @@ export function projectNamesInScope(lens: TeamLensState, orgProjects: ReadonlySe
 export function teamClusterRows<C extends { appsCount: number; environments: { apps: readonly unknown[] }[] }>(rows: readonly C[], filtering: boolean): C[] {
   if (!filtering) return [...rows]
   return rows.map((c) => ({ ...c, appsCount: c.environments.reduce((n, e) => n + e.apps.length, 0) }))
+}
+
+/* ─── other organisations' items (no team selected included) ─── */
+
+/**
+ * The Harbor project of an image reference (`harbor.<host>/<project>/<repo>:tag`),
+ * or undefined when it names no registry host.
+ */
+export function harborProjectOfImage(image: string | undefined): string | undefined {
+  const parts = (image ?? '').split('@')[0].split('/')
+  return parts.length >= 3 ? parts[1] : undefined
+}
+
+/**
+ * A Trivy report shows unless it sits in another organisation's namespace; with
+ * a team selected, only the team's (reportOfTeam). The Adhar organisation's
+ * staff read every namespace's reports, so with no team the tenants' showed.
+ */
+export function reportInScope(lens: DeliverLens & ForeignLens, r: { metadata?: { namespace?: string } }): boolean {
+  if (ofAnotherOrganisation(lens, { namespace: r.metadata?.namespace })) return false
+  return !lens.filtering || reportOfTeam(lens, r)
+}
+
+/**
+ * A CI gate shows unless it is another organisation's build — by the run's
+ * organisation label, its namespace or its image's Harbor project; with a team
+ * selected, only the team's (gateOfTeam).
+ */
+export function gateInScope(
+  lens: TeamLensState & ForeignLens,
+  teamApps: ReadonlySet<string>,
+  gate: Pick<GateView, 'namespace' | 'app' | 'repo' | 'image' | 'organisation'>,
+): boolean {
+  if (ofAnotherOrganisation(lens, { namespace: gate.namespace, organisation: gate.organisation, harborProject: harborProjectOfImage(gate.image) })) return false
+  return gateOfTeam(lens, teamApps, gate)
+}
+
+/** Harbor projects of this organisation and the platform's; never another organisation's own. */
+export function harborProjectsInScope<P extends { name: string }>(lens: ForeignLens, projects: readonly P[]): P[] {
+  return projects.filter((p) => !ofAnotherOrganisation(lens, { harborProject: p.name }))
 }

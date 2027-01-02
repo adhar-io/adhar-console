@@ -47,3 +47,23 @@ Deno.test('a cluster-wide list keeps only what the scope shows', () => {
   assertEquals(scopeList(list, namespaceScope(PROJECTS, noTeam))?.items.length, 2)
   assertEquals(scopeList(undefined, namespaceScope(PROJECTS, noTeam)), undefined)
 })
+
+Deno.test('the platform\'s environments are its Platform Team\'s, and never a tenant organisation\'s', () => {
+  const platformTeam = { filtering: true, projectNames: new Set(['adhar']), namespaces: new Set(['adhar', 'adhar-dev']), orgProjectNames: org, org: 'adhar', platformTeam: true }
+  const p = namespaceScope(PROJECTS, platformTeam)
+  assertEquals(['adhar-dev', 'dev', 'test', 'prod', 'pariksha-dev'].map((n) => inNamespaceScope(p, n)), [true, true, true, true, false])
+  assertEquals(p.platform, true)
+  // Another team of the platform organisation: not its.
+  assertEquals(namespaceScope(PROJECTS, { ...pariksha, org: 'adhar', platformTeam: false }).platform, false)
+  // A tenant organisation with no team: its own, not the platform's environments.
+  const acme = namespaceScope(PROJECTS, { filtering: false, projectNames: new Set(['acme-web']), namespaces: new Set<string>(), orgProjectNames: new Set(['acme-web']), org: 'acme' })
+  assertEquals(['acme-web-dev', 'dev', 'prod', 'adhar-dev'].map((n) => inNamespaceScope(acme, n)), [true, false, false, false])
+  assertEquals(acme.platform, false)
+  // The platform organisation with no team: everything of it, its environments included.
+  assertEquals(namespaceScope(PROJECTS, { ...noTeam, org: 'adhar' }).platform, true)
+})
+
+Deno.test('Develop\'s candidate namespaces follow the scope\'s platform decision', async () => {
+  const src = await Deno.readTextFile(new URL('./functions.ts', import.meta.url))
+  if (!/filtering: !scope\.platform/.test(src)) throw new Error('useProjects no longer derives candidateNamespaces\' platform decision from the scope')
+})

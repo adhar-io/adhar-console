@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { RemoteModule } from '@adhar/mf-utils'
 import {
   BATCH_WORKFLOWS_GROUPS,
+  batchWorkflowsModuleOf,
   batchWorkflowsPageOf,
   CONSOLE_PERMISSIONS,
   consoleCheck,
@@ -16,7 +17,7 @@ import {
 } from '@adhar/shell-ui'
 
 /**
- * Platform → Batch & Workflows → Workflows / Batch: the frame.
+ * Platform → Batch & Workflows → Workflows / Batch / Automation: the frame.
  *
  * Each row of the group is one page with its pages as tabs. The workflow tabs
  * are the Platform module's, the batch tabs the Develop module's and the
@@ -44,13 +45,16 @@ export function BatchWorkflowsPage({ section }: { section: string }) {
   const tabs = visibleBatchWorkflowsPages(group.pages, { active, staff, capabilities: { temporal } })
     .map((p) => ({ id: p.id, label: p.label, description: p.description }))
 
+  // The row a tab sits in and the module drawing its body differ for one tab:
+  // Workflows → Workers is the Develop module's worker view.
+  const module = batchWorkflowsModuleOf(page)
   const body = (
-    page?.owner === 'batch'
+    module === 'batch'
       ? <RemoteModule key='batch' loader={loadBatch} label='Batch' fallback={<BodyLoading />} componentProps={{ section }} />
-      : page?.owner === 'automation'
+      : module === 'automation'
       ? <RemoteModule key='automation' loader={loadAutomation} label='Automation' fallback={<BodyLoading />} componentProps={{ section }} />
-      : page?.owner === 'durable'
-      ? <RemoteModule key='durable' loader={loadDurableWorkers} label='Durable workers' fallback={<BodyLoading />} componentProps={{ section }} />
+      : module === 'durable'
+      ? <RemoteModule key='durable' loader={loadDurableWorkers} label='Workers' fallback={<BodyLoading />} componentProps={{ section }} />
       : <RemoteModule key='workflows' loader={loadWorkflows} label='Workflows' fallback={<BodyLoading />} componentProps={{ section }} />
   )
 

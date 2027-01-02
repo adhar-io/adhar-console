@@ -1,7 +1,18 @@
 /**
- * Platform → Batch & Workflows: a sidebar group with four rows — Workflows,
- * Batch, Durable workers and Automation — each opening one page whose tabs
- * are that row's pages.
+ * Platform → Batch & Workflows: a sidebar group with three rows — Workflows,
+ * Batch and Automation — each opening one page whose tabs are that row's
+ * pages.
+ *
+ * Workflows is ONE engine surface over both runtimes (design 0029): Argo
+ * Workflows for pod-per-step work, Temporal for durable runs — canvas
+ * definitions (`DurableWorkflow`) the platform's interpreter runs, and
+ * code-first workflows a team's own worker (`DurableWorker`) runs. Catalog,
+ * Runs, Approvals and Schedules already listed both; the workers were the one
+ * piece on a row of their own ("Durable workers", until 2027-01-02), so a
+ * person looking for a durable workflow's runs found them under Workflows and
+ * its worker somewhere else. They are the Workers tab of Workflows now; the
+ * tab's body is still the Develop module's view (`module: 'durable'`), like
+ * the Batch tabs are.
  *
  * Argo Workflows and Spring Batch are both "run this, on a schedule or on
  * demand, and show me how it went", so they share a group. Their pages come
@@ -15,13 +26,19 @@
  * `/develop?section=batch&view=…` (legacy-redirects.ts maps those over).
  */
 
-export type BatchWorkflowsOwner = 'workflows' | 'batch' | 'durable' | 'automation'
+/** The sidebar row (and page) a tab belongs to. */
+export type BatchWorkflowsOwner = 'workflows' | 'batch' | 'automation'
+
+/** The module whose remote draws a tab's body. */
+export type BatchWorkflowsModule = BatchWorkflowsOwner | 'durable'
 
 export interface BatchWorkflowsPage {
   id: string
   label: string
   description: string
   owner: BatchWorkflowsOwner
+  /** The remote that draws the body, when it is not the row's own (the owner). */
+  module?: BatchWorkflowsModule
   /** For platform staff (and holders of the workflows-admin permission) only. */
   ops?: boolean
   /**
@@ -38,6 +55,10 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   { id: 'workflow-catalog', label: 'Catalog', owner: 'workflows', description: 'Workflow templates you can run, with how they have been doing.' },
   { id: 'workflow-designer', label: 'Designer', owner: 'workflows', description: 'Build a workflow on a canvas, and test-run it in dev.' },
   { id: 'workflow-runs', label: 'Runs', owner: 'workflows', description: 'Every workflow run in your namespaces, live.' },
+  // Durable workflows' workers (Temporal, design 0029 §6.5): the processes that run
+  // code-first durable workflows — queue health, versions, runs with history and replay.
+  // The Develop module's view (its worker data layer stays there), like Batch.
+  { id: 'temporal-workers', label: 'Workers', owner: 'workflows', module: 'durable', capability: 'temporal', description: 'The workers that run code-first durable workflows, across environments: queue health, versions, runs with history and replay, failures.' },
   { id: 'workflow-approvals', label: 'Approvals', owner: 'workflows', capability: 'temporal', description: 'Durable runs waiting for a decision.' },
   { id: 'workflow-schedules', label: 'Schedules', owner: 'workflows', description: 'CronWorkflows and durable schedules: when they run next.' },
   { id: 'workflow-triggers', label: 'Triggers', owner: 'workflows', description: 'Webhooks and platform-event subscriptions that start templates.' },
@@ -48,9 +69,6 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
   { id: 'batch-tonight', label: 'Tonight', owner: 'batch', description: 'The batch runs due in the next 24 hours, calendars applied.' },
   { id: 'batch-history', label: 'History', owner: 'batch', description: 'Batch runs past their retention, from the event history.' },
   { id: 'batch-queues', label: 'Queues', owner: 'batch', description: 'Volcano queues: capacity, what is running and what is waiting.' },
-  // Durable workflows (Temporal, design 0029): the teams' workers, their runs and approvals.
-  // The Develop module's view (its worker data layer stays there), like Batch.
-  { id: 'temporal-workers', label: 'Workers', owner: 'durable', description: 'Temporal workers across environments: queue health and versions, runs with history and replay, schedules, failures and approvals.' },
   // Automation rules (moved here from Define, 2026-12-15): "when work moves or a pull
   // request merges, update it" — the Define module's view, like Batch is Develop's.
   { id: 'automation', label: 'Work item rules', owner: 'automation', description: 'Console-side rules: when work moves or a pull request merges, update it.' },
@@ -71,7 +89,6 @@ export const BATCH_WORKFLOWS_PAGES: readonly BatchWorkflowsPage[] = [
 export const BATCH_WORKFLOWS_GROUPS: ReadonlyArray<{ id: BatchWorkflowsOwner; label: string; pages: readonly BatchWorkflowsPage[]; aliases: readonly string[] }> = [
   { id: 'workflows', label: 'Workflows', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'workflows'), aliases: [] },
   { id: 'batch', label: 'Batch', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'batch'), aliases: [] },
-  { id: 'durable', label: 'Durable workers', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'durable'), aliases: [] },
   { id: 'automation', label: 'Automation', pages: BATCH_WORKFLOWS_PAGES.filter((p) => p.owner === 'automation'), aliases: [] },
 ]
 
@@ -86,6 +103,11 @@ export function visibleBatchWorkflowsPages(
   o: { active: string; staff: boolean; capabilities: Partial<Record<NonNullable<BatchWorkflowsPage['capability']>, boolean>> },
 ): BatchWorkflowsPage[] {
   return pages.filter((p) => p.id === o.active || ((!p.ops || o.staff) && (!p.capability || o.capabilities[p.capability] === true)))
+}
+
+/** The module whose remote draws this page's body. */
+export function batchWorkflowsModuleOf(page: BatchWorkflowsPage | undefined): BatchWorkflowsModule {
+  return page?.module ?? page?.owner ?? 'workflows'
 }
 
 const BY_ID = new Map(BATCH_WORKFLOWS_PAGES.map((p) => [p.id, p]))

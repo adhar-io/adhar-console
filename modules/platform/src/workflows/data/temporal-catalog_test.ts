@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@^1.0.0'
-import { readDurableWorkflow, readWorkerTypes, successRate, temporalNamespacesInScope } from './temporal-catalog.ts'
+import { readDurableWorkflow, readWorkerTypes, successRate, temporalNamespacesInScope, workerHref } from './temporal-catalog.ts'
 import { APPROVALS_POLL_MS, AWAITING_QUERY, awaitingNodes } from '../views/approvals.tsx'
 import { filterQuery } from './temporal.ts'
 import type { TemporalRun } from './temporal.ts'
@@ -45,4 +45,10 @@ Deno.test('approvals: one running-and-awaiting query per namespace, canvas only,
   assertEquals(filterQuery(AWAITING_QUERY.filters).toString(), 'status=Running&awaiting=true')
   assertEquals(AWAITING_QUERY.scopes, ['canvas'])
   assertEquals(APPROVALS_POLL_MS, 30_000)
+})
+
+Deno.test('a code-first workflow links to the worker that runs it (Workflows → Workers); a canvas one does not', () => {
+  assertEquals(workerHref({ kind: 'code', namespace: 'shop-dev', worker: 'orders' }), '/platform?section=temporal-workers&worker=shop-dev%2Forders')
+  assertEquals(workerHref({ kind: 'code', namespace: 'shop-dev' }), undefined)
+  assertEquals(workerHref({ kind: 'canvas', namespace: 'shop-dev', worker: 'orders' }), undefined)
 })

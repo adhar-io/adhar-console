@@ -43,6 +43,12 @@ type DurableWorkflowObj = {
   spec?: { arguments?: { parameters?: Array<{ name?: string; value?: string; default?: string; enum?: string[]; description?: string }> }; schedules?: unknown[] }
 }
 
+/** Workflows → Workers, opened on the worker that runs a code-first type; undefined for a canvas definition or no worker. */
+export function workerHref(e: Pick<DurableCatalogEntry, 'kind' | 'namespace' | 'worker'>): string | undefined {
+  if (e.kind !== 'code' || !e.worker) return undefined
+  return `/platform?section=temporal-workers&worker=${encodeURIComponent(`${e.namespace}/${e.worker}`)}`
+}
+
 const SPEC_HASH = /^sha256:[0-9a-f]{64}$/
 
 export function readDurableWorkflow(o: DurableWorkflowObj, namespace: string): DurableCatalogEntry {

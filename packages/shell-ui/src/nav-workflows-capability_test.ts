@@ -16,7 +16,7 @@ Deno.test('the Approvals tab is a Temporal capability tab, reachable as ?section
   assert(page, 'workflow-approvals is a registered tab')
   assertEquals(page.owner, 'workflows')
   assertEquals(page.capability, 'temporal')
-  assertEquals(BATCH_WORKFLOWS_PAGES.filter((p) => p.capability).map((p) => p.id), ['workflow-approvals'], 'no other tab depends on an engine probe')
+  assertEquals(BATCH_WORKFLOWS_PAGES.filter((p) => p.capability).map((p) => p.id), ['temporal-workers', 'workflow-approvals'], 'only Temporal\'s own tabs (Workers, Approvals) depend on the engine probe')
 })
 
 Deno.test('Approvals shows where Temporal is installed and hides where it is off or unknown', () => {
@@ -27,6 +27,12 @@ Deno.test('Approvals shows where Temporal is installed and hides where it is off
   // Every other workflow tab is untouched by the probe.
   const others = workflows.filter((p) => !p.capability && !p.ops).map((p) => p.id)
   assertEquals(ids({ active: 'workflows', staff: false, capabilities: {} }), others)
+})
+
+Deno.test('the Workers tab shows where Temporal is installed, like Approvals', () => {
+  assert(ids({ active: 'workflows', staff: false, capabilities: { temporal: true } }).includes('temporal-workers'))
+  assert(!ids({ active: 'workflows', staff: false, capabilities: {} }).includes('temporal-workers'), 'unknown hides')
+  assert(ids({ active: 'temporal-workers', staff: false, capabilities: { temporal: false } }).includes('temporal-workers'), 'a link straight to it still shows it')
 })
 
 Deno.test('ops tabs stay for platform staff', () => {

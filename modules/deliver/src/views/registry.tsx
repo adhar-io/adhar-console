@@ -10,6 +10,8 @@ import {
   Modal,
   Spinner,
   StatusBadge,
+  Tabs,
+  type TabDef,
   useHarborProject,
   useToast,
   useToolPublicUrl,
@@ -68,14 +70,15 @@ export function Registry() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-edge-default bg-surface-raised p-0.5">
-          <SegButton on={kind === 'harbor'} onClick={() => setKind('harbor')}>
-            Harbor <span className="font-normal text-content-subtle">· container images</span>
-          </SegButton>
-          <SegButton on={kind === 'nexus'} onClick={() => setKind('nexus')}>
-            Nexus <span className="font-normal text-content-subtle">· packages</span>
-          </SegButton>
-        </div>
+        <Tabs
+          tabs={[
+            { id: 'harbor', label: 'Harbor · container images' },
+            { id: 'nexus', label: 'Nexus · packages' },
+          ]}
+          value={kind}
+          onChange={(k) => setKind(k as 'harbor' | 'nexus')}
+          ariaLabel="Registry"
+        />
         {/* Findings across images, waivers and the scan gate live on Scans. */}
         <a {...inAppLink('/deliver?section=scans&tab=findings')} className="text-[12px] font-medium text-brand-700 hover:underline dark:text-brand-300">
           Findings, waivers and scan review →
@@ -83,22 +86,6 @@ export function Registry() {
       </div>
       {kind === 'harbor' ? <HarborRegistry /> : <NexusRegistry />}
     </div>
-  )
-}
-
-function SegButton({ on, onClick, children }: { on: boolean; onClick(): void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn(
-        'rounded-md px-3 py-1.5 text-[12px] font-semibold transition-colors',
-        on ? 'bg-brand-500/10 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' : 'text-content-muted hover:text-content',
-      )}
-    >
-      {children}
-    </button>
   )
 }
 
@@ -632,9 +619,9 @@ function ArtifactDrawer({
 
   const scanningPossible = (scanners.data?.length ?? 0) > 0
   const hasHistory = a.additions?.includes('build_history') ?? false
-  const tabs: Array<{ id: DrawerTab; label: string; hint?: string }> = [
+  const tabs: Array<TabDef<DrawerTab>> = [
     { id: 'overview', label: 'Overview' },
-    { id: 'versions', label: `Versions${a.tags?.length ? ` (${a.tags.length})` : ''}` },
+    { id: 'versions', label: 'Versions', badge: a.tags?.length || undefined },
     { id: 'supply', label: 'Supply chain' },
     { id: 'vulns', label: 'Vulnerabilities' },
     { id: 'sbom', label: 'SBOM' },
@@ -661,10 +648,8 @@ function ArtifactDrawer({
               <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-content-subtle hover:bg-surface-sunken hover:text-content">✕</button>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {tabs.map((t) => (
-              <Chip key={t.id} on={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</Chip>
-            ))}
+          <div className="mt-3">
+            <Tabs tabs={tabs} value={tab} onChange={(t) => setTab(t as DrawerTab)} ariaLabel="Artifact detail" />
           </div>
         </header>
         <div className="flex-1 overflow-y-auto p-5">

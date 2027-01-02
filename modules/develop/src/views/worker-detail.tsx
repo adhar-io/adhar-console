@@ -198,7 +198,7 @@ export function WorkerDetail(p: WorkerDetailProps) {
       <div className='space-y-3'>
         <button type='button' className='inline-flex items-center gap-1 rounded text-[12px] text-content-subtle hover:text-content' onClick={p.onBack}>
           <Icon size={12}><path d='m15 18-6-6 6-6' /></Icon>
-          Durable workers
+          Workers
         </button>
         <div className='flex flex-wrap items-start justify-between gap-3'>
           <div className='min-w-0'>

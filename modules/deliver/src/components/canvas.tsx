@@ -17,6 +17,11 @@ import type { StatusKind } from '@adhar/shell-ui'
  * times; this is used by two views in one module and belongs here.
  */
 
+/** Margin kept between the graph and the canvas edge. */
+const PAD = 32
+/** Height of the control cluster plus its offset. */
+const TOP = 48
+
 export const ZOOM_STEPS = [0.5, 0.65, 0.8, 0.9, 1, 1.15, 1.35, 1.6, 2] as const
 const DEFAULT_ZOOM_INDEX = 4
 
@@ -72,6 +77,8 @@ export interface GraphCanvasProps {
    * panned instead. Defaults to the smallest zoom step (always fit).
    */
   minFitZoom?: number
+  /** Graph-space height drawn above y = 0 (column captions), kept clear of the controls. */
+  headroom?: number
 }
 
 /**
@@ -93,12 +100,14 @@ export function GraphCanvas({
   plain = false,
   style,
   minFitZoom = ZOOM_STEPS[0],
+  headroom = 0,
 }: GraphCanvasProps) {
   const [zoomIdx, setZoomIdx] = useState(DEFAULT_ZOOM_INDEX)
   const [full, setFull] = useState(false)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   /** Viewport size, to know which sides the graph runs off. */
   const [view, setView] = useState({ w: 0, h: 0 })
+  const [dragging, setDragging] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
   // Whether the viewer has moved the camera themselves. Re-fitting on resize is
@@ -107,6 +116,45 @@ export function GraphCanvas({
   /** A pointer is down inside the canvas — focus that arrives now came from it, not the keyboard. */
   const pointerHeld = useRef(false)
   const zoom = ZOOM_STEPS[zoomIdx]
+  // The wheel listener is attached once; it reads the camera from here.
+  const cam = useRef({ zoomIdx, pan })
+  cam.current = { zoomIdx, pan }
+  const wheelZoom = useRef(0)
+
+  /**
+   * Where the camera may sit on one axis. A graph smaller than the viewport
+   * can be moved anywhere inside it; a larger one stops when its far edge
+   * reaches the margin, so it can never be dragged out of sight.
+   */
+  const bounds = useCallback((z: number) => {
+    const el = viewportRef.current
+    const vw = el?.clientWidth ?? 0
+    const vh = el?.clientHeight ?? 0
+    const axis = (v: number, size: number, near: number): [number, number] => {
+      const far = v - size - PAD
+      return far < near ? [far, near] : [near, far]
+    }
+    // The controls sit over the top edge; the graph (and its captions) start below them.
+    const top = TOP + headroom * z
+    return { x: axis(vw, width * z, PAD), y: axis(vh, height * z, top), overX: width * z + PAD * 2 > vw, overY: height * z + top + PAD > vh }
+  }, [width, height, headroom])
+  const clampPan = useCallback((p: { x: number; y: number }, z: number) => {
+    const b = bounds(z)
+    return { x: Math.min(b.x[1], Math.max(b.x[0], p.x)), y: Math.min(b.y[1], Math.max(b.y[0], p.y)) }
+  }, [bounds])
+
+  /** Change zoom keeping one viewport point still (the pointer, or the centre). */
+  const zoomTo = useCallback((nextIdx: number, at?: { x: number; y: number }) => {
+    const el = viewportRef.current
+    const { zoomIdx: from, pan: p } = cam.current
+    const idx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, nextIdx))
+    if (idx === from || !el) return
+    const a = at ?? { x: el.clientWidth / 2, y: el.clientHeight / 2 }
+    const k = ZOOM_STEPS[idx] / ZOOM_STEPS[from]
+    touched.current = true
+    setZoomIdx(idx)
+    setPan(clampPan({ x: a.x - (a.x - p.x) * k, y: a.y - (a.y - p.y) * k }, ZOOM_STEPS[idx]))
+  }, [clampPan])
 
   useEffect(() => {
     if (!full) return
@@ -121,9 +169,9 @@ export function GraphCanvas({
   const fit = useCallback(() => {
     const el = viewportRef.current
     if (!el || !width || !height) return
-    const pad = 32
+    const pad = PAD
     const sx = (el.clientWidth - pad * 2) / width
-    const sy = (el.clientHeight - pad * 2) / height
+    const sy = (el.clientHeight - pad - TOP) / (height + headroom)
     const target = Math.min(sx, sy, ZOOM_STEPS[ZOOM_STEPS.length - 1])
     // Snap to the nearest step at or below the ideal scale, so the zoom
     // readout stays one of the values the buttons can return to.
@@ -137,11 +185,11 @@ export function GraphCanvas({
     setZoomIdx(idx)
     setPan({
       x: Math.max(pad, (el.clientWidth - width * z) / 2),
-      y: Math.max(pad, (el.clientHeight - height * z) / 2),
+      y: Math.max(TOP + headroom * z, (el.clientHeight - height * z + headroom * z) / 2),
     })
     setView({ w: el.clientWidth, h: el.clientHeight })
     touched.current = false
-  }, [width, height, minFitZoom])
+  }, [width, height, minFitZoom, headroom])
 
   // Fit once the graph has a size, and again whenever it changes shape.
   useEffect(() => {
@@ -170,20 +218,27 @@ export function GraphCanvas({
   }, [fit])
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Only the background pans; a node handles its own pointer events.
-    if (e.target !== e.currentTarget) return
-    touched.current = true
+    // Anything that is not a control pans: the ground, and the gaps between
+    // nodes too. A node (a button or link) keeps its own pointer events.
+    if (e.button !== 0 || (e.target as HTMLElement).closest(INTERACTIVE)) return
     drag.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // no such pointer (already lifted)
+    }
+    setDragging(true)
   }
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d) return
-    setPan({ x: d.panX + (e.clientX - d.x), y: d.panY + (e.clientY - d.y) })
+    touched.current = true
+    setPan(clampPan({ x: d.panX + (e.clientX - d.x), y: d.panY + (e.clientY - d.y) }, zoom))
   }
   const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return
     drag.current = null
+    setDragging(false)
     try {
       e.currentTarget.releasePointerCapture(e.pointerId)
     } catch {
@@ -191,13 +246,49 @@ export function GraphCanvas({
     }
   }
 
-  /** Sideways scrolling (a trackpad swipe, or Shift + wheel) pans a graph wider than the viewport. */
-  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX
-    if (!dx || Math.abs(dx) < Math.abs(e.shiftKey ? 0 : e.deltaY)) return
-    touched.current = true
-    setPan((p) => ({ ...p, x: p.x - dx }))
-  }
+  /**
+   * Wheel and trackpad.
+   *
+   * Pinch (or Ctrl/⌘ + wheel) zooms about the pointer. A plain scroll moves
+   * the graph only along an axis where it does not fit, and only until its
+   * edge arrives — after that, and whenever the graph fits, the wheel belongs
+   * to the page, so the canvas is never a trap on the way down the page.
+   * Attached by hand because React's wheel listener is passive and cannot
+   * stop the page from scrolling as well.
+   */
+  useEffect(() => {
+    const el = viewportRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      const { zoomIdx: zi, pan: p } = cam.current
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        wheelZoom.current += e.deltaY
+        if (Math.abs(wheelZoom.current) < 40) return
+        const dir = wheelZoom.current < 0 ? 1 : -1
+        wheelZoom.current = 0
+        const r = el.getBoundingClientRect()
+        zoomTo(zi + dir, { x: e.clientX - r.left, y: e.clientY - r.top })
+        return
+      }
+      const unit = e.deltaMode === 1 ? 16 : 1
+      let dx = e.deltaX * unit
+      let dy = e.deltaY * unit
+      if (e.shiftKey && !dx) {
+        dx = dy
+        dy = 0
+      }
+      const z = ZOOM_STEPS[zi]
+      const b = bounds(z)
+      const next = clampPan({ x: b.overX ? p.x - dx : p.x, y: b.overY ? p.y - dy : p.y }, z)
+      if (next.x === p.x && next.y === p.y) return
+      e.preventDefault()
+      touched.current = true
+      setPan(next)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [bounds, clampPan, zoomTo])
 
   /**
    * A node reached with the keyboard is brought into view. The camera is a
@@ -227,16 +318,17 @@ export function GraphCanvas({
   }
 
   // Which sides the graph continues past — each gets a button that pans there.
-  const offLeft = view.w > 0 && pan.x < -8
-  const offRight = view.w > 0 && pan.x + width * zoom > view.w + 8
-  const nudge = (dir: 1 | -1) => {
-    touched.current = true
-    const step = Math.max(160, view.w * 0.6)
-    setPan((p) => {
-      const min = Math.min(32, view.w - width * zoom - 32)
-      return { ...p, x: Math.max(min, Math.min(32, p.x - dir * step)) }
-    })
+  const off = {
+    left: view.w > 0 && pan.x < -8,
+    right: view.w > 0 && pan.x + width * zoom > view.w + 8,
+    up: view.h > 0 && pan.y < -8,
+    down: view.h > 0 && pan.y + height * zoom > view.h + 8,
   }
+  const nudge = (dx: number, dy: number) => {
+    touched.current = true
+    setPan((p) => clampPan({ x: p.x - dx * Math.max(160, view.w * 0.6), y: p.y - dy * Math.max(120, view.h * 0.6) }, zoom))
+  }
+  const overflowing = off.left || off.right || off.up || off.down
 
   const paths = useMemo(
     () =>
@@ -269,7 +361,7 @@ export function GraphCanvas({
     <div
       className={cn(
         // `clip`, not `hidden`: a hidden box can still be scrolled by focus, which slid the whole canvas sideways.
-        'relative overflow-clip rounded-xl border border-edge-default bg-surface-raised',
+        'relative overflow-clip rounded-xl bg-surface-raised ring-1 ring-inset ring-edge-default',
         full ? 'fixed inset-3 z-50 shadow-2xl' : className ?? 'h-[460px]',
       )}
       style={full ? undefined : style}
@@ -279,7 +371,7 @@ export function GraphCanvas({
         aria-hidden
         className={cn(
           'pointer-events-none absolute inset-0 [--dot:rgb(100_116_139_/_0.35)] dark:[--dot:rgb(148_163_184_/_0.20)]',
-          !plain && 'bg-surface-sunken/40',
+          !plain && 'bg-surface-sunken/70',
         )}
         style={{
           backgroundImage: 'radial-gradient(circle, var(--dot) 1px, transparent 1px)',
@@ -295,10 +387,7 @@ export function GraphCanvas({
         <CanvasBtn
           label='Zoom out'
           disabled={zoomIdx === 0}
-          onClick={() => {
-            touched.current = true
-            setZoomIdx((i) => Math.max(0, i - 1))
-          }}
+          onClick={() => zoomTo(zoomIdx - 1)}
         >
           <CanvasGlyph d='M5 12h14' />
         </CanvasBtn>
@@ -313,10 +402,7 @@ export function GraphCanvas({
         <CanvasBtn
           label='Zoom in'
           disabled={zoomIdx === ZOOM_STEPS.length - 1}
-          onClick={() => {
-            touched.current = true
-            setZoomIdx((i) => Math.min(ZOOM_STEPS.length - 1, i + 1))
-          }}
+          onClick={() => zoomTo(zoomIdx + 1)}
         >
           <CanvasGlyph d='M12 5v14M5 12h14' />
         </CanvasBtn>
@@ -337,21 +423,27 @@ export function GraphCanvas({
               {l.label}
             </span>
           ))}
+          {overflowing ? <span className='border-l border-edge-subtle pl-3 text-content-subtle'>{MOVE_HINT}</span> : null}
         </div>
       ) : null}
 
       {/* The graph runs on past this edge: one press pans to it. */}
-      {([[offLeft, -1, 'left-2', 'm15 6-6 6 6 6', 'Show what is to the left'], [offRight, 1, 'right-2', 'm9 6 6 6-6 6', 'Show what is to the right']] as const).map(([show, dir, side, d, label]) =>
+      {([
+        [off.left, -1, 0, 'left-2 top-1/2 -translate-y-1/2', 'm15 6-6 6 6 6', 'Show what is to the left'],
+        [off.right, 1, 0, 'right-2 top-1/2 -translate-y-1/2', 'm9 6 6 6-6 6', 'Show what is to the right'],
+        [off.up, 0, -1, 'top-12 left-1/2 -translate-x-1/2', 'm6 15 6-6 6 6', 'Show what is above'],
+        [off.down, 0, 1, 'bottom-2 left-1/2 -translate-x-1/2', 'm6 9 6 6 6-6', 'Show what is below'],
+      ] as const).map(([show, dx, dy, side, d, label]) =>
         show
           ? (
             <button
-              key={side}
+              key={label}
               type='button'
-              onClick={() => nudge(dir)}
+              onClick={() => nudge(dx, dy)}
               title={label}
               aria-label={label}
               className={cn(
-                'absolute top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-surface-raised/95 text-content-muted ring-1 ring-edge-default backdrop-blur hover:text-content hover:ring-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50',
+                'absolute z-20 flex h-8 w-8 items-center justify-center rounded-full bg-surface-raised text-content-muted ring-1 ring-edge-default hover:text-content hover:ring-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50',
                 side,
               )}
             >
@@ -360,6 +452,11 @@ export function GraphCanvas({
           )
           : null
       )}
+
+      {/* How to move around, shown only while part of the graph is out of view. */}
+      {overflowing && !legend?.length
+        ? <div className='pointer-events-none absolute bottom-2 left-2 z-20 rounded-lg bg-surface-raised px-2.5 py-1.5 text-[11px] text-content-subtle ring-1 ring-edge-default'>{MOVE_HINT}</div>
+        : null}
 
       {/* Viewport — drag the background to pan. */}
       <div
@@ -370,7 +467,6 @@ export function GraphCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onWheel={onWheel}
         onFocus={onFocus}
         onPointerDownCapture={() => {
           pointerHeld.current = true
@@ -381,7 +477,9 @@ export function GraphCanvas({
         onPointerCancelCapture={() => {
           pointerHeld.current = false
         }}
-        className='absolute inset-0 cursor-grab touch-none active:cursor-grabbing'
+        className={cn('absolute inset-0 select-none', dragging ? 'cursor-grabbing' : 'cursor-grab')}
+        // Touch: a graph that fits its height leaves vertical swipes to the page.
+        style={{ touchAction: view.h > 0 && height * zoom + TOP + headroom * zoom + PAD > view.h ? 'none' : 'pan-y' }}
       >
         <div
           className='absolute origin-top-left'
@@ -453,6 +551,9 @@ export function GraphCanvas({
     </div>
   )
 }
+
+const INTERACTIVE = 'button, a, input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])'
+const MOVE_HINT = 'Drag or scroll to move · pinch or Ctrl + scroll to zoom'
 
 function CanvasGlyph({ d, size = 13 }: { d: string; size?: number }) {
   return (

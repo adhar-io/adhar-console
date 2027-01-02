@@ -61,7 +61,9 @@ import {
 } from '~/data/catalog-deployment.ts'
 import { type EntityRoute, routeLabel, useEntityRoutes } from '~/data/catalog-routes.ts'
 import { CatalogDeploymentTab, DeployFrequencyCard } from '~/components/catalog-deployment-tab.tsx'
-import { type DocPage, editUrl, headingOf, rawBase, useDocPage, useDocsPages, useDocsSource, useRepoTechStack } from '~/data/catalog-docs.ts'
+import { type DocPage, editUrl, headingOf, rawBase, useDocPage, useDocsPages, useDocsSource, useRepoApiSpec, useRepoTechStack } from '~/data/catalog-docs.ts'
+import { parseApiSpecText, swaggerUiPath } from '~/data/catalog-api-spec.ts'
+import { ApiSpecHighlight, type ApiSpecLinks, ApiSpecTab } from './_catalog-api-spec.tsx'
 import {
   genericTags,
   TECH_GROUP_LABEL,
@@ -3531,7 +3533,7 @@ function SectionHeader({
 
 /* ─────────── entity drawer ─────────── */
 
-type DrawerTab = 'overview' | 'deploy' | 'composition' | 'tech' | 'docs' | 'metrics' | 'relations' | 'scorecard' | 'raw'
+type DrawerTab = 'overview' | 'api' | 'deploy' | 'composition' | 'tech' | 'docs' | 'metrics' | 'relations' | 'scorecard' | 'raw'
 
 function EntityDrawer({
   entity,
@@ -3715,6 +3717,13 @@ function EntityDrawer({
   const enriched = useMemo(() => withRepoLink(entity, repoUrl), [entity, repoUrl])
   const repoTech = useRepoTechStack(enriched, giteaPublic)
   const stack = useMemo(() => withRepoTech(techStack(entity), repoTech.data?.tech), [entity, repoTech.data])
+  // The API contract: the OpenAPI / Swagger document the service's repository
+  // ships (catalog-info's kind: API, else api/openapi.yaml), or the definition
+  // an API entity carries. A library or a docs repo serves no HTTP API.
+  const wantsSpec = entity.kind === 'Component' && entity.spec.type !== 'library' && entity.spec.type !== 'documentation'
+  const repoSpec = useRepoApiSpec(enriched, giteaPublic, wantsSpec)
+  const inlineSpec = useMemo(() => (entity.kind === 'API' ? parseApiSpecText(entity.spec.definition) : null), [entity])
+  const specDoc = repoSpec.data?.doc ?? inlineSpec
   // Where Prometheus should look. The namespace is pinned only when it is
   // KNOWN to be the Kubernetes one — the `adhar.io/namespace` annotation or
   // the Argo CD destination. The entity's own namespace is a catalog grouping
@@ -3750,6 +3759,16 @@ function EntityDrawer({
   // The header offers only what a browser can open: a route still naming a
   // Service (`shop.apps.svc`) is listed on the Deployment tab, not as "Open".
   const headerRoutes = useMemo(() => routeList.filter((r) => isBrowsableUrl(r.url)), [routeList])
+  // The running service's own Swagger UI, where its framework serves one (springdoc, Quarkus, FastAPI).
+  const specLinks = useMemo((): ApiSpecLinks => {
+    const ui = swaggerUiPath(stack.flatMap((b) => (b.key ? [b.key] : [])))
+    const base = headerRoutes[0]?.url.replace(/\/+$/, '')
+    return {
+      ...(ui && base ? { swaggerUi: `${base}${ui}` } : {}),
+      ...(repoSpec.data?.fileUrl ? { fileUrl: repoSpec.data.fileUrl } : {}),
+      ...(repoSpec.data?.rawUrl ? { rawUrl: repoSpec.data.rawUrl } : {}),
+    }
+  }, [stack, headerRoutes, repoSpec.data])
   const headerLinks = entity.metadata.links ?? []
   // A library or a docs repo that runs nowhere has no workload dashboard to
   // open — Grafana would show an empty board. A pinned dashboard still shows.
@@ -3765,6 +3784,13 @@ function EntityDrawer({
   // Ordered by how often a person needs them: state first, reference last.
   const tabs: TabDef<DrawerTab>[] = [
     { id: 'overview', label: 'Overview' },
+    {
+      // Highlighted beside Overview: the contract is the first thing a consumer of a service needs.
+      id: 'api',
+      label: 'API',
+      hidden: !specDoc,
+      badge: specDoc ? { kind: 'healthy', value: specDoc.format === 'openapi' ? 'OpenAPI' : 'Swagger' } : undefined,
+    },
     {
       id: 'deploy',
       label: 'Deployment',
@@ -4021,6 +4047,8 @@ function EntityDrawer({
                       onPick={onPick}
                     />
 
+                    {specDoc ? <ApiSpecHighlight spec={repoSpec.data ?? undefined} doc={specDoc} links={specLinks} onOpen={() => setTab('api')} /> : null}
+
                     {/* Identity first, full width: every declared fact in one
                         grid, so the answer to "what is this" never needs the
                         scrollbar. */}
@@ -4145,6 +4173,10 @@ function EntityDrawer({
                     deployment={showDeploy ? deployment : undefined}
                     onOpenDocs={() => setTab('docs')}
                   />
+                ) : null}
+
+                {active === 'api' ? (
+                  <ApiSpecTab spec={repoSpec.data ?? undefined} doc={specDoc} links={specLinks} loading={repoSpec.isLoading} error={repoSpec.error} />
                 ) : null}
 
                 {active === 'docs' ? <TechDocsTab url={docsUrl} entity={enriched} monitorUrl={monitorUrl} wide={docsWide} onWide={setWide} /> : null}

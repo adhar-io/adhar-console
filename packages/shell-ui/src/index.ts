@@ -370,10 +370,12 @@ export {
   BATCH_WORKFLOWS_PAGES,
   batchSectionOfView,
   batchViewOf,
+  batchWorkflowsModuleOf,
   batchWorkflowsPageOf,
   isBatchWorkflowsSection,
   PAGE_ACTIONS_SLOT_ID,
   visibleBatchWorkflowsPages,
+  type BatchWorkflowsModule,
   type BatchWorkflowsOwner,
   type BatchWorkflowsPage,
 } from './batch-workflows-sections.ts'

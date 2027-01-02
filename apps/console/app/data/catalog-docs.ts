@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { gitea } from '@adhar/api-clients'
 import type { Entity } from './catalog.ts'
+import { type ApiSpecDoc, catalogInfoPathIn, declaredApiSpecs, parseApiSpecText, specCandidates } from './catalog-api-spec.ts'
 import {
   type AppVersionHint,
   type CiSummary,
@@ -622,4 +623,79 @@ export function useRepoTechStack(entity: Entity, giteaPublicUrl: string) {
 /** A stable hook wrapper so callers get a memoised source. */
 export function useDocsSource(entity: Entity, giteaPublicUrl: string): DocsSource | null {
   return useMemo(() => resolveDocsSource(entity, giteaPublicUrl), [entity, giteaPublicUrl])
+}
+
+/* ─────────── the API specification the repository ships ─────────── */
+
+export interface RepoApiSpec {
+  doc: ApiSpecDoc
+  /** The document's text, as read (for Download / Copy). */
+  text: string
+  /** Repository path the document was read from; absent for one inline in catalog-info. */
+  path?: string
+  /** The branch read. */
+  ref: string
+  /** True when `catalog-info.yaml` declares it (a `kind: API`), false when found by its file name. */
+  declared: boolean
+  /** The declaring `kind: API` entity's name, when declared. */
+  apiName?: string
+  /** The file in the forge's UI. */
+  fileUrl?: string
+  /** The raw file, for Download. */
+  rawUrl?: string
+}
+
+/** The most conventional spec files read before giving up (each is one request). */
+const MAX_SPEC_CANDIDATES = 4
+
+/**
+ * The OpenAPI / Swagger document the entity's repository ships: what its
+ * `catalog-info.yaml` declares first (in the entity's folder, else the root),
+ * then the conventional file names. One tree listing plus a few reads, cached
+ * like the docs tree. Null when the repository has none; a URL definition is
+ * not fetched (the browser cannot read another origin without CORS), so a
+ * service declaring only a URL falls through to its own files.
+ */
+export async function loadRepoApiSpec(src: DocsSource): Promise<RepoApiSpec | null> {
+  const ref = src.refExplicit ? src.ref : (await defaultBranchOf(src)) ?? src.ref
+  const at = { ...src, ref }
+  let paths: string[]
+  try {
+    paths = (await listAll(at)).paths
+  } catch {
+    paths = await listShallow(at).catch(() => [] as string[])
+    // The shallow listing stops at the root and the service folders; the templates keep the contract in api/.
+    for (const d of [src.dir ? `${src.dir}/api` : 'api']) {
+      paths.push(...(await listDir(at, d).catch(() => [] as TreeEntry[])).filter((e) => e.type === 'blob').map((e) => e.path))
+    }
+  }
+  const found = (doc: ApiSpecDoc, text: string, path: string | undefined, declared: boolean, apiName?: string): RepoApiSpec => ({
+    doc,
+    text,
+    ref,
+    declared,
+    ...(apiName ? { apiName } : {}),
+    ...(path ? { path, fileUrl: repoFileUrl(at, path), rawUrl: rawBase(at, path) } : {}),
+  })
+  const infoPath = catalogInfoPathIn(paths, src.dir)
+  const declared = infoPath ? declaredApiSpecs(await readFile(at, infoPath).catch(() => ''), infoPath) : []
+  for (const c of specCandidates(declared, paths, src.dir, MAX_SPEC_CANDIDATES)) {
+    const text = c.kind === 'inline' ? c.text : await readFile(at, c.path).catch(() => undefined)
+    const doc = parseApiSpecText(text)
+    if (doc && text) return found(doc, text, c.kind === 'path' ? c.path : undefined, c.kind === 'inline' || c.declared, c.name)
+  }
+  return null
+}
+
+/** The entity's API specification, read from its repository (see `loadRepoApiSpec`). */
+export function useRepoApiSpec(entity: Entity, giteaPublicUrl: string, enabled = true) {
+  const src = useMemo(() => resolveRepoSource(entity, giteaPublicUrl), [entity, giteaPublicUrl])
+  const query = useQuery({
+    queryKey: ['catalog', 'api-spec', 'v1', src?.kind, src?.org, src?.repo, src?.ref, src?.refExplicit, src?.dir],
+    queryFn: () => loadRepoApiSpec(src!),
+    enabled: enabled && Boolean(src),
+    staleTime: REFRESH_MS,
+    retry: 0,
+  })
+  return { source: src, ...query }
 }

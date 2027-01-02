@@ -226,7 +226,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
       {list && !list.installed
         ? (
           <EmptyState
-            title='Durable workers are not available on this cluster'
+            title='Durable workflow workers are not available on this cluster'
             description='The control plane does not serve durableworkers.platform.adhar.io yet. It arrives with the Temporal control plane (design 0029); enable the temporal package once the control plane has it.'
           />
         )
@@ -234,7 +234,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
         ? (
           <EmptyState
             tone='error'
-            title='Could not load durable workers'
+            title='Could not load workers'
             description={listQ.error instanceof Error ? listQ.error.message : String(listQ.error)}
             action={<Button loading={listQ.isFetching} onClick={() => listQ.refetch()}>Retry</Button>}
           />
@@ -242,8 +242,8 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
         : !loading && groups.length === 0
         ? (
           <EmptyState
-            title='No durable workers yet'
-            description='A durable worker is a Temporal worker the platform gives its own identity, namespace and alerts. Create one from the Temporal worker template; it declares a DurableWorker in each environment.'
+            title='No durable workflow workers yet'
+            description='A worker runs code-first durable workflows: a Temporal worker the platform gives its own identity, namespace and alerts. Its workflows appear in Catalog and Runs beside the canvas ones. Create one from the Temporal worker template; it declares a DurableWorker in each environment.'
             action={newWorker}
           />
         )
@@ -277,7 +277,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
                   bare
                   compact
                   title='No worker matches'
-                  description={params.ns && !filtered ? `No durable worker is declared in ${params.ns}.` : 'Nothing matches the search and filters.'}
+                  description={params.ns && !filtered ? `No worker is declared in ${params.ns}.` : 'Nothing matches the search and filters.'}
                   action={<Button size='sm' onClick={() => (clearFilters(), setParams({ ns: '' }))}>Clear filters</Button>}
                 />
               }
@@ -287,7 +287,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
                     value={params.q ?? ''}
                     onChange={(q) => setParams({ q })}
                     placeholder='Search workers, queues, workflow types…'
-                    label='Search durable workers'
+                    label='Search workers'
                     block={false}
                     className='w-full sm:w-72'
                   />
@@ -313,7 +313,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
               }
             />
             {list?.scope === 'namespaces' && list.denied.length
-              ? <p className='text-[11px] text-content-subtle'>You may not list durable workers in <span className='font-mono'>{list.denied.join(', ')}</span>.</p>
+              ? <p className='text-[11px] text-content-subtle'>You may not list workers in <span className='font-mono'>{list.denied.join(', ')}</span>.</p>
               : null}
           </>
         )}
@@ -323,7 +323,7 @@ export function Workers({ framed = false }: { framed?: boolean } = {}) {
 
 /**
  * "New worker" in the page header: the frame's slot when framed (Platform →
- * Batch & Workflows → Durable workers draws the title and tabs, so this portals
+ * Batch & Workflows → Workflows → Workers draws the title and tabs, so this portals
  * into it), its own title row otherwise.
  */
 function HeaderActions({ framed, children }: { framed: boolean; children: ReactNode }) {
@@ -331,6 +331,6 @@ function HeaderActions({ framed, children }: { framed: boolean; children: ReactN
   useLayoutEffect(() => {
     if (framed) setSlot(document.getElementById(PAGE_ACTIONS_SLOT_ID))
   }, [framed])
-  if (!framed) return <PageHeader title='Durable workers' actions={children ?? undefined} />
+  if (!framed) return <PageHeader title='Workers' actions={children ?? undefined} />
   return slot && children ? createPortal(children, slot) : null
 }

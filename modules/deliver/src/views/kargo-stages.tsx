@@ -231,6 +231,8 @@ export function KargoStages() {
   const [promoPhase, setPromoPhase] = useState<PromotionPhaseFilter>('all')
   const [openPromo, setOpenPromo] = useState<string | null>(null)
   const narrow = useNarrowScreen()
+  // A tall pipeline may take most of the window, never more: the page still scrolls past it.
+  const canvasMax = Math.max(420, Math.min(820, (typeof innerHeight === 'number' ? innerHeight : 900) - 220))
 
   const setPrefs = (patch: Partial<Prefs>) =>
     setPrefsState((p) => {
@@ -744,7 +746,9 @@ export function KargoStages() {
             // As tall as the pipeline needs, within reason: one row of stages
             // should not float in a tall empty box, and six should still fit.
             className=""
-            style={{ height: Math.min(680, Math.max(300, graph.layout.height + CAPTION_H + 112)) }}
+            style={{ height: Math.min(canvasMax, Math.max(300, graph.layout.height + CAPTION_H + 112)) }}
+            plain
+            headroom={CAPTION_H}
             // Below this a node's text cannot be read; a longer chain starts
             // at its warehouses and is panned (drag, swipe, ‹ ›, or arrow keys).
             minFitZoom={0.8}
@@ -1130,6 +1134,9 @@ export function KargoStages() {
 
 const HEADER_LINK = 'inline-flex h-9 items-center rounded-lg px-2.5 text-[12px] font-medium text-content-muted hover:bg-surface-sunken hover:text-content'
 
+/** Most stage badges one freight row shows before folding the rest into a count. */
+const WHERE_MAX = 4
+
 /** Canvas id of a warehouse node — stage names share the namespace otherwise. */
 function whId(name: string): string {
   return `wh:${name}`
@@ -1173,7 +1180,7 @@ function PipelineSkeleton() {
  * the pointer only its outline firms up; the open one carries the brand ring.
  */
 const NODE_CLASS =
-  'group relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-edge-default bg-surface-raised text-left transition-colors hover:border-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60'
+  'group relative flex h-full w-full flex-col overflow-hidden rounded-xl bg-surface-raised text-left ring-1 ring-edge-default transition-shadow hover:ring-edge-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60'
 
 function NodeIcon({ kind }: { kind: 'warehouse' | 'stage' }) {
   return (
@@ -1834,6 +1841,12 @@ function FreightRow({ freight: f, stages, onOpen, onApprove }: { freight: kargo.
   const liveIn = stages.filter((s) => heldFreight(s).includes(f.id)).map((s) => s.name)
   const verified = f.verifiedIn ?? []
   const approved = f.approvedFor ?? []
+  // Where the freight stands, most telling first; a long chain is capped so the row never outgrows the page.
+  const where: Array<{ word: string; stage: string; kind: StatusKind }> = [
+    ...liveIn.map((n) => ({ word: 'live', stage: n, kind: 'healthy' as const })),
+    ...verified.filter((n) => !liveIn.includes(n)).map((n) => ({ word: 'verified', stage: n, kind: 'info' as const })),
+    ...approved.filter((n) => !verified.includes(n) && !liveIn.includes(n)).map((n) => ({ word: 'approved', stage: n, kind: 'paused' as const })),
+  ]
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-sunken/40">
       {/* Inline <code> is sized 0.92em of its parent app-wide, so the size goes on the wrapper. */}
@@ -1863,11 +1876,12 @@ function FreightRow({ freight: f, stages, onOpen, onApprove }: { freight: kargo.
           ))}
         </div>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
+      <div className="flex min-w-0 max-w-[45%] shrink-0 flex-col items-end gap-1">
         <div className="flex flex-wrap justify-end gap-1">
-          {liveIn.map((n) => <StatusBadge key={`l-${n}`} kind="healthy">live · {n}</StatusBadge>)}
-          {verified.filter((n) => !liveIn.includes(n)).map((n) => <StatusBadge key={`v-${n}`} kind="info">verified · {n}</StatusBadge>)}
-          {approved.filter((n) => !verified.includes(n) && !liveIn.includes(n)).map((n) => <StatusBadge key={`a-${n}`} kind="paused">approved · {n}</StatusBadge>)}
+          {where.slice(0, WHERE_MAX).map((w) => <StatusBadge key={`${w.word}-${w.stage}`} kind={w.kind}>{w.word} · {w.stage}</StatusBadge>)}
+          {where.length > WHERE_MAX
+            ? <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-content-muted" title={where.slice(WHERE_MAX).map((w) => `${w.word} · ${w.stage}`).join('\n')}>+{where.length - WHERE_MAX} more</span>
+            : null}
         </div>
         <ChaosReportsLink freight={f} />
         {onApprove ? <button type="button" onClick={onApprove} className="rounded text-[11px] font-medium text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300">Approve for stage…</button> : null}

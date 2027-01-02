@@ -57,7 +57,7 @@ export function TemporalLogsTab({ run, events, interpreter, node, onNode, onOpen
       <EmptyState
         compact
         title="A code workflow has no step pods"
-        description="Its workflow and activities run inside the team's worker process, so there is no pod per step to read. The worker's own logs are its Deployment's (Platform → Batch & Workflows → Durable workers)."
+        description="Its workflow and activities run inside the team's worker process, so there is no pod per step to read. The worker's own logs are its Deployment's (Workflows → Workers)."
       />
     )
   }

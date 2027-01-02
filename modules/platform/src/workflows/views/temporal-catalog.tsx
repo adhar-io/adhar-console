@@ -4,7 +4,7 @@ import { Badge, Button, Can, canResource, type Column, DataTable, EmptyState } f
 import { cn } from '@adhar/utils'
 import { DURABLE_RUNS } from '../data/gvr.ts'
 import { useWorkflowCluster } from '../data/hooks.ts'
-import { type DurableCatalogEntry, loadDurableCatalog, recentOutcomes, successRate } from '../data/temporal-catalog.ts'
+import { type DurableCatalogEntry, loadDurableCatalog, recentOutcomes, successRate, workerHref } from '../data/temporal-catalog.ts'
 import type { TemporalRun } from '../data/temporal.ts'
 import { EngineBadge, ErrorNote, Loading } from './common.tsx'
 import { DurableRunDialog } from './durable-run-dialog.tsx'
@@ -46,6 +46,7 @@ export function TemporalCatalogSection({ namespaces, q, onOpenRun }: { namespace
       value: (e) => e.name,
     },
     { key: 'kind', header: 'Kind', cell: (e) => (e.kind === 'canvas' ? <Badge tone="violet">Canvas</Badge> : <Badge tone="sky">Code</Badge>), value: (e) => e.kind },
+    { key: 'runsOn', header: 'Runs on', cell: (e) => <RunsOn entry={e} />, value: (e) => (e.kind === 'code' ? e.worker ?? e.taskQueue ?? '' : 'interpreter') },
     { key: 'namespace', header: 'Namespace', cell: (e) => <span className="text-xs text-content-muted">{e.namespace}</span>, value: (e) => e.namespace },
     { key: 'recent', header: 'Last runs', cell: (e) => <Outcomes entry={e} onOpenRun={onOpenRun} />, value: () => 0 },
     { key: 'schedules', header: 'Schedules', numeric: true, cell: (e) => (e.schedules ? e.schedules : '—'), value: (e) => e.schedules, defaultHidden: true },
@@ -71,6 +72,22 @@ export function TemporalCatalogSection({ namespaces, q, onOpenRun }: { namespace
       )}
       {running ? <DurableRunDialog entry={running} onClose={() => setRunning(null)} onStarted={(req) => req.status?.workflowId && onOpenRun({ namespace: running.namespace, scope: running.kind, workflowId: req.status.workflowId, runId: req.status.runId ?? '', type: '', status: 'Running' })} /> : null}
     </section>
+  )
+}
+
+/**
+ * What executes the workflow: a canvas definition runs on the platform's
+ * interpreter, a code-first type on the team's worker — linked to that
+ * worker's page (Workflows → Workers), the one engine surface for both.
+ */
+function RunsOn({ entry }: { entry: DurableCatalogEntry }) {
+  if (entry.kind === 'canvas') return <span className="text-xs text-content-subtle">Platform interpreter</span>
+  const href = workerHref(entry)
+  if (!href) return <span className="font-mono text-[11px] text-content-subtle">{entry.taskQueue ? `queue ${entry.taskQueue}` : '—'}</span>
+  return (
+    <a className="font-mono text-[11px] text-brand-700 hover:underline dark:text-brand-300" href={href} onClick={(ev) => ev.stopPropagation()} title={entry.taskQueue ? `task queue ${entry.taskQueue}` : undefined}>
+      {entry.worker}
+    </a>
   )
 }
 

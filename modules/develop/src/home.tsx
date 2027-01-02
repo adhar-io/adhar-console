@@ -74,7 +74,7 @@ const SECTIONS: Record<Section, { label: string; description: string }> = {
       'Every serverless Function across environments — status, revisions, scale, logs, metrics, builds, delivery and invoke. New functions come from templates.',
   },
   workers: {
-    label: 'Durable workers',
+    label: 'Workers',
     description:
       'Temporal workers across environments — their identity on the platform’s Temporal, runs, and the approvals taken on them. New workers come from templates.',
   },

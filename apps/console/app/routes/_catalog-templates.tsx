@@ -2346,7 +2346,7 @@ function SuccessStep({
   /** A function template: where its Functions are managed once it deploys. */
   functionsHref?: string
   batchHref?: string
-  /** A Temporal worker template: Develop → Durable workers. */
+  /** A Temporal worker template: Platform → Batch & Workflows → Workflows → Workers. */
   workersHref?: string
 }) {
   const ann = entity.metadata.annotations ?? {}
@@ -2383,7 +2383,7 @@ function SuccessStep({
             ) : null}
             {functionsHref ? <OutputLink href={functionsHref} label="Manage in Functions" /> : null}
             {batchHref ? <OutputLink href={batchHref} label="Manage in Batch" /> : null}
-            {workersHref ? <OutputLink href={workersHref} label="Manage in Durable workers" /> : null}
+            {workersHref ? <OutputLink href={workersHref} label="Manage in Workflows → Workers" /> : null}
             <button
               type="button"
               onClick={onOpenCatalog}
